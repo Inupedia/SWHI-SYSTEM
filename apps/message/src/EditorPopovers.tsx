@@ -30,12 +30,23 @@ export function EditorPopovers({
   const mentionOpen = activePopover?.kind === 'mention';
   const editingToken = activePopover?.kind === 'tokenMenu' ? activePopover : null;
 
+  const panel = React.useRef<HTMLDivElement>(null);
+  const [height, setHeight] = React.useState(0);
+  React.useLayoutEffect(() => {
+    setHeight(panel.current?.offsetHeight ?? 0);
+  }, [activePopover, candidates.length]);
+  React.useLayoutEffect(() => {
+    if (mentionOpen) {
+      panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [mentionOpen, pickIndex, candidates]);
+
   const mentionPos = mentionOpen
-    ? computeFloatingCoords(activePopover.anchor, 304, 272, { preferAbove: true })
+    ? computeFloatingCoords(activePopover.anchor, 304, height || 272, { preferAbove: true })
     : null;
 
   const tokenMenuPos = editingToken
-    ? computeFloatingCoords(editingToken.anchor, 224, 132, { preferAbove: true })
+    ? computeFloatingCoords(editingToken.anchor, 224, height || 132, { preferAbove: true })
     : null;
 
   return (
@@ -45,6 +56,7 @@ export function EditorPopovers({
           role="listbox"
           aria-label="选择会话成员"
           data-message-popover="mention"
+          ref={panel}
           style={{ position: 'fixed', left: mentionPos.left, top: mentionPos.top }}
           className="msg-anim-rise z-50 w-76 overflow-hidden rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl"
         >
@@ -71,7 +83,7 @@ export function EditorPopovers({
                     onClick={() => onChooseMember(m)}
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors',
-                      active ? 'bg-primary/12 text-primary' : 'text-foreground hover:bg-muted/70'
+                      active ? 'bg-primary/12 text-primary dark:text-blue-200' : 'text-foreground hover:bg-muted/70'
                     )}
                   >
                     <Avatar className="size-7 shrink-0">
@@ -102,6 +114,7 @@ export function EditorPopovers({
       {editingToken && tokenMenuPos ? (
         <div
           data-message-popover="tokenMenu"
+          ref={panel}
           style={{ position: 'fixed', left: tokenMenuPos.left, top: tokenMenuPos.top }}
           className="msg-anim-rise z-50 w-56 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl"
         >

@@ -109,17 +109,15 @@
 
 ### 现有实现与验收要点
 
-优先核对发送对象、附件版本和草稿。下表列出正式应用的接入位置，原型里用本地数据演示的部分仍需在真实会话中验证。
-
-| 操作 | 现有实现与风险 | 验收要点 | 代码位置 |
-| --- | --- | --- | --- |
-| 移除附件 | 选取一次同时写入附件和正文引用，移除附件后仍可能发出文件 | 按文件和版本去重。清空最后一个附件且无其他内容时禁发。保留用户另行插入的引用 | [选取与发送](../../apps/message/src/useMessageWorkspace.ts#L351) · [移除](../../apps/message/src/App.tsx#L139) · [转任务](../../services/message-api/src/routes/collaboration-bff.ts#L141) |
-| 其他成员离群 | 离群事件可能移除本地会话，导致草稿丢失 | 他人离开只更新成员。本人离开才清理会话 | [服务端广播](../../services/message-api/src/routes/stream.ts#L59) · [事件处理](../../apps/message/src/useMessageStream.ts#L93) · [草稿清理](../../apps/message/src/useMessageWorkspace.ts#L278) |
-| 发送后继续输入 | 回执前的旧内容可能与下一条混在一起，其他会话也可能被禁发 | 按会话和消息 ID 隔离待发内容。延迟、失败和重试均不覆盖新草稿 | [发送状态](../../apps/message/src/useMessageWorkspace.ts#L368) · [输入与回车](../../apps/message/src/MessageComposer.tsx#L80) |
-| 管理群聊 | 移除、转让、退出会立即生效，群主退出可能触发自动接任 | 操作前明确群名、相关人员和接任规则，允许取消 | [群操作](../../apps/message/src/GroupMembersDrawer.tsx#L107) · [接任逻辑](../../services/message-api/src/routes/members.ts#L215) |
-| 在句中提及 | 按全文末尾的 `@` 打开通用资源弹窗，容易干扰邮箱输入，也会漏掉句中输入 | 在光标处匹配当前会话成员。输入法组词时不抢回车，Esc 收起候选并保留输入。删除标记同步删除关联 | [触发条件](../../apps/message/src/MessageComposer.tsx#L82) · [资源弹窗](../../packages/system-ui/src/patterns/resource-picker.tsx#L175) · [成员接口](../../apps/message/src/api.ts#L166) · [消息分段](../../packages/system-contracts/src/message.ts#L31) · [消息显示](../../apps/message/src/MessageTimeline.tsx#L163) |
-| 选取和预览文件 | 宿主将两种请求都路由至文件应用，预览错误可能被忽略 | 在聊天内选取和预览，关闭后还原焦点。区分无权、版本失效和加载失败。只有明确选择「在文件中打开」才切窗 | [选取](../../apps/system/src/application-host/files-intent-router.ts#L301) · [预览](../../apps/system/src/application-host/files-intent-router.ts#L429) · [启动窗口](../../apps/system/src/services/workspace-controller.ts#L127) · [版本选择](../../apps/files/src/features/intents/useFilesPicker.ts#L191) · [预览异常](../../apps/message/src/useMessageWorkspace.ts#L450) |
-| 翻阅历史 | 活跃窗口收到新消息会滚动并标读 | 仅接近底部或本人主动发送时跟随。其他时候保留位置，提示新消息数量，进入可见范围再标读 | [滚动](../../apps/message/src/MessageTimeline.tsx#L49) · [已读](../../apps/message/src/useMessageStream.ts#L65) |
+| 操作 | 正式应用的验收要点 |
+| --- | --- |
+| [提及成员](../../apps/message/src/RichMessageEditor.tsx) | 在光标处匹配本会话成员。候选列表按内容高度定位，输入法组词时不抢回车。Esc 收起列表并保留输入。选中提及后可整体替换或删除。 |
+| [选取文件](../../apps/system/src/files-overlay/SystemFilePickerModal.tsx) | 切换搜索词仍保留已选文件，允许逐个移除。固定版本必须包含版本 ID。只有明确选择文件应用入口才切窗。 |
+| [展示附件](../../apps/message/src/AttachmentButton.tsx) | 草稿、消息和会话文件使用同一套文件名、大小、版本和异常提示。按文件与版本匹配元数据，不能用最新版代替失效版本。 |
+| [预览文件](../../apps/system/src/files-overlay/SystemFilePreviewModal.tsx) | 宿主在当前窗口内显示图片、媒体、PDF 和转换后的文档。表格解码重复行列，预览最多显示 300 行、40 列。核对无权、版本失效和加载失败的反馈。 |
+| [发送与重试](../../apps/message/src/useMessageDispatch.ts) | 清空最后一个附件且无其他内容时禁发。发送失败、重试和切换会话不覆盖新草稿。 |
+| [翻阅历史](../../apps/message/src/MessageTimeline.tsx) | 仅接近底部或本人主动发送时跟随。其他时候保留位置，提示新消息数量。 |
+| [成员变更](../../apps/message/src/useMessageStream.ts) | 他人离开只更新成员。本人离开才清理会话。转让、移除或退出前说明影响并允许取消。 |
 
 - [发起私聊](../../apps/message/src/MessageDialogs.tsx#L100)时，点已选人员旁的移除按钮应清空选择。[会话搜索](../../apps/message/src/ConversationSidebar.tsx#L90)的提示词应与可搜索字段一致。
 - [创建部门群](../../apps/message/src/MessageDialogs.tsx#L117)时，若只复制名称，应明确写「使用部门名称」。若支持绑定，应保存部门标识。创建失败时保留已填信息。

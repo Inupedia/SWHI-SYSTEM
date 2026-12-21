@@ -10,11 +10,13 @@ import type { Pool } from 'pg';
 export interface ResourceSearchActor {
   userId: string;
   authRealm: string;
+  login?: string;
   roles: readonly string[];
 }
 
 export interface ProviderContext {
   pool: Pool;
+  fileService?: { baseUrl: string; token: string };
   actor: ResourceSearchActor;
   isAdmin: boolean;
   onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;

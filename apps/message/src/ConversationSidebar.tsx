@@ -88,12 +88,12 @@ export function ConversationAvatar({
     <div
       className={cn(
         dim,
-        'flex shrink-0 items-center justify-center rounded-lg text-white shadow-soft',
+        'flex shrink-0 items-center justify-center rounded-lg',
         kind === 'project'
-          ? 'bg-gradient-to-br from-sky-500 to-blue-600'
+          ? 'bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200'
           : kind === 'department'
-            ? 'bg-gradient-to-br from-teal-500 to-cyan-700'
-            : 'bg-gradient-to-br from-indigo-400 to-violet-600'
+            ? 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200'
+            : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200'
       )}
     >
       <Icon className={iconCls} />
@@ -127,7 +127,7 @@ export function ConversationSidebarControls({
             value={search}
             onChange={onSearchChange}
             onClear={() => onSearchChange('')}
-            placeholder="搜索会话、成员、拼音"
+            placeholder="搜索会话或成员"
             aria-label="搜索会话或成员"
           />
         </div>
@@ -143,7 +143,7 @@ export function ConversationSidebarControls({
                 className={cn(
                   'flex-1 rounded-lg py-1.5 text-supporting font-medium transition-all',
                   active
-                    ? 'bg-background font-semibold text-primary shadow-soft'
+                    ? 'bg-background font-semibold text-primary dark:text-blue-200 shadow-soft'
                     : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                 )}
               >

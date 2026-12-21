@@ -267,7 +267,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto overscroll-contain bg-background"
       >
-        <div className="mx-auto flex min-h-full w-full max-w-[1020px] flex-col gap-1 px-4 py-5 sm:px-6 lg:px-10">
+        <div className="mx-auto flex min-h-full w-full max-w-[1020px] flex-col gap-1 px-4 py-3 sm:px-6 lg:px-8">
           {hasMore ? (
             <div className="mb-3 flex justify-center">
               <Button
@@ -298,7 +298,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
             return (
               <React.Fragment key={msg.id}>
                 {showDate ? (
-                  <div className="my-3 flex items-center justify-center gap-4 text-caption text-muted-foreground">
+                  <div className="my-1 flex items-center justify-center gap-4 text-caption text-muted-foreground">
                     <span className="h-px max-w-16 flex-1 bg-border" />
                     <span className="tabular">{formatDateDivider(msg.createdAt)}</span>
                     <span className="h-px max-w-16 flex-1 bg-border" />

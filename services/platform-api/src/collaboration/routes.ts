@@ -1,3 +1,4 @@
+import { getFileApiConfig } from '../files/system-files-routes.js';
 import {
   BusinessResourceSearchQuerySchema,
   BusinessResourceSearchResultSchema,
@@ -76,6 +77,7 @@ export function registerCollaborationRoutes(
   config: PlatformApiConfig
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  const fileService = getFileApiConfig(config) ?? undefined;
   const authRealm = config.enterprise?.realm ?? 'local';
 
   typedApp.post(
@@ -101,10 +103,12 @@ export function registerCollaborationRoutes(
         request.body,
         {
           userId: session.user.id,
+          login: session.user.enterpriseLogin ?? session.user.login,
           authRealm,
           roles: session.user.roles,
         },
         {
+          fileService,
           onProviderError: (providerId, op, err) => {
             request.log.warn({ providerId, op, err }, 'Collaboration resource provider failed');
           },
@@ -140,9 +144,10 @@ export function registerCollaborationRoutes(
       if (!session) return;
       const items = await resolveUnifiedResources(pool, request.body.refs, {
         userId: session.user.id,
+        login: session.user.enterpriseLogin ?? session.user.login,
         authRealm,
         roles: session.user.roles,
-      });
+      }, { fileService });
       return reply.code(200).send({ items });
     }
   );

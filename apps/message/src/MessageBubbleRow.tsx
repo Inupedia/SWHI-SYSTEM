@@ -1,3 +1,4 @@
+import { AttachmentButton } from './AttachmentButton';
 import React from 'react';
 import {
   buildBusinessResourceKey,
@@ -11,7 +12,6 @@ import {
   CheckSquare,
   Clock,
   Ellipsis,
-  Expand,
   Pencil,
   Reply,
   ThumbsUp,
@@ -19,11 +19,9 @@ import {
 } from '@swhi/system-ui/icons';
 import {
   fileRefKey,
-  formatFileSize,
   formatMessageClock,
   formatMessageSummary,
   getAvatarToneClass,
-  getDocBadgeMeta,
   getMonogram,
 } from './chat-format';
 import { InlineResourceToken } from './InlineResourceToken';
@@ -113,7 +111,7 @@ export function MessageBubbleRow({
               className={cn(
                 'text-supporting font-semibold whitespace-nowrap',
                 isSelf
-                  ? 'bg-primary/15 text-primary'
+                  ? 'bg-primary/15 text-primary dark:text-blue-200'
                   : getAvatarToneClass(msg.senderUserId || msg.senderDisplayName)
               )}
             >
@@ -148,7 +146,7 @@ export function MessageBubbleRow({
         {hasBubbleContent ? (
           <div
             className={cn(
-              'max-w-full whitespace-pre-wrap break-words px-3.5 py-2.5 text-body leading-relaxed text-foreground',
+              'max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] px-3.5 py-2.5 text-body leading-relaxed text-foreground',
               isSelf
                 ? grouped
                   ? 'rounded-[16px_12px_16px_16px] bg-primary/12 dark:bg-primary/24'
@@ -213,56 +211,7 @@ export function MessageBubbleRow({
           <div className="flex w-full flex-col gap-2">
             {msg.attachments.map((att) => {
               const key = fileRefKey(att);
-              const meta = fileMetaByKey[key];
-              const displayName = meta?.name || `文件 ${att.resourceId.slice(0, 8)}`;
-              const doc = getDocBadgeMeta(meta?.extension || displayName);
-              const sizeStr = formatFileSize(meta?.sizeBytes);
-              const verLabel =
-                att.revision.mode === 'pinned'
-                  ? meta?.version
-                    ? `固定 V${meta.version}`
-                    : `固定版本 ${att.revision.versionId.slice(0, 6)}`
-                  : meta?.version
-                    ? `最新版 V${meta.version}`
-                    : '跟随最新';
-              const unavailable = meta && meta.status !== 'available';
-              const subLine = unavailable
-                ? meta.status === 'forbidden'
-                  ? '暂无访问权限'
-                  : '文件或版本已不可用'
-                : [sizeStr, verLabel].filter(Boolean).join(' · ');
-
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onPreviewFile(att)}
-                  className={cn(
-                    'flex w-full max-w-[356px] items-center gap-3 rounded-2xl border bg-card px-3.5 py-2.5 text-left shadow-soft transition-colors',
-                    unavailable
-                      ? 'border-destructive/35 opacity-80 hover:border-destructive/60'
-                      : 'border-border hover:border-primary/50'
-                  )}
-                >
-                  <span className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
-                    {doc.ext}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-control font-medium text-foreground">
-                      {displayName}
-                    </span>
-                    <span
-                      className={cn(
-                        'block truncate text-caption tabular',
-                        unavailable ? 'text-destructive' : 'text-muted-foreground'
-                      )}
-                    >
-                      {subLine}
-                    </span>
-                  </span>
-                  <Expand className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              );
+              return <AttachmentButton key={key} file={att} meta={fileMetaByKey[key]} onPreview={onPreviewFile} />;
             })}
           </div>
         ) : null}
@@ -288,7 +237,7 @@ export function MessageBubbleRow({
                   e.stopPropagation();
                   onToggleReaction(msg.id, emoji);
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-caption font-medium text-primary transition-colors hover:bg-primary/18 tabular"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-caption font-medium text-primary dark:text-blue-200 transition-colors hover:bg-primary/18 tabular"
               >
                 <span>{emoji}</span>
                 <span>{count}</span>
@@ -313,7 +262,7 @@ export function MessageBubbleRow({
                 <button
                   type="button"
                   onClick={() => onRetrySend(msg)}
-                  className="font-medium text-primary hover:underline"
+                  className="font-medium text-primary dark:text-blue-200 hover:underline"
                 >
                   重试
                 </button>
@@ -351,8 +300,8 @@ export function MessageBubbleRow({
         {!msg.sendState || msg.sendState === 'sent' ? (
           <div
             className={cn(
-              'absolute -top-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-popover/95 p-0.5 shadow-soft backdrop-blur-md transition-opacity',
-              'opacity-0 group-hover:opacity-100 focus-within:opacity-100',
+              'absolute bottom-full -mb-1 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-popover/95 p-0.5 shadow-soft backdrop-blur-md transition-opacity',
+              'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
               isSelf ? 'left-0' : 'right-0'
             )}
           >

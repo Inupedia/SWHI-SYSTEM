@@ -216,6 +216,7 @@ export function registerInternalCollaborationFileRoutes(
         return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actor is required', request.id);
       }
 
+      enterStorageActorContext({ userId: actor.id, userLogin: actor.login });
       const q = request.body.query.trim();
       const likePattern = q ? `%${escapeLike(q)}%` : '%';
       const limit = Math.min(50, Math.max(1, request.body.limit));
@@ -230,14 +231,26 @@ export function registerInternalCollaborationFileRoutes(
         `n.name ILIKE $3 ESCAPE '\\'`,
         `(
           (l.category = 'personal' AND (n.owner_user_id = $1 OR (n.owner_user_id IS NULL AND n.owner_login = $2)))
-          OR (l.category <> 'personal' AND m.permission IS NOT NULL AND m.permission <> 'none')
+          OR (l.category <> 'personal' AND EXISTS (
+            SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.active
+              AND ${membershipActorMatchSql('m', '$1', '$2')}
+          ))
         )`,
       ];
 
       if (request.body.projectId) {
         params.push(request.body.projectId);
         where.push(
-          `EXISTS (SELECT 1 FROM fs_project_spaces ps WHERE ps.project_id = $${params.length} AND ps.location_id = n.location_id)`
+          `n.parent_id IN (
+            WITH RECURSIVE folders(id, location_id) AS (
+              SELECT root_node_id, location_id FROM fs_project_spaces
+              WHERE project_id = $${params.length} AND status = 'active'
+              UNION
+              SELECT f.id, f.location_id FROM fs_nodes f
+              JOIN folders p ON p.id = f.parent_id AND p.location_id = f.location_id
+              WHERE f.kind = 'folder' AND f.status = 'active'
+            ) SELECT id FROM folders
+          )`
         );
       }
       params.push(candidateLimit);
@@ -259,7 +272,6 @@ export function registerInternalCollaborationFileRoutes(
                 (SELECT v.id FROM fs_file_versions v WHERE v.node_id = n.id ORDER BY (v.version = n.version) DESC, v.version DESC LIMIT 1) AS latest_version_id
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id
-         LEFT JOIN fs_location_members m ON m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')}
          WHERE ${where.join(' AND ')}
          ORDER BY n.updated_at DESC
          LIMIT $${params.length}`,
@@ -335,7 +347,7 @@ export function registerInternalCollaborationFileRoutes(
       const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const items: ResolvedBusinessResource[] = await Promise.all(
         request.body.refs.map(async (ref) => {
-          if (!uuidRe.test(ref.id)) {
+          if (!uuidRe.test(ref.id) || (ref.versionId && !uuidRe.test(ref.versionId))) {
             return {
               ref,
               title: ref.label || `文件 ${ref.id.slice(0, 8)}`,

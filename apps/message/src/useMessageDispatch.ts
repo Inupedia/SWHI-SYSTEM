@@ -223,7 +223,15 @@ export function useMessageDispatch(params: {
     if (!targetConvId || !user || !canSend) return false;
     const snapshot = activeDraft;
     const bodyText = segmentsToPlainText(snapshot.segments).trim();
-    if (bodyText.length > 8000) {
+    if (snapshot.attachments.length > 20 || snapshot.segments.length > 100) {
+      notifyStatus(snapshot.attachments.length > 20 ? '每条消息最多附 20 个文件，请分批发送' : '引用过多，请分段发送');
+      return false;
+    }
+    if (extractMentionsFromSegments(snapshot.segments).length > 30) {
+      notifyStatus('每条消息最多引用 30 个不同对象，请分段发送');
+      return false;
+    }
+    if (bodyText.length > 8000 || snapshot.segments.some(s => s.kind === 'text' && s.text.length > 8000)) {
       notifyStatus('消息超过 8000 字，请精简或分段发送');
       return false;
     }

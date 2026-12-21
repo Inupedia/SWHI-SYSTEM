@@ -1,3 +1,4 @@
+import { AttachmentButton } from './AttachmentButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
   ConversationSummary,
@@ -9,17 +10,14 @@ import { Button, cn, IconButton, ScrollArea, SearchInput } from '@swhi/system-ui
 import {
   CheckSquare,
   Clock,
-  Expand,
   MessageSquare,
   X,
 } from '@swhi/system-ui/icons';
 import { resolveResources, type ConversationMemberItem } from './api';
 import {
   fileRefKey,
-  formatFileSize,
   formatMessageClock,
   formatMessageSummary,
-  getDocBadgeMeta,
 } from './chat-format';
 import { GroupMembersContent } from './GroupMembersDrawer';
 import type { FileCardMeta } from './useFileMetadataCache';
@@ -217,47 +215,13 @@ export function RightDetailPanel({
           <ScrollArea className="flex-1 px-3 py-2">
             {matchedFiles.length === 0 ? (
               <p className="py-10 text-center text-supporting text-muted-foreground">
-                {qLower ? '没有匹配的文件' : '本会话还没有文件'}
+                {qLower ? '没有匹配的文件' : '已加载的消息中没有文件'}
               </p>
             ) : (
               <div className="space-y-1.5">
                 {matchedFiles.map((item) => {
                   const key = fileRefKey(item.ref);
-                  const meta = fileMetaByKey[key];
-                  const displayName = meta?.name || `文件 ${item.ref.resourceId.slice(0, 8)}`;
-                  const doc = getDocBadgeMeta(meta?.extension || displayName);
-                  const sizeStr = formatFileSize(meta?.sizeBytes);
-                  const verStr =
-                    item.ref.revision.mode === 'pinned'
-                      ? meta?.version
-                        ? `固定 V${meta.version}`
-                        : '固定版本'
-                      : meta?.version
-                        ? `V${meta.version}`
-                        : '跟随最新';
-                  const sub = [item.sender, sizeStr, verStr].filter(Boolean).join(' · ');
-
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => onPreviewFile(item.ref)}
-                      className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted/70"
-                    >
-                      <span className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
-                        {doc.ext}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-supporting font-medium text-foreground">
-                          {displayName}
-                        </span>
-                        <span className="block truncate text-caption text-muted-foreground tabular">
-                          {sub}
-                        </span>
-                      </span>
-                      <Expand className="size-4 shrink-0 text-muted-foreground" />
-                    </button>
-                  );
+                  return <AttachmentButton key={key} file={item.ref} sender={item.sender} meta={fileMetaByKey[key]} onPreview={onPreviewFile} />;
                 })}
               </div>
             )}

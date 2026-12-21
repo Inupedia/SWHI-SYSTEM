@@ -136,7 +136,7 @@ export function extractMentionsFromSegments(
       map.set(buildBusinessResourceKey(seg.resource), seg.resource);
     }
   }
-  return Array.from(map.values()).slice(0, 30);
+  return Array.from(map.values());
 }
 
 export function fileRefKey(ref: FileRef): string {

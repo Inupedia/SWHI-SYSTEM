@@ -58,7 +58,7 @@ function inferPreviewRep(filename: string): 'office' | 'drawing' | 'worksheet' |
   return null;
 }
 
-function getFileApiConfig(config: PlatformApiConfig): { baseUrl: string; token: string } | null {
+export function getFileApiConfig(config: PlatformApiConfig): { baseUrl: string; token: string } | null {
   const baseUrl = config.fileApiInternalUrl?.trim().replace(/\/+$/, '');
   const token = config.fileApiProviderToken?.trim();
   if (!baseUrl || !token) return null;

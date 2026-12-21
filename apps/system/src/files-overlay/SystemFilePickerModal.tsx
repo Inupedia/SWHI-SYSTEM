@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { QuickFilePickRequest } from '../application-host/files-intent-router';
 import type { FileRef, ResolvedBusinessResource } from '@swhi/system-contracts';
 import {
   Button,
@@ -13,7 +14,7 @@ import {
   SearchInput,
   Spinner,
 } from '@swhi/system-ui';
-import { Check, ExternalLink, FileText, Upload } from '@swhi/system-ui/icons';
+import { Check, ExternalLink, FileText, Upload, X } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 
 function matchesAccept(name: string, mimeType: string | undefined, accept?: readonly string[]): boolean {
@@ -34,8 +35,14 @@ function matchesAccept(name: string, mimeType: string | undefined, accept?: read
 }
 
 export const SystemFilePickerModal: React.FC = () => {
-  const workspace = useWorkspace();
   const request = useWorkspaceSnapshot((s) => s.activeFilePickRequest);
+  return request ? <Picker key={request.intentSessionId} request={request} /> : null;
+};
+
+function Picker({ request }: { request: QuickFilePickRequest }) {
+  const workspace = useWorkspace();
+  const upload = useRef<AbortController | null>(null);
+  useEffect(() => () => upload.current?.abort(), []);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const [query, setQuery] = useState('');
@@ -44,7 +51,8 @@ export const SystemFilePickerModal: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pinVersion, setPinVersion] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selected, setSelected] = useState<ResolvedBusinessResource[]>([]);
+  const selectedIds = selected.map(item => item.ref.id);
 
   const loadFiles = useCallback(
     async (q: string, projectId?: string, signal?: AbortSignal) => {
@@ -63,26 +71,19 @@ export const SystemFilePickerModal: React.FC = () => {
           error?: { message?: string };
         } | null;
         if (!res.ok) throw new Error(data?.error?.message || '加载文件列表失败');
-        setItems(Array.isArray(data?.items) ? data.items : []);
+        if (!signal?.aborted) setItems(Array.isArray(data?.items) ? data.items : []);
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
           setError(err instanceof Error ? err.message : '加载文件列表失败');
         }
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       }
     },
     []
   );
 
   useEffect(() => {
-    if (!request) {
-      setQuery('');
-      setSelectedIds([]);
-      setPinVersion(false);
-      setError(null);
-      return;
-    }
     const ac = new AbortController();
     const timer = window.setTimeout(() => {
       void loadFiles(query, request.projectId, ac.signal);
@@ -93,22 +94,29 @@ export const SystemFilePickerModal: React.FC = () => {
     };
   }, [loadFiles, query, request]);
 
-  if (!request) return null;
-
   const visibleItems = items.filter((item) =>
     matchesAccept(item.title, item.mimeType, request.accept)
   );
 
-  const toggleItem = (id: string) => {
-    setSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (!request.multiple) return [id];
-      return [...prev, id].slice(0, 20);
-    });
+  const toggleItem = (item: ResolvedBusinessResource) => {
+    setError(null);
+    if (selectedIds.includes(item.ref.id)) {
+      setSelected(selected.filter(other => other.ref.id !== item.ref.id));
+    } else if (request.multiple && selected.length >= 20) {
+      setError('最多选择 20 个文件，请先移除部分文件');
+    } else {
+      setSelected(request.multiple ? [...selected, item] : [item]);
+    }
   };
 
   const handleUploadLocal = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    if (files.length > (request.multiple ? 10 : 1)) {
+      setError('所选文件过多，请分批上传');
+      return;
+    }
+    const ac = new AbortController();
+    upload.current = ac;
     setUploading(true);
     setError(null);
     const csrf = workspace.api.csrf.get();
@@ -125,13 +133,18 @@ export const SystemFilePickerModal: React.FC = () => {
           credentials: 'include',
           headers: csrf ? { 'x-csrf-token': csrf } : undefined,
           body: form,
+          signal: ac.signal,
         });
         const data = (await res.json().catch(() => null)) as {
           item?: { ref?: FileRef; versionId?: string | null };
           error?: { message?: string };
         } | null;
+        if (ac.signal.aborted) return;
         if (!res.ok || !data?.item?.ref) {
           throw new Error(data?.error?.message || `上传 ${file.name} 失败`);
+        }
+        if (pinVersion && !data.item.versionId && data.item.ref.revision.mode !== 'pinned') {
+          throw new Error(`${file.name} 已上传，未能固定版本，请从文件列表重新选择`);
         }
         const ref: FileRef =
           pinVersion && data.item.versionId
@@ -148,14 +161,18 @@ export const SystemFilePickerModal: React.FC = () => {
         workspace.closeQuickFilePicker();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '上传文件失败');
+      if (!ac.signal.aborted) setError(err instanceof Error ? err.message : '上传文件失败');
     } finally {
-      setUploading(false);
+      if (!ac.signal.aborted) setUploading(false);
     }
   };
 
   const handleConfirm = () => {
-    const selectedItems = visibleItems.filter((item) => selectedIds.includes(item.ref.id));
+    const selectedItems = selected;
+    if (pinVersion && selectedItems.some(item => !item.metadata?.versionId)) {
+      setError('部分文件没有可锁定的版本，请重新选择或取消锁定');
+      return;
+    }
     if (selectedItems.length === 0) return;
     const refs: FileRef[] = selectedItems.map((item) => {
       const meta = (item.metadata ?? {}) as Record<string, unknown>;
@@ -181,9 +198,9 @@ export const SystemFilePickerModal: React.FC = () => {
     >
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>选择或上传附件</DialogTitle>
+          <DialogTitle>添加附件</DialogTitle>
           <DialogDescription>
-            直接从企业文件选取，或上传本地文件到安全托管空间，无需离开当前窗口。
+            {request.projectId ? '从当前项目中选择，或上传本地文件。' : '从有权访问的文件中选择，或上传本地文件。'}
           </DialogDescription>
         </DialogHeader>
 
@@ -213,7 +230,7 @@ export const SystemFilePickerModal: React.FC = () => {
             type="button"
             size="sm"
             variant="outline"
-            disabled={uploading}
+            disabled={uploading || selected.length > 0}
             onClick={() => uploadInputRef.current?.click()}
           >
             <Upload className="mr-1.5 size-4" />
@@ -221,13 +238,24 @@ export const SystemFilePickerModal: React.FC = () => {
           </Button>
         </div>
 
+        {selected.length > 0 && (
+          <div className="flex gap-1.5 overflow-x-auto" aria-label="已选文件">
+            {selected.map(file => (
+              <button key={file.ref.id} type="button" aria-label={`移除 ${file.title}`}
+                onClick={() => toggleItem(file)}
+                className="flex max-w-48 shrink-0 items-center gap-2 rounded-md bg-primary/10 px-2 py-1 text-supporting text-primary dark:text-blue-200">
+                <span className="truncate">{file.title}</span><X className="size-3.5 shrink-0" />
+              </button>
+            ))}
+          </div>
+        )}
         {error ? (
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-supporting text-destructive">
             {error}
           </p>
         ) : null}
 
-        <ScrollArea className="h-72 rounded-xl border border-border bg-canvas/50 p-1.5">
+        <ScrollArea className="h-[min(36vh,288px)] rounded-xl border border-border bg-canvas/50 p-1.5">
           {loading ? (
             <div className="flex h-60 items-center justify-center gap-2 text-supporting text-muted-foreground">
               <Spinner />
@@ -245,8 +273,10 @@ export const SystemFilePickerModal: React.FC = () => {
                 return (
                   <button
                     key={item.ref.id}
+                    aria-pressed={selected}
+                    disabled={uploading}
                     type="button"
-                    onClick={() => toggleItem(item.ref.id)}
+                    onClick={() => toggleItem(item)}
                     className={cn(
                       'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors',
                       selected
@@ -264,7 +294,7 @@ export const SystemFilePickerModal: React.FC = () => {
                     >
                       {selected ? <Check className="size-3.5" /> : null}
                     </span>
-                    <FileText className="size-4 shrink-0 text-primary" />
+                    <FileText className="size-4 shrink-0 text-primary dark:text-blue-200" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-control font-medium text-foreground">
                         {item.title}
@@ -287,15 +317,17 @@ export const SystemFilePickerModal: React.FC = () => {
             <input
               type="checkbox"
               checked={pinVersion}
+              disabled={uploading}
               onChange={(e) => setPinVersion(e.target.checked)}
               className="rounded border-border"
             />
-            <span>锁定当前文件版本（防止后续覆盖）</span>
+            <span>固定当前版本</span>
           </label>
           <Button
             type="button"
             size="xs"
             variant="ghost"
+            disabled={uploading}
             onClick={() =>
               workspace.filesIntentRouter.escalatePickToFilesWorkspace(request.intentSessionId)
             }
@@ -317,10 +349,10 @@ export const SystemFilePickerModal: React.FC = () => {
             取消
           </Button>
           <Button type="button" disabled={selectedIds.length === 0 || uploading} onClick={handleConfirm}>
-            确定选择{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+            添加{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
-};
+}

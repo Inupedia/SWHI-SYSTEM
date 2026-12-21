@@ -30,8 +30,8 @@ export function InlineResourceToken({
     : isTask
       ? 'bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200'
       : inOwnBubble
-        ? 'bg-background text-primary shadow-soft'
-        : 'bg-primary/12 text-primary dark:bg-primary/25';
+        ? 'bg-background text-primary dark:text-blue-200 shadow-soft'
+        : 'bg-primary/12 text-primary dark:text-blue-200 dark:bg-primary/25';
 
   return (
     <button

@@ -14,6 +14,29 @@ const dummyActor = {
 };
 
 describe('CollaborationProviderRegistry (R02 / C01 / C02)', () => {
+  it('resolves a pinned file using the configured service and signed-in identity', async () => {
+    const ctx: ProviderContext = {
+      pool: {} as ProviderContext['pool'],
+      actor: { ...dummyActor, login: 'reader' },
+      isAdmin: false,
+      fileService: { baseUrl: 'https://files.test', token: 'test-token' },
+    };
+    const ref = { v: 1, type: 'file', provider: 'files.workspace', id: 'file1', versionId: 'v1' } as const;
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+      items: [{ ref, title: '记录.pdf', status: 'available', actions: [] }],
+    }));
+    try {
+      const result = await fileResourceProvider.resolve(ctx, [ref]);
+      expect(request).toHaveBeenCalledWith('https://files.test/api/v1/internal/collaboration/resolve', expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
+        body: JSON.stringify({ actor: ctx.actor, refs: [ref] }),
+      }));
+      expect(result.get(buildBusinessResourceKey(ref))?.title).toBe('记录.pdf');
+    } finally {
+      request.mockRestore();
+    }
+  });
+
   it('fans out search across matching providers, reports partial failures, logs errors, and deduplicates keys', async () => {
     const errors: Array<{ providerId: string; op: string }> = [];
     const ctx: ProviderContext = {

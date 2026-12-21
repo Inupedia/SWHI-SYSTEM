@@ -305,16 +305,33 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       ]
     );
 
+    useEffect(() => {
+      const ed = editorRef.current;
+      if (!ed) return;
+      const replaceArmed = (event: InputEvent) => {
+        const token = armedTokenRef.current;
+        if (!token || !ed.contains(token) || !event.inputType.startsWith('insert')) return;
+        // WebKit can discard the pending insertion if its target was just removed.
+        if (event.cancelable && event.inputType === 'insertText' && event.data) {
+          event.preventDefault();
+          insertNodeAtRange(event.data);
+          refreshMentionState();
+        } else {
+          removeTokenEl(token);
+        }
+      };
+      ed.addEventListener('beforeinput', replaceArmed);
+      return () => ed.removeEventListener('beforeinput', replaceArmed);
+    }, [insertNodeAtRange, refreshMentionState, removeTokenEl]);
+
     // Keep caret range and @ mention state in sync whenever user moves cursor
     useEffect(() => {
       const handleSelectionChange = () => {
         const r = getEditorRange();
         if (!r) return;
         lastRangeRef.current = r.cloneRange();
-        if (r.collapsed) {
-          disarmToken();
-          refreshMentionState();
-        }
+        disarmToken();
+        if (r.collapsed || activePopoverRef.current?.kind === 'mention') refreshMentionState();
       };
       document.addEventListener('selectionchange', handleSelectionChange);
       return () => document.removeEventListener('selectionchange', handleSelectionChange);
@@ -394,16 +411,6 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
             composingRef.current = false;
             emitChange();
             refreshMentionState();
-          }}
-          onBeforeInput={(e) => {
-            const nativeEv = e.nativeEvent as InputEvent;
-            if (
-              armedTokenRef.current &&
-              editorRef.current?.contains(armedTokenRef.current) &&
-              nativeEv.inputType?.startsWith('insert')
-            ) {
-              removeTokenEl(armedTokenRef.current);
-            }
           }}
           onInput={() => {
             if (composingRef.current) return;

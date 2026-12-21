@@ -27,7 +27,7 @@ export function createTokenElement(
       ? 'bg-amber-500/18 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200'
       : isTask
         ? 'bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200'
-        : 'bg-primary/12 text-primary dark:bg-primary/25',
+        : 'bg-primary/12 text-primary dark:text-blue-200 dark:bg-primary/25',
     animate && 'msg-anim-popin'
   );
 

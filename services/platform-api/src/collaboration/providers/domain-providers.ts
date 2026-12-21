@@ -24,14 +24,15 @@ async function fetchRemoteProviderItems(
   envUrlKey: string,
   envTokenKeys: string | readonly string[],
   path: string,
-  payload: unknown
+  payload: unknown,
+  service?: ProviderContext['fileService']
 ): Promise<ResolvedBusinessResource[] | null> {
-  const baseUrl = process.env[envUrlKey]?.trim().replace(/\/+$/, '');
+  const baseUrl = service?.baseUrl ?? process.env[envUrlKey]?.trim().replace(/\/+$/, '');
   if (!baseUrl) return null;
   const keyList = Array.isArray(envTokenKeys) ? envTokenKeys : [envTokenKeys];
-  const token = keyList.map((k) => process.env[k]?.trim()).find(Boolean);
+  const token = service?.token ?? keyList.map((k) => process.env[k]?.trim()).find(Boolean);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1_500);
+  const timer = setTimeout(() => controller.abort(), service ? 5000 : 1500);
   try {
     const res = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
@@ -238,9 +239,9 @@ export const fileResourceProvider: CollaborationResourceProvider = {
       'FILE_API_INTERNAL_URL',
       ['FILE_API_PROVIDER_TOKEN', 'FILES_PROVIDER_TOKEN'],
       '/api/v1/internal/collaboration/search',
-      { actor: ctx.actor, query: query.query, projectId: query.projectId, limit }
+      { actor: ctx.actor, query: query.query, projectId: query.projectId, limit }, ctx.fileService
     );
-    if (remote && remote.length > 0) return remote.slice(0, limit);
+    if (remote) return remote.slice(0, limit);
     return searchRelationsByTypes(
       ctx,
       ['file', 'drawing', 'submission'],
@@ -255,7 +256,7 @@ export const fileResourceProvider: CollaborationResourceProvider = {
       'FILE_API_INTERNAL_URL',
       ['FILE_API_PROVIDER_TOKEN', 'FILES_PROVIDER_TOKEN'],
       '/api/v1/internal/collaboration/resolve',
-      { actor: ctx.actor, refs }
+      { actor: ctx.actor, refs }, ctx.fileService
     );
     if (remote) {
       return new Map(remote.map((item) => [buildBusinessResourceKey(item.ref), item]));

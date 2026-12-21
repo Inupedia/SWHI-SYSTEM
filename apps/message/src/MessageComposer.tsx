@@ -1,3 +1,4 @@
+import { AttachmentButton } from './AttachmentButton';
 import React from 'react';
 import type {
   BusinessResourceRef,
@@ -17,7 +18,7 @@ import {
   X,
 } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
-import { fileRefKey, formatFileSize, formatMessageSummary, getDocBadgeMeta } from './chat-format';
+import { fileRefKey, formatMessageSummary } from './chat-format';
 import {
   computeFloatingCoords,
   toAnchorBox,
@@ -86,7 +87,7 @@ export function MessageComposer({
     : null;
 
   return (
-    <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-10">
+    <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
       {showScrollToLatest || unseenBelowCount > 0 ? (
         <button
           type="button"
@@ -100,7 +101,7 @@ export function MessageComposer({
 
       <div
         className={cn(
-          'relative rounded-[19px] border border-border bg-card shadow-soft transition-all',
+          'relative rounded-2xl border border-border bg-card transition-colors',
           'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',
           disabled && 'opacity-60'
         )}
@@ -129,41 +130,9 @@ export function MessageComposer({
           <div className="flex gap-2 overflow-x-auto px-3 pt-2.5">
             {attachments.map((att) => {
               const key = fileRefKey(att);
-              const meta = fileMetaByKey[key];
-              const displayName = meta?.name || `文件 ${att.resourceId.slice(0, 8)}`;
-              const doc = getDocBadgeMeta(meta?.extension || displayName);
-              const sizeStr = formatFileSize(meta?.sizeBytes);
-              const verLabel =
-                att.revision.mode === 'pinned'
-                  ? meta?.version
-                    ? `固定 V${meta.version}`
-                    : `固定版本 ${att.revision.versionId.slice(0, 6)}`
-                  : meta?.version
-                    ? `V${meta.version} · 跟随最新`
-                    : '跟随最新';
-              const subLine = [sizeStr, verLabel].filter(Boolean).join(' · ');
               return (
-                <div
-                  key={key}
-                  className="flex w-64 shrink-0 items-center gap-2.5 rounded-xl bg-muted/70 px-2.5 py-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onPreviewAttachment(att)}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                  >
-                    <span className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
-                      {doc.ext}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-supporting font-medium text-foreground">
-                        {displayName}
-                      </span>
-                      <span className="block truncate text-caption text-muted-foreground tabular">
-                        {subLine}
-                      </span>
-                    </span>
-                  </button>
+                <div key={key} className="flex w-64 shrink-0 items-center gap-1 rounded-xl bg-muted/70 pr-2">
+                  <AttachmentButton draft file={att} meta={fileMetaByKey[key]} onPreview={onPreviewAttachment} />
                   <IconButton
                     size="xs"
                     variant="ghost"
@@ -290,7 +259,7 @@ export function MessageComposer({
           <div className="flex-1" />
 
           <span className="mr-2 hidden text-caption text-muted-foreground sm:inline">
-            Enter 发送
+            Shift + Enter 换行
           </span>
           <Button
             type="button"

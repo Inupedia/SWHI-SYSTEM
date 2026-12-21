@@ -192,7 +192,6 @@ export function App() {
         testId="message-app-root"
         scrollStage={false}
         appTitle="即时通讯"
-        appSubtitle="实时协作消息"
         appIcon={<MessageSquare size={18} strokeWidth={2} aria-hidden="true" />}
         sidebarWidth="wide"
         sidebarLabel="会话列表"

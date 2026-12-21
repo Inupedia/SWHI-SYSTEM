@@ -7,6 +7,7 @@ import type { Pool } from 'pg';
 import {
   CollaborationProviderRegistry,
   type ProviderSearchOutcome,
+  type ProviderContext,
   type ResourceSearchActor,
 } from './provider-registry.js';
 import {
@@ -44,6 +45,7 @@ export async function searchUnifiedResourcesWithStatus(
   actor: ResourceSearchActor,
   options?: {
     registry?: CollaborationProviderRegistry;
+    fileService?: ProviderContext['fileService'];
     onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
   }
 ): Promise<ProviderSearchOutcome> {
@@ -54,6 +56,7 @@ export async function searchUnifiedResourcesWithStatus(
       actor,
       isAdmin: actor.roles.includes('platform_admin'),
       onProviderError: options?.onProviderError,
+      fileService: options?.fileService,
     },
     query
   );
@@ -63,9 +66,10 @@ export async function searchUnifiedResources(
   pool: Pool,
   query: BusinessResourceSearchQuery,
   actor: ResourceSearchActor,
-  registry: CollaborationProviderRegistry = defaultCollaborationRegistry
+  registry: CollaborationProviderRegistry = defaultCollaborationRegistry,
+  fileService?: ProviderContext['fileService']
 ): Promise<ResolvedBusinessResource[]> {
-  const outcome = await searchUnifiedResourcesWithStatus(pool, query, actor, { registry });
+  const outcome = await searchUnifiedResourcesWithStatus(pool, query, actor, { registry, fileService });
   return outcome.items;
 }
 
@@ -75,6 +79,7 @@ export async function resolveUnifiedResources(
   actor: ResourceSearchActor,
   options?: {
     registry?: CollaborationProviderRegistry;
+    fileService?: ProviderContext['fileService'];
     onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
   }
 ): Promise<ResolvedBusinessResource[]> {
@@ -85,6 +90,7 @@ export async function resolveUnifiedResources(
       actor,
       isAdmin: actor.roles.includes('platform_admin'),
       onProviderError: options?.onProviderError,
+      fileService: options?.fileService,
     },
     refs
   );

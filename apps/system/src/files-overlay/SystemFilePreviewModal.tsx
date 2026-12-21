@@ -12,12 +12,11 @@ import {
 } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 
+import { PdfQuickView } from './PdfQuickView';
+import { parseWorkbook, previewRows, type Workbook } from './worksheet';
+
 interface ResolvedSystemFileItem extends FileAttachmentItem {
   previewRepresentation?: 'office' | 'drawing' | 'worksheet' | null;
-}
-
-interface WorksheetData {
-  sheets: Array<{ name: string; rows: string[][] }>;
 }
 
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp']);
@@ -51,29 +50,23 @@ function buildPreviewUrl(ref: FileRef, rep: 'office' | 'drawing' | 'worksheet'):
 }
 
 export const SystemFilePreviewModal: React.FC = () => {
-  const workspace = useWorkspace();
   const previewRef = useWorkspaceSnapshot((s) => s.activeFilePreviewRef);
+  return previewRef ? <Preview key={buildContentUrl(previewRef)} previewRef={previewRef} /> : null;
+};
 
-  const [loading, setLoading] = useState(false);
+function Preview({ previewRef }: { previewRef: FileRef }) {
+  const workspace = useWorkspace();
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [item, setItem] = useState<ResolvedSystemFileItem | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
-  const [worksheet, setWorksheet] = useState<WorksheetData | null>(null);
+  const [worksheet, setWorksheet] = useState<Workbook | null>(null);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [sheetFallbackPdf, setSheetFallbackPdf] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
-    if (!previewRef) {
-      setItem(null);
-      setError(null);
-      setTextContent(null);
-      setWorksheet(null);
-      setSheetFallbackPdf(false);
-      setZoom(1);
-      return;
-    }
-
     const ac = new AbortController();
     setLoading(true);
     setError(null);
@@ -107,22 +100,25 @@ export const SystemFilePreviewModal: React.FC = () => {
         if (ac.signal.aborted) return;
         setItem(resolved);
 
-        if (resolved.status !== 'available') return;
+        if (resolved.status !== 'available' || !resolved.actions?.includes('preview')) return;
         const ext = (resolved.extension || resolved.name.split('.').pop() || '').toLowerCase();
         if (TEXT_EXTS.has(ext) && (resolved.sizeBytes ?? 0) <= 2 * 1024 * 1024) {
           const textRes = await fetch(buildContentUrl(previewRef), {
             credentials: 'include',
             signal: ac.signal,
           });
-          if (textRes.ok) setTextContent(await textRes.text());
+          if (!textRes.ok) throw new Error('无法读取文件内容，请检查文件权限或重试');
+          const text = await textRes.text();
+          if (!ac.signal.aborted) setTextContent(text);
         } else if (resolved.previewRepresentation === 'worksheet') {
           const wsRes = await fetch(buildPreviewUrl(previewRef, 'worksheet'), {
             credentials: 'include',
             signal: ac.signal,
           });
           if (wsRes.ok) {
-            const parsed = (await wsRes.json().catch(() => null)) as WorksheetData | null;
-            if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+            const parsed = parseWorkbook(await wsRes.json().catch(() => null));
+            if (ac.signal.aborted) return;
+            if (parsed) {
               setWorksheet(parsed);
             } else {
               setSheetFallbackPdf(true);
@@ -142,9 +138,7 @@ export const SystemFilePreviewModal: React.FC = () => {
       });
 
     return () => ac.abort();
-  }, [previewRef, workspace.api.csrf]);
-
-  if (!previewRef) return null;
+  }, [previewRef, workspace.api.csrf, retry]);
 
   const ext = (item?.extension || item?.name?.split('.').pop() || '').toLowerCase();
   const isPdf = ext === 'pdf' || item?.mimeType === 'application/pdf';
@@ -155,6 +149,7 @@ export const SystemFilePreviewModal: React.FC = () => {
     item?.previewRepresentation === 'office' ||
     (item?.previewRepresentation === 'worksheet' && sheetFallbackPdf);
 
+  const sheet = worksheet?.sheets[activeSheetIdx];
   const versionTag =
     previewRef.revision.mode === 'pinned'
       ? item?.version
@@ -165,9 +160,12 @@ export const SystemFilePreviewModal: React.FC = () => {
         : '跟随最新';
 
   const handleOpenInFiles = () => {
-    const target = previewRef;
-    workspace.closeQuickFilePreview();
-    workspace.filesIntentRouter.openReference('open', target);
+    try {
+      workspace.filesIntentRouter.openReference('open', previewRef);
+      workspace.closeQuickFilePreview();
+    } catch {
+      setError('无法打开文件应用，请检查应用是否可用');
+    }
   };
 
   return (
@@ -194,7 +192,7 @@ export const SystemFilePreviewModal: React.FC = () => {
           </p>
         </div>
 
-        {isImage ? (
+        {!error && item?.actions?.includes('preview') && (isImage || isPdf || isOfficePdf) ? (
           <div className="flex items-center gap-1 rounded-lg border border-border px-1 py-0.5">
             <IconButton
               size="xs"
@@ -253,21 +251,21 @@ export const SystemFilePreviewModal: React.FC = () => {
         {loading ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
             <Spinner />
-            <p className="text-supporting">正在通过文件预览服务加载…</p>
+            <p className="text-supporting">正在打开文件…</p>
           </div>
         ) : error ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <AlertCircle className="size-8 text-destructive" />
             <p className="text-control font-medium text-foreground">{error}</p>
-            <Button size="sm" variant="outline" onClick={handleOpenInFiles}>
-              在「文件」应用中查看
+            <Button size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>
+              重试
             </Button>
           </div>
-        ) : item && item.status !== 'available' ? (
+        ) : item && (item.status !== 'available' || !item.actions?.includes('preview')) ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <AlertCircle className="size-8 text-destructive" />
             <p className="text-control font-medium text-foreground">
-              {item.unavailableReason === 'FORBIDDEN'
+              {item.status === 'available' || item.unavailableReason === 'FORBIDDEN'
                 ? '您当前无权预览该文件'
                 : item.unavailableReason === 'VERSION_GONE'
                   ? '该固定版本已失效或被清理'
@@ -277,19 +275,14 @@ export const SystemFilePreviewModal: React.FC = () => {
               {item.name} · {versionTag}
             </p>
           </div>
-        ) : isPdf ? (
-          <iframe
-            title={item?.name || 'PDF 预览'}
-            src={buildContentUrl(previewRef)}
-            className="h-full w-full border-0 bg-background"
+        ) : isPdf || isOfficePdf ? (
+          <PdfQuickView
+            key={buildContentUrl(previewRef)}
+            url={isPdf ? buildContentUrl(previewRef) : buildPreviewUrl(previewRef, 'office')}
+            zoom={zoom}
+            onError={setError}
           />
-        ) : isOfficePdf ? (
-          <iframe
-            title={item?.name || '文档预览'}
-            src={buildPreviewUrl(previewRef, 'office')}
-            className="h-full w-full border-0 bg-background"
-          />
-        ) : worksheet ? (
+        ) : worksheet && sheet ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-3 py-1.5">
               {worksheet.sheets.map((sheet, idx) => (
@@ -308,10 +301,13 @@ export const SystemFilePreviewModal: React.FC = () => {
                 </button>
               ))}
             </div>
+            {(worksheet.truncated || sheet.rowCount > 300 || sheet.columnCount > 40) && (
+              <p className="px-4 py-2 text-caption text-muted-foreground">仅显示部分数据，完整内容请在「文件」中查看</p>
+            )}
             <div className="flex-1 overflow-auto p-3">
               <table className="w-full border-collapse text-supporting">
                 <tbody>
-                  {(worksheet.sheets[activeSheetIdx]?.rows ?? []).slice(0, 300).map((row, rIdx) => (
+                  {previewRows(sheet).map((row, rIdx) => (
                     <tr key={rIdx} className={rIdx === 0 ? 'bg-muted/70 font-semibold' : ''}>
                       {row.map((cell, cIdx) => (
                         <td
@@ -328,12 +324,13 @@ export const SystemFilePreviewModal: React.FC = () => {
             </div>
           </div>
         ) : isImage ? (
-          <div className="flex flex-1 items-center justify-center overflow-auto p-6">
+          <div className="min-h-0 flex-1 overflow-auto p-6">
             <img
               src={buildContentUrl(previewRef)}
+              onError={() => setError('图片无法加载，请重试或下载原文件')}
               alt={item?.name || '图片预览'}
-              style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-              className="max-h-full max-w-full rounded-lg object-contain shadow-soft transition-transform"
+              style={{ maxWidth: zoom * 100 + '%', maxHeight: zoom * 100 + '%', width: zoom > 1 ? zoom * 100 + '%' : undefined }}
+              className="mx-auto block rounded-lg object-contain"
             />
           </div>
         ) : textContent !== null ? (
@@ -342,11 +339,11 @@ export const SystemFilePreviewModal: React.FC = () => {
           </pre>
         ) : isAudio ? (
           <div className="flex flex-1 items-center justify-center p-8">
-            <audio controls src={buildContentUrl(previewRef)} className="w-full max-w-md" />
+            <audio controls onError={() => setError('无法播放此格式，请下载原文件')} src={buildContentUrl(previewRef)} className="w-full max-w-md" />
           </div>
         ) : isVideo ? (
           <div className="flex flex-1 items-center justify-center bg-black p-4">
-            <video controls src={buildContentUrl(previewRef)} className="max-h-full max-w-full" />
+            <video controls onError={() => setError('无法播放此格式，请下载原文件')} src={buildContentUrl(previewRef)} className="max-h-full max-w-full" />
           </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
@@ -385,4 +382,4 @@ export const SystemFilePreviewModal: React.FC = () => {
       </div>
     </PreviewModal>
   );
-};
+}
