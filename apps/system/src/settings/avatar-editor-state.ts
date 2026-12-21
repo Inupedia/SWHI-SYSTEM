@@ -3,6 +3,7 @@ import {
   isSameAvatarSpec,
   type PineconeAvatarSpec,
   type UserAvatarSpec,
+  type WaterlineAvatarSpec,
 } from '@swhi/system-contracts';
 
 export interface AvatarEditorHistoryState {
@@ -11,6 +12,7 @@ export interface AvatarEditorHistoryState {
   future: UserAvatarSpec[];
   /** Remembers the last Pinecone draft so switching Monogram -> Pinecone restores user's edits. */
   lastPinecone: PineconeAvatarSpec;
+  lastWaterline: WaterlineAvatarSpec;
 }
 
 const MAX_HISTORY = 40;
@@ -26,6 +28,7 @@ export function createInitialAvatarEditorState(
     present,
     future: [],
     lastPinecone,
+    lastWaterline: present.kind === 'waterline' ? present : { kind: 'waterline', version: 1, portrait: 'current' },
   };
 }
 
@@ -41,6 +44,7 @@ export function pushAvatarDraft(
     past,
     present: next,
     future: [],
+    lastWaterline: next.kind === 'waterline' ? next : state.lastWaterline,
     lastPinecone: next.kind === 'pinecone' ? next : state.lastPinecone,
   };
 }
@@ -50,6 +54,7 @@ export function switchAvatarMode(
   mode: UserAvatarSpec['kind']
 ): AvatarEditorHistoryState {
   if (state.present.kind === mode) return state;
+  if (mode === 'waterline') return pushAvatarDraft(state, state.lastWaterline);
   const next: UserAvatarSpec =
     mode === 'monogram' ? { kind: 'monogram' } : { ...state.lastPinecone };
   return pushAvatarDraft(state, next);
@@ -76,6 +81,7 @@ export function undoAvatarDraft(state: AvatarEditorHistoryState): AvatarEditorHi
     past: state.past.slice(0, -1),
     present: previous,
     future: [state.present, ...state.future].slice(0, MAX_HISTORY),
+    lastWaterline: previous.kind === 'waterline' ? previous : state.lastWaterline,
     lastPinecone: previous.kind === 'pinecone' ? previous : state.lastPinecone,
   };
 }
@@ -87,6 +93,7 @@ export function redoAvatarDraft(state: AvatarEditorHistoryState): AvatarEditorHi
     past: [...state.past, state.present].slice(-MAX_HISTORY),
     present: next,
     future: state.future.slice(1),
+    lastWaterline: next.kind === 'waterline' ? next : state.lastWaterline,
     lastPinecone: next.kind === 'pinecone' ? next : state.lastPinecone,
   };
 }

@@ -13,6 +13,17 @@ import {
 import { AccountSettingsTab } from './AccountSettingsTab';
 
 describe('Avatar editor history state & AccountSettingsTab avatar integration', () => {
+  it('restores the selected Waterline portrait across editing modes and history', () => {
+    const saved = { kind: 'waterline', version: 1, portrait: 'spring' } as const;
+    let state = createInitialAvatarEditorState(saved);
+    state = pushAvatarDraft(state, { ...saved, portrait: 'tide' });
+    expect(undoAvatarDraft(state).present).toEqual(saved);
+    state = redoAvatarDraft(undoAvatarDraft(state));
+    state = switchAvatarMode(state, 'pinecone');
+    state = switchAvatarMode(state, 'monogram');
+    expect(switchAvatarMode(state, 'waterline').present).toEqual({ ...saved, portrait: 'tide' });
+  });
+
   it('supports undo, redo, field updates, and remembers Pinecone draft across mode toggles', () => {
     let state = createInitialAvatarEditorState(null);
     expect(state.present).toEqual({ kind: 'monogram' });

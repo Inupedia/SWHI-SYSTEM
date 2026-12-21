@@ -76,7 +76,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
 
   const user = session?.user ?? null;
   const userHandle = user?.enterpriseLogin ?? user?.login ?? '';
-  const avatarKindLabel = user?.avatar?.kind === 'pinecone' ? '虚拟形象' : '姓名头像';
+  const avatarKindLabel = user?.avatar?.kind === 'waterline' ? '水脉系列' : user?.avatar?.kind === 'pinecone' ? '虚拟形象' : '姓名头像';
 
   return (
     <div className="space-y-4">

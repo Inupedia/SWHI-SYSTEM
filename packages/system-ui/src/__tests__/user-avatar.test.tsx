@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PINECONE_AVATAR } from '@swhi/system-contracts';
+import { DEFAULT_PINECONE_AVATAR, parseUserAvatarSpec, WATERLINE_PORTRAITS } from '@swhi/system-contracts';
 import {
   AppShellIdentityFooter,
   AvatarGroup,
@@ -13,6 +13,19 @@ import {
 } from '../index';
 
 describe('UserAvatar & Pinecone avatar helpers', () => {
+  it('renders each validated Waterline portrait at a distinct position', () => {
+    const positions = WATERLINE_PORTRAITS.map((portrait) => {
+      const avatar = parseUserAvatarSpec({ kind: 'waterline', version: 1, portrait });
+      const html = renderToStaticMarkup(<UserAvatar avatar={avatar} displayName="林川" size="2xs" />);
+      expect(html).toContain('data-avatar-kind="waterline"');
+      expect(html).toContain('林川的头像');
+      expect(html).toContain('background-position:');
+      return html.split('background-position:')[1]?.split('"')[0];
+    });
+    expect(new Set(positions).size).toBe(8);
+    expect(parseUserAvatarSpec({ kind: 'waterline', version: 1, portrait: 'unknown' })).toBeNull();
+  });
+
   it('derives crisp non-wrapping monograms and deterministic tone classes', () => {
     expect(getAvatarMonogram('林知夏')).toBe('林');
     expect(getAvatarMonogram('Alice Chen')).toBe('AC');

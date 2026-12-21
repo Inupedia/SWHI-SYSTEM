@@ -1,7 +1,26 @@
 import * as React from 'react';
-import type { UserAvatarSpec } from '@swhi/system-contracts';
+import type { UserAvatarSpec, WaterlineAvatarSpec } from '@swhi/system-contracts';
 import { cn } from '../lib/cn';
 import { getPineconeAvatarDataUrl } from '../lib/pinecone-avatar';
+
+// Centers in the original 1536 × 1024 proof. Keep a small inset inside each printed circle.
+const portraitCenters: Record<WaterlineAvatarSpec['portrait'], [number, number]> = {
+  current: [216, 249], spring: [584, 249], summit: [936, 249], sunset: [1316, 249],
+  survey: [216, 634], iris: [584, 634], forest: [936, 634], tide: [1316, 634],
+};
+const waterlineSheet = new URL('./waterline-v1.png', import.meta.url).href;
+
+function portraitStyle(portrait: WaterlineAvatarSpec['portrait']): React.CSSProperties {
+  const [x, y] = portraitCenters[portrait];
+  const diameter = 340;
+  const width = 1536;
+  const height = 1024;
+  return {
+    backgroundImage: `url("${waterlineSheet}")`,
+    backgroundSize: `${100 * width / diameter}% ${100 * height / diameter}%`,
+    backgroundPosition: `${100 * (x - diameter / 2) / (width - diameter)}% ${100 * (y - diameter / 2) / (height - diameter)}%`,
+  };
+}
 
 const AVATAR_TONES = [
   'bg-primary/14 text-primary',
@@ -67,7 +86,7 @@ const PRESENCE_TONES: Record<UserAvatarPresence, string> = {
 };
 
 export interface UserAvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
-  /** Persisted user avatar specification (Pinecone virtual avatar or monogram). */
+  /** Persisted user avatar specification (Waterline, Pinecone or monogram). */
   avatar?: UserAvatarSpec | null;
   /** User display name used for alt text and monogram fallback. */
   displayName?: string | null;
@@ -103,7 +122,7 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
   ) => {
     const label = (displayName ?? '').trim();
     const shapeClass = shape === 'rounded' ? 'rounded-xl' : 'rounded-full';
-    const isPinecone = avatar?.kind === 'pinecone';
+    const waterline = avatar?.kind === 'waterline' ? avatar : null;
     const pineconeSrc = React.useMemo(
       () => (avatar?.kind === 'pinecone' ? getPineconeAvatarDataUrl(avatar) : null),
       [avatar]
@@ -115,7 +134,7 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
       <span
         ref={ref}
         data-slot="user-avatar"
-        data-avatar-kind={isPinecone ? 'pinecone' : 'monogram'}
+        data-avatar-kind={avatar?.kind ?? 'monogram'}
         aria-hidden={decorative ? true : undefined}
         className={cn(
           'relative inline-flex shrink-0 select-none items-center justify-center align-middle',
@@ -129,12 +148,19 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
           className={cn(
             'grid size-full place-items-center overflow-hidden font-semibold leading-none',
             shapeClass,
-            isPinecone
+            waterline || pineconeSrc
               ? 'bg-muted/40 ring-1 ring-inset ring-foreground/10 dark:ring-white/15'
               : toneClass
           )}
         >
-          {pineconeSrc ? (
+          {waterline ? (
+            <span
+              role="img"
+              aria-label={label ? `${label}的头像` : '用户头像'}
+              className="size-full rounded-full"
+              style={portraitStyle(waterline.portrait)}
+            />
+          ) : pineconeSrc ? (
             <img
               src={pineconeSrc}
               alt={decorative ? '' : label ? `${label}的头像` : '用户头像'}
@@ -142,7 +168,7 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
               className="size-full object-cover"
             />
           ) : (
-            <span aria-hidden={decorative ? undefined : true}>{getAvatarMonogram(label)}</span>
+            <span role="img" aria-label={label || '用户头像'}>{getAvatarMonogram(label)}</span>
           )}
         </span>
         {presence && (

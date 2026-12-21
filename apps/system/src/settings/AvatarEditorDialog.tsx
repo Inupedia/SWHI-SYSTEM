@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   isSameAvatarSpec,
+  WATERLINE_PORTRAITS,
+  type WaterlineAvatarSpec,
   type PineconeAvatarSpec,
   type UserAvatarSpec,
 } from '@swhi/system-contracts';
@@ -31,7 +33,13 @@ import {
 } from './avatar-editor-state';
 import { AvatarStudioGrids, type AvatarStudioTab } from './AvatarStudioGrids';
 
+const portraitNames: Record<WaterlineAvatarSpec['portrait'], string> = {
+  current: '清流', spring: '探源', summit: '远峰', sunset: '晚霞',
+  survey: '踏川', iris: '紫汀', forest: '青林', tide: '听潮',
+};
+
 const MODE_OPTIONS = [
+  { value: 'waterline' as const, label: '水脉系列' },
   { value: 'pinecone' as const, label: '虚拟形象' },
   { value: 'monogram' as const, label: '姓名头像' },
 ];
@@ -72,8 +80,11 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const wasOpen = React.useRef(false);
   useEffect(() => {
-    if (open) {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (opening) {
       setHistory(createInitialAvatarEditorState(currentAvatar));
       setStudioTab(currentAvatar?.kind === 'pinecone' ? 'hair' : 'presets');
       setError(null);
@@ -98,6 +109,12 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
 
   const handleRandomize = useCallback(() => {
     setHistory((prev) => {
+      if (prev.present.kind === 'waterline') {
+        const current = WATERLINE_PORTRAITS.indexOf(prev.present.portrait);
+        const count = WATERLINE_PORTRAITS.length;
+        const index = (current + 1 + Math.floor(Math.random() * (count - 1))) % count;
+        return pushAvatarDraft(prev, { ...prev.present, portrait: WATERLINE_PORTRAITS[index]! });
+      }
       const seedSpec = prev.present.kind === 'pinecone' ? prev.present : prev.lastPinecone;
       return pushAvatarDraft(prev, generateRandomPineconeAvatar(seedSpec));
     });
@@ -109,7 +126,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
   }, [currentAvatar]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || saving) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
@@ -123,9 +140,10 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, handleUndo, handleRedo]);
+  }, [open, saving, handleUndo, handleRedo]);
 
   const summaryText = useMemo(() => {
+    if (draft.kind === 'waterline') return `水脉 · ${portraitNames[draft.portrait]}`;
     if (draft.kind === 'monogram') {
       return '姓名缩写 · 自动配色';
     }
@@ -153,25 +171,26 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
         data-testid="avatar-editor-dialog"
         className="flex max-h-[88dvh] w-[min(94vw,49rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:p-0"
       >
-        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-4 border-b border-border/80 bg-card px-5 py-3.5 pr-14 text-left">
+        <DialogHeader className="flex shrink-0 flex-col items-center justify-between gap-2 sm:flex-row sm:gap-4 border-b border-border/80 bg-card px-5 py-3.5 pr-14 text-left">
           <div className="min-w-0">
             <DialogTitle className="text-detail-title font-semibold text-foreground">
               自定义头像
             </DialogTitle>
             <DialogDescription className="sr-only">
-              搭配虚拟形象或切换为姓名头像，保存后自动同步至系统与全部已授权应用。
+              选择水脉系列、搭配虚拟形象或切换为姓名头像，保存后自动同步至系统与全部已授权应用。
             </DialogDescription>
           </div>
           <SegmentedControl<UserAvatarSpec['kind']>
             size="sm"
             ariaLabel="头像模式"
+
             value={draft.kind}
-            onValueChange={(mode) => setHistory((prev) => switchAvatarMode(prev, mode))}
+            onValueChange={(mode) => !saving && setHistory((prev) => switchAvatarMode(prev, mode))}
             options={MODE_OPTIONS}
           />
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:h-[456px] md:flex-none md:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:h-[456px] md:flex-initial md:flex-row">
           <aside className="flex shrink-0 flex-col items-center justify-between gap-4 border-b border-border/80 bg-sidebar/80 px-5 py-5 md:w-[248px] md:border-b-0 md:border-r">
             <div className="flex flex-col items-center text-center">
               <div className="relative rounded-full bg-card p-1 shadow-float ring-1 ring-border/75">
@@ -180,14 +199,14 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                   avatar={draft}
                   displayName={displayName}
                   seed={userSeed}
-                  className="size-36 text-display"
+                  className="size-20 text-display md:size-36"
                 />
               </div>
               <div className="mt-3.5 text-body font-semibold text-foreground">{displayName}</div>
               <div className="mt-0.5 text-caption text-muted-foreground">{summaryText}</div>
             </div>
 
-            <div className="w-full rounded-xl border border-border/75 bg-card/85 px-3 py-2.5">
+            <div className="hidden w-full rounded-xl border border-border/75 md:block bg-card/85 px-3 py-2.5">
               <div className="mb-2 text-center text-caption text-muted-foreground">多尺寸效果</div>
               <div className="flex items-end justify-around gap-2">
                 <div className="flex flex-col items-center gap-1">
@@ -195,7 +214,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                   <span className="text-caption text-muted-foreground">侧栏</span>
                 </div>
                 <div className="flex flex-col items-center gap-1">
-                  <UserAvatar avatar={draft} displayName={displayName} seed={userSeed} size="sm" decorative />
+                  <UserAvatar avatar={draft} displayName={displayName} seed={userSeed} size="lg" decorative />
                   <span className="text-caption text-muted-foreground">消息</span>
                 </div>
                 <div className="flex flex-col items-center gap-1">
@@ -217,7 +236,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={draft.kind !== 'pinecone'}
+                disabled={draft.kind === 'monogram' || saving}
                 onClick={handleRandomize}
                 data-testid="avatar-randomize-btn"
                 className="flex-1 gap-1.5"
@@ -262,7 +281,32 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
           </aside>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
-            {draft.kind === 'pinecone' ? (
+            {draft.kind === 'waterline' ? (
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="p-5">
+                  <h3 className="text-section-title font-semibold">水脉系列</h3>
+                  <p className="mt-1 text-supporting text-muted-foreground">从勘测现场到设计室，选择你的形象。</p>
+                  <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
+                    {WATERLINE_PORTRAITS.map((portrait) => {
+                      const spec = { ...draft, portrait };
+                      return (
+                        <button
+                          type="button"
+                          key={portrait}
+                          aria-pressed={draft.portrait === portrait}
+                          disabled={saving}
+                          onClick={() => setHistory((prev) => pushAvatarDraft(prev, spec))}
+                          className="flex flex-col items-center gap-2 rounded-xl border border-border px-1 py-2 sm:gap-3 sm:px-2 sm:py-4 text-control font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                        >
+                          <UserAvatar avatar={spec} className="size-14 sm:size-20" decorative />
+                          {portraitNames[portrait]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </ScrollArea>
+            ) : draft.kind === 'pinecone' ? (
               <>
                 <div className="shrink-0 border-b border-border/75 px-4 py-3">
                   <SegmentedControl<AvatarStudioTab>
@@ -317,9 +361,9 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setHistory((prev) => switchAvatarMode(prev, 'pinecone'))}
+                  onClick={() => setHistory((prev) => switchAvatarMode(prev, 'waterline'))}
                 >
-                  切换为虚拟形象搭配
+                  挑选水脉头像
                 </Button>
               </div>
             )}
@@ -334,7 +378,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
               </p>
             ) : (
               <p className="truncate text-supporting text-muted-foreground">
-                {dirty ? '保存后将实时同步至桌面与全部已打开应用' : '当前无未保存修改'}
+                {dirty ? '保存后同步至各应用' : '当前无未保存修改'}
               </p>
             )}
           </div>

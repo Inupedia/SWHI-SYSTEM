@@ -3104,6 +3104,13 @@ export interface operations {
                                  * @enum {number}
                                  */
                                 version: 1;
+                            } | {
+                                /** @enum {string} */
+                                kind: "waterline";
+                                /** @enum {string} */
+                                portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                                /** @enum {number} */
+                                version: 1;
                             }) | null;
                             avatarRevision?: number;
                             displayName: string;
@@ -3230,6 +3237,13 @@ export interface operations {
                              * @default 1
                              * @enum {number}
                              */
+                            version: 1;
+                        } | {
+                            /** @enum {string} */
+                            kind: "waterline";
+                            /** @enum {string} */
+                            portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                            /** @enum {number} */
                             version: 1;
                         }) | null;
                         avatarRevision?: number;
@@ -3769,6 +3783,13 @@ export interface operations {
                                  * @enum {number}
                                  */
                                 version: 1;
+                            } | {
+                                /** @enum {string} */
+                                kind: "waterline";
+                                /** @enum {string} */
+                                portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                                /** @enum {number} */
+                                version: 1;
                             }) | null;
                             avatarRevision?: number;
                             displayName: string;
@@ -3879,6 +3900,13 @@ export interface operations {
                                  * @default 1
                                  * @enum {number}
                                  */
+                                version: 1;
+                            } | {
+                                /** @enum {string} */
+                                kind: "waterline";
+                                /** @enum {string} */
+                                portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                                /** @enum {number} */
                                 version: 1;
                             }) | null;
                             avatarRevision?: number;
@@ -4083,6 +4111,13 @@ export interface operations {
                                  * @enum {number}
                                  */
                                 version: 1;
+                            } | {
+                                /** @enum {string} */
+                                kind: "waterline";
+                                /** @enum {string} */
+                                portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                                /** @enum {number} */
+                                version: 1;
                             }) | null;
                             avatarRevision?: number;
                             displayName: string;
@@ -4173,6 +4208,13 @@ export interface operations {
                                  * @default 1
                                  * @enum {number}
                                  */
+                                version: 1;
+                            } | {
+                                /** @enum {string} */
+                                kind: "waterline";
+                                /** @enum {string} */
+                                portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                                /** @enum {number} */
                                 version: 1;
                             }) | null;
                             avatarRevision?: number;
@@ -6803,6 +6845,13 @@ export interface operations {
                          * @enum {number}
                          */
                         version?: 1;
+                    } | {
+                        /** @enum {string} */
+                        kind: "waterline";
+                        /** @enum {string} */
+                        portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                        /** @enum {number} */
+                        version: 1;
                     };
                 };
             };
@@ -6839,6 +6888,13 @@ export interface operations {
                                  * @default 1
                                  * @enum {number}
                                  */
+                                version: 1;
+                            } | {
+                                /** @enum {string} */
+                                kind: "waterline";
+                                /** @enum {string} */
+                                portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                                /** @enum {number} */
                                 version: 1;
                             }) | null;
                             avatarRevision?: number;

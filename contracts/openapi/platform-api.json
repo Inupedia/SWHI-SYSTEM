@@ -7660,6 +7660,42 @@
                                       "hair"
                                     ],
                                     "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "enum": [
+                                          "waterline"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "portrait": {
+                                        "enum": [
+                                          "current",
+                                          "spring",
+                                          "summit",
+                                          "sunset",
+                                          "survey",
+                                          "iris",
+                                          "forest",
+                                          "tide"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "enum": [
+                                          1
+                                        ],
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "version",
+                                      "portrait"
+                                    ],
+                                    "type": "object"
                                   }
                                 ]
                               },
@@ -8096,6 +8132,42 @@
                                 "tshirt",
                                 "expression",
                                 "hair"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "waterline"
+                                  ],
+                                  "type": "string"
+                                },
+                                "portrait": {
+                                  "enum": [
+                                    "current",
+                                    "spring",
+                                    "summit",
+                                    "sunset",
+                                    "survey",
+                                    "iris",
+                                    "forest",
+                                    "tide"
+                                  ],
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "version",
+                                "portrait"
                               ],
                               "type": "object"
                             }
@@ -9733,6 +9805,42 @@
                                         "hair"
                                       ],
                                       "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "waterline"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "portrait": {
+                                          "enum": [
+                                            "current",
+                                            "spring",
+                                            "summit",
+                                            "sunset",
+                                            "survey",
+                                            "iris",
+                                            "forest",
+                                            "tide"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "portrait"
+                                      ],
+                                      "type": "object"
                                     }
                                   ]
                                 },
@@ -10162,6 +10270,42 @@
                                         "tshirt",
                                         "expression",
                                         "hair"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "waterline"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "portrait": {
+                                          "enum": [
+                                            "current",
+                                            "spring",
+                                            "summit",
+                                            "sunset",
+                                            "survey",
+                                            "iris",
+                                            "forest",
+                                            "tide"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "portrait"
                                       ],
                                       "type": "object"
                                     }
@@ -10831,6 +10975,42 @@
                                         "hair"
                                       ],
                                       "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "waterline"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "portrait": {
+                                          "enum": [
+                                            "current",
+                                            "spring",
+                                            "summit",
+                                            "sunset",
+                                            "survey",
+                                            "iris",
+                                            "forest",
+                                            "tide"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "portrait"
+                                      ],
+                                      "type": "object"
                                     }
                                   ]
                                 },
@@ -11196,6 +11376,42 @@
                                         "tshirt",
                                         "expression",
                                         "hair"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "waterline"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "portrait": {
+                                          "enum": [
+                                            "current",
+                                            "spring",
+                                            "summit",
+                                            "sunset",
+                                            "survey",
+                                            "iris",
+                                            "forest",
+                                            "tide"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "portrait"
                                       ],
                                       "type": "object"
                                     }
@@ -20205,6 +20421,41 @@
                           "hair"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "waterline"
+                            ],
+                            "type": "string"
+                          },
+                          "portrait": {
+                            "enum": [
+                              "current",
+                              "spring",
+                              "summit",
+                              "sunset",
+                              "survey",
+                              "iris",
+                              "forest",
+                              "tide"
+                            ],
+                            "type": "string"
+                          },
+                          "version": {
+                            "enum": [
+                              1
+                            ],
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "version",
+                          "portrait"
+                        ],
+                        "type": "object"
                       }
                     ]
                   }
@@ -20356,6 +20607,42 @@
                                     "tshirt",
                                     "expression",
                                     "hair"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "waterline"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "portrait": {
+                                      "enum": [
+                                        "current",
+                                        "spring",
+                                        "summit",
+                                        "sunset",
+                                        "survey",
+                                        "iris",
+                                        "forest",
+                                        "tide"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "enum": [
+                                        1
+                                      ],
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "version",
+                                    "portrait"
                                   ],
                                   "type": "object"
                                 }

@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiErrorEnvelopeSchema, DEFAULT_PINECONE_AVATAR } from '@swhi/system-contracts';
 import { registerPlatformApiErrorHandler } from '../app.js';
 import { loadConfig } from '../config/env.js';
@@ -56,6 +56,12 @@ describe('PATCH /api/v1/me/avatar', () => {
   } as unknown as Pool;
 
   const app = Fastify({ logger: false });
+
+  beforeEach(() => {
+    storedAvatarConfig = null;
+    storedRevision = 0;
+    auditRows.length = 0;
+  });
 
   beforeAll(async () => {
     app.setValidatorCompiler(validatorCompiler);
@@ -143,6 +149,22 @@ describe('PATCH /api/v1/me/avatar', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(ApiErrorEnvelopeSchema.safeParse(res.json()).success).toBe(true);
+  });
+
+  it('accepts Waterline portraits and rejects unknown identifiers without overwriting', async () => {
+    activeSession = makeSession(false);
+    const csrf = deriveCsrfToken(config.csrfSecret, activeSession.sessionId, activeSession.csrfHash);
+    const save = (portrait: string) => app.inject({
+      method: 'PATCH',
+      url: '/api/v1/me/avatar',
+      headers: { origin: ORIGIN, 'x-csrf-token': csrf },
+      payload: { avatar: { kind: 'waterline', version: 1, portrait } },
+    });
+    const saved = await save('survey');
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().user.avatar).toEqual({ kind: 'waterline', version: 1, portrait: 'survey' });
+    expect((await save('unknown')).statusCode).toBe(400);
+    expect(storedAvatarConfig).toEqual(saved.json().user.avatar);
   });
 
   it('persists Pinecone avatar, bumps revision, records audit event, and supports resetting to monogram', async () => {

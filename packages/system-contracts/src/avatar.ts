@@ -97,9 +97,21 @@ export const PineconeAvatarSpecSchema = z.object({
 });
 export type PineconeAvatarSpec = z.infer<typeof PineconeAvatarSpecSchema>;
 
+export const WATERLINE_PORTRAITS = [
+  'current', 'spring', 'summit', 'sunset', 'survey', 'iris', 'forest', 'tide',
+] as const;
+
+const WaterlineAvatarSpecSchema = z.object({
+  kind: z.literal('waterline'),
+  version: z.literal(1),
+  portrait: z.enum(WATERLINE_PORTRAITS),
+});
+export type WaterlineAvatarSpec = z.infer<typeof WaterlineAvatarSpecSchema>;
+
 export const UserAvatarSpecSchema = z.discriminatedUnion('kind', [
   MonogramAvatarSpecSchema,
   PineconeAvatarSpecSchema,
+  WaterlineAvatarSpecSchema,
 ]);
 export type UserAvatarSpec = z.infer<typeof UserAvatarSpecSchema>;
 
@@ -132,6 +144,9 @@ export function isSameAvatarSpec(
   const right: UserAvatarSpec = b ?? { kind: 'monogram' };
   if (left.kind !== right.kind) return false;
   if (left.kind === 'monogram' && right.kind === 'monogram') return true;
+  if (left.kind === 'waterline' && right.kind === 'waterline') {
+    return left.version === right.version && left.portrait === right.portrait;
+  }
   if (left.kind === 'pinecone' && right.kind === 'pinecone') {
     return (
       left.version === right.version &&
