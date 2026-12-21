@@ -103,15 +103,25 @@ class CookieJarClient {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const systemOrigin = args['system-origin'] || process.env.SYSTEM_PUBLIC_ORIGIN || 'http://127.0.0.1:3080';
-  const pmOrigin = args['pm-origin'] || process.env.PRODUCTION_PUBLIC_ORIGIN || 'http://127.0.0.1:3082';
-  const messageOrigin = args['message-origin'] || process.env.MESSAGE_PUBLIC_ORIGIN || 'http://127.0.0.1:3087';
+  const host = typeof args.host === 'string' ? args.host.trim() : '';
+  const systemOrigin =
+    args['system-origin'] ||
+    process.env.SYSTEM_PUBLIC_ORIGIN ||
+    (host ? `http://${host}:3080` : 'http://127.0.0.1:3080');
+  const pmOrigin =
+    args['pm-origin'] ||
+    process.env.PRODUCTION_PUBLIC_ORIGIN ||
+    (host ? `http://${host}:3082` : 'http://127.0.0.1:3082');
+  const messageOrigin =
+    args['message-origin'] ||
+    process.env.MESSAGE_PUBLIC_ORIGIN ||
+    (host ? `http://${host}:3087` : 'http://127.0.0.1:3087');
   const login = args.login || process.env.SWHI_TEST_LOGIN;
   const password = args.password || process.env.SWHI_TEST_PASSWORD;
   const seedOnly = Boolean(args['seed-only']);
 
   if (!login || !password) {
-    console.error('Usage: node scripts/collab-workflow-e2e.mjs --login <user> --password <pass> [--system-origin ...] [--pm-origin ...] [--message-origin ...] [--seed-only]');
+    console.error('Usage: node scripts/collab-workflow-e2e.mjs --host <ip> --login <user> --password <pass> [--seed-only]');
     process.exit(1);
   }
 
@@ -125,15 +135,13 @@ async function main() {
   console.log(`   Signed in as ${me.user.displayName} (${me.user.login})`);
 
   console.log('2) Redeeming Launch Tickets for PM & Message...');
-  const pmTicket = await sys.json('/api/v1/auth/launch-tickets', {
+  const pmTicket = await sys.json('/api/v1/apps/production.management/launch-ticket', {
     method: 'POST',
-    body: { appId: 'production.management' },
   });
   await pm.json('/api/v1/auth/redeem-ticket', { method: 'POST', body: { ticket: pmTicket.ticket } });
 
-  const msgTicket = await sys.json('/api/v1/auth/launch-tickets', {
+  const msgTicket = await sys.json('/api/v1/apps/system.message/launch-ticket', {
     method: 'POST',
-    body: { appId: 'system.message' },
   });
   await msg.json('/api/v1/auth/redeem-ticket', { method: 'POST', body: { ticket: msgTicket.ticket } });
 
