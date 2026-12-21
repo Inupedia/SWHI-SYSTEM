@@ -3,6 +3,19 @@ import { Button, Spinner } from '@swhi/system-ui';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
+function describePdfLoadError(err: unknown): string {
+  const status =
+    typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
+      ? err.status
+      : null;
+  if (status === 403) return '您当前无权预览该文件';
+  if (status === 404) return '目标文件不可用或已被删除';
+  if (status === 410) return '该固定版本已失效或被清理';
+  if (status === 413) return '文件超过在线预览大小限制（32 MB），请下载原文件查看';
+  if (status === 503 || status === 504) return '文件预览服务暂时不可用，请稍后重试或下载原文件';
+  return '无法载入文档，请重试或下载原文件查看';
+}
+
 export function PdfQuickView({ url, zoom, onError }: {
   url: string;
   zoom: number;
@@ -15,10 +28,12 @@ export function PdfQuickView({ url, zoom, onError }: {
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setWidth(Math.floor(entry.contentRect.width));
     });
-    observer.observe(scroll.current!);
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
@@ -34,8 +49,8 @@ export function PdfQuickView({ url, zoom, onError }: {
       const doc = await task.promise;
       if (!stopped) setPdf(doc);
     }
-    void open().catch(() => {
-      if (!stopped) onError('无法载入文档，请重试或下载原文件查看');
+    void open().catch((err: unknown) => {
+      if (!stopped) onError(describePdfLoadError(err));
     });
     return () => {
       stopped = true;

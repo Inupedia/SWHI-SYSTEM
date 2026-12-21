@@ -30,10 +30,12 @@ export function buildCspHeader(config: PlatformApiConfig): string {
     "base-uri 'none'",
     "frame-ancestors 'none'",
     `frame-src ${frameSrc}`,
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https:",
-    "connect-src 'self'",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob:",
+    "connect-src 'self' blob:",
   ].join('; ');
 }
 

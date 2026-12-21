@@ -26,7 +26,7 @@ server {
 
     set $swhi_x_frame_options "DENY";
     set $swhi_permissions_policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
-    set $swhi_csp "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' $factory_frame_origins_1 $factory_frame_origins_2 $factory_frame_origins_3 $factory_frame_origins_4 $factory_frame_origins_5 $factory_frame_origins_6 $factory_frame_origins_7 $factory_frame_origins_8; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self';";
+    set $swhi_csp "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' $factory_frame_origins_1 $factory_frame_origins_2 $factory_frame_origins_3 $factory_frame_origins_4 $factory_frame_origins_5 $factory_frame_origins_6 $factory_frame_origins_7 $factory_frame_origins_8; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' blob:;";
 
     include /etc/nginx/snippets/common.conf;
 
@@ -42,6 +42,18 @@ server {
         return 404;
     }
 
+    # Host-native quick file preview & upload proxy: support large uploads and unbuffered streaming/Office conversion.
+    location ^~ /api/v1/system-files/ {
+        client_max_body_size 512m;
+        set $upstream "platform-api:3001";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
     # Same-origin Platform API reverse proxy (dynamic DNS; no trailing slash to preserve raw $request_uri).
     location ^~ /api/ {
         set $upstream "platform-api:3001";
@@ -55,6 +67,17 @@ server {
         include /etc/nginx/snippets/proxy-common.conf;
     }
 
+    # PDF.js worker emitted as ES module (.mjs) under /assets/: strict JavaScript MIME + immutable cache + shared-assets fallback.
+    # Placed BEFORE the generic ^/assets/ regex so .mjs under /assets/ matches here first.
+    location ~* ^/assets/(.+\.mjs)$ {
+        root /srv/swhi/system;
+        types { }
+        default_type text/javascript;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files /current/assets/$1 /shared-assets/$1 =404;
+    }
+
     # Immutable hashed static assets: read current first, fall back to shared-assets hard-link pool
     # so open browser tabs dynamically importing chunks from recent releases never hit 404.
     location ~ ^/assets/(.+)$ {
@@ -62,5 +85,14 @@ server {
         add_header Cache-Control "public, max-age=31536000, immutable" always;
         include /etc/nginx/snippets/security-headers.conf;
         try_files /current/assets/$1 /shared-assets/$1 =404;
+    }
+
+    # Any .mjs outside /assets/ is served strictly from current with strict JavaScript MIME.
+    location ~* \.mjs$ {
+        types { }
+        default_type text/javascript;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
     }
 }

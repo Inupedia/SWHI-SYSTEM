@@ -172,7 +172,10 @@ export async function ensureEnterpriseOssBinding(params: {
     `${fileApi.internalUrl}/api/v1/internal/files/${encodeURIComponent(resourceId)}/content?${contentQs.toString()}`,
     {
       method: 'GET',
-      headers: { Authorization: `Bearer ${fileApi.providerToken}` },
+      headers: {
+        Authorization: `Bearer ${fileApi.providerToken}`,
+        'x-swhi-actor-roles': JSON.stringify(session.user.roles),
+      },
     }
   );
   if (!fileRes.ok) {

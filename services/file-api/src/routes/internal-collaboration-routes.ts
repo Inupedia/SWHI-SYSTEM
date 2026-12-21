@@ -15,7 +15,11 @@ import type { FileApiConfig } from '../config/env.js';
 import { StorageError } from '../storage/adapter.js';
 import { enterStorageActorContext } from '../storage/actor-context.js';
 import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
-import { requireInternalActor, resolveSingleRefForActor } from './internal-bridge-helpers.js';
+import {
+  parseInternalActorRolesHeader,
+  requireInternalActor,
+  resolveSingleRefForActor,
+} from './internal-bridge-helpers.js';
 import { convert, inferPreviewRepresentation, isSupportedRepresentation } from './previews.js';
 import { requireProviderToken } from './providers.js';
 
@@ -92,6 +96,7 @@ export function registerInternalCollaborationFileRoutes(
       const actor = await requireInternalActor(pool, {
         userId: request.query.actorUserId,
         userLogin: request.query.actorLogin,
+        userRoles: parseInternalActorRolesHeader(request.headers['x-swhi-actor-roles']),
       });
       if (!actor) {
         return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
@@ -103,6 +108,8 @@ export function registerInternalCollaborationFileRoutes(
       let fileName: string;
       let adapterKind: string;
       let locationId: string;
+      let externalFingerprint: string | null = null;
+      let externalIdentity: string | null = null;
 
       if (request.query.versionId) {
         const versionAccess = await checkVersionReadAccess(pool, actor, id, request.query.versionId);
@@ -115,18 +122,21 @@ export function registerInternalCollaborationFileRoutes(
                 : 403;
           return sendError(reply, status, versionAccess.reason, 'Cannot preview requested file version', request.id);
         }
+        if (!versionAccess.canPreview) {
+          return sendError(reply, 403, 'FORBIDDEN', 'Preview permission denied for this file version', request.id);
+        }
         storageKey = versionAccess.version.storage_key;
         fileName = versionAccess.node.name;
         adapterKind = versionAccess.node.location_adapter_kind;
         locationId = versionAccess.node.location_id;
       } else {
-        const access = await checkNodeAccess(pool, actor, id, 'read', { allowTrash: false });
+        const access = await checkNodeAccess(pool, actor, id, 'preview', { allowTrash: false });
         if (!access.allowed || !access.node || access.node.kind !== 'file' || !access.node.storage_key) {
           return sendError(
             reply,
             access.reason === 'NOT_FOUND' ? 404 : 403,
             access.reason ?? 'FORBIDDEN',
-            'Cannot preview requested file',
+            access.reason === 'NOT_FOUND' ? 'Cannot preview requested file' : 'Preview permission denied for this file',
             request.id
           );
         }
@@ -134,6 +144,8 @@ export function registerInternalCollaborationFileRoutes(
         fileName = access.node.name;
         adapterKind = access.node.location_adapter_kind;
         locationId = access.node.location_id;
+        externalFingerprint = access.node.external_fingerprint;
+        externalIdentity = access.node.external_identity;
       }
 
       const { supported, extension } = isSupportedRepresentation(fileName, representation);
@@ -158,7 +170,11 @@ export function registerInternalCollaborationFileRoutes(
         if (stat.sizeBytes > 32 * 1024 * 1024) {
           return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'This preview supports files up to 32 MiB', request.id);
         }
-        const original = await adapter.openReadStream(storageKey);
+        const original = await adapter.openReadStream(
+          storageKey,
+          undefined,
+          externalFingerprint ? { fingerprint: externalFingerprint, identity: externalIdentity } : undefined
+        );
         const drawing = representation === 'drawing';
         const worksheet = representation === 'worksheet';
         const preview = await convert(
@@ -235,6 +251,9 @@ export function registerInternalCollaborationFileRoutes(
             SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.active
               AND ${membershipActorMatchSql('m', '$1', '$2')}
           ))
+          OR EXISTS (
+            SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $1::uuid
+          )
         )`,
       ];
 
@@ -292,6 +311,11 @@ export function registerInternalCollaborationFileRoutes(
           provider: 'files.workspace',
           label: row.name,
         };
+        const effective = access.effectiveActions;
+        const canPreview = !effective || effective.has('preview');
+        const actions: ResolvedBusinessResource['actions'] = [];
+        if (canPreview) actions.push({ id: 'preview', label: '快速预览', kind: 'preview' });
+        actions.push({ id: 'open', label: '在文件中打开', kind: 'open' });
         items.push({
           ref,
           title: row.name,
@@ -302,10 +326,7 @@ export function registerInternalCollaborationFileRoutes(
           icon: 'icon:file',
           mimeType: row.mime_type,
           updatedAt: row.updated_at.toISOString(),
-          actions: [
-            { id: 'preview', label: '快速预览', kind: 'preview' },
-            { id: 'open', label: '在文件中打开', kind: 'open' },
-          ],
+          actions,
           metadata: {
             sizeBytes,
             extension: row.extension,
@@ -389,6 +410,11 @@ export function registerInternalCollaborationFileRoutes(
           ]
             .filter(Boolean)
             .join(' · ');
+          const resolvedActions: ResolvedBusinessResource['actions'] = [];
+          if (resolved.actions?.includes('preview')) {
+            resolvedActions.push({ id: 'preview', label: '快速预览', kind: 'preview' as const });
+          }
+          resolvedActions.push({ id: 'open', label: '在文件中打开', kind: 'open' as const });
           return {
             ref: { ...ref, label: resolved.name },
             title: resolved.name,
@@ -397,10 +423,7 @@ export function registerInternalCollaborationFileRoutes(
             icon: 'icon:file',
             mimeType: resolved.mimeType,
             updatedAt: resolved.updatedAt,
-            actions: [
-              { id: 'preview', label: '快速预览', kind: 'preview' as const },
-              { id: 'open', label: '在文件中打开', kind: 'open' as const },
-            ],
+            actions: resolvedActions,
             metadata: {
               sizeBytes: resolved.sizeBytes,
               extension: resolved.extension,

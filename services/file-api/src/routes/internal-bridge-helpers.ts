@@ -76,6 +76,40 @@ export interface InternalVersionRow {
   created_at: Date;
 }
 
+export function parseInternalActorRolesHeader(
+  rawHeader: string | string[] | undefined
+): string[] | undefined {
+  const raw = Array.isArray(rawHeader) ? rawHeader.join(',') : rawHeader;
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  let candidates: unknown[];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) return undefined;
+      candidates = parsed;
+    } catch {
+      return undefined;
+    }
+  } else {
+    candidates = trimmed.split(',');
+  }
+
+  const normalized: string[] = [];
+  for (const entry of candidates) {
+    if (typeof entry !== 'string') continue;
+    const role = entry.trim();
+    if (!role || role.length > 80) continue;
+    if (!normalized.includes(role)) {
+      normalized.push(role);
+      if (normalized.length >= 16) break;
+    }
+  }
+  return normalized;
+}
+
 export async function requireInternalActor(
   pool: Pool,
   input: { userId: string; userLogin?: string; userRoles?: string[] }
@@ -83,7 +117,8 @@ export async function requireInternalActor(
   const resolved = await resolveProviderActor(pool, input);
   const actor = resolved ? toFileActor(resolved) : null;
   if (!actor) return null;
-  return { ...actor, ...(input.userRoles ? { roles: input.userRoles } : {}) };
+  const effectiveRoles = input.userRoles ?? actor.roles;
+  return { ...actor, ...(effectiveRoles ? { roles: effectiveRoles } : {}) };
 }
 
 export function buildSyntheticSession(actor: FileActor): AuthenticatedFileSession {

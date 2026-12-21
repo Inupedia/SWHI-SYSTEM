@@ -335,6 +335,7 @@ export async function registerFilesBridgeRoutes(
           method: 'GET',
           headers: {
             Authorization: `Bearer ${fileApi.providerToken}`,
+            'x-swhi-actor-roles': JSON.stringify(session.user.roles),
             ...(typeof request.headers.range === 'string' ? { Range: request.headers.range } : {}),
           },
         }

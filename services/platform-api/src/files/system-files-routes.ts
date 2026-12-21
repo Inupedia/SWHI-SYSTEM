@@ -224,8 +224,12 @@ export function registerSystemFilesRoutes(
       if (request.query.versionId) qs.set('versionId', request.query.versionId);
       if (request.query.download) qs.set('download', request.query.download);
 
-      const headers: Record<string, string> = { Authorization: `Bearer ${upstream.token}` };
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${upstream.token}`,
+        'x-swhi-actor-roles': JSON.stringify(session.user.roles),
+      };
       if (typeof request.headers.range === 'string') headers.Range = request.headers.range;
+      if (typeof request.headers['if-range'] === 'string') headers['If-Range'] = request.headers['if-range'];
 
       try {
         const res = await fetch(
@@ -288,7 +292,10 @@ export function registerSystemFilesRoutes(
           `${upstream.baseUrl}/api/v1/internal/files/${encodeURIComponent(request.params.id)}/preview/${encodeURIComponent(request.params.representation)}?${qs.toString()}`,
           {
             method: 'GET',
-            headers: { Authorization: `Bearer ${upstream.token}` },
+            headers: {
+              Authorization: `Bearer ${upstream.token}`,
+              'x-swhi-actor-roles': JSON.stringify(session.user.roles),
+            },
             signal: AbortSignal.timeout(68_000),
           }
         );
@@ -363,6 +370,7 @@ export function registerSystemFilesRoutes(
               headers: {
                 Authorization: `Bearer ${upstream.token}`,
                 'Content-Type': contentType,
+                'x-swhi-actor-roles': JSON.stringify(session.user.roles),
               },
               body: Readable.toWeb(bodyStream) as unknown as NonNullable<RequestInit['body']>,
               duplex: 'half',

@@ -10,6 +10,8 @@ import {
   ZoomOut,
   X,
 } from '@swhi/system-ui/icons';
+import { FILES_WORKSPACE_APP_ID } from '../application-host/files-intent-router';
+import { useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 
 import { PdfQuickView } from './PdfQuickView';
@@ -56,6 +58,7 @@ export const SystemFilePreviewModal: React.FC = () => {
 
 function Preview({ previewRef }: { previewRef: FileRef }) {
   const workspace = useWorkspace();
+  const canOpenFilesApp = useSystemSelector((s) => Boolean(s.catalog[FILES_WORKSPACE_APP_ID]?.enabled));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [item, setItem] = useState<ResolvedSystemFileItem | null>(null);
@@ -107,7 +110,11 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
             credentials: 'include',
             signal: ac.signal,
           });
-          if (!textRes.ok) throw new Error('无法读取文件内容，请检查文件权限或重试');
+          if (!textRes.ok) {
+            if (textRes.status === 403) throw new Error('您当前无权预览该文件');
+            if (textRes.status === 410) throw new Error('该固定版本已失效或被清理');
+            throw new Error('无法读取文件内容，请检查文件权限或重试');
+          }
           const text = await textRes.text();
           if (!ac.signal.aborted) setTextContent(text);
         } else if (resolved.previewRepresentation === 'worksheet') {
@@ -123,6 +130,12 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
             } else {
               setSheetFallbackPdf(true);
             }
+          } else if (wsRes.status === 403) {
+            throw new Error('您当前无权预览该文件');
+          } else if (wsRes.status === 410) {
+            throw new Error('该固定版本已失效或被清理');
+          } else if (wsRes.status === 413) {
+            throw new Error('文件超过在线预览大小限制（32 MB），请下载原文件查看');
           } else {
             setSheetFallbackPdf(true);
           }
@@ -232,10 +245,12 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           </Button>
         ) : null}
 
-        <Button size="xs" variant="ghost" onClick={handleOpenInFiles}>
-          <ExternalLink className="mr-1.5 size-3.5" />
-          在「文件」中打开
-        </Button>
+        {canOpenFilesApp ? (
+          <Button size="xs" variant="ghost" onClick={handleOpenInFiles}>
+            <ExternalLink className="mr-1.5 size-3.5" />
+            在「文件」中打开
+          </Button>
+        ) : null}
 
         <IconButton
           size="xs"
@@ -357,10 +372,12 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
               {item?.name} {formatBytes(item?.sizeBytes)}
             </p>
             <div className="mt-2 flex items-center gap-2">
-              <Button size="sm" onClick={handleOpenInFiles}>
-                <ExternalLink className="mr-1.5 size-4" />
-                在「文件」查看器中打开
-              </Button>
+              {canOpenFilesApp ? (
+                <Button size="sm" onClick={handleOpenInFiles}>
+                  <ExternalLink className="mr-1.5 size-4" />
+                  在「文件」查看器中打开
+                </Button>
+              ) : null}
               {item?.status === 'available' && item.actions?.includes('download') ? (
                 <Button
                   size="sm"

@@ -36,6 +36,7 @@ import {
   InternalProjectSpaceQuerySchema,
   InternalResolveBatchBodySchema,
   InternalUploadQuerySchema,
+  parseInternalActorRolesHeader,
   requireInternalActor,
   resolveSingleRefForActor,
   type InternalVersionRow,
@@ -113,6 +114,7 @@ export function registerInternalBridgeRoutes(
       const actor = await requireInternalActor(pool, {
         userId: request.query.actorUserId,
         userLogin: request.query.actorLogin,
+        userRoles: parseInternalActorRolesHeader(request.headers['x-swhi-actor-roles']),
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
       const res = await getProjectFileSpace(pool, actor, request.params.projectId, request.query.category);
@@ -163,6 +165,7 @@ export function registerInternalBridgeRoutes(
       const actor = await requireInternalActor(pool, {
         userId: query.actorUserId,
         userLogin: query.actorLogin,
+        userRoles: parseInternalActorRolesHeader(request.headers['x-swhi-actor-roles']),
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
 
@@ -330,6 +333,7 @@ export function registerInternalBridgeRoutes(
       const actor = await requireInternalActor(pool, {
         userId: request.query.actorUserId,
         userLogin: request.query.actorLogin,
+        userRoles: parseInternalActorRolesHeader(request.headers['x-swhi-actor-roles']),
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
       const access = await checkNodeAccess(pool, actor, request.params.id, 'read', { allowTrash: false });
@@ -377,6 +381,7 @@ export function registerInternalBridgeRoutes(
       const actor = await requireInternalActor(pool, {
         userId: request.query.actorUserId,
         userLogin: request.query.actorLogin,
+        userRoles: parseInternalActorRolesHeader(request.headers['x-swhi-actor-roles']),
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
       enterStorageActorContext({ userId: actor.id, userLogin: actor.login });
@@ -387,6 +392,9 @@ export function registerInternalBridgeRoutes(
       let etag: string | null;
       let adapterKind: string;
       let locationId: string;
+      let externalFingerprint: string | null = null;
+      let externalIdentity: string | null = null;
+      const wantsDownload = request.query.download === '1';
 
       if (request.query.versionId) {
         const versionAccess = await checkVersionReadAccess(pool, actor, request.params.id, request.query.versionId);
@@ -395,6 +403,12 @@ export function registerInternalBridgeRoutes(
             versionAccess.reason === 'VERSION_GONE' ? 410 : versionAccess.reason === 'NOT_FOUND' ? 404 : 403;
           return sendError(reply, status, versionAccess.reason, 'Cannot read requested file version', request.id);
         }
+        if (wantsDownload && !versionAccess.canDownload) {
+          return sendError(reply, 403, 'FORBIDDEN', 'Download permission denied for this file', request.id);
+        }
+        if (!wantsDownload && !versionAccess.canPreview) {
+          return sendError(reply, 403, 'FORBIDDEN', 'Preview permission denied for this file', request.id);
+        }
         storageKey = versionAccess.version.storage_key;
         fileName = versionAccess.node.name;
         mimeType = versionAccess.version.mime_type;
@@ -402,13 +416,14 @@ export function registerInternalBridgeRoutes(
         adapterKind = versionAccess.node.location_adapter_kind;
         locationId = versionAccess.node.location_id;
       } else {
-        const access = await checkNodeAccess(pool, actor, request.params.id, 'read', { allowTrash: false });
+        const requiredAction = wantsDownload ? 'download' : 'preview';
+        const access = await checkNodeAccess(pool, actor, request.params.id, requiredAction, { allowTrash: false });
         if (!access.allowed || !access.node || access.node.kind !== 'file' || !access.node.storage_key) {
           return sendError(
             reply,
             access.reason === 'NOT_FOUND' ? 404 : 403,
             access.reason ?? 'FORBIDDEN',
-            'Cannot read requested file',
+            wantsDownload ? 'Download permission denied for this file' : 'Cannot read requested file',
             request.id
           );
         }
@@ -418,34 +433,50 @@ export function registerInternalBridgeRoutes(
         etag = access.node.etag;
         adapterKind = access.node.location_adapter_kind;
         locationId = access.node.location_id;
+        externalFingerprint = access.node.external_fingerprint;
+        externalIdentity = access.node.external_identity;
       }
 
-      const adapter = resolveAdapter(adapterKind, locationId, adapters);
-      const st = await adapter.stat(storageKey);
-      if (!st.exists) return sendError(reply, 410, 'VERSION_GONE', 'Underlying file object is missing', request.id);
-      const parsedRange = parseHttpRangeHeader(request.headers.range, st.sizeBytes);
-      if (parsedRange === 'invalid') {
-        reply.header('Content-Range', `bytes */${st.sizeBytes}`);
-        return sendError(reply, 416, 'INVALID_RANGE', 'Requested range not satisfiable', request.id);
-      }
-      const readRes = await adapter.openReadStream(storageKey, parsedRange ?? undefined);
-      const inlineMime = request.query.download === '1' ? null : safeInlineMime(fileName, mimeType);
-      const disposition = inlineMime ? 'inline' : 'attachment';
-      reply.header('Content-Type', inlineMime ?? 'application/octet-stream');
-      reply.header('Accept-Ranges', 'bytes');
-      reply.header('X-Content-Type-Options', 'nosniff');
-      reply.header('Content-Disposition', encodeContentDisposition(disposition, fileName));
-      if (etag) reply.header('ETag', etag);
+      try {
+        const adapter = resolveAdapter(adapterKind, locationId, adapters);
+        const st = await adapter.stat(storageKey);
+        if (!st.exists) return sendError(reply, 410, 'VERSION_GONE', 'Underlying file object is missing', request.id);
+        const parsedRange = parseHttpRangeHeader(request.headers.range, st.sizeBytes);
+        if (parsedRange === 'invalid') {
+          reply.header('Content-Range', `bytes */${st.sizeBytes}`);
+          return sendError(reply, 416, 'INVALID_RANGE', 'Requested range not satisfiable', request.id);
+        }
+        const readRes = await adapter.openReadStream(
+          storageKey,
+          parsedRange ?? undefined,
+          externalFingerprint ? { fingerprint: externalFingerprint, identity: externalIdentity } : undefined
+        );
+        const inlineMime = wantsDownload ? null : safeInlineMime(fileName, mimeType);
+        const disposition = inlineMime ? 'inline' : 'attachment';
+        reply.header('Content-Type', inlineMime ?? 'application/octet-stream');
+        reply.header('Accept-Ranges', 'bytes');
+        reply.header('X-Content-Type-Options', 'nosniff');
+        reply.header('Content-Disposition', encodeContentDisposition(disposition, fileName));
+        if (etag) reply.header('ETag', etag);
 
-      if (readRes.isPartial) {
-        reply.code(206);
-        reply.header('Content-Range', `bytes ${readRes.start}-${readRes.end}/${readRes.totalSize}`);
-        reply.header('Content-Length', String(readRes.end - readRes.start + 1));
-      } else {
-        reply.code(200);
-        reply.header('Content-Length', String(readRes.totalSize));
+        if (readRes.isPartial) {
+          reply.code(206);
+          reply.header('Content-Range', `bytes ${readRes.start}-${readRes.end}/${readRes.totalSize}`);
+          reply.header('Content-Length', String(readRes.end - readRes.start + 1));
+        } else {
+          reply.code(200);
+          reply.header('Content-Length', String(readRes.totalSize));
+        }
+        return reply.send(readRes.stream);
+      } catch (err) {
+        if (err instanceof StorageError) {
+          if (err.code === 'NOT_FOUND' && request.query.versionId) {
+            return sendError(reply, 410, 'VERSION_GONE', 'Requested file version content is missing from storage', request.id);
+          }
+          return sendError(reply, err.statusCode, err.code, err.message, request.id);
+        }
+        throw err;
       }
-      return reply.send(readRes.stream);
     }
   );
 }

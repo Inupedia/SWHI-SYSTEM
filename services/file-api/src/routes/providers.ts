@@ -49,38 +49,68 @@ export interface ProviderActorInput {
 export async function resolveProviderActor(
   pool: Pool,
   body: ProviderActorInput
-): Promise<{ id: string | null; login: string } | null> {
+): Promise<{ id: string | null; login: string; roles?: string[] } | null> {
   const userId = body.userId?.trim() || null;
   const validUserId = isUuid(userId) ? userId : null;
   const bodyLogin = body.userLogin?.trim() || null;
   const bodyRoles = Array.isArray(body.userRoles) ? body.userRoles : null;
 
   if (bodyLogin) {
-    const roles = bodyRoles ?? [];
     if (userId) {
-      await pool
-        .query(
+      if (bodyRoles !== null) {
+        await pool
+          .query(
+            `INSERT INTO fs_platform_users (platform_user_id, user_login, user_roles, updated_at)
+             VALUES ($1, $2, $3::jsonb, now())
+             ON CONFLICT (platform_user_id)
+             DO UPDATE SET user_login = EXCLUDED.user_login,
+                           user_roles = EXCLUDED.user_roles,
+                           updated_at = now()`,
+            [userId, bodyLogin, JSON.stringify(bodyRoles)]
+          )
+          .catch(() => {});
+        return { id: validUserId, login: bodyLogin, roles: bodyRoles };
+      }
+      // Preserve previously recorded roles when a caller omits userRoles
+      const upsertRes = await pool
+        .query<{ user_roles: unknown }>(
           `INSERT INTO fs_platform_users (platform_user_id, user_login, user_roles, updated_at)
-           VALUES ($1, $2, $3::jsonb, now())
+           VALUES ($1, $2, '[]'::jsonb, now())
            ON CONFLICT (platform_user_id)
            DO UPDATE SET user_login = EXCLUDED.user_login,
-                         user_roles = EXCLUDED.user_roles,
-                         updated_at = now()`,
-          [userId, bodyLogin, JSON.stringify(roles)]
+                         updated_at = now()
+           RETURNING user_roles`,
+          [userId, bodyLogin]
         )
-        .catch(() => {});
+        .catch(() => ({ rows: [] as Array<{ user_roles: unknown }> }));
+      const persisted = upsertRes.rows[0]?.user_roles;
+      const persistedRoles = Array.isArray(persisted)
+        ? persisted.filter((r): r is string => typeof r === 'string')
+        : undefined;
+      return {
+        id: validUserId,
+        login: bodyLogin,
+        ...(persistedRoles ? { roles: persistedRoles } : {}),
+      };
     }
-    return { id: validUserId, login: bodyLogin };
+    return { id: validUserId, login: bodyLogin, ...(bodyRoles !== null ? { roles: bodyRoles } : {}) };
   }
 
   if (userId) {
-    const res = await pool.query<{ user_login: string; user_roles: string[] }>(
+    const res = await pool.query<{ user_login: string; user_roles: unknown }>(
       `SELECT user_login, user_roles FROM fs_platform_users WHERE platform_user_id = $1`,
       [userId]
     );
     const row = res.rows[0];
     if (row) {
-      return { id: validUserId, login: row.user_login };
+      const persistedRoles = Array.isArray(row.user_roles)
+        ? row.user_roles.filter((r): r is string => typeof r === 'string')
+        : undefined;
+      return {
+        id: validUserId,
+        login: row.user_login,
+        ...(bodyRoles !== null ? { roles: bodyRoles } : persistedRoles ? { roles: persistedRoles } : {}),
+      };
     }
     if (validUserId) {
       const sess = await pool.query<{ user_login: string }>(
@@ -88,18 +118,22 @@ export async function resolveProviderActor(
         [validUserId]
       );
       if (sess.rows[0]) {
-        return { id: validUserId, login: sess.rows[0].user_login };
+        return {
+          id: validUserId,
+          login: sess.rows[0].user_login,
+          ...(bodyRoles !== null ? { roles: bodyRoles } : {}),
+        };
       }
       // Valid UUID without prior Files login can still be checked by UUID-only identity
-      return { id: validUserId, login: '' };
+      return { id: validUserId, login: '', ...(bodyRoles !== null ? { roles: bodyRoles } : {}) };
     }
   }
   return null;
 }
 
-export function toFileActor(actor: { id: string | null; login: string }): FileActor | null {
+export function toFileActor(actor: { id: string | null; login: string; roles?: string[] }): FileActor | null {
   if (!actor.id || !isUuid(actor.id)) return null;
-  return { id: actor.id, login: actor.login };
+  return { id: actor.id, login: actor.login, ...(actor.roles ? { roles: actor.roles } : {}) };
 }
 
 function formatCompactBytes(bytes: number): string {
