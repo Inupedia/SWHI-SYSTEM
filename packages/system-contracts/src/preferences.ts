@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { AppIdSchema, MAX_WIDGET_ID_LENGTH } from './app.js';
+import { migrateLegacyPreferencesInput } from './preferences-migration.js';
 import {
   AccentColorIdSchema,
+  ControlDensitySchema,
   CustomAccentHexSchema,
+  FestiveOverlayPreferenceSchema,
   SurfaceMaterialSchema,
   ThemeIdSchema,
-  ThemePresetIdSchema,
 } from './theme.js';
 import {
   WidgetGridPositionSchema,
@@ -21,16 +23,6 @@ export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 export const FontScaleSchema = z.enum(['compact', 'default', 'large']);
 export type FontScale = z.infer<typeof FontScaleSchema>;
 
-export const SkinIdSchema = z.enum([
-  'default',
-  'spring-festival',
-  'mid-autumn',
-  'dragon-boat',
-  'national-day',
-  'new-year',
-]);
-export type SkinId = z.infer<typeof SkinIdSchema>;
-
 export const DockPositionSchema = z.enum(['bottom', 'left', 'right']);
 export type DockPosition = z.infer<typeof DockPositionSchema>;
 
@@ -38,16 +30,14 @@ export const MinimizeEffectSchema = z.enum(['scale', 'genie']);
 export type MinimizeEffect = z.infer<typeof MinimizeEffectSchema>;
 
 export const WallpaperIdSchema = z.enum([
-  'swhi-aurora',
-  'swhi-ocean',
-  'swhi-slate',
-  'swhi-dusk',
-  'swhi-mist',
-  'swhi-spring-lantern',
-  'swhi-mid-autumn-moon',
-  'swhi-dragon-bamboo',
-  'swhi-national-dawn',
-  'swhi-new-year-aurora',
+  'wp-jingwei',
+  'wp-xuanzhi',
+  'wp-graphite',
+  'wp-qingshan',
+  'wp-command',
+  'wp-vector-contour',
+  'wp-vector-prism',
+  'wp-vector-horizon',
 ]);
 export type WallpaperId = z.infer<typeof WallpaperIdSchema>;
 
@@ -65,20 +55,20 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
-  /** Decoupled Theme package ID (replaces coupled holiday skinId while preserving backward compat). */
-  themeId: ThemeIdSchema.default('default'),
-  /** Last applied Theme Preset. Axes stay independent; a mismatch is the customized appearance state. */
-  presetId: ThemePresetIdSchema.nullable().default(null),
+  /** Theme System v2 visual language package ID (`jingwei`, `xuanzhi`, `graphite`, `qingshan`, `command`). */
+  themeId: ThemeIdSchema.default('jingwei'),
   /** Independent accent color override ('theme' follows the active theme package). */
   accentColor: AccentColorIdSchema.default('theme'),
   /** Custom 6-digit hex accent used when accentColor === 'custom'. */
   customAccentHex: CustomAccentHexSchema.nullable().default(null),
   /** Independent surface material: Liquid Glass, Frosted, or Solid. */
   material: SurfaceMaterialSchema.default('liquid-glass'),
+  /** Control & surface density tier (defaults to theme personality, user-overridable). */
+  density: ControlDensitySchema.default('regular'),
   fontScale: FontScaleSchema.default('default'),
-  /** Legacy skinId retained for backward compatibility with older clients and stored records. */
-  skinId: SkinIdSchema.default('default'),
-  wallpaperId: WallpaperIdSchema.default('swhi-aurora'),
+  wallpaperId: WallpaperIdSchema.default('wp-jingwei'),
+  /** Calendar-driven or user-controlled festive atmosphere overlay layered over any base theme. */
+  festiveOverlay: FestiveOverlayPreferenceSchema.prefault({}),
   dock: z
     .object({
       pinnedAppIds: z.array(AppIdSchema).max(24).default([]),
@@ -128,6 +118,15 @@ export const UserPreferencesSchema = z.object({
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = UserPreferencesSchema.parse({});
+
+/**
+ * Parses stored or remote user preferences, applying one-time migration for legacy v1 IDs
+ * before falling back to `DEFAULT_USER_PREFERENCES` on malformed input.
+ */
+export function parseUserPreferencesWithMigration(raw: unknown): UserPreferences {
+  const migrated = migrateLegacyPreferencesInput(raw);
+  return UserPreferencesSchema.catch(DEFAULT_USER_PREFERENCES).parse(migrated);
+}
 
 export const UserPreferencesEnvelopeSchema = z.object({
   schemaVersion: z.literal(1),

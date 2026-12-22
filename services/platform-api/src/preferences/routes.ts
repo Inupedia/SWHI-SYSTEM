@@ -3,7 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import {
   DEFAULT_USER_PREFERENCES,
-  UserPreferencesSchema,
+  parseUserPreferencesWithMigration,
 } from '@swhi/system-contracts';
 import type { PlatformApiConfig } from '../config/env.js';
 import { requireUnlockedSession } from '../middleware/session.js';
@@ -75,7 +75,7 @@ export function registerPreferencesRoutes(
         });
       }
 
-      const safePrefs = UserPreferencesSchema.catch(DEFAULT_USER_PREFERENCES).parse(row.preferences);
+      const safePrefs = parseUserPreferencesWithMigration(row.preferences);
       reply.header('ETag', `"${row.revision}"`);
       return reply.code(200).send({
         schemaVersion: 1,

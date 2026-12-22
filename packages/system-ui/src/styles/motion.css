@@ -1,12 +1,12 @@
 :root {
-  --motion-press: 100ms;
-  --motion-feedback: 160ms;
-  --motion-dismiss: 150ms;
-  --motion-enter: 180ms;
+  --motion-press: var(--swhi-motion-press, 100ms);
+  --motion-feedback: var(--swhi-motion-feedback, 160ms);
+  --motion-dismiss: var(--swhi-motion-dismiss, 150ms);
+  --motion-enter: var(--swhi-motion-enter, 180ms);
   --motion-collapse: 280ms;
   --motion-collapse-label: 140ms;
-  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-ease-label: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease: var(--swhi-motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --motion-ease-label: var(--swhi-motion-ease, cubic-bezier(0.23, 1, 0.32, 1));
   --motion-ease-dismiss: cubic-bezier(0.32, 0.16, 0.68, 0.52);
   --app-top-inset: 0px;
 }

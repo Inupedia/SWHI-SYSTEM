@@ -1,5 +1,5 @@
 import type { SurfaceMaterial, UserPreferences } from '@swhi/system-contracts';
-import { toLegacySkinId, type ThemePreset } from '@swhi/system-theme';
+import type { ThemePackage } from '@swhi/system-theme';
 
 /** Material the user actually sees. Reduce Transparency forces the solid surface. */
 export function effectiveMaterial(prefs: UserPreferences): SurfaceMaterial {
@@ -32,31 +32,42 @@ export function toggleReduceTransparencyPreferences(
 }
 
 /**
- * A preset is active only when every bundled axis still matches.
- * Changing theme, wallpaper, accent, or material enters the customized state.
+ * Applies a Theme System v2 visual-language bundle:
+ * resets theme-owned defaults (material, wallpaper, density, accentColor) while preserving
+ * user accessibility flags and enforcing hard mode constraints (e.g., dark-only Command).
  */
-export function isPresetMatched(prefs: UserPreferences, preset: ThemePreset): boolean {
-  return (
-    prefs.presetId === preset.id &&
-    prefs.themeId === preset.themeId &&
-    prefs.wallpaperId === preset.recommendedWallpaperId &&
-    prefs.accentColor === preset.recommendedAccent &&
-    effectiveMaterial(prefs) === preset.recommendedMaterial
-  );
-}
+export function applyThemeBundle(prefs: UserPreferences, pkg: ThemePackage): UserPreferences {
+  const { defaults, constraints } = pkg.manifest;
+  const darkOnly =
+    constraints.supportedModes.length === 1 && constraints.supportedModes[0] === 'dark';
 
-export function applyPresetPreferences(prefs: UserPreferences, preset: ThemePreset): UserPreferences {
   return {
     ...prefs,
-    presetId: preset.id,
-    themeId: preset.themeId,
-    skinId: toLegacySkinId(preset.themeId),
-    wallpaperId: preset.recommendedWallpaperId,
-    accentColor: preset.recommendedAccent,
-    material: preset.recommendedMaterial,
+    theme: darkOnly ? 'dark' : prefs.theme,
+    themeId: pkg.manifest.id,
+    material: defaults.material,
+    wallpaperId: defaults.wallpaperId,
+    density: defaults.density,
+    accentColor: defaults.accentColor,
+    customAccentHex: null,
     accessibility: {
       ...prefs.accessibility,
-      reduceTransparency: preset.recommendedMaterial === 'solid',
+      reduceTransparency: defaults.material === 'solid',
     },
   };
+}
+
+/**
+ * Returns true when the user has overridden any of the active theme's recommended defaults
+ * (material, wallpaper, density, or accent color).
+ */
+export function isThemeCustomized(prefs: UserPreferences, pkg: ThemePackage): boolean {
+  const { defaults } = pkg.manifest;
+  return (
+    prefs.themeId === pkg.manifest.id &&
+    (effectiveMaterial(prefs) !== defaults.material ||
+      prefs.wallpaperId !== defaults.wallpaperId ||
+      prefs.density !== defaults.density ||
+      prefs.accentColor !== defaults.accentColor)
+  );
 }

@@ -782,14 +782,14 @@ async function startDualOriginServers(): Promise<MockServers> {
   let prefRevision = 1;
   let storedPrefs = {
     theme: 'light',
-    themeId: 'default',
-    presetId: null,
+    themeId: 'jingwei',
     accentColor: 'theme',
     customAccentHex: null,
     material: 'liquid-glass',
+    density: 'regular',
     fontScale: 'default',
-    skinId: 'default',
-    wallpaperId: 'swhi-aurora',
+    wallpaperId: 'wp-jingwei',
+    festiveOverlay: { mode: 'off', festivalId: null },
     dock: {
       pinnedAppIds: ['im.message'],
       iconSize: 56,

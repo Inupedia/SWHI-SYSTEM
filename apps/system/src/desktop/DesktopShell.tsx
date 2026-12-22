@@ -37,6 +37,8 @@ export const DesktopShell: React.FC = () => {
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
+  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
   const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
@@ -165,9 +167,14 @@ export const DesktopShell: React.FC = () => {
         if (e.target === e.currentTarget) e.preventDefault();
       }}
     >
-      <WallpaperLayer wallpaperId={wallpaperId} />
+      <WallpaperLayer
+        wallpaperId={wallpaperId}
+        resolvedTheme={resolvedTheme}
+        festiveId={festiveId}
+      />
       <ThemeAtmosphereLayer
         themeId={themeId}
+        festiveId={festiveId}
         reduceMotion={reduceMotion}
         highContrast={highContrast}
       />

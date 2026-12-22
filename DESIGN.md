@@ -1,7 +1,7 @@
 ---
-version: "2.5"
+version: "2.6"
 name: "InupediaOS · macOS 26 (Tahoe / Liquid Glass) 统一应用设计规范"
-description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、纯白工作画布与浅灰侧栏表面哲学、严格 32/36/40px 控件高度契约、标准页面骨架、macOS 26 材质分层与解耦式 Theme System v1 架构规范"
+description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、纯白工作画布与浅灰侧栏表面哲学、按密度档位驱动的语义控件高度契约（28/32/36 · 32/36/40 · 36/40/44px）、标准页面骨架、macOS 26 材质分层与 Theme System v2 完整视觉语言规范"
 reference_os: "macOS 26 (Tahoe · Liquid Glass)"
 shared_package: "@swhi/system-ui"
 ---
@@ -137,15 +137,17 @@ shared_package: "@swhi/system-ui"
 
 ## 4. 统一控件、高度、动效与触控交互矩阵
 
-### 4.1 几何尺寸与严格外盒控件契约（`32 / 36 / 40px` 三档标尺 + `ControlSizeContext`）
+### 4.1 几何尺寸与按密度驱动的外盒控件契约（三档密度 × 三档 `ControlSize` + `ControlSizeContext`）
 
-全平台交互控件统一绑定 `theme.css` 语义高度 Token（随 `html[data-font-scale]` 等比 `rem` 缩放），严禁使用 `min-h-*` + 内部固定高度导致外盒撑爆：
+全平台交互控件统一绑定 `theme.css` 语义高度 Token（由 Theme Engine 按 `density: compact | regular | comfortable` 下发，并随 `html[data-font-scale]` 等比 `rem` 缩放），严禁使用 `min-h-*` + 内部固定高度导致外盒撑爆：
 
-| 档位 (`ControlSize`) | CSS Token | 标准档 (`16px`) | 圆角 (`radius`) | 适用场景 |
-|---|---|---:|---|---|
-| **`xs`** | `--control-height-xs: 2rem` | **`32px`** | `8px` (`rounded-sm`) | 表格行内操作、分页器、窄 Inspector 面板 |
-| **`sm`** *(工具栏与页头默认)* | `--control-height-sm: 2.25rem` | **`36px`** | `10px` (`rounded-md`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
-| **`default`** *(表单与主 CTA)* | `--control-height: 2.5rem` | **`40px`** | `10px` (`rounded-md`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
+| 档位 (`ControlSize`) | CSS Token | `compact`（紧凑） | `regular`（标准·默认） | `comfortable`（宽松） | 适用场景 |
+|---|---|---:|---:|---:|---|
+| **`xs`** | `--control-height-xs` (`--swhi-control-height-xs`) | **`28px`** (`1.75rem`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | 表格行内操作、分页器、窄 Inspector 面板 |
+| **`sm`** *(工具栏与页头默认)* | `--control-height-sm` (`--swhi-control-height-sm`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
+| **`default`** *(表单与主 CTA)* | `--control-height` (`--swhi-control-height`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **`44px`** (`2.75rem`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
+
+圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（经纬中圆角 `8/10px`、宣纸小圆角 `4/6px`、石墨/指挥舱直角 `2/3px`、青山大圆角 `12/14px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
 
 所有核心交互控件均接入 `useControlSize()` 并锁定外盒精确高度与统一 `border-input` 描边对比度；放在 `<PageToolbar>` 或 `<PageHeader actions>` 内时无需手工传入 `size` 或 `h-*`：
 
@@ -181,20 +183,22 @@ shared_package: "@swhi/system-ui"
 
 ---
 
-## 6. 平台级主题系统架构（Theme Engine · DTCG Tokens · 跨框架 Adapter）
+## 6. 平台级主题系统架构（Theme System v2 · 完整视觉语言 · 跨框架 Adapter）
 
-为支持未来接入 React、Vue/Element Plus、Ant Design、原生 HTML、ECharts 与水利 GIS 等多技术栈应用，且**新增主题无需改动任何业务 App 代码**，主题系统按「宿主单次解析 → SDK 协议分发 → 应用端适配器渲染」解耦：
+为支持未来接入 React、Vue/Element Plus、Ant Design、原生 HTML、ECharts 与水利 GIS 等多技术栈应用，且**新增主题无需改动任何业务 App 代码**，主题系统按「宿主单次解析 → SDK 协议分发 → 应用端适配器渲染」演进至 v2（详见 [ADR-031](docs/adr/ADR-031-theme-system-v2-visual-languages.md)）：
 
-1. **外观属性完全解耦**：
-   - `themeId`（9 套内置工作台与节日主题）、`theme`（浅色 / 深色 / 系统）、`accentColor` + `customAccentHex`（独立强调色）、`material`（`liquid-glass` / `frosted` / `solid`）、`wallpaperId`（10 套独立壁纸）、`fontScale`、`accessibility.highContrast` 各自独立组合；
-   - 节日皮肤为 **Theme Preset（外观预设）**：一键设置推荐主题与推荐壁纸，之后单独更换壁纸或强调色互不覆写。
-2. **DTCG 语义 Token 与权限分层（`@swhi/system-theme`）**：
-   - 平台对外稳定接口为 `--swhi-*` CSS Custom Properties；`theme.css` 中的 `--primary`、`--background`、`--card`、`--sidebar` 等作为 shadcn/ui 底层适配映射；
-   - 严格按 `ui.*`、`shell.*`、`status.*`、`domain.*` 分层：`status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎保护，绝不被节日主题或自定义强调色污染；所有内置主题与自定义强调色均自动校验 WCAG AA ≥ 4.5:1 对比度；
-   - `sanitizeThemeTokens()` 白名单校验阻断 `url()`、`expression()` 等 CSS 注入风险。
-3. **跨框架适配与按需降级（`@swhi/system-theme-adapters`）**：
-   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照，`EmbeddedAppHost` 按 App Manifest `appearance.support`（`full` / `color` / `mode` / `none`）分发，不重挂载 iframe，不丢失未提交状态；
-   - 应用端通过 `bindWorkspaceTheme(client, { adapter })` 选用 `shadcnAdapter()`、`elementPlusAdapter()`、`antDesignAdapter()`、`cssVarsAdapter()` 或 `customAdapter()`。
+1. **五套完整视觉语言主题 + 独立节日氛围层**：
+   - `themeId` 收敛为 5 套性格鲜明的工作台主题：**经纬（`jingwei`，默认）**、**宣纸（`xuanzhi`，思源宋体标题 + 纸韵）**、**石墨（`graphite`，直角紧凑 + JetBrains Mono + 纯色）**、**青山（`qingshan`，大圆角 + 雾玻璃 + 宽松）**、**指挥舱（`command`，仅深色 + HUD 角标框 + 遥测等宽 + 流域网格）**；
+   - 切换主题时重置其默认搭配（`material`、`wallpaperId`、`density`、`accentColor`），之后用户可独立覆盖；形状、字体与动效曲线属主题核心人格不开放零散覆盖；主题可声明硬约束（如 `command` 仅支持 `dark`）；
+   - **节日氛围层（`festiveOverlay`）**独立叠加于任意工作台主题之上（壁纸光晕 + 桌面粒子 + 窗框流边 + 点缀色），支持按农历/公历日期窗口自动开启与退出，可在设置或控制中心一键关闭；在 `command` 主题（自动态）与减弱动态/高对比度下默认静默。
+2. **DTCG v2 语义 Token、自托管字体、签名配方与权限分层（`@swhi/system-theme` + `@swhi/system-ui`）**：
+   - `THEME_TOKEN_VERSION = 2`：平台 `--swhi-*` 接口覆盖色彩、圆角阶梯（`--swhi-radius-*`）、字体与字距（`--swhi-font-*`）、阴影（`--swhi-shadow-*`）、密度几何（`--swhi-control-height-*` / `--swhi-table-*`）、动效节奏（`--swhi-motion-*`）与外壳材质；
+   - 自托管 SIL OFL 1.1 字体（思源宋体标题子集、JetBrains Mono）按主题通过 `@font-face` 懒加载，正文沿用系统无衬线字体栈；
+   - `@swhi/system-ui/styles/theme-recipes.css` 仅对白名单 7 类签名组件（窗口标题栏、卡片/ContentSurface、按钮、输入框、侧栏、Dock、菜单栏）提供按 `html[data-swhi-theme]` 切换的 CSS 配方，业务应用零感知自动跟随；
+   - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，所有主题与自定义强调色均经自动化测试强校验 WCAG AA ≥ 4.5:1；`sanitizeThemeTokens()` 阻断 `url()` 等 CSS 注入；无障碍开关（高对比度、降低透明度、减弱动态）优先级恒高于主题。
+3. **跨框架适配与专属壁纸（`@swhi/system-theme-adapters` + `WallpaperLayer`）**：
+   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度；
+   - 壁纸包含 5 套主题专属浅/深双版自托管 WebP 与 3 套不同构图算法的轻量矢量备选壁纸，顶缘亮度自动校准透明菜单栏对比度。
 
 ---
 

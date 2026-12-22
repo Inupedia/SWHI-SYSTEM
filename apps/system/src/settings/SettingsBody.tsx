@@ -81,6 +81,7 @@ export function SettingsBody({
   const workspace = useWorkspace();
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
+  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
   const serverWidgetCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
   const session = useWorkspaceSnapshot((s) => s.session);
 
@@ -286,6 +287,7 @@ export function SettingsBody({
                 <AppearanceSettingsTab
                   prefs={prefs}
                   resolvedTheme={resolvedTheme}
+                  festiveId={festiveId}
                   onUpdatePreferences={(updater) =>
                     workspace.updatePreferences(updater)
                   }

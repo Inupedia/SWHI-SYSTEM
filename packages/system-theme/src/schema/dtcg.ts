@@ -2,15 +2,16 @@ import { z } from 'zod';
 import {
   AccentColorIdSchema,
   AppearanceSupportLevelSchema,
+  ControlDensitySchema,
   CustomAccentHexSchema,
+  FestiveIdSchema,
+  FestiveOverlayPreferenceSchema,
   FontScaleSchema,
   ResolvedThemeTokensSchema,
   SemanticTokenTierSchema,
-  SkinIdSchema,
   SurfaceMaterialSchema,
   THEME_TOKEN_VERSION,
   ThemeIdSchema,
-  ThemePresetIdSchema,
   WallpaperIdSchema,
 } from '@swhi/system-contracts';
 
@@ -25,13 +26,16 @@ export const DtcgTokenTypeSchema = z.enum([
   'shadow',
   'dimension',
   'fontFamily',
+  'fontWeight',
+  'duration',
+  'cubicBezier',
   'number',
   'string',
 ]);
 export type DtcgTokenType = z.infer<typeof DtcgTokenTypeSchema>;
 
 export const DtcgTokenLeafSchema = z.object({
-  $value: z.string().min(1).max(240),
+  $value: z.string().min(1).max(320),
   $type: DtcgTokenTypeSchema,
   $description: z.string().max(200).optional(),
   $extensions: z
@@ -52,14 +56,12 @@ export interface DtcgTokenGroup {
   [key: string]: DtcgTokenLeaf | DtcgTokenGroup;
 }
 
-export const ThemeCategorySchema = z.enum(['workspace', 'seasonal']);
-export type ThemeCategory = z.infer<typeof ThemeCategorySchema>;
-
 export const ThemeAtmosphereEffectSchema = z.enum([
   'none',
-  'paper-grain',
+  'ink-mist',
   'mist-jade',
   'brushed-metal',
+  'telemetry-grid',
   'fireworks',
   'osmanthus-moon',
   'bamboo-rain',
@@ -70,10 +72,23 @@ export type ThemeAtmosphereEffect = z.infer<typeof ThemeAtmosphereEffectSchema>;
 
 export const ThemeAtmosphereSchema = z.object({
   effect: ThemeAtmosphereEffectSchema.default('none'),
-  /** Short display label describing the skin's dynamic border/ambient treatment. */
+  /** Short display label describing the theme's desktop & perimeter ambient layer. */
   label: z.string().max(24).optional(),
 });
 export type ThemeAtmosphere = z.infer<typeof ThemeAtmosphereSchema>;
+
+export const ThemeDefaultsSchema = z.object({
+  material: SurfaceMaterialSchema,
+  wallpaperId: WallpaperIdSchema,
+  density: ControlDensitySchema,
+  accentColor: z.enum(['theme', 'blue', 'emerald', 'violet', 'amber', 'crimson']).default('theme'),
+});
+export type ThemeDefaults = z.infer<typeof ThemeDefaultsSchema>;
+
+export const ThemeConstraintsSchema = z.object({
+  supportedModes: z.array(z.enum(['light', 'dark'])).min(1).default(['light', 'dark']),
+});
+export type ThemeConstraints = z.infer<typeof ThemeConstraintsSchema>;
 
 export const ThemePackageManifestSchema = z.object({
   schemaVersion: z.literal(THEME_TOKEN_VERSION),
@@ -81,13 +96,18 @@ export const ThemePackageManifestSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   name: z.string().min(1).max(40),
   badge: z.string().min(1).max(24),
-  category: ThemeCategorySchema,
+  tagline: z.string().min(1).max(60),
   description: z.string().max(160).default(''),
-  /** Dynamic border/edge and desktop atmosphere treatment for this skin. */
   atmosphere: ThemeAtmosphereSchema.optional(),
-  /** Legacy SkinId equivalent when applicable (used only for backward-compatible SDK consumers). */
-  legacySkinId: SkinIdSchema.optional(),
-  /** Swatches derived directly from this package's light/dark tokens for UI pickers. */
+  defaults: ThemeDefaultsSchema,
+  constraints: ThemeConstraintsSchema.default({ supportedModes: ['light', 'dark'] }),
+  /** Visual DNA preview hints used by Settings theme gallery cards. */
+  previewMeta: z.object({
+    radiusLabel: z.string().max(16),
+    fontLabel: z.string().max(24),
+    motionLabel: z.string().max(16),
+    sampleRadiusPx: z.number().int().min(0).max(28),
+  }),
   swatches: z.object({
     primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -99,38 +119,29 @@ export type ThemePackageManifest = z.infer<typeof ThemePackageManifestSchema>;
 
 export interface ThemePackage {
   manifest: ThemePackageManifest;
-  /** Mode-specific DTCG token trees (`light` and `dark`). */
+  /** Mode-specific DTCG token trees (`light` and `dark`). Dark-only themes mirror dark tokens on light as a safe fallback. */
   modes: {
     light: DtcgTokenGroup;
     dark: DtcgTokenGroup;
   };
 }
 
-export const ThemePresetSchema = z.object({
-  id: ThemePresetIdSchema,
-  name: z.string().min(1).max(40),
-  badge: z.string().min(1).max(24),
-  themeId: ThemeIdSchema,
-  recommendedWallpaperId: WallpaperIdSchema,
-  recommendedAccent: AccentColorIdSchema.default('theme'),
-  recommendedMaterial: SurfaceMaterialSchema.default('liquid-glass'),
-});
-export type ThemePreset = z.infer<typeof ThemePresetSchema>;
-
 export const ThemeResolutionInputSchema = z.object({
   resolvedTheme: z.enum(['light', 'dark']),
-  themeId: ThemeIdSchema.default('default'),
-  presetId: ThemePresetIdSchema.nullable().optional(),
+  themeId: ThemeIdSchema.default('jingwei'),
   accentColor: AccentColorIdSchema.default('theme'),
   customAccentHex: CustomAccentHexSchema.nullable().optional(),
   material: SurfaceMaterialSchema.default('liquid-glass'),
+  density: ControlDensitySchema.default('regular'),
   fontScale: FontScaleSchema.default('default'),
+  festiveOverlay: FestiveOverlayPreferenceSchema.optional(),
+  /** Optional explicit festival ID (used by SDK clients mirroring Host snapshot). */
+  festiveId: FestiveIdSchema.nullable().optional(),
+  /** Optional evaluation timestamp for deterministic festival calendar resolution. */
+  now: z.date().optional(),
   reducedMotion: z.boolean().default(false),
   reducedTransparency: z.boolean().default(false),
   highContrast: z.boolean().default(false),
-  /** Optional legacy fields accepted for transparent migration. */
-  skinId: SkinIdSchema.optional(),
-  skinTokens: z.record(z.string(), z.string()).optional(),
 });
 export type ThemeResolutionInput = z.input<typeof ThemeResolutionInputSchema>;
 
@@ -139,18 +150,17 @@ export const ResolvedThemeSnapshotSchema = z.object({
   revision: z.number().int().min(1),
   resolvedTheme: z.enum(['light', 'dark']),
   themeId: ThemeIdSchema,
-  presetId: ThemePresetIdSchema.nullable().optional(),
   accentColor: AccentColorIdSchema,
   customAccentHex: CustomAccentHexSchema.nullable().optional(),
   material: SurfaceMaterialSchema,
+  density: ControlDensitySchema,
   fontScale: FontScaleSchema,
+  festiveId: FestiveIdSchema.nullable(),
   reducedMotion: z.boolean(),
   reducedTransparency: z.boolean(),
   highContrast: z.boolean(),
-  skinId: SkinIdSchema,
   supportLevel: AppearanceSupportLevelSchema,
   tokens: ResolvedThemeTokensSchema,
-  skinTokens: z.record(z.string(), z.string()).optional(),
 });
 export type ResolvedThemeSnapshot = z.infer<typeof ResolvedThemeSnapshotSchema>;
 

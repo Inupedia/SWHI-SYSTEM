@@ -3,6 +3,7 @@ export * from './avatar.js';
 export * from './window.js';
 export * from './session.js';
 export * from './theme.js';
+export * from './preferences-migration.js';
 export * from './preferences.js';
 export * from './rpc.js';
 export * from './spotlight.js';

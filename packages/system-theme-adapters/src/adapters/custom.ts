@@ -1,4 +1,9 @@
-import { PROTECTED_BASE_TOKENS, type ResolvedThemeSnapshot } from '@swhi/system-theme';
+import {
+  PROTECTED_BASE_TOKENS,
+  SYSTEM_MONO_STACK,
+  SYSTEM_SANS_STACK,
+  type ResolvedThemeSnapshot,
+} from '@swhi/system-theme';
 import type {
   CustomThemeVisualPayload,
   ThemeAdapter,
@@ -7,7 +12,7 @@ import type {
 import { cssVarsAdapter, type CssVarsAdapterOptions } from './css-vars.js';
 
 export interface CustomAdapterOptions extends CssVarsAdapterOptions {
-  /** Called on every theme change with normalized tokens, chart palette, and protected domain/status colors. */
+  /** Called on every theme change with normalized tokens, typography, chart palette, and protected domain/status colors. */
   onThemeChanged: (payload: CustomThemeVisualPayload) => void;
   /** Also apply `--swhi-*` CSS custom properties to document root (default true). */
   applyCssVars?: boolean;
@@ -31,10 +36,17 @@ export function toCustomThemePayload(snapshot: ResolvedThemeSnapshot): CustomThe
     resolvedTheme: snapshot.resolvedTheme,
     themeId: snapshot.themeId,
     material: snapshot.material,
+    density: snapshot.density,
     fontScale: snapshot.fontScale,
+    festiveId: snapshot.festiveId,
     reducedMotion: snapshot.reducedMotion,
     highContrast: snapshot.highContrast,
     tokens: { ...t },
+    typography: {
+      sans: t['--swhi-font-sans'] ?? SYSTEM_SANS_STACK,
+      display: t['--swhi-font-display'] ?? SYSTEM_SANS_STACK,
+      mono: t['--swhi-font-mono'] ?? SYSTEM_MONO_STACK,
+    },
     chartPalette,
     statusColors: {
       success: t['--swhi-color-status-success'] ?? fallbackProtected['--swhi-color-status-success']!,

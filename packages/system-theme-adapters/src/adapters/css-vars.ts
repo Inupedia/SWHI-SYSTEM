@@ -29,8 +29,8 @@ function detectHosted(context?: ThemeAdapterContext): boolean {
 
 /**
  * Universal native HTML / CSS Custom Properties adapter.
- * Writes sanitized `--swhi-*` tokens and canonical `data-*` attributes to `:root`
- * in a single synchronous batch (no React re-render, no full-page `transition: all`).
+ * Writes sanitized `--swhi-*` visual-language tokens and canonical `data-*` attributes to `:root`
+ * in a single synchronous batch (zero React re-render, zero full-page `transition: all`).
  */
 export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapter {
   const appliedKeys = new Set<string>();
@@ -57,9 +57,12 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
       root.setAttribute('data-theme-support', snapshot.supportLevel);
       root.setAttribute('data-theme', snapshot.resolvedTheme);
       root.setAttribute('data-theme-id', snapshot.themeId);
+      root.setAttribute('data-swhi-theme', snapshot.themeId);
       root.setAttribute('data-theme-revision', String(snapshot.revision));
       root.setAttribute('data-material', snapshot.material);
+      root.setAttribute('data-density', snapshot.density);
       root.setAttribute('data-font-scale', snapshot.fontScale);
+      root.setAttribute('data-festive', snapshot.festiveId ?? 'none');
       root.setAttribute('data-reduce-motion', String(snapshot.reducedMotion));
       root.setAttribute('data-reduce-transparency', String(snapshot.reducedTransparency));
       root.setAttribute('data-high-contrast', String(snapshot.highContrast));
@@ -73,11 +76,9 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
       root.classList.toggle('swhi-reduce-transparency', snapshot.reducedTransparency);
       root.classList.toggle('swhi-high-contrast', snapshot.highContrast);
 
-      // Sanitize incoming tokens (allow protected status/domain tiers only because Host ThemeEngine emitted them)
       const safeTokens = sanitizeThemeTokens(snapshot.tokens, { allowProtectedTiers: true });
       const nextKeys = new Set<string>(Object.keys(safeTokens));
 
-      // Remove stale tokens that are no longer part of the current snapshot (e.g., support level narrowed)
       for (const prevKey of appliedKeys) {
         if (!nextKeys.has(prevKey)) {
           root.style.removeProperty(prevKey);

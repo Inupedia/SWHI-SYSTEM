@@ -1,14 +1,14 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
 > **最后更新**：2026-12-22  
-> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-030）。
+> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-031）。
 
 ## 1. 现役子系统状态矩阵
 
 | 子系统 / 域 | 代码入口 | 状态 | 权威规格与决策 |
 |---|---|---|---|
 | **桌面宿主与无头内核** | `apps/system`、`packages/system-core`、`packages/system-runtime` | **现役稳定** | [架构总览](architecture/overview.md)、[ADR-003](adr/ADR-003-core-store-and-lifecycle.md)、[ADR-004](adr/ADR-004-application-host-and-trust-boundary.md)、[ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md) |
-| **设计系统与主题引擎** | `packages/system-ui`、`packages/system-theme`、`packages/system-theme-adapters` | **现役稳定** | [DESIGN.md](../DESIGN.md)、[组件 API](design/component-api.md)、[ADR-015](adr/ADR-015-platform-theme-system.md) |
+| **设计系统与主题引擎** | `packages/system-ui`、`packages/system-theme`、`packages/system-theme-adapters` | **现役稳定** | [DESIGN.md](../DESIGN.md)、[组件 API](design/component-api.md)、[ADR-031](adr/ADR-031-theme-system-v2-visual-languages.md) |
 | **桌面小组件体系 V2** | `packages/system-core/src/widgets`、`packages/system-sdk/src/widgets.ts`、`packages/system-ui/src/widgets` | **现役稳定** | [SDK 接入指南](sdk/integration-guide.md)、[ADR-012](adr/ADR-012-widget-registry-and-todo-provider-boundary.md)、[ADR-024](adr/ADR-024-desktop-widget-system-v2.md) |
 | **平台认证、权限与核心 API** | `services/platform-api`、`packages/system-contracts`、`packages/service-kit` | **现役稳定** | [威胁模型](security/threat-model.md)、[ADR-005](adr/ADR-005-auth-session-and-lock.md)、[ADR-011](adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](adr/ADR-022-enterprise-login.md) |
 | **生产项目管理与上游 BFF** | `apps/production-management`、`services/production-api`、`packages/production-domain`、`packages/api-client` | **现役演进**（宿主企业模式 + 统一 Files/OSS 双桥接 + P06–P21 离线对照） | [PM 产品规格](../apps/production-management/PRODUCT.md)、[PM 架构](app-design/production-management-architecture.md)、[Legacy OpenAPI 同步](guides/legacy-openapi-sdk-sync.md)、[ADR-023](adr/ADR-023-enterprise-upstream-bff-bridge.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md) |
@@ -20,6 +20,7 @@
 
 ## 2. 近期关键里程碑（Rolling Highlights）
 
+- **2026-12-22 · Theme System v2 完整视觉语言体系（ADR-031）**：将主题系统从单纯换色重构为五套差异鲜明的完整视觉语言（经纬 / 宣纸 / 石墨 / 青山 / 指挥舱），扩展 `--swhi-*` 至圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、三档控件密度（28/32/36 · 32/36/40 · 36/40/44px）与动效物理；新增 7 类白名单签名组件 CSS 配方、5 套浅/深双版专属 WebP 壁纸与 3 套矢量备选壁纸、农历/公历自动节日氛围叠加层，并拆分 `builtin.ts`（1100→33 行）与 `ThemeEffects.tsx`（638→415 行）压低棘轮基线。
 - **2026-12-22 · Message 即时通讯成熟化、跨应用触达闭环与智能体四层预留槽位（ADR-030）**：落地会话置顶、免打扰分级、归档与群公告管理，支持 24 小时内消息编辑、单条/多条跨会话转发、群主 `@所有人` 与纯 React 安全 Markdown/代码块渲染；新增平台内部服务凭证通知投递、`system.message` 未读/提及桌面小组件、未读 `@我` Todo Provider 与宿主 Dock 实时未读角标；在数据、契约、SSE 事件与界面四层冻结智能体扩展插槽（保持零模型接入与灰显「即将开放」边界），并拆分 `useMessageWorkspace.ts` 与 `scripts/deploy/lib/env.sh` 下调 >500 行大文件棘轮基线。
 - **2026-12-22 · 全栈架构治本加固与工程治理闭环**：沉淀 `@swhi/service-kit` 统一 5 个后端服务的 HMAC-SHA256 CSRF、会话/Origin 校验、PG 连接池与咨询锁迁移器（消除 `message-api` 硬编码 CSRF 与无锁迁移风险）；收敛 `platform-api` 协作 Provider 配置注入与降级透传；拆分 `HostRpcBridge`、`apps/files/src/api.ts` 及 4 个 >1000 行后端路由/发布模块（>1000 行巨石由 29 降至 21）；下沉标准表单目录至 `@swhi/production-domain` 并在全部官方前端接入构建期 Rollup 隔离门禁（零 Mock/演示数据进入生产产物）；统一 PM 工具链至全仓 TypeScript 5.8 / Vitest 3 / ESLint；升级 `check:ratchet` 逐文件锁定 >500 行阈值及 `check:docs` 目录完整性校验。
 - **2026-12-18 · 统一文件平台化、企业 `wg-api` 默认托管存储热切换与动态 NAS 管理（ADR-027）**：下沉 `@swhi/system-ui` `FileAttachmentField` 与 `@swhi/system-sdk` HTTP 数据面桥接，补齐 `fs_project_spaces` 9 类水利工程项目目录自动初始化与 `holdId` 提资锁；新增 `WgOssStorageAdapter`（企业环境默认直连 `wg-api` `/resource/oss/*` 并免二次上传共享 `ossId`）与 `DynamicManagedStorageAdapter` 前缀兼容热切换（`wg_oss / s3 / posix`），并在系统设置「存储管理」支持在线切换存储引擎及可视化增删改查群晖 DSM / SMB 外部 NAS（员工在文件中心按各自账号登录）。
@@ -36,4 +37,4 @@
 - **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md) · [`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md) · [`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与备份恢复**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md) · [`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-030）
+- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-031）

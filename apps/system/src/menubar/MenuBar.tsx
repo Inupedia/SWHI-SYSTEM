@@ -52,9 +52,9 @@ export const MenuBar: React.FC = () => {
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
-  const menubarTone = getWallpaperTopTone(wallpaperId);
-
+  const menubarTone = getWallpaperTopTone(wallpaperId, resolvedTheme);
   const [menubarValue, setMenubarValue] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());

@@ -3,10 +3,9 @@ import path from 'node:path';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { sanitizeLegacySkinTokens } from '@swhi/system-theme';
+import { sanitizeThemeTokens } from '@swhi/system-theme';
 import { cn } from '../lib/cn';
-import { SKIN_CATALOG, getSkinById } from '../lib/skins';
-import { getWallpaperTopTone } from '../components/WallpaperLayer';
+import { WALLPAPER_CATALOG, getWallpaperTopTone } from '../components/WallpaperLayer';
 import {
   AppPage,
   Button,
@@ -428,9 +427,9 @@ describe('@swhi/system-ui control height parity', () => {
     );
     expect(glassSearchHtml).toContain('data-slot="glass-search-field"');
     const themeCss = fs.readFileSync(path.resolve(__dirname, '../styles/theme.css'), 'utf8');
-    expect(themeCss).toContain('--control-height-xs: 2rem;');
-    expect(themeCss).toContain('--control-height-sm: 2.25rem;');
-    expect(themeCss).toContain('--control-height: 2.5rem;');
+    expect(themeCss).toContain('--control-height-xs: var(--swhi-control-height-xs, 2rem);');
+    expect(themeCss).toContain('--control-height-sm: var(--swhi-control-height-sm, 2.25rem);');
+    expect(themeCss).toContain('--control-height: var(--swhi-control-height, 2.5rem);');
     expect(themeCss).toContain('--canvas: var(--swhi-color-surface-canvas, #ffffff);');
     expect(themeCss).toContain('--sidebar: var(--swhi-color-sidebar-bg, #232325);');
   });
@@ -554,10 +553,13 @@ describe('@swhi/system-ui widget material tokens', () => {
     expect(themeCss).not.toMatch(/\.macos-stage-surface\s*\{[^}]*color-mix\(/s);
   });
 
-  it('derives wallpaper-adaptive MenuBar ink tones from top sky luminance', () => {
-    expect(getWallpaperTopTone('swhi-aurora')).toBe('dark');
-    expect(getWallpaperTopTone('swhi-ocean')).toBe('dark');
-    expect(getWallpaperTopTone('swhi-mist')).toBe('light');
+  it('derives wallpaper-adaptive MenuBar ink tones across light/dark modes and top sky luminance', () => {
+    expect(getWallpaperTopTone('wp-jingwei', 'light')).toBe('light');
+    expect(getWallpaperTopTone('wp-jingwei', 'dark')).toBe('dark');
+    expect(getWallpaperTopTone('wp-xuanzhi', 'light')).toBe('light');
+    expect(getWallpaperTopTone('wp-xuanzhi', 'dark')).toBe('dark');
+    expect(getWallpaperTopTone('wp-command', 'dark')).toBe('dark');
+    expect(getWallpaperTopTone('wp-command', 'light')).toBe('dark');
     expect(getWallpaperTopTone({ skyTop: '#ffffff' })).toBe('light');
     expect(getWallpaperTopTone({ skyTop: '#0b1120' })).toBe('dark');
   });
@@ -565,7 +567,7 @@ describe('@swhi/system-ui widget material tokens', () => {
 
 describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
   it('places -webkit-backdrop-filter before standard backdrop-filter in all glass stylesheets', () => {
-    for (const file of ['theme.css', 'desktop-glass.css']) {
+    for (const file of ['theme.css', 'desktop-glass.css', 'theme-recipes.css', 'theme-effects.css']) {
       const css = fs.readFileSync(path.resolve(__dirname, '../styles', file), 'utf8');
       const blocks = css.split('}');
       for (const block of blocks) {
@@ -584,27 +586,41 @@ describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
   });
 });
 
-describe('@swhi/system-ui holiday skin catalog & token sanitization', () => {
-  it('provides built-in default plus 5 holiday skins with curated backdrops', () => {
-    expect(SKIN_CATALOG.length).toBe(6);
-    expect(getSkinById('default').backdrop).toBeNull();
-    expect(getSkinById('spring-festival').backdrop).not.toBeNull();
-    expect(getSkinById('mid-autumn').backdrop?.celestial).toBeDefined();
-    expect(getSkinById('unknown-skin-id').id).toBe('default');
+describe('@swhi/system-ui Theme System v2 wallpapers, recipes & token sanitization', () => {
+  it('provides 5 bespoke theme wallpapers and 3 distinct vector fallback wallpapers', () => {
+    const themeWps = WALLPAPER_CATALOG.filter((w) => w.category === 'theme');
+    const vectorWps = WALLPAPER_CATALOG.filter((w) => w.category === 'vector');
+    expect(themeWps).toHaveLength(5);
+    expect(vectorWps).toHaveLength(3);
+    for (const wp of themeWps) {
+      expect(wp.images?.light).toBeTruthy();
+      expect(wp.images?.dark).toBeTruthy();
+    }
+    expect(new Set(vectorWps.map((w) => w.vectorKind)).size).toBe(3);
   });
 
-  it('allows safe allow-listed skin CSS variables and blocks injection attempts', () => {
-    const clean = sanitizeLegacySkinTokens({
-      '--primary': '#be123c',
-      '--skin-hairline': 'linear-gradient(90deg, #be123c, #f59e0b)',
-      '--background': '#000000',
-      '--primary-hover': 'url(javascript:alert(1))',
+  it('allows safe v2 tokens and blocks CSS injection or protected tier overrides', () => {
+    const clean = sanitizeThemeTokens({
+      '--swhi-color-action-primary': '#0d6e66',
+      '--swhi-radius-md': '14px',
+      '--swhi-font-display': '"SWHI Noto Serif SC", Georgia, serif',
+      '--swhi-color-status-danger': '#00ff00',
+      '--swhi-color-action-primary-hover': 'url(javascript:alert(1))',
       '--evil-var': 'red',
     });
     expect(clean).toEqual({
-      '--primary': '#be123c',
-      '--skin-hairline': 'linear-gradient(90deg, #be123c, #f59e0b)',
+      '--swhi-color-action-primary': '#0d6e66',
+      '--swhi-radius-md': '14px',
+      '--swhi-font-display': '"SWHI Noto Serif SC", Georgia, serif',
     });
+  });
+
+  it('wires signature recipes for Xuanzhi, Graphite, Qingshan, and Command without breaking solid stage surfaces', () => {
+    const recipes = fs.readFileSync(path.resolve(__dirname, '../styles/theme-recipes.css'), 'utf8');
+    expect(recipes).toContain('html[data-swhi-theme="xuanzhi"]');
+    expect(recipes).toContain('html[data-swhi-theme="graphite"]');
+    expect(recipes).toContain('html[data-swhi-theme="qingshan"]');
+    expect(recipes).toContain('html[data-swhi-theme="command"]');
   });
 });
 
@@ -621,47 +637,49 @@ describe('@swhi/system-ui appearance polish regressions', () => {
     expect(sidebarSource).toContain("edgeStyle = 'none'");
   });
 
-  it('renders distinct dynamic theme border & desktop atmosphere effects and respects accessibility flags', () => {
-    expect(resolveThemeAtmosphereEffect('default')).toBe('none');
-    expect(resolveThemeAtmosphereEffect('spring-festival')).toBe('fireworks');
-    expect(resolveThemeAtmosphereEffect('new-year')).toBe('snow-aurora');
-    expect(resolveThemeAtmosphereEffect('mid-autumn')).toBe('osmanthus-moon');
-    expect(resolveThemeAtmosphereEffect('dragon-boat')).toBe('bamboo-rain');
-    expect(resolveThemeAtmosphereEffect('national-day')).toBe('dawn-celebration');
-    expect(resolveThemeAtmosphereEffect('warm')).toBe('paper-grain');
+  it('renders distinct theme ambient & festive atmosphere layers and respects accessibility flags', () => {
+    expect(resolveThemeAtmosphereEffect('jingwei')).toBe('none');
+    expect(resolveThemeAtmosphereEffect('xuanzhi')).toBe('ink-mist');
+    expect(resolveThemeAtmosphereEffect('graphite')).toBe('brushed-metal');
+    expect(resolveThemeAtmosphereEffect('qingshan')).toBe('mist-jade');
+    expect(resolveThemeAtmosphereEffect('command')).toBe('telemetry-grid');
+    expect(resolveThemeAtmosphereEffect('jingwei', 'spring-festival')).toBe('fireworks');
+    expect(resolveThemeAtmosphereEffect('jingwei', 'new-year')).toBe('snow-aurora');
+    expect(resolveThemeAtmosphereEffect('xuanzhi', 'mid-autumn')).toBe('osmanthus-moon');
 
-    // Default theme renders zero decorative overlays
-    expect(renderToStaticMarkup(React.createElement(ThemeAtmosphereLayer, { themeId: 'default' }))).toBe('');
-    expect(renderToStaticMarkup(React.createElement(ThemeFrameEffect, { themeId: 'default' }))).toBe('');
+    // Default Jingwei renders zero decorative overlays
+    expect(renderToStaticMarkup(React.createElement(ThemeAtmosphereLayer, { themeId: 'jingwei' }))).toBe('');
+    expect(renderToStaticMarkup(React.createElement(ThemeFrameEffect, { themeId: 'jingwei' }))).toBe('');
 
-    // Seasonal themes render desktop atmosphere and dynamic perimeter frame effects
+    // Command renders telemetry grid ambient desktop layer & perimeter ring
+    const commandAtm = renderToStaticMarkup(
+      React.createElement(ThemeAtmosphereLayer, { themeId: 'command' })
+    );
+    expect(commandAtm).toContain('data-theme-effect="telemetry-grid"');
+    expect(commandAtm).toContain('swhi-fx-telemetry-scan');
+
+    // Festive overlay layers on top of any base theme
     const springAtm = renderToStaticMarkup(
-      React.createElement(ThemeAtmosphereLayer, { themeId: 'spring-festival' })
+      React.createElement(ThemeAtmosphereLayer, { themeId: 'jingwei', festiveId: 'spring-festival' })
     );
     expect(springAtm).toContain('data-theme-effect="fireworks"');
     expect(springAtm).toContain('swhi-fx-firework');
 
-    const snowAtm = renderToStaticMarkup(
-      React.createElement(ThemeAtmosphereLayer, { themeId: 'new-year' })
-    );
-    expect(snowAtm).toContain('data-theme-effect="snow-aurora"');
-    expect(snowAtm).toContain('swhi-fx-snowflake');
-
     const springFrame = renderToStaticMarkup(
-      React.createElement(ThemeFrameEffect, { themeId: 'spring-festival', focused: true })
+      React.createElement(ThemeFrameEffect, { themeId: 'jingwei', festiveId: 'spring-festival', focused: true })
     );
     expect(springFrame).toContain('data-effect="fireworks"');
     expect(springFrame).toContain('swhi-theme-frame-ring');
 
-    // Accessibility: reduceMotion hides desktop particles; highContrast hides decorative rims
+    // Accessibility: reduceMotion hides desktop layers; highContrast hides decorative rims
     expect(
       renderToStaticMarkup(
-        React.createElement(ThemeAtmosphereLayer, { themeId: 'new-year', reduceMotion: true })
+        React.createElement(ThemeAtmosphereLayer, { themeId: 'jingwei', festiveId: 'new-year', reduceMotion: true })
       )
     ).toBe('');
     expect(
       renderToStaticMarkup(
-        React.createElement(ThemeFrameEffect, { themeId: 'new-year', highContrast: true })
+        React.createElement(ThemeFrameEffect, { themeId: 'command', highContrast: true })
       )
     ).toBe('');
   });

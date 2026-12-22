@@ -144,14 +144,16 @@ export function WindowTitlebar({
   const focused = controls.focused ?? true;
   return (
     <div
+      data-slot="window-titlebar"
       data-testid={titlebarTestId}
       data-focused={String(focused)}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
-      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-t-[15px] border-b border-border/80 px-3 select-none"
+      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-t-[calc(var(--swhi-radius-window,16px)-1px)] border-b border-border/80 px-3 select-none"
     >
       <WindowControls title={title} {...controls} />
       <div
+        data-slot="window-title"
         data-testid={titleTestId}
         className={cn(
           'pointer-events-none min-w-0 truncate text-center text-supporting font-semibold transition-opacity duration-150',
@@ -208,7 +210,7 @@ export function WindowResizeHandles({
 export function windowSurfaceClassName(className?: string): string {
   // Keep `overflow-hidden` OFF the outer rounded container so WebKit/Safari does not turn it
   // into a Backdrop Root mask that disables `backdrop-filter` on child Titlebar & Sidebar chrome.
-  return cn('swhi-window-glass flex h-full w-full flex-col rounded-2xl', className);
+  return cn('swhi-window-glass flex h-full w-full flex-col rounded-[var(--swhi-radius-window,16px)]', className);
 }
 
 export interface WindowSurfaceStyleOptions {

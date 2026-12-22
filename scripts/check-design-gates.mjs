@@ -536,11 +536,11 @@ if (/boxShadow:\s*['"]0 10px 30px/.test(read('apps/system/src/dock/Dock.tsx'))) 
 }
 requireIncludes('packages/system-ui/src/patterns/app-shell.tsx', ['data-scrolled=']);
 requireIncludes('packages/system-theme/src/validation/validator.ts', [
-  "'--swhi-shell-glass-regular': 'shell'",
-  "'--swhi-shell-glass-clear': 'shell'",
-  "'--swhi-shell-glass-frosted': 'shell'",
-  "'--swhi-shell-dock-shadow': 'shell'",
+  "'--swhi-shell-glass-regular': 'shell'", "'--swhi-shell-glass-clear': 'shell'",
+  "'--swhi-shell-glass-frosted': 'shell'", "'--swhi-shell-dock-shadow': 'shell'",
+  "'--swhi-radius-md': 'ui'", "'--swhi-control-height': 'ui'", "'--swhi-font-display': 'ui'", "'--swhi-motion-ease': 'ui'",
 ]);
+requireIncludes('packages/system-ui/src/styles/theme-recipes.css', ['html[data-swhi-theme="xuanzhi"]', 'html[data-swhi-theme="graphite"]', 'html[data-swhi-theme="qingshan"]', 'html[data-swhi-theme="command"]']);
 
 // Phase 4 hard SDK unification guardrails across all app source trees (excluding tests).
 const businessAppRoots = [

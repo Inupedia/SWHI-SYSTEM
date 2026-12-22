@@ -1,16 +1,17 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
 import { UserAvatarSpecSchema } from './avatar.js';
-import { FontScaleSchema, SkinIdSchema } from './preferences.js';
+import { FontScaleSchema } from './preferences.js';
 import {
   AccentColorIdSchema,
   AppearanceSupportLevelSchema,
+  ControlDensitySchema,
   CustomAccentHexSchema,
+  FestiveIdSchema,
   ResolvedThemeTokensSchema,
   SurfaceMaterialSchema,
   THEME_TOKEN_VERSION,
   ThemeIdSchema,
-  ThemePresetIdSchema,
 } from './theme.js';
 
 export const RPC_PROTOCOL = 'swhi.workspace' as const;
@@ -200,34 +201,32 @@ export const SdkNotificationPayloadSchema = z.object({
 });
 
 export const SdkThemePayloadSchema = z.object({
-  /** Theme protocol token schema version (backward-compatible default: 1). */
+  /** Theme protocol token schema version (v2 includes shape, typography, density, and motion tokens). */
   tokenVersion: z.number().int().min(1).default(THEME_TOKEN_VERSION),
   /** Monotonic host-resolved snapshot revision for deduplication & resume sync. */
   revision: z.number().int().min(1).default(1),
-  /** Effective color mode resolved by Host. */
+  /** Effective color mode resolved by Host (respecting theme supportedModes constraints). */
   resolvedTheme: z.enum(['light', 'dark']),
-  /** Active decoupled theme package ID. */
-  themeId: ThemeIdSchema.default('default'),
-  /** Active theme preset ID, if any. */
-  presetId: ThemePresetIdSchema.nullable().optional(),
+  /** Active visual-language theme package ID. */
+  themeId: ThemeIdSchema.default('jingwei'),
   /** Independent accent selection ('theme' follows themeId). */
   accentColor: AccentColorIdSchema.default('theme'),
   /** Optional custom 6-digit hex accent color. */
   customAccentHex: CustomAccentHexSchema.nullable().optional(),
   /** Independent surface material mode. */
   material: SurfaceMaterialSchema.default('liquid-glass'),
+  /** Effective control & surface density tier. */
+  density: ControlDensitySchema.default('regular'),
+  /** Currently active festive overlay (auto calendar window or manual), or null. */
+  festiveId: FestiveIdSchema.nullable().default(null),
   reducedMotion: z.boolean(),
   reducedTransparency: z.boolean().default(false),
   highContrast: z.boolean().default(false),
   fontScale: FontScaleSchema.default('default'),
-  /** Legacy skinId kept for backward compatibility with existing apps. */
-  skinId: SkinIdSchema.default('default'),
-  /** Host-resolved semantic & shell `--swhi-*` tokens filtered for this app's appearance support level. */
+  /** Host-resolved semantic, geometry, typography, motion & shell `--swhi-*` tokens filtered for this app's appearance support level. */
   tokens: ResolvedThemeTokensSchema.optional(),
   /** Effective appearance support level applied by Host for this app. */
   supportLevel: AppearanceSupportLevelSchema.default('full'),
-  /** Optional allow-listed legacy CSS custom properties for backward compatibility. */
-  skinTokens: z.record(z.string().min(2).max(48), z.string().min(1).max(120)).optional(),
 });
 export type SdkThemeState = z.infer<typeof SdkThemePayloadSchema>;
 

@@ -23,17 +23,18 @@ export const App: React.FC = () => {
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [bootInfo, setBootInfo] = useState<BootInfo | null>(null);
   const [theme, setTheme] = useState<SdkThemeState>({
-    tokenVersion: 1,
+    tokenVersion: 2,
     revision: 1,
     resolvedTheme: 'dark',
-    themeId: 'default',
+    themeId: 'jingwei',
     accentColor: 'theme',
     material: 'liquid-glass',
+    density: 'regular',
+    festiveId: null,
     reducedMotion: false,
     reducedTransparency: false,
     highContrast: false,
     fontScale: 'default',
-    skinId: 'default',
     supportLevel: 'full',
   });
   const [adapterView, setAdapterView] = useState<AdapterView>('css-vars');
@@ -82,7 +83,6 @@ export const App: React.FC = () => {
         setBootInfo(boot);
         setCurrentRoute(boot.initialRoute);
         setStatus('connected');
-
         unsubTheme = bindWorkspaceTheme(client, {
           adapter: {
             name: 'sdk-test-multi-adapter',
@@ -96,15 +96,15 @@ export const App: React.FC = () => {
                 revision: snapshot.revision,
                 resolvedTheme: snapshot.resolvedTheme,
                 themeId: snapshot.themeId,
-                presetId: snapshot.presetId ?? null,
                 accentColor: snapshot.accentColor,
                 customAccentHex: snapshot.customAccentHex ?? null,
                 material: snapshot.material,
+                density: snapshot.density,
+                festiveId: snapshot.festiveId,
                 reducedMotion: snapshot.reducedMotion,
                 reducedTransparency: snapshot.reducedTransparency,
                 highContrast: snapshot.highContrast,
                 fontScale: snapshot.fontScale,
-                skinId: snapshot.skinId,
                 supportLevel: snapshot.supportLevel,
                 tokens: snapshot.tokens,
               });

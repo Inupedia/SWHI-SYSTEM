@@ -1,0 +1,29 @@
+/* Self-hosted SIL OFL 1.1 fonts (lazy-loaded on demand by browsers only when a theme uses them).
+ * - JetBrains Mono (400 / 600): loaded only under Graphite & Command themes (or code/telemetry contexts).
+ * - Noto Serif SC (600, GB2312 Level-1 + SWHI domain subset): loaded only under Xuanzhi headings.
+ * Body copy continues to use native OS sans stacks for zero-latency intranet rendering.
+ */
+
+@font-face {
+  font-family: "SWHI JetBrains Mono";
+  src: url("../assets/fonts/jetbrains-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SWHI JetBrains Mono";
+  src: url("../assets/fonts/jetbrains-mono-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SWHI Noto Serif SC";
+  src: url("../assets/fonts/noto-serif-sc-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}

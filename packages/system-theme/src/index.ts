@@ -4,9 +4,9 @@ export {
   ResolvedThemeSnapshotSchema,
   ThemeAtmosphereEffectSchema,
   ThemeAtmosphereSchema,
-  ThemeCategorySchema,
+  ThemeConstraintsSchema,
+  ThemeDefaultsSchema,
   ThemePackageManifestSchema,
-  ThemePresetSchema,
   ThemeResolutionInputSchema,
   isDtcgTokenLeaf,
   type DtcgTokenGroup,
@@ -15,12 +15,21 @@ export {
   type ResolvedThemeSnapshot,
   type ThemeAtmosphere,
   type ThemeAtmosphereEffect,
-  type ThemeCategory,
+  type ThemeConstraints,
+  type ThemeDefaults,
   type ThemePackage,
   type ThemePackageManifest,
-  type ThemePreset,
   type ThemeResolutionInput,
 } from './schema/dtcg.js';
+
+export {
+  FESTIVE_OVERLAY_CATALOG,
+  getActiveCalendarFestival,
+  getFestiveOverlayById,
+  resolveEffectiveFestival,
+  type FestiveOverlayDefinition,
+  type ResolveFestivalOptions,
+} from './festive/calendar.js';
 
 export {
   deriveAccentTokens,
@@ -39,36 +48,45 @@ export {
 } from './palette/color-utils.js';
 
 export {
-  SAFE_LEGACY_SKIN_VARS,
   SAFE_SWHI_TOKEN_NAMES,
   SWHI_TOKEN_TIERS,
   flattenDtcgGroup,
   isSafeTokenValue,
-  sanitizeLegacySkinTokens,
   sanitizeThemeTokens,
   validateThemePackage,
   type ThemeValidationResult,
 } from './validation/validator.js';
 
 export {
-  migrateLegacySkinTokens,
-  normalizeLegacyInput,
-  resolveEffectiveThemeId,
-  toLegacySkinId,
+  LEGACY_SEASONAL_TO_FESTIVE_MAP,
+  LEGACY_THEME_ID_MAP,
+  LEGACY_WALLPAPER_ID_MAP,
+  migrateLegacyPreferencesInput,
+  migrateLegacyThemeIdentity,
+  migrateLegacyWallpaperId,
+  normalizeThemeResolutionInput,
+  type MigratedThemeIdentity,
 } from './migration/legacy.js';
 
 export {
   ACCENT_COLOR_PRESETS,
   BUILTIN_THEME_PACKAGES,
-  BUILTIN_THEME_PRESETS,
+  CONTROL_DENSITY_OPTIONS,
+  DENSITY_TOKENS,
+  JETBRAINS_MONO_STACK,
   PROTECTED_BASE_TOKENS,
   SURFACE_MATERIAL_OPTIONS,
+  SYSTEM_MONO_STACK,
+  SYSTEM_SANS_STACK,
+  XUANZHI_SERIF_STACK,
+  buildThemeModeGroup,
   getAccentHex,
-  getPresetById,
   type AccentColorPreset,
+  type DensityOption,
   type MaterialOption,
   type ThemePaletteSpec,
+  type ThemeVisualLanguageSpec,
 } from './themes/builtin.js';
 
-export { ThemeRegistry, defaultThemeRegistry } from './registry/theme-registry.js';
+export { DEFAULT_THEME_ID, ThemeRegistry, defaultThemeRegistry } from './registry/theme-registry.js';
 export { ThemeEngine, defaultThemeEngine } from './resolver/theme-engine.js';

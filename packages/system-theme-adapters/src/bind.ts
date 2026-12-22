@@ -4,11 +4,10 @@ import {
   type SdkThemeState,
 } from '@swhi/system-contracts';
 import {
+  DEFAULT_THEME_ID,
   defaultThemeEngine,
-  resolveEffectiveThemeId,
-  sanitizeLegacySkinTokens,
+  migrateLegacyThemeIdentity,
   sanitizeThemeTokens,
-  toLegacySkinId,
   type ResolvedThemeSnapshot,
 } from '@swhi/system-theme';
 import type {
@@ -18,62 +17,57 @@ import type {
 } from './types.js';
 
 /**
- * Normalizes any SDK `SdkThemeState` (both modern v1 payloads with pre-resolved `tokens`
- * and legacy payloads carrying only `resolvedTheme`/`skinId`/`skinTokens`) into a
- * canonical `ResolvedThemeSnapshot` without re-running palette math when Host tokens exist.
+ * Normalizes an SDK `SdkThemeState` into a canonical `ResolvedThemeSnapshot`
+ * without re-running palette math when Host-resolved tokens exist.
  */
 export function normalizeSdkThemeToSnapshot(
   raw: SdkThemeState,
   localSupportOverride?: AppearanceSupportLevel
 ): ResolvedThemeSnapshot {
   const supportLevel = localSupportOverride ?? raw.supportLevel ?? 'full';
-  const effectiveThemeId = resolveEffectiveThemeId({
-    themeId: raw.themeId,
-    skinId: raw.skinId,
-  });
+  const migrated = migrateLegacyThemeIdentity({ themeId: raw.themeId });
+  const effectiveThemeId = migrated.themeId;
+  const effectiveFestiveId = raw.festiveId ?? migrated.festiveId ?? null;
 
-  // If Host already resolved tokens (modern protocol), avoid recomputing palettes inside each iframe!
+  // If Host already resolved tokens, avoid recomputing palettes inside each iframe.
   const hasHostTokens = raw.tokens !== undefined;
   if (hasHostTokens) {
     const cleanTokens =
       supportLevel === 'none' || supportLevel === 'mode'
         ? {}
         : sanitizeThemeTokens(raw.tokens, { allowProtectedTiers: true });
-    const cleanLegacy = sanitizeLegacySkinTokens(raw.skinTokens);
     return {
       tokenVersion: raw.tokenVersion ?? THEME_TOKEN_VERSION,
       revision: raw.revision ?? 1,
       resolvedTheme: raw.resolvedTheme,
       themeId: effectiveThemeId,
-      presetId: raw.presetId ?? null,
       accentColor: raw.accentColor ?? 'theme',
       customAccentHex: raw.customAccentHex ?? null,
       material: raw.material ?? (raw.reducedTransparency ? 'solid' : 'liquid-glass'),
+      density: raw.density ?? 'regular',
       fontScale: raw.fontScale ?? 'default',
+      festiveId: effectiveFestiveId,
       reducedMotion: raw.reducedMotion,
       reducedTransparency: raw.reducedTransparency ?? false,
       highContrast: raw.highContrast ?? false,
-      skinId: raw.skinId ?? toLegacySkinId(effectiveThemeId),
       supportLevel,
       tokens: cleanTokens,
-      ...(Object.keys(cleanLegacy).length > 0 ? { skinTokens: cleanLegacy } : {}),
     };
   }
 
-  // Backward compatibility: older Host sent legacy payload without `tokens` -> resolve fallback cleanly
+  // Fallback when an older or minimal payload omitted `tokens`
   const resolved = defaultThemeEngine.resolve({
     resolvedTheme: raw.resolvedTheme,
     themeId: effectiveThemeId,
-    presetId: raw.presetId ?? null,
     accentColor: raw.accentColor ?? 'theme',
     customAccentHex: raw.customAccentHex ?? null,
     material: raw.material ?? (raw.reducedTransparency ? 'solid' : 'liquid-glass'),
+    density: raw.density ?? 'regular',
     fontScale: raw.fontScale ?? 'default',
+    festiveId: effectiveFestiveId,
     reducedMotion: raw.reducedMotion,
     reducedTransparency: raw.reducedTransparency ?? false,
     highContrast: raw.highContrast ?? false,
-    skinId: raw.skinId,
-    skinTokens: raw.skinTokens,
   });
 
   if (supportLevel !== 'full') {
@@ -91,7 +85,9 @@ function buildDedupFingerprint(snapshot: ResolvedThemeSnapshot): string {
     snapshot.accentColor,
     snapshot.customAccentHex ?? '',
     snapshot.material,
+    snapshot.density,
     snapshot.fontScale,
+    snapshot.festiveId ?? '',
     snapshot.reducedMotion ? '1' : '0',
     snapshot.reducedTransparency ? '1' : '0',
     snapshot.highContrast ? '1' : '0',
@@ -103,7 +99,7 @@ function buildDedupFingerprint(snapshot: ResolvedThemeSnapshot): string {
 /**
  * Unified SDK theme binding helper for independent-origin apps (React, Vue, HTML, GIS).
  * Handles initial `theme.get()`, live `theme.subscribe()`, revision deduplication,
- * legacy payload compatibility, safe sanitization, and graceful fallback on disconnect.
+ * safe sanitization, and graceful fallback on disconnect.
  */
 export function bindWorkspaceTheme(
   client: ThemeClientLike,
@@ -116,7 +112,6 @@ export function bindWorkspaceTheme(
   const applySdkState = (raw: SdkThemeState) => {
     if (disposed) return;
     const snapshot = normalizeSdkThemeToSnapshot(raw, options.support);
-    // Ignore stale out-of-order revisions if a newer Host revision was already applied
     if (raw.tokens !== undefined && snapshot.revision < lastRevision) {
       return;
     }
@@ -134,7 +129,6 @@ export function bindWorkspaceTheme(
     options.onApplied?.(snapshot);
   };
 
-  // Subscribe immediately so no live push is missed while `theme.get()` is in flight
   const unsubscribe = client.theme.subscribe((next) => {
     applySdkState(next);
   });
@@ -147,14 +141,13 @@ export function bindWorkspaceTheme(
     .catch((err) => {
       if (disposed) return;
       options.onError?.(err);
-      // Graceful fallback to default OS-matched theme so app remains usable
       const prefersDark =
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches;
       const fallback = defaultThemeEngine.resolve({
         resolvedTheme: prefersDark ? 'dark' : 'light',
-        themeId: 'default',
+        themeId: DEFAULT_THEME_ID,
       });
       options.adapter.apply(fallback, { root: options.root, isHosted: true });
       options.onApplied?.(fallback);
@@ -185,7 +178,7 @@ export function bindStandaloneTheme(options: BindStandaloneThemeOptions): () => 
 
     const snapshot = defaultThemeEngine.resolve({
       resolvedTheme: prefersDark ? 'dark' : 'light',
-      themeId: options.themeId ?? 'default',
+      themeId: options.themeId ?? DEFAULT_THEME_ID,
       reducedMotion: prefersReducedMotion,
       fontScale: 'default',
     });

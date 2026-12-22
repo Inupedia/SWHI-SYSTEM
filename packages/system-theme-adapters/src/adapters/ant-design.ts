@@ -1,4 +1,4 @@
-import type { ResolvedThemeSnapshot } from '@swhi/system-theme';
+import { SYSTEM_SANS_STACK, type ResolvedThemeSnapshot } from '@swhi/system-theme';
 import type { AntDesignThemeConfig, ThemeAdapter, ThemeAdapterContext } from '../types.js';
 import { cssVarsAdapter, type CssVarsAdapterOptions } from './css-vars.js';
 
@@ -15,9 +15,22 @@ const FONT_SIZE_BY_SCALE = {
   large: 16,
 } as const;
 
+const CONTROL_HEIGHT_BY_DENSITY = {
+  compact: { default: 36, sm: 32 },
+  regular: { default: 40, sm: 36 },
+  comfortable: { default: 44, sm: 40 },
+} as const;
+
+function parsePx(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const match = raw.match(/^(\d+(?:\.\d+)?)px$/);
+  return match ? Math.round(Number(match[1])) : fallback;
+}
+
 export function toAntDesignThemeConfig(snapshot: ResolvedThemeSnapshot): AntDesignThemeConfig {
   const t = snapshot.tokens;
   const isDark = snapshot.resolvedTheme === 'dark';
+  const heights = CONTROL_HEIGHT_BY_DENSITY[snapshot.density] ?? CONTROL_HEIGHT_BY_DENSITY.regular;
 
   return {
     algorithm: isDark ? 'dark' : 'default',
@@ -36,8 +49,13 @@ export function toAntDesignThemeConfig(snapshot: ResolvedThemeSnapshot): AntDesi
       colorWarning: t['--swhi-color-status-warning'] ?? (isDark ? '#fbbf24' : '#9a5400'),
       colorError: t['--swhi-color-status-danger'] ?? (isDark ? '#f87171' : '#c61a2c'),
       colorInfo: t['--swhi-color-status-info'] ?? (isDark ? '#60a5fa' : '#0854bf'),
-      borderRadius: 10,
+      borderRadius: parsePx(t['--swhi-radius-md'], 10),
+      borderRadiusSM: parsePx(t['--swhi-radius-sm'], 8),
+      borderRadiusLG: parsePx(t['--swhi-radius-lg'], 12),
       fontSize: FONT_SIZE_BY_SCALE[snapshot.fontScale] ?? 14,
+      fontFamily: t['--swhi-font-sans'] ?? SYSTEM_SANS_STACK,
+      controlHeight: heights.default,
+      controlHeightSM: heights.sm,
     },
     components: {
       Layout: {

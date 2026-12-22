@@ -1,19 +1,25 @@
 import React, { useState } from 'react';
-import type { UserPreferences } from '@swhi/system-contracts';
-import { SURFACE_MATERIAL_OPTIONS, defaultThemeRegistry } from '@swhi/system-theme';
+import type { FestiveId, UserPreferences } from '@swhi/system-contracts';
+import {
+  CONTROL_DENSITY_OPTIONS,
+  SURFACE_MATERIAL_OPTIONS,
+  defaultThemeRegistry,
+  getFestiveOverlayById,
+} from '@swhi/system-theme';
 import {
   Button,
   Input,
+  SegmentedControl,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  SegmentedControl,
   ThemeAtmosphereLayer,
   ThemeFrameEffect,
   getWallpaperById,
+  getWallpaperPreviewBackground,
   getWallpaperTopTone,
 } from '@swhi/system-ui';
 import { FileText, FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
@@ -22,18 +28,20 @@ import { EngineeringAlert, GisLegend, ProjectPhase, ProjectStatus, TaskProgress 
 export interface AppearanceLivePreviewProps {
   prefs: UserPreferences;
   resolvedTheme: 'light' | 'dark';
+  festiveId?: FestiveId | null;
 }
 
 type PreviewScene = 'desktop' | 'files' | 'business';
 
 /**
  * Live preview built from real system-ui controls.
- * Desktop shows shell chrome. Files and business scenes stay on solid surfaces
- * so glass remains a shell material, not the content background.
+ * Desktop shows shell chrome, real WebP wallpaper, and active festive overlay.
+ * Files and business scenes stay on solid surfaces so glass remains a shell material.
  */
 export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   prefs,
   resolvedTheme,
+  festiveId = null,
 }) => {
   const [scene, setScene] = useState<PreviewScene>('desktop');
   const wallpaper = getWallpaperById(prefs.wallpaperId);
@@ -42,8 +50,11 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   const materialOption =
     SURFACE_MATERIAL_OPTIONS.find((item) => item.id === effectiveMaterialId) ??
     SURFACE_MATERIAL_OPTIONS[0]!;
-  const sceneLabel =
-    scene === 'desktop' ? '桌面' : scene === 'files' ? '文件' : '业务';
+  const densityOption =
+    CONTROL_DENSITY_OPTIONS.find((item) => item.id === prefs.density) ??
+    CONTROL_DENSITY_OPTIONS[1]!;
+  const festive = getFestiveOverlayById(festiveId);
+  const sceneLabel = scene === 'desktop' ? '桌面' : scene === 'files' ? '文件' : '业务';
 
   return (
     <div data-testid="appearance-live-preview" className="space-y-3">
@@ -59,7 +70,9 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
           ]}
         />
         <p className="tabular text-caption text-muted-foreground">
-          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '深色' : '浅色'} · {materialOption.name}
+          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '深色' : '浅色'} · {densityOption.name} ·{' '}
+          {materialOption.name}
+          {festive ? ` · ${festive.shortName}` : ''}
           {prefs.accessibility.highContrast ? ' · 高对比度' : ''} · {sceneLabel}
         </p>
       </div>
@@ -67,7 +80,9 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
       {scene === 'desktop' ? (
         <DesktopScene
           wallpaper={wallpaper}
+          resolvedTheme={resolvedTheme}
           themeId={prefs.themeId}
+          festiveId={festiveId}
           reduceMotion={prefs.accessibility.reduceMotion}
           highContrast={prefs.accessibility.highContrast}
         />
@@ -82,34 +97,38 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
 
 function DesktopScene({
   wallpaper,
+  resolvedTheme,
   themeId,
+  festiveId,
   reduceMotion,
   highContrast,
 }: {
   wallpaper: ReturnType<typeof getWallpaperById>;
+  resolvedTheme: 'light' | 'dark';
   themeId: string;
+  festiveId: FestiveId | null;
   reduceMotion: boolean;
   highContrast: boolean;
 }) {
-  const menubarTone = getWallpaperTopTone(wallpaper);
+  const menubarTone = getWallpaperTopTone(wallpaper, resolvedTheme);
+  const festive = getFestiveOverlayById(festiveId);
   return (
     <div className="relative overflow-hidden rounded-2xl border border-border">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
-        style={{
-          background: `linear-gradient(180deg, ${wallpaper.skyTop} 0%, ${wallpaper.skyMid} 54%, ${wallpaper.skyBottom} 100%)`,
-        }}
-      >
+        style={getWallpaperPreviewBackground(wallpaper, resolvedTheme)}
+      />
+      {festive && (
         <div
-          className="absolute -inset-6"
-          style={{
-            background: `radial-gradient(60% 52% at 22% 24%, ${wallpaper.glowA}, transparent 70%), radial-gradient(55% 48% at 80% 30%, ${wallpaper.glowB}, transparent 72%)`,
-          }}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: festive.backdropTint[resolvedTheme] }}
         />
-      </div>
+      )}
       <ThemeAtmosphereLayer
         themeId={themeId}
+        festiveId={festiveId}
         reduceMotion={reduceMotion}
         highContrast={highContrast}
         compact
@@ -123,15 +142,20 @@ function DesktopScene({
           <span className="tabular font-medium">09:41</span>
         </div>
         <div
-          className="swhi-window-glass relative flex-1 rounded-xl border text-foreground shadow-modal"
+          className="swhi-window-glass relative flex-1 rounded-[var(--swhi-radius-window,16px)] border text-foreground shadow-modal"
           style={{ borderColor: 'var(--swhi-glass-outline)' }}
         >
           <div className="overflow-hidden rounded-[inherit]">
-            <div className="swhi-titlebar-glass flex h-8 items-center gap-1.5 border-b border-border/80 px-3">
+            <div
+              data-slot="window-titlebar"
+              className="swhi-titlebar-glass flex h-8 items-center gap-1.5 border-b border-border/80 px-3"
+            >
               <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-red)' }} />
               <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-yellow)' }} />
               <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-green)' }} />
-              <span className="ml-2 text-caption font-medium">生产项目管理</span>
+              <span data-slot="window-title" className="ml-2 text-caption font-medium">
+                生产项目管理
+              </span>
             </div>
             <div className="swhi-window-body px-4 py-5">
               <p className="text-section-title font-semibold text-foreground">项目工作台</p>
@@ -140,15 +164,17 @@ function DesktopScene({
           </div>
           <ThemeFrameEffect
             themeId={themeId}
+            festiveId={festiveId}
             variant="preview"
             focused
             reduceMotion={reduceMotion}
             highContrast={highContrast}
           />
         </div>
-        <div className="swhi-dock-glass relative mx-auto flex items-center gap-2 rounded-2xl px-3 py-2">
+        <div className="swhi-dock-glass relative mx-auto flex items-center gap-2 rounded-[var(--swhi-radius-dock,22px)] px-3 py-2">
           <ThemeFrameEffect
             themeId={themeId}
+            festiveId={festiveId}
             variant="dock"
             focused
             reduceMotion={reduceMotion}
@@ -181,7 +207,11 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
   return (
     <div className="grid overflow-hidden rounded-2xl border border-border bg-card @[38rem]/settings:grid-cols-[148px_minmax(0,1fr)_168px]">
       <div className="hidden flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2.5 text-sidebar-foreground @[38rem]/settings:flex">
-        <div className="rounded-lg bg-sidebar-accent px-2.5 py-1.5 text-caption font-semibold text-sidebar-accent-foreground">
+        <div
+          data-slot="app-shell-nav-item"
+          data-active="true"
+          className="rounded-lg bg-sidebar-accent px-2.5 py-1.5 text-caption font-semibold text-sidebar-accent-foreground"
+        >
           项目资料
         </div>
         <div className="px-2.5 py-1.5 text-caption text-sidebar-foreground/80">企业 NAS</div>
@@ -189,7 +219,7 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
       </div>
       <div className="bg-background p-3">
         <div className="mb-3 flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-input bg-card px-2.5 text-caption text-muted-foreground">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-caption text-muted-foreground">
             <Search size={13} aria-hidden="true" />
             <span className="truncate py-1.5">搜索当前目录</span>
           </div>
@@ -226,7 +256,10 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
 
 function BusinessScene() {
   return (
-    <div className="space-y-3 rounded-2xl border border-border bg-background p-3 @[38rem]/settings:p-4">
+    <div
+      data-slot="card"
+      className="space-y-3 rounded-2xl border border-border bg-background p-3 @[38rem]/settings:p-4"
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="min-w-[180px] flex-1 space-y-1">
           <span className="text-caption text-muted-foreground">项目名称</span>

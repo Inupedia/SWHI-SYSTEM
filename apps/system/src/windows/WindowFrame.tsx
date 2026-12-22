@@ -44,6 +44,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   );
   const isOfficial = appEntry?.manifest.trustMode === 'trusted_internal';
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const dockPosition = useWorkspaceSnapshot((s) => s.preferences.dock.position);
@@ -277,7 +278,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                   {/* Layer 5: Solid Business Content Slot (iframe stays mounted & alive across minimize/restore/Mission Control) */}
                   <div
                     data-testid={`window-body-${win.appId}`}
-                    className="swhi-window-body relative flex-1 overflow-hidden rounded-b-[15px]"
+                    className="swhi-window-body relative flex-1 overflow-hidden rounded-b-[calc(var(--swhi-radius-window,16px)-1px)]"
                   >
                     <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
                     {!isFocused && !isMinimized && !inLiveOverview && interaction === 'idle' && win.status === 'ready' && (
@@ -306,6 +307,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                 {!inLiveOverview && !motionState.transition && (
                   <ThemeFrameEffect
                     themeId={themeId}
+                    festiveId={festiveId}
                     variant="window"
                     focused={isFocused}
                     reduceMotion={reduceMotion}

@@ -9,6 +9,7 @@ import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
 export const LoginScreen: React.FC = () => {
   const workspace = useWorkspace();
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const reduceTransparency = useWorkspaceSnapshot(
     (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
@@ -67,7 +68,7 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <div className="relative flex h-screen w-screen flex-col items-center justify-between overflow-hidden px-4 py-12 text-white">
-      <WallpaperLayer wallpaperId={wallpaperId} />
+      <WallpaperLayer wallpaperId={wallpaperId} resolvedTheme={resolvedTheme} />
       <div
         className="pointer-events-none absolute inset-0"
         style={{

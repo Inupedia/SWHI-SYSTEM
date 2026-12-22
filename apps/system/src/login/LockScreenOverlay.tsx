@@ -22,6 +22,7 @@ export const LockScreenOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
@@ -104,7 +105,7 @@ export const LockScreenOverlay: React.FC = () => {
       }
       className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
     >
-      <WallpaperLayer wallpaperId={wallpaperId} />
+      <WallpaperLayer wallpaperId={wallpaperId} resolvedTheme={resolvedTheme} />
       <div
         className={`pointer-events-none absolute inset-0 ${
           reduceTransparency ? 'bg-black/80' : 'bg-black/45 backdrop-blur-xl'

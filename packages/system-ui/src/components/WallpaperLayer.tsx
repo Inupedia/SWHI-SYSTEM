@@ -1,205 +1,190 @@
 import * as React from 'react';
-import type { WallpaperId } from '@swhi/system-contracts';
+import type { BuiltinThemeId, FestiveId, WallpaperId } from '@swhi/system-contracts';
+import { getFestiveOverlayById } from '@swhi/system-theme';
+import { VectorWallpaperScene, type VectorWallpaperKind } from './WallpaperVectors';
 
-export interface WallpaperCelestial {
-  cx: number;
-  cy: number;
-  r: number;
-  fill: string;
-  halo: string;
-}
+const wpCommandDark = new URL('../assets/wallpapers/wp-command-dark.webp', import.meta.url).href;
+const wpGraphiteDark = new URL('../assets/wallpapers/wp-graphite-dark.webp', import.meta.url).href;
+const wpGraphiteLight = new URL('../assets/wallpapers/wp-graphite-light.webp', import.meta.url).href;
+const wpJingweiDark = new URL('../assets/wallpapers/wp-jingwei-dark.webp', import.meta.url).href;
+const wpJingweiLight = new URL('../assets/wallpapers/wp-jingwei-light.webp', import.meta.url).href;
+const wpQingshanDark = new URL('../assets/wallpapers/wp-qingshan-dark.webp', import.meta.url).href;
+const wpQingshanLight = new URL('../assets/wallpapers/wp-qingshan-light.webp', import.meta.url).href;
+const wpXuanzhiDark = new URL('../assets/wallpapers/wp-xuanzhi-dark.webp', import.meta.url).href;
+const wpXuanzhiLight = new URL('../assets/wallpapers/wp-xuanzhi-light.webp', import.meta.url).href;
 
 export interface WallpaperDefinition {
   id: WallpaperId;
   name: string;
-  category: 'landscape' | 'festive';
+  category: 'theme' | 'vector';
+  themeId?: BuiltinThemeId;
   subtitle: string;
-  previewGradient: string;
-  skyTop: string;
-  skyMid: string;
-  skyBottom: string;
-  glowA: string;
-  glowB: string;
-  ridgeBack: string;
-  ridgeMid: string;
-  ridgeFront: string;
-  celestial?: WallpaperCelestial;
+  previewGradient: {
+    light: string;
+    dark: string;
+  };
+  /** Top-48px calibrated MenuBar contrast tone (`'light'` = light sky/dark ink, `'dark'` = dark sky/light ink). */
+  topTone: {
+    light: 'light' | 'dark';
+    dark: 'light' | 'dark';
+  };
+  /** High-craft self-hosted WebP bitmap pair (light & dark editions). */
+  images?: {
+    light: string;
+    dark: string;
+  };
+  /** Distinct generative vector scene for zero-bitmap fallback & lightweight mode. */
+  vectorKind?: VectorWallpaperKind;
+  skyTop: {
+    light: string;
+    dark: string;
+  };
+  skyBottom: {
+    light: string;
+    dark: string;
+  };
 }
 
-/**
- * Independent wallpaper catalog: personal landscapes + seasonal vector art.
- * Wallpapers are completely decoupled from color themes — users can freely pair
- * any theme (e.g., Spring Festival or Warm Paper) with any wallpaper.
- */
 export const WALLPAPER_CATALOG: readonly WallpaperDefinition[] = [
   {
-    id: 'swhi-aurora',
-    name: '晨曦极光',
-    category: 'landscape',
-    subtitle: '深邃山峦与冷蓝晨光',
-    previewGradient: 'linear-gradient(135deg, #0b162c 0%, #1d4e89 48%, #2ec4b6 100%)',
-    skyTop: '#071121',
-    skyMid: '#12315c',
-    skyBottom: '#1f5f78',
-    glowA: 'rgba(56, 189, 248, 0.42)',
-    glowB: 'rgba(52, 211, 153, 0.30)',
-    ridgeBack: '#12294a',
-    ridgeMid: '#0d1e38',
-    ridgeFront: '#071324',
-  },
-  {
-    id: 'swhi-ocean',
-    name: '江海潮汐',
-    category: 'landscape',
-    subtitle: '水文青蓝与静谧海平线',
-    previewGradient: 'linear-gradient(135deg, #0c2340 0%, #0e7490 55%, #38bdf8 100%)',
-    skyTop: '#061a2e',
-    skyMid: '#0b4a6e',
-    skyBottom: '#1a7ca3',
-    glowA: 'rgba(14, 165, 233, 0.45)',
-    glowB: 'rgba(125, 211, 252, 0.28)',
-    ridgeBack: '#0a3a57',
-    ridgeMid: '#072a40',
-    ridgeFront: '#041a29',
-  },
-  {
-    id: 'swhi-dusk',
-    name: '暮色云脊',
-    category: 'landscape',
-    subtitle: '靛青暮空与暖橙余晖',
-    previewGradient: 'linear-gradient(135deg, #1b1736 0%, #5b2c6f 50%, #e67e22 100%)',
-    skyTop: '#110f24',
-    skyMid: '#3a2254',
-    skyBottom: '#9e4747',
-    glowA: 'rgba(251, 146, 60, 0.38)',
-    glowB: 'rgba(168, 85, 247, 0.32)',
-    ridgeBack: '#2b1b42',
-    ridgeMid: '#1d1230',
-    ridgeFront: '#120b1f',
-  },
-  {
-    id: 'swhi-slate',
-    name: '岩灰静界',
-    category: 'landscape',
-    subtitle: '低干扰专注深岩质感',
-    previewGradient: 'linear-gradient(135deg, #0f172a 0%, #334155 55%, #64748b 100%)',
-    skyTop: '#0b1120',
-    skyMid: '#1e293b',
-    skyBottom: '#334155',
-    glowA: 'rgba(148, 163, 184, 0.28)',
-    glowB: 'rgba(99, 102, 241, 0.22)',
-    ridgeBack: '#1e293b',
-    ridgeMid: '#151e2e',
-    ridgeFront: '#0c121e',
-  },
-  {
-    id: 'swhi-mist',
-    name: '晴岚薄雾',
-    category: 'landscape',
-    subtitle: '明朗浅蓝与清透山岚',
-    previewGradient: 'linear-gradient(135deg, #dbeafe 0%, #93c5fd 52%, #60a5fa 100%)',
-    skyTop: '#93c5fd',
-    skyMid: '#bfdbfe',
-    skyBottom: '#e0f2fe',
-    glowA: 'rgba(255, 255, 255, 0.65)',
-    glowB: 'rgba(59, 130, 246, 0.25)',
-    ridgeBack: '#60a5fa',
-    ridgeMid: '#3b82f6',
-    ridgeFront: '#1d4ed8',
-  },
-  {
-    id: 'swhi-spring-lantern',
-    name: '岁朝灯火',
-    category: 'festive',
-    subtitle: '朱砂绛夜与暖金灯辉',
-    previewGradient: 'linear-gradient(135deg, #3b0a12 0%, #8f1d2c 52%, #d97706 100%)',
-    skyTop: '#24070d',
-    skyMid: '#64121f',
-    skyBottom: '#9f2328',
-    glowA: 'rgba(251, 191, 36, 0.42)',
-    glowB: 'rgba(244, 63, 94, 0.34)',
-    ridgeBack: '#54121c',
-    ridgeMid: '#3a0c14',
-    ridgeFront: '#22060b',
-    celestial: {
-      cx: 1510,
-      cy: 250,
-      r: 72,
-      fill: 'rgba(254, 240, 199, 0.85)',
-      halo: 'rgba(251, 191, 36, 0.34)',
+    id: 'wp-jingwei',
+    name: '经纬光影',
+    category: 'theme',
+    themeId: 'jingwei',
+    subtitle: '流体玻璃光波与明净天际',
+    previewGradient: {
+      light: 'linear-gradient(135deg, #dceeff 0%, #93c5fd 52%, #2563eb 100%)',
+      dark: 'linear-gradient(135deg, #071020 0%, #102a52 52%, #1d4ed8 100%)',
     },
+    topTone: { light: 'light', dark: 'dark' },
+    images: { light: wpJingweiLight, dark: wpJingweiDark },
+    skyTop: { light: '#d1e2ee', dark: '#070f19' },
+    skyBottom: { light: '#bdd9f5', dark: '#0d2240' },
   },
   {
-    id: 'swhi-mid-autumn-moon',
-    name: '桂月清辉',
-    category: 'festive',
-    subtitle: '深靛秋夜与朗月流金',
-    previewGradient: 'linear-gradient(135deg, #0c1433 0%, #1e3264 56%, #d97706 100%)',
-    skyTop: '#070c1f',
-    skyMid: '#13224a',
-    skyBottom: '#263b69',
-    glowA: 'rgba(253, 224, 71, 0.36)',
-    glowB: 'rgba(96, 165, 250, 0.28)',
-    ridgeBack: '#17274d',
-    ridgeMid: '#101c38',
-    ridgeFront: '#091124',
-    celestial: {
-      cx: 1460,
-      cy: 230,
-      r: 86,
-      fill: 'rgba(254, 249, 195, 0.94)',
-      halo: 'rgba(253, 224, 71, 0.32)',
+    id: 'wp-xuanzhi',
+    name: '宣纸烟峦',
+    category: 'theme',
+    themeId: 'xuanzhi',
+    subtitle: '素纸远山与松烟夜墨',
+    previewGradient: {
+      light: 'linear-gradient(135deg, #f6f0e2 0%, #e7dbc6 58%, #b09878 100%)',
+      dark: 'linear-gradient(135deg, #14110e 0%, #2a2117 58%, #7c4a1d 100%)',
     },
+    topTone: { light: 'light', dark: 'dark' },
+    images: { light: wpXuanzhiLight, dark: wpXuanzhiDark },
+    skyTop: { light: '#f2e9d5', dark: '#13130e' },
+    skyBottom: { light: '#dfd2bc', dark: '#271f17' },
   },
   {
-    id: 'swhi-dragon-bamboo',
-    name: '青竹烟岚',
-    category: 'festive',
-    subtitle: '雨过天青与翡翠山脊',
-    previewGradient: 'linear-gradient(135deg, #072624 0%, #0f685f 54%, #34d399 100%)',
-    skyTop: '#061d1c',
-    skyMid: '#0e4743',
-    skyBottom: '#1f7a72',
-    glowA: 'rgba(45, 212, 191, 0.40)',
-    glowB: 'rgba(167, 243, 208, 0.28)',
-    ridgeBack: '#0e423f',
-    ridgeMid: '#092f2d',
-    ridgeFront: '#051c1b',
+    id: 'wp-graphite',
+    name: '石墨棱镜',
+    category: 'theme',
+    themeId: 'graphite',
+    subtitle: '阳极银灰与碳钛建筑切面',
+    previewGradient: {
+      light: 'linear-gradient(135deg, #e5e8ed 0%, #cfd5de 55%, #94a3b8 100%)',
+      dark: 'linear-gradient(135deg, #111317 0%, #1f242d 55%, #3b4252 100%)',
+    },
+    topTone: { light: 'light', dark: 'dark' },
+    images: { light: wpGraphiteLight, dark: wpGraphiteDark },
+    skyTop: { light: '#d7dbe0', dark: '#141519' },
+    skyBottom: { light: '#bfc6d0', dark: '#22262f' },
   },
   {
-    id: 'swhi-national-dawn',
-    name: '山河朝晖',
-    category: 'festive',
-    subtitle: '绯霞映山与鎏金晨雾',
-    previewGradient: 'linear-gradient(135deg, #270b14 0%, #7f1d1d 52%, #ea580c 100%)',
-    skyTop: '#1d0911',
-    skyMid: '#5a1622',
-    skyBottom: '#9a3412',
-    glowA: 'rgba(251, 146, 60, 0.44)',
-    glowB: 'rgba(248, 113, 113, 0.30)',
-    ridgeBack: '#49141d',
-    ridgeMid: '#310d14',
-    ridgeFront: '#1b070b',
+    id: 'wp-qingshan',
+    name: '青山叠翠',
+    category: 'theme',
+    themeId: 'qingshan',
+    subtitle: '雨过天青与夜岚翡翠山脊',
+    previewGradient: {
+      light: 'linear-gradient(135deg, #e2f2ef 0%, #b7ddd5 56%, #4d9a8d 100%)',
+      dark: 'linear-gradient(135deg, #0b1b21 0%, #133638 56%, #1f5d5a 100%)',
+    },
+    topTone: { light: 'light', dark: 'dark' },
+    images: { light: wpQingshanLight, dark: wpQingshanDark },
+    skyTop: { light: '#daeaea', dark: '#0d202b' },
+    skyBottom: { light: '#b8d7d0', dark: '#17383a' },
   },
   {
-    id: 'swhi-new-year-aurora',
-    name: '星曜启岁',
-    category: 'festive',
-    subtitle: '星夜靛紫与极光流彩',
-    previewGradient: 'linear-gradient(135deg, #110b2e 0%, #4c1d95 52%, #a855f7 100%)',
-    skyTop: '#0b0820',
-    skyMid: '#2a1861',
-    skyBottom: '#572891',
-    glowA: 'rgba(192, 132, 252, 0.44)',
-    glowB: 'rgba(56, 189, 248, 0.30)',
-    ridgeBack: '#261754',
-    ridgeMid: '#1a103b',
-    ridgeFront: '#0f0924',
+    id: 'wp-command',
+    name: '流域遥测',
+    category: 'theme',
+    themeId: 'command',
+    subtitle: '深海等高线与流域水系图谱',
+    previewGradient: {
+      light: 'linear-gradient(135deg, #060f1a 0%, #0b243f 56%, #0284c7 100%)',
+      dark: 'linear-gradient(135deg, #060f1a 0%, #0b243f 56%, #0284c7 100%)',
+    },
+    topTone: { light: 'dark', dark: 'dark' },
+    images: { light: wpCommandDark, dark: wpCommandDark },
+    skyTop: { light: '#060f1a', dark: '#060f1a' },
+    skyBottom: { light: '#0c233c', dark: '#0c233c' },
+  },
+  {
+    id: 'wp-vector-contour',
+    name: '水文等高',
+    category: 'vector',
+    subtitle: '轻量矢量流域等高线',
+    previewGradient: {
+      light: 'linear-gradient(180deg, #e0f2fe 0%, #bae6fd 58%, #7dd3fc 100%)',
+      dark: 'linear-gradient(180deg, #071324 0%, #0c2340 58%, #0f3a5c 100%)',
+    },
+    topTone: { light: 'light', dark: 'dark' },
+    vectorKind: 'contour',
+    skyTop: { light: '#e0f2fe', dark: '#071324' },
+    skyBottom: { light: '#bae6fd', dark: '#0f3554' },
+  },
+  {
+    id: 'wp-vector-prism',
+    name: '极光折射',
+    category: 'vector',
+    subtitle: '轻量矢量几何折光面',
+    previewGradient: {
+      light: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 54%, #93c5fd 100%)',
+      dark: 'linear-gradient(135deg, #0b1024 0%, #172554 54%, #1e3a8a 100%)',
+    },
+    topTone: { light: 'light', dark: 'dark' },
+    vectorKind: 'prism',
+    skyTop: { light: '#eff6ff', dark: '#0b1024' },
+    skyBottom: { light: '#bfdbfe', dark: '#1e3a8a' },
+  },
+  {
+    id: 'wp-vector-horizon',
+    name: '静谧海平',
+    category: 'vector',
+    subtitle: '轻量矢量江海潮汐地平线',
+    previewGradient: {
+      light: 'linear-gradient(180deg, #e0f2fe 0%, #bae6fd 56%, #60a5fa 100%)',
+      dark: 'linear-gradient(180deg, #061626 0%, #0b3452 56%, #114b70 100%)',
+    },
+    topTone: { light: 'light', dark: 'dark' },
+    vectorKind: 'horizon',
+    skyTop: { light: '#e0f2fe', dark: '#061626' },
+    skyBottom: { light: '#60a5fa', dark: '#0b3452' },
   },
 ];
 
-export function getWallpaperById(id: WallpaperId): WallpaperDefinition {
+export function getWallpaperById(id: WallpaperId | string): WallpaperDefinition {
   return WALLPAPER_CATALOG.find((w) => w.id === id) ?? WALLPAPER_CATALOG[0]!;
+}
+
+export function getWallpaperPreviewBackground(
+  wp: WallpaperDefinition,
+  mode: 'light' | 'dark' = 'dark'
+): React.CSSProperties {
+  const imgUrl = wp.images?.[mode];
+  if (imgUrl) {
+    return {
+      backgroundImage: `url(${imgUrl})`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundColor: wp.skyTop[mode],
+    };
+  }
+  return {
+    background: wp.previewGradient[mode],
+  };
 }
 
 function srgbToLinear(channel: number): number {
@@ -209,17 +194,19 @@ function srgbToLinear(channel: number): number {
 
 /**
  * Determines whether the top edge of a wallpaper (behind the transparent MenuBar)
- * is visually `'light'` or `'dark'` using WCAG relative luminance so MenuBar text
- * and icons automatically maintain high legibility across all wallpapers.
+ * is visually `'light'` or `'dark'` so MenuBar text and icons automatically maintain high legibility.
  */
 export function getWallpaperTopTone(
-  wallpaperOrId: WallpaperId | Pick<WallpaperDefinition, 'skyTop'>
+  wallpaperOrId: WallpaperId | WallpaperDefinition | { skyTop: string },
+  mode: 'light' | 'dark' = 'dark'
 ): 'light' | 'dark' {
-  const skyTop =
-    typeof wallpaperOrId === 'string'
-      ? getWallpaperById(wallpaperOrId).skyTop
-      : wallpaperOrId.skyTop;
-  const hex = skyTop.trim();
+  if (typeof wallpaperOrId === 'string') {
+    return getWallpaperById(wallpaperOrId).topTone[mode];
+  }
+  if ('topTone' in wallpaperOrId) {
+    return wallpaperOrId.topTone[mode];
+  }
+  const hex = wallpaperOrId.skyTop.trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return 'dark';
   const r = Number.parseInt(hex.slice(1, 3), 16);
   const g = Number.parseInt(hex.slice(3, 5), 16);
@@ -231,33 +218,48 @@ export function getWallpaperTopTone(
 
 export interface WallpaperLayerProps {
   wallpaperId: WallpaperId;
+  resolvedTheme?: 'light' | 'dark';
+  festiveId?: FestiveId | null;
   className?: string;
 }
 
 export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
   wallpaperId,
+  resolvedTheme = 'dark',
+  festiveId = null,
   className,
 }) => {
   const gradId = React.useId().replace(/:/g, '');
   const activeWp = getWallpaperById(wallpaperId);
-  const [prevWp, setPrevWp] = React.useState<WallpaperDefinition | null>(null);
-  const currentRef = React.useRef<WallpaperDefinition>(activeWp);
+  const activeKey = `${activeWp.id}:${resolvedTheme}`;
+  const [prevEntry, setPrevEntry] = React.useState<{
+    wp: WallpaperDefinition;
+    mode: 'light' | 'dark';
+    key: string;
+  } | null>(null);
+  const currentRef = React.useRef({ wp: activeWp, mode: resolvedTheme, key: activeKey });
 
   React.useEffect(() => {
-    if (currentRef.current.id === activeWp.id) return;
+    if (currentRef.current.key === activeKey) return;
     const outgoing = currentRef.current;
-    currentRef.current = activeWp;
-    setPrevWp(outgoing);
-    const timer = window.setTimeout(() => setPrevWp(null), 460);
+    currentRef.current = { wp: activeWp, mode: resolvedTheme, key: activeKey };
+    setPrevEntry(outgoing);
+    const timer = window.setTimeout(() => setPrevEntry(null), 460);
     return () => window.clearTimeout(timer);
-  }, [activeWp]);
+  }, [activeKey, activeWp, resolvedTheme]);
 
-  const layers = prevWp && prevWp.id !== activeWp.id ? [prevWp, activeWp] : [activeWp];
+  const layers =
+    prevEntry && prevEntry.key !== activeKey
+      ? [prevEntry, { wp: activeWp, mode: resolvedTheme, key: activeKey }]
+      : [{ wp: activeWp, mode: resolvedTheme, key: activeKey }];
+
+  const festive = getFestiveOverlayById(festiveId);
 
   return (
     <div
       className={className}
       data-wallpaper-id={activeWp.id}
+      data-wallpaper-mode={resolvedTheme}
       style={{
         position: 'absolute',
         inset: 0,
@@ -267,81 +269,52 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
       }}
       aria-hidden="true"
     >
-      {layers.map((wp) => {
-        const active = wp.id === activeWp.id;
+      {layers.map(({ wp, mode, key }) => {
+        const active = key === activeKey;
+        const bitmapSrc = wp.images?.[mode];
         return (
           <div
-            key={wp.id}
+            key={key}
             style={{
               position: 'absolute',
               inset: 0,
               opacity: active ? 1 : 0,
               transition: 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)',
-              background: `linear-gradient(180deg, ${wp.skyTop} 0%, ${wp.skyMid} 52%, ${wp.skyBottom} 100%)`,
+              background: `linear-gradient(180deg, ${wp.skyTop[mode]} 0%, ${wp.skyBottom[mode]} 100%)`,
             }}
           >
-            <div
-              style={{
-                position: 'absolute',
-                inset: '-15%',
-                background: `radial-gradient(60% 48% at 24% 26%, ${wp.glowA}, transparent 70%), radial-gradient(55% 45% at 78% 32%, ${wp.glowB}, transparent 72%)`,
-              }}
-            />
-            <svg
-              viewBox="0 0 1920 1080"
-              preserveAspectRatio="xMidYMax slice"
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-            >
-              <defs>
-                <linearGradient id={`${gradId}-${wp.id}-back`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={wp.ridgeBack} stopOpacity="0.88" />
-                  <stop offset="100%" stopColor={wp.ridgeMid} stopOpacity="0.98" />
-                </linearGradient>
-                <linearGradient id={`${gradId}-${wp.id}-mid`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={wp.ridgeMid} stopOpacity="0.92" />
-                  <stop offset="100%" stopColor={wp.ridgeFront} stopOpacity="1" />
-                </linearGradient>
-                {wp.celestial && (
-                  <radialGradient id={`${gradId}-${wp.id}-orb`} cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor={wp.celestial.halo} stopOpacity="0.9" />
-                    <stop offset="60%" stopColor={wp.celestial.halo} stopOpacity="0.24" />
-                    <stop offset="100%" stopColor={wp.celestial.halo} stopOpacity="0" />
-                  </radialGradient>
-                )}
-              </defs>
-              {wp.celestial && (
-                <>
-                  <circle
-                    cx={wp.celestial.cx}
-                    cy={wp.celestial.cy}
-                    r={wp.celestial.r * 3.2}
-                    fill={`url(#${gradId}-${wp.id}-orb)`}
-                  />
-                  <circle
-                    cx={wp.celestial.cx}
-                    cy={wp.celestial.cy}
-                    r={wp.celestial.r}
-                    fill={wp.celestial.fill}
-                  />
-                </>
-              )}
-              <path
-                d="M0 680 Q 280 510 560 610 T 1180 540 T 1700 620 L 1920 570 L 1920 1080 L 0 1080 Z"
-                fill={`url(#${gradId}-${wp.id}-back)`}
+            {bitmapSrc ? (
+              <img
+                src={bitmapSrc}
+                alt=""
+                decoding="async"
+                draggable={false}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  objectPosition: 'center',
+                }}
               />
-              <path
-                d="M0 790 Q 340 650 720 755 T 1420 695 T 1920 760 L 1920 1080 L 0 1080 Z"
-                fill={`url(#${gradId}-${wp.id}-mid)`}
-              />
-              <path
-                d="M0 910 Q 480 820 980 895 T 1920 865 L 1920 1080 L 0 1080 Z"
-                fill={wp.ridgeFront}
-                opacity="0.96"
-              />
-            </svg>
+            ) : wp.vectorKind ? (
+              <VectorWallpaperScene kind={wp.vectorKind} mode={mode} gradId={`${gradId}-${wp.id}-${mode}`} />
+            ) : null}
           </div>
         );
       })}
+      {festive && (
+        <div
+          data-slot="wallpaper-festive-tint"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: festive.backdropTint[resolvedTheme],
+            pointerEvents: 'none',
+          }}
+        />
+      )}
     </div>
   );
 };

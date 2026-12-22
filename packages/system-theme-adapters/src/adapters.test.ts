@@ -59,13 +59,14 @@ function createFakeRoot() {
   return { root: root as unknown as HTMLElement, attrs, styles, classes };
 }
 
-describe('@swhi/system-theme-adapters', () => {
-  it('applies --swhi-* CSS variables cleanly for native HTML (cssVarsAdapter)', () => {
+describe('@swhi/system-theme-adapters v2', () => {
+  it('applies --swhi-* visual-language tokens and data-swhi-theme/density attributes (cssVarsAdapter)', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'warm',
+      themeId: 'xuanzhi',
       material: 'frosted',
+      density: 'regular',
       fontScale: 'large',
     });
     const fake = createFakeRoot();
@@ -74,22 +75,26 @@ describe('@swhi/system-theme-adapters', () => {
     adapter.apply(snap, { isHosted: true });
 
     expect(fake.attrs.get('data-theme')).toBe('dark');
-    expect(fake.attrs.get('data-theme-id')).toBe('warm');
+    expect(fake.attrs.get('data-theme-id')).toBe('xuanzhi');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('xuanzhi');
     expect(fake.attrs.get('data-material')).toBe('frosted');
+    expect(fake.attrs.get('data-density')).toBe('regular');
     expect(fake.attrs.get('data-font-scale')).toBe('large');
     expect(fake.classes.has('dark')).toBe(true);
-    expect(fake.styles.get('--swhi-color-action-primary')).toBe('#b45309');
-    expect(fake.styles.get('--swhi-color-surface-canvas')).toBe('#181613');
+    expect(fake.styles.get('--swhi-radius-md')).toBe('6px');
+    expect(fake.styles.get('--swhi-font-display')).toContain('SWHI Noto Serif SC');
+    expect(fake.styles.get('--swhi-color-surface-canvas')).toBe('#171411');
 
     adapter.dispose?.();
     expect(fake.styles.size).toBe(0);
   });
 
-  it('maps Element Plus --el-* runtime CSS variables for Vue 3 apps', () => {
+  it('maps Element Plus colors, radii, fonts, and component size tokens for Vue 3 apps', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'light',
-      themeId: 'qing-shan',
+      themeId: 'qingshan',
+      density: 'comfortable',
     });
     const fake = createFakeRoot();
     const adapter = elementPlusAdapter({ root: fake.root });
@@ -97,17 +102,18 @@ describe('@swhi/system-theme-adapters', () => {
     adapter.apply(snap);
 
     expect(fake.styles.get('--el-color-primary')).toBe('#0d6e66');
-    expect(fake.styles.get('--el-color-primary-light-3')).toMatch(/^#[0-9a-f]{6}$/);
-    expect(fake.styles.get('--el-bg-color-page')).toBe('#ffffff');
+    expect(fake.styles.get('--el-border-radius-base')).toBe('14px');
+    expect(fake.styles.get('--el-component-size')).toBe('2.75rem');
     expect(fake.styles.get('--el-color-danger')).toBe('#c61a2c');
     expect(fake.classes.has('dark')).toBe(false);
   });
 
-  it('emits Ant Design v5 ConfigProvider token config without importing antd', () => {
+  it('emits Ant Design v5 ConfigProvider tokens including radius, fontFamily, and controlHeight', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'spring-festival',
+      themeId: 'graphite',
+      density: 'compact',
       fontScale: 'compact',
     });
     let received: AntDesignThemeConfig | null = null;
@@ -123,16 +129,19 @@ describe('@swhi/system-theme-adapters', () => {
 
     expect(received).not.toBeNull();
     expect(received!.algorithm).toBe('dark');
-    expect(received!.token.colorPrimary).toBe('#be123c');
+    expect(received!.token.borderRadius).toBe(3);
+    expect(received!.token.controlHeight).toBe(36);
+    expect(received!.token.controlHeightSM).toBe(32);
     expect(received!.token.colorError).toBe('#f87171');
     expect(received!.token.fontSize).toBe(13);
   });
 
-  it('delivers protected hydrological domain & chart palettes via customAdapter', () => {
+  it('delivers protected hydrological domain, typography & chart palettes via customAdapter', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
-      resolvedTheme: 'light',
-      themeId: 'spring-festival',
+      resolvedTheme: 'dark',
+      themeId: 'command',
+      density: 'compact',
     });
     let payload: CustomThemeVisualPayload | null = null;
     const adapter = customAdapter({
@@ -145,35 +154,36 @@ describe('@swhi/system-theme-adapters', () => {
     adapter.apply(snap);
 
     expect(payload).not.toBeNull();
+    expect(payload!.density).toBe('compact');
+    expect(payload!.typography.mono).toContain('SWHI JetBrains Mono');
     expect(payload!.chartPalette).toHaveLength(5);
-    expect(payload!.domainColors.water).toBe('#0284c7');
-    expect(payload!.domainColors.floodEmergency).toBe('#dc2626');
-    expect(payload!.statusColors.danger).toBe('#c61a2c');
+    expect(payload!.domainColors.water).toBe('#38bdf8');
+    expect(payload!.domainColors.floodEmergency).toBe('#f87171');
   });
 
-  it('binds WorkspaceClient with initial load, live subscription, legacy compatibility, and revision dedup', async () => {
+  it('binds WorkspaceClient with initial load, live subscription, legacy migration, and revision dedup', async () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const listeners = new Set<(next: SdkThemeState) => void>();
 
-    // Simulate legacy initial payload without `tokens`
-    const initialLegacy: SdkThemeState = {
-      tokenVersion: 1,
+    const initialPayload: SdkThemeState = {
+      tokenVersion: 2,
       revision: 1,
       resolvedTheme: 'light',
-      themeId: 'default',
+      themeId: 'warm',
       accentColor: 'theme',
-      material: 'liquid-glass',
+      material: 'frosted',
+      density: 'regular',
+      festiveId: null,
       reducedMotion: false,
       reducedTransparency: false,
       highContrast: false,
       fontScale: 'default',
-      skinId: 'spring-festival',
       supportLevel: 'full',
     };
 
     const client: ThemeClientLike = {
       theme: {
-        get: async () => initialLegacy,
+        get: async () => initialPayload,
         subscribe: (fn) => {
           listeners.add(fn);
           return () => listeners.delete(fn);
@@ -190,20 +200,19 @@ describe('@swhi/system-theme-adapters', () => {
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(fake.attrs.get('data-theme-id')).toBe('spring-festival');
-    expect(fake.styles.get('--swhi-color-action-primary')).toBe('#be123c');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('xuanzhi');
+    expect(fake.styles.get('--swhi-radius-md')).toBe('6px');
 
-    // Push modern Host snapshot (rev 2)
     const rev2 = engine.toSdkPayload(
-      engine.resolve({ resolvedTheme: 'dark', themeId: 'graphite', accentColor: 'emerald' })
+      engine.resolve({ resolvedTheme: 'dark', themeId: 'graphite', density: 'compact', accentColor: 'emerald' })
     );
     const rev2WithNum: SdkThemeState = { ...rev2, revision: 2 };
     listeners.forEach((fn) => fn(rev2WithNum));
-    // Duplicate push of rev 2 should be deduplicated
     listeners.forEach((fn) => fn(rev2WithNum));
 
     expect(fake.attrs.get('data-theme')).toBe('dark');
-    expect(fake.attrs.get('data-theme-id')).toBe('graphite');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('graphite');
+    expect(fake.attrs.get('data-density')).toBe('compact');
     expect(appliedRevisions.length).toBe(2);
 
     dispose();

@@ -9,13 +9,13 @@ import {
 
 /**
  * Canonical `--swhi-*` token allow-list mapped to its permission tier.
- * - `ui`: Safe for themes & accents to customize.
- * - `shell`: Desktop chrome & window glass/hairline surfaces.
+ * - `ui`: Safe for themes, density tiers & accents to customize.
+ * - `shell`: Desktop chrome, window geometry, glass & festive rim surfaces.
  * - `status`: Operational alert semantics (success/warning/danger/info/neutral) — LOCKED against theme overrides.
  * - `domain`: Water conservancy / GIS / hydro engineering semantics — LOCKED against theme overrides.
  */
 export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
-  // L2 UI Semantic Tokens
+  // L2 UI Semantic Color Tokens
   '--swhi-color-surface-canvas': 'ui',
   '--swhi-color-surface-base': 'ui',
   '--swhi-color-surface-secondary': 'ui',
@@ -55,6 +55,46 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-color-chart-5': 'ui',
   '--swhi-color-chart-grid': 'ui',
 
+  // Theme v2 Shape, Radius & Border Geometry Tokens
+  '--swhi-radius-xs': 'ui',
+  '--swhi-radius-sm': 'ui',
+  '--swhi-radius-md': 'ui',
+  '--swhi-radius-lg': 'ui',
+  '--swhi-radius-xl': 'ui',
+  '--swhi-radius-2xl': 'ui',
+  '--swhi-radius-3xl': 'ui',
+  '--swhi-border-width': 'ui',
+
+  // Theme v2 Typography & Rhythm Tokens
+  '--swhi-font-sans': 'ui',
+  '--swhi-font-display': 'ui',
+  '--swhi-font-mono': 'ui',
+  '--swhi-font-weight-heading': 'ui',
+  '--swhi-tracking-display': 'ui',
+  '--swhi-tracking-heading': 'ui',
+  '--swhi-line-height-body': 'ui',
+
+  // Theme v2 Elevation & Shadow Tokens
+  '--swhi-shadow-soft': 'ui',
+  '--swhi-shadow-card': 'ui',
+  '--swhi-shadow-float': 'ui',
+  '--swhi-shadow-modal': 'ui',
+
+  // Theme v2 Control & Surface Density Tokens
+  '--swhi-control-height-xs': 'ui',
+  '--swhi-control-height-sm': 'ui',
+  '--swhi-control-height': 'ui',
+  '--swhi-table-row-height': 'ui',
+  '--swhi-table-head-height': 'ui',
+  '--swhi-space-card-pad': 'ui',
+
+  // Theme v2 Motion Timing & Curve Tokens
+  '--swhi-motion-press': 'ui',
+  '--swhi-motion-feedback': 'ui',
+  '--swhi-motion-enter': 'ui',
+  '--swhi-motion-dismiss': 'ui',
+  '--swhi-motion-ease': 'ui',
+
   // L3 Shell Chrome Tokens
   '--swhi-shell-glass': 'shell',
   '--swhi-shell-glass-strong': 'shell',
@@ -72,6 +112,8 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-shell-window-chrome': 'shell',
   '--swhi-shell-window-chrome-inactive': 'shell',
   '--swhi-shell-window-surface': 'shell',
+  '--swhi-shell-window-shadow': 'shell',
+  '--swhi-shell-window-shadow-inactive': 'shell',
   '--swhi-shell-widget-bg': 'shell',
   '--swhi-shell-widget-border': 'shell',
   '--swhi-shell-widget-shadow': 'shell',
@@ -79,8 +121,12 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-shell-skin-hairline': 'shell',
   '--swhi-shell-sidebar-glow': 'shell',
   '--swhi-shell-header-sheen': 'shell',
+  '--swhi-radius-window': 'shell',
+  '--swhi-radius-dock': 'shell',
+  '--swhi-shell-festive-accent': 'shell',
+  '--swhi-shell-festive-glow': 'shell',
 
-  // Protected Status Semantic Tokens (mode-luminance only, never re-colored by holiday/brand themes)
+  // Protected Status Semantic Tokens (mode-luminance only, never re-colored by themes or festivals)
   '--swhi-color-status-success': 'status',
   '--swhi-color-status-success-soft': 'status',
   '--swhi-color-status-warning': 'status',
@@ -105,30 +151,25 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
 
 export const SAFE_SWHI_TOKEN_NAMES = new Set<string>(Object.keys(SWHI_TOKEN_TIERS));
 
-/**
- * Legacy allow-listed CSS variables from v2.1 skins.ts retained for backward-compatible sanitization.
- */
-export const SAFE_LEGACY_SKIN_VARS = new Set<string>([
-  '--primary',
-  '--primary-hover',
-  '--ring',
-  '--accent',
-  '--accent-foreground',
-  '--sidebar',
-  '--sidebar-accent',
-  '--sidebar-accent-foreground',
-  '--sidebar-border',
-  '--skin-hairline',
-  '--skin-sidebar-glow',
-  '--skin-header-sheen',
+const FONT_FAMILY_TOKEN_KEYS = new Set<string>([
+  '--swhi-font-sans',
+  '--swhi-font-display',
+  '--swhi-font-mono',
 ]);
 
 const FORBIDDEN_CSS_PATTERNS = /url\s*\(|expression\s*\(|javascript:|@import|[;{}<>]|\\(?![0-9a-fA-F])/i;
 
-const SAFE_TOKEN_VALUE_RE =
+const SAFE_COLOR_OR_GRADIENT_RE =
   /^(transparent|none|#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklab|oklch)\([0-9a-zA-Z.,%\s/+-]+\)|linear-gradient\([0-9a-zA-Z#.,%\s/+()-]+\)|radial-gradient\([0-9a-zA-Z#.,%\s/+()-]+\)(,\s*radial-gradient\([0-9a-zA-Z#.,%\s/+()-]+\))*)$/;
 
-const SAFE_DIMENSION_RE = /^\d+(?:\.\d+)?(?:px|rem)$/;
+const SAFE_DIMENSION_RE = /^-?(?:0|\d+(?:\.\d+)?(?:px|rem|em))$/;
+const SAFE_NUMBER_RE = /^\d+(?:\.\d+)?$/;
+const SAFE_DURATION_RE = /^\d+(?:\.\d+)?m?s$/;
+const SAFE_EASING_RE =
+  /^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\(\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\))$/;
+const SAFE_FONT_FAMILY_RE =
+  /^(?:"[A-Za-z0-9\s-]+"|'[A-Za-z0-9\s-]+'|[A-Za-z0-9-]+)(?:\s*,\s*(?:"[A-Za-z0-9\s-]+"|'[A-Za-z0-9\s-]+'|[A-Za-z0-9-]+)){0,12}$/;
+
 const SHADOW_LENGTH = '(?:0|-?\\d+(?:\\.\\d+)?px)';
 const SHADOW_COLOR =
   '(?:#[0-9a-fA-F]{3,8}|transparent|(?:rgb|rgba|hsl|hsla|oklab|oklch)\\([^)]+\\))';
@@ -154,11 +195,29 @@ function splitTopLevelCommas(value: string): string[] {
   return layers;
 }
 
-export function isSafeTokenValue(value: string): boolean {
+export function isSafeTokenValue(value: string, cssVar?: string): boolean {
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > 240) return false;
+  if (trimmed.length === 0 || trimmed.length > 320) return false;
   if (FORBIDDEN_CSS_PATTERNS.test(trimmed)) return false;
-  if (SAFE_TOKEN_VALUE_RE.test(trimmed) || SAFE_DIMENSION_RE.test(trimmed)) return true;
+
+  if (cssVar && FONT_FAMILY_TOKEN_KEYS.has(cssVar)) {
+    return SAFE_FONT_FAMILY_RE.test(trimmed);
+  }
+
+  if (
+    SAFE_COLOR_OR_GRADIENT_RE.test(trimmed) ||
+    SAFE_DIMENSION_RE.test(trimmed) ||
+    SAFE_NUMBER_RE.test(trimmed) ||
+    SAFE_DURATION_RE.test(trimmed) ||
+    SAFE_EASING_RE.test(trimmed)
+  ) {
+    return true;
+  }
+
+  if (!cssVar && SAFE_FONT_FAMILY_RE.test(trimmed) && trimmed.includes(',')) {
+    return true;
+  }
+
   const layers = splitTopLevelCommas(trimmed);
   return layers.length > 0 && layers.length <= 4 && layers.every((layer) => SAFE_SHADOW_LAYER_RE.test(layer));
 }
@@ -183,26 +242,7 @@ export function sanitizeThemeTokens(
     }
     if (typeof rawValue !== 'string') continue;
     const trimmed = rawValue.trim();
-    if (isSafeTokenValue(trimmed)) {
-      clean[key] = trimmed;
-    }
-  }
-  return clean;
-}
-
-/**
- * Backward-compatible sanitizer for legacy `skinTokens` overrides.
- */
-export function sanitizeLegacySkinTokens(
-  tokens?: Record<string, string> | null
-): Record<string, string> {
-  if (!tokens) return {};
-  const clean: Record<string, string> = {};
-  for (const [key, rawValue] of Object.entries(tokens)) {
-    if (!SAFE_LEGACY_SKIN_VARS.has(key)) continue;
-    if (typeof rawValue !== 'string') continue;
-    const trimmed = rawValue.trim();
-    if (trimmed.length > 0 && trimmed.length <= 160 && isSafeTokenValue(trimmed)) {
+    if (isSafeTokenValue(trimmed, key)) {
       clean[key] = trimmed;
     }
   }
@@ -214,7 +254,11 @@ export interface ThemeValidationResult {
   errors: string[];
 }
 
-function collectDtcgLeaves(group: DtcgTokenGroup, pathPrefix: string, out: Array<{ path: string; leaf: DtcgTokenLeaf }>): void {
+function collectDtcgLeaves(
+  group: DtcgTokenGroup,
+  pathPrefix: string,
+  out: Array<{ path: string; leaf: DtcgTokenLeaf }>
+): void {
   for (const [key, val] of Object.entries(group)) {
     if (key.startsWith('$')) continue;
     const nextPath = pathPrefix ? `${pathPrefix}.${key}` : key;
@@ -258,10 +302,10 @@ export function validateThemePackage(pkg: ThemePackage): ThemeValidationResult {
     const leaves: Array<{ path: string; leaf: DtcgTokenLeaf }> = [];
     collectDtcgLeaves(pkg.modes[mode], mode, leaves);
     for (const { path, leaf } of leaves) {
-      if (!isSafeTokenValue(leaf.$value)) {
+      const cssVar = leaf.$extensions?.swhi?.cssVar;
+      if (!isSafeTokenValue(leaf.$value, cssVar)) {
         errors.push(`${path}: unsafe token value "${leaf.$value}"`);
       }
-      const cssVar = leaf.$extensions?.swhi?.cssVar;
       if (cssVar) {
         const expectedTier = SWHI_TOKEN_TIERS[cssVar];
         if (!expectedTier) {

@@ -33,13 +33,18 @@
   --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(246, 246, 248, 0.82));
   --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(242, 242, 244, 0.76));
   --swhi-window-surface: var(--swhi-shell-window-surface, var(--background));
-  --swhi-window-shadow:
+  --swhi-window-shadow-fallback:
     0 24px 56px -12px rgba(0, 0, 0, 0.2),
     0 4px 14px -2px rgba(0, 0, 0, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  --swhi-window-shadow-inactive:
+  --swhi-window-shadow: var(--swhi-shell-window-shadow, var(--swhi-window-shadow-fallback));
+  --swhi-window-shadow-inactive-fallback:
     0 12px 28px -10px rgba(0, 0, 0, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  --swhi-window-shadow-inactive: var(
+    --swhi-shell-window-shadow-inactive,
+    var(--swhi-window-shadow-inactive-fallback)
+  );
   --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(255, 255, 255, 0.72));
   --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.68));
   --swhi-widget-shadow-fallback:
@@ -96,13 +101,18 @@
   --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(34, 34, 36, 0.82));
   --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(28, 28, 30, 0.76));
   --swhi-window-surface: var(--swhi-shell-window-surface, var(--background));
-  --swhi-window-shadow:
+  --swhi-window-shadow-fallback:
     0 28px 68px -12px rgba(0, 0, 0, 0.62),
     0 6px 18px -4px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --swhi-window-shadow-inactive:
+  --swhi-window-shadow: var(--swhi-shell-window-shadow, var(--swhi-window-shadow-fallback));
+  --swhi-window-shadow-inactive-fallback:
     0 14px 34px -10px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --swhi-window-shadow-inactive: var(
+    --swhi-shell-window-shadow-inactive,
+    var(--swhi-window-shadow-inactive-fallback)
+  );
   --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(38, 38, 40, 0.72));
   --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.18));
   --swhi-widget-shadow-fallback:

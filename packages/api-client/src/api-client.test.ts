@@ -494,9 +494,9 @@ describe('@swhi/api-client parseAs escape hatches & typed production client', ()
         expectedRevision: 6,
         preferences: {
           theme: 'light',
-          themeId: 'default',
+          themeId: 'jingwei',
           accentColor: 'theme',
-          wallpaperId: 'swhi-aurora',
+          wallpaperId: 'wp-jingwei',
         },
       });
     } catch (err) {

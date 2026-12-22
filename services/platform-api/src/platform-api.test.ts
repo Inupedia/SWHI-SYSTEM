@@ -420,7 +420,7 @@ describePg('Platform API — Real PostgreSQL Integration & Security Tests (T04-T
       headers: { origin: ORIGIN, cookie: aliceCookie, 'x-csrf-token': aliceCsrf },
       payload: {
         expectedRevision: 1,
-        preferences: { ...prefData.preferences, theme: 'light', wallpaperId: 'swhi-ocean' },
+        preferences: { ...prefData.preferences, theme: 'light', wallpaperId: 'wp-vector-horizon' },
       },
     });
     expect(putOk.statusCode).toBe(200);
@@ -438,7 +438,7 @@ describePg('Platform API — Real PostgreSQL Integration & Security Tests (T04-T
     });
     expect(putConflict.statusCode).toBe(409);
 
-    // Bob's preferences remain untouched (dark / swhi-aurora)
+    // Bob's preferences remain untouched (dark / wp-jingwei)
     const bobPref = await api.app.inject({
       method: 'GET',
       url: '/api/v1/me/preferences',

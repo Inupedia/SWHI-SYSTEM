@@ -57,6 +57,11 @@ Npm dependencies retain their upstream licenses. The workspace dependency versio
 - GNU LibreDWG 0.15 (`dwg2dxf`) runs as an executable inside the isolated preview image and is distributed under GPL-3.0-or-later. The image contains the unmodified [GNU source archive](https://ftp.gnu.org/gnu/libredwg/libredwg-0.15.tar.xz) and the license in `/usr/share/doc/libredwg`. The Dockerfile records the source hash and build flags.
 - `node-smb2` (`@swhi/file-api`) is distributed under the MIT License and used for unprivileged read-only SMB2 remote share browsing and byte-range streaming.
 
+### Self-Hosted Theme System v2 Fonts (`packages/system-ui/src/assets/fonts`)
+
+- **JetBrains Mono** (`400` / `600` Latin subsets, `jetbrains-mono-*.woff2`) — Copyright 2020 The JetBrains Mono Project Authors, distributed under the SIL Open Font License 1.1 (https://github.com/JetBrains/JetBrainsMono).
+- **Noto Serif CJK SC** (`SemiBold` GB2312 Level-1 + UI domain subset, `noto-serif-sc-600.woff2`) — Copyright 2014-2026 Adobe & Google, distributed under the SIL Open Font License 1.1 (https://github.com/notofonts/noto-cjk).
+
 ### UI & Animation Primitives
 
 - **`@animate-ui/react`** (`2.4.6`, consumed by `@swhi/system-ui`) — MIT + Commons Clause License Condition, Copyright (c) 2025 Elliot Sutton. Used as part of the SWHI System application UI library; components are not sold or redistributed standalone.

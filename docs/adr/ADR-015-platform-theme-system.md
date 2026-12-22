@@ -1,6 +1,6 @@
 # ADR-015: 平台级主题系统架构（Theme Engine · DTCG Tokens · Cross-Framework Adapters）
 
-- **状态**：已采纳
+- **状态**：已被 [ADR-031](ADR-031-theme-system-v2-visual-languages.md) 取代
 - **日期**：2026-12-08
 - **关联**：[`DESIGN.md`](../../DESIGN.md)、[`PRODUCT.md`](../../PRODUCT.md)、[`AGENTS.md`](../../AGENTS.md)
 

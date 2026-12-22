@@ -30,12 +30,17 @@ const ELEMENT_PLUS_VARS = [
   '--el-color-danger',
   '--el-color-error',
   '--el-color-info',
+  '--el-border-radius-base',
+  '--el-border-radius-small',
+  '--el-font-family',
+  '--el-component-size',
+  '--el-component-size-small',
 ] as const;
 
 /**
  * Vue 3 + Element Plus runtime CSS variable adapter.
- * Translates SWHI semantic tokens into Element Plus `--el-*` variables and `html.dark`
- * with zero runtime dependency on Vue or Element Plus.
+ * Translates SWHI visual-language tokens (colors, radii, fonts, control density) into Element Plus
+ * `--el-*` variables and `html.dark` with zero runtime dependency on Vue or Element Plus.
  */
 export function elementPlusAdapter(options: ElementPlusAdapterOptions = {}): ThemeAdapter {
   const base = options.applySwhiVars !== false ? cssVarsAdapter(options) : null;
@@ -65,7 +70,7 @@ export function elementPlusAdapter(options: ElementPlusAdapterOptions = {}): The
       const t = snapshot.tokens;
       const isDark = snapshot.resolvedTheme === 'dark';
       const primary = t['--swhi-color-action-primary'];
-      const surfaceMixTarget = isDark ? t['--swhi-color-surface-card'] ?? '#242426' : '#ffffff';
+      const surfaceMixTarget = isDark ? (t['--swhi-color-surface-card'] ?? '#242426') : '#ffffff';
       const darkMixTarget = isDark ? '#ffffff' : '#1d1d1f';
 
       const mapping: Record<string, string | undefined> = {
@@ -91,6 +96,11 @@ export function elementPlusAdapter(options: ElementPlusAdapterOptions = {}): The
         '--el-color-danger': t['--swhi-color-status-danger'],
         '--el-color-error': t['--swhi-color-status-danger'],
         '--el-color-info': t['--swhi-color-status-info'],
+        '--el-border-radius-base': t['--swhi-radius-md'],
+        '--el-border-radius-small': t['--swhi-radius-sm'],
+        '--el-font-family': t['--swhi-font-sans'],
+        '--el-component-size': t['--swhi-control-height'],
+        '--el-component-size-small': t['--swhi-control-height-sm'],
       };
 
       for (const [key, val] of Object.entries(mapping)) {

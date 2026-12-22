@@ -1,6 +1,7 @@
 import {
   DEFAULT_USER_PREFERENCES,
   SafeRelativeRouteSchema,
+  parseUserPreferencesWithMigration,
   type AppManifest,
   type CreateNotificationRequest,
   type FileRef,
@@ -23,8 +24,6 @@ import { createWebRuntime, type SystemRuntime } from '@swhi/system-runtime';
 import {
   ThemeEngine,
   defaultThemeRegistry,
-  resolveEffectiveThemeId,
-  toLegacySkinId,
   type ResolvedThemeSnapshot,
 } from '@swhi/system-theme';
 import { shadcnAdapter } from '@swhi/system-theme-adapters';
@@ -85,16 +84,7 @@ function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
 }
 
 function normalizeLegacyPreferences(prefs: UserPreferences): UserPreferences {
-  const effectiveThemeId = resolveEffectiveThemeId({
-    themeId: prefs.themeId,
-    skinId: prefs.skinId,
-  });
-  if (effectiveThemeId === prefs.themeId) return prefs;
-  return {
-    ...prefs,
-    themeId: effectiveThemeId,
-    skinId: toLegacySkinId(effectiveThemeId),
-  };
+  return parseUserPreferencesWithMigration(prefs);
 }
 
 export class WorkspaceController {
@@ -410,15 +400,15 @@ export class WorkspaceController {
     const snapshot = this.themeEngine.resolve({
       resolvedTheme: resolved,
       themeId: prefs.themeId,
-      presetId: prefs.presetId ?? null,
       accentColor: prefs.accentColor,
       customAccentHex: prefs.customAccentHex ?? null,
       material: prefs.material,
+      density: prefs.density,
       fontScale: prefs.fontScale,
+      festiveOverlay: prefs.festiveOverlay,
       reducedMotion: prefs.accessibility.reduceMotion,
       reducedTransparency: prefs.accessibility.reduceTransparency,
       highContrast: prefs.accessibility.highContrast,
-      skinId: prefs.skinId,
     });
     this.hostThemeAdapter.apply(snapshot, { isHosted: false });
     this.runtime.storage.writeDeviceTheme(prefs.theme);

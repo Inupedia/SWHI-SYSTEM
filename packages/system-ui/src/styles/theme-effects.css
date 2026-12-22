@@ -172,22 +172,44 @@
     0 0 18px -4px rgba(234, 88, 12, 0.24);
 }
 
-/* --- Workspace: Warm Paper (暖白宣纸 — 温润纸韵边) --- */
-.swhi-theme-frame-fx[data-effect='paper-grain'] .swhi-theme-frame-ring {
+/* --- Workspace: Xuanzhi (宣纸 — 宣纸烟墨边) --- */
+.swhi-theme-frame-fx[data-effect='ink-mist'] .swhi-theme-frame-ring {
   background: conic-gradient(
     from var(--swhi-fx-angle),
-    rgba(180, 130, 80, 0.08) 0deg,
-    rgba(245, 185, 113, 0.45) 55deg,
-    rgba(180, 130, 80, 0.08) 140deg,
-    rgba(217, 155, 86, 0.36) 235deg,
-    rgba(180, 130, 80, 0.08) 360deg
+    rgba(143, 67, 24, 0.08) 0deg,
+    rgba(217, 155, 86, 0.44) 55deg,
+    rgba(143, 67, 24, 0.08) 140deg,
+    rgba(190, 128, 68, 0.36) 235deg,
+    rgba(143, 67, 24, 0.08) 360deg
   );
   animation: swhi-fx-rim-spin 18s linear infinite;
 }
 
-.swhi-theme-frame-fx[data-effect='paper-grain'] .swhi-theme-frame-glow {
-  box-shadow: inset 0 1px 0 rgba(255, 245, 230, 0.5);
+.swhi-theme-frame-fx[data-effect='ink-mist'] .swhi-theme-frame-glow {
+  box-shadow: inset 0 1px 0 rgba(255, 245, 230, 0.48);
   opacity: 0.45;
+}
+
+/* --- Workspace: Command (指挥舱 — 遥测青光边) --- */
+.swhi-theme-frame-fx[data-effect='telemetry-grid'] .swhi-theme-frame-ring {
+  background: conic-gradient(
+    from var(--swhi-fx-angle),
+    rgba(56, 189, 248, 0.10) 0deg,
+    rgba(125, 211, 252, 0.86) 34deg,
+    rgba(14, 165, 233, 0.42) 86deg,
+    rgba(56, 189, 248, 0.08) 160deg,
+    rgba(56, 189, 248, 0.72) 216deg,
+    rgba(14, 165, 233, 0.12) 280deg,
+    rgba(56, 189, 248, 0.10) 360deg
+  );
+  animation: swhi-fx-rim-spin 11s linear infinite;
+}
+
+.swhi-theme-frame-fx[data-effect='telemetry-grid'] .swhi-theme-frame-glow {
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.24),
+    0 0 18px -4px rgba(14, 165, 233, 0.28);
+  opacity: 0.6;
 }
 
 /* --- Workspace: Qing Shan (青山翠微 — 青岚微光边) --- */
@@ -359,6 +381,79 @@
   background: linear-gradient(180deg, rgba(251, 191, 36, 0.22), rgba(249, 115, 22, 0.08) 52%, transparent 88%);
   will-change: transform, opacity;
   animation: swhi-fx-ray-breathe var(--fx-dur, 11s) ease-in-out var(--fx-delay, 0s) infinite alternate;
+}
+
+/* Workspace: Xuanzhi Ink Mist Breath (宣纸 · 宣纸烟墨) */
+.swhi-fx-ink-mist {
+  position: absolute;
+  inset: auto -10% -8% -10%;
+  height: 44%;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 60% at 24% 72%, rgba(180, 148, 108, 0.14), transparent 72%),
+    radial-gradient(52% 64% at 76% 68%, rgba(143, 102, 62, 0.11), transparent 74%);
+  will-change: transform, opacity;
+  animation: swhi-fx-cloud-glide 24s ease-in-out infinite alternate;
+}
+
+/* Workspace: Qingshan Celadon Mist Drift (青山 · 青岚雾霭) */
+.swhi-fx-jade-mist {
+  position: absolute;
+  inset: auto -12% -6% -12%;
+  height: 46%;
+  pointer-events: none;
+  background:
+    radial-gradient(45% 60% at 28% 70%, rgba(45, 212, 191, 0.12), transparent 72%),
+    radial-gradient(50% 62% at 72% 64%, rgba(167, 243, 208, 0.10), transparent 74%);
+  will-change: transform, opacity;
+  animation: swhi-fx-cloud-glide 22s ease-in-out infinite alternate;
+}
+
+/* Workspace: Command Telemetry Grid & Slow Radar Scan (指挥舱 · 遥测网格) */
+.swhi-fx-telemetry-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(75% 70% at 50% 60%, rgba(0, 0, 0, 0.85), transparent 100%);
+  mask-image: radial-gradient(75% 70% at 50% 60%, rgba(0, 0, 0, 0.85), transparent 100%);
+}
+
+.swhi-fx-telemetry-scan {
+  position: absolute;
+  inset-inline: 0;
+  top: -12%;
+  height: 18%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.09) 55%,
+    rgba(125, 211, 252, 0.24) 94%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: swhi-fx-telemetry-sweep 11s linear infinite;
+}
+
+@keyframes swhi-fx-telemetry-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  10% {
+    opacity: 0.7;
+  }
+  88% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 620%, 0);
+  }
 }
 
 /* ======================================================================== */

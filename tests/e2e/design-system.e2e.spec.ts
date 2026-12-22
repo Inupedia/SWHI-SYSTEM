@@ -396,12 +396,12 @@ test.describe('Design system quality gates', () => {
     const transparentBg = await menubar.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(transparentBg).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
 
-    // Switching to light wallpaper (swhi-mist) switches menubar tone to light (dark ink)
+    // Switching to light mode (wp-jingwei light sky) switches menubar tone to light (dark ink)
     await page.getByTestId('menubar-control-center').click();
-    await page.getByTestId('cc-wallpaper-swhi-mist').click();
+    await page.getByTestId('cc-theme-light').click();
     await expect(menubar).toHaveAttribute('data-menubar-tone', 'light');
-    // Restore default dark aurora wallpaper
-    await page.getByTestId('cc-wallpaper-swhi-aurora').click();
+    // Restore default dark mode (wp-jingwei dark sky)
+    await page.getByTestId('cc-theme-dark').click();
     await expect(menubar).toHaveAttribute('data-menubar-tone', 'dark');
     await page.keyboard.press('Escape');
 

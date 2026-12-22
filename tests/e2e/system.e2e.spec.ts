@@ -162,7 +162,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     // T16: Change wallpaper & theme via Control Center, persist across reload
     await page.getByTestId('menubar-control-center').click();
     await expect(page.getByTestId('control-center-panel')).toBeVisible();
-    await page.getByTestId('cc-wallpaper-swhi-ocean').click();
+    await page.getByTestId('cc-wallpaper-wp-qingshan').click();
     await page.waitForTimeout(900);
     await page.keyboard.press('Escape');
 

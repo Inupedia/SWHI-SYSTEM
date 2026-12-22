@@ -84,9 +84,9 @@ function hostScript(appOrigin: string): string {
   const APP_ORIGIN = ${JSON.stringify(appOrigin)};
   const state = { mode:'dark', accent:'theme', customAccentHex:null, material:'liquid-glass', fontScale:'default', reducedMotion:false, reducedTransparency:false, highContrast:false, revision:1, ready:false, title:'', port:null };
   const iframe = document.getElementById('app');
-  const themePayload = () => ({ tokenVersion:1, revision:state.revision, resolvedTheme:state.mode, themeId:'default', presetId:null,
-    accentColor:state.accent, customAccentHex:state.accent==='custom'?state.customAccentHex:null, material:state.material, reducedMotion:state.reducedMotion,
-    reducedTransparency:state.reducedTransparency, highContrast:state.highContrast, fontScale:state.fontScale, skinId:'default', supportLevel:'full' });
+  const themePayload = () => ({ tokenVersion:2, revision:state.revision, resolvedTheme:state.mode, themeId:'jingwei',
+    accentColor:state.accent, customAccentHex:state.accent==='custom'?state.customAccentHex:null, material:state.material, density:'regular', festiveId:null, reducedMotion:state.reducedMotion,
+    reducedTransparency:state.reducedTransparency, highContrast:state.highContrast, fontScale:state.fontScale, supportLevel:'full' });
   const post = message => state.port && state.port.postMessage({ protocol:'swhi.workspace', version:1, kind:'response', ...message });
   const respond = (requestId,result) => post({requestId,ok:true,result});
   const fail = (requestId,code,message) => post({requestId,ok:false,error:{code,message}});

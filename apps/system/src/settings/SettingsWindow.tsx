@@ -59,6 +59,7 @@ export const SettingsWindow: React.FC = () => {
   const isFrontmost = useSystemSelector(selectIsSettingsFrontmost);
   const workArea = useSystemSelector((s) => s.workArea);
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
+  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
   const revision = useWorkspaceSnapshot((s) => s.preferencesRevision);
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
   const prefError = useWorkspaceSnapshot((s) => s.preferencesError);
@@ -400,6 +401,7 @@ export const SettingsWindow: React.FC = () => {
                   {!inLiveOverview && !motionState.transition && (
                     <ThemeFrameEffect
                       themeId={prefs.themeId}
+                      festiveId={festiveId}
                       variant="window"
                       focused={isFrontmost}
                       reduceMotion={reduceMotion}

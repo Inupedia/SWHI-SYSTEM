@@ -1,45 +1,58 @@
 import { UserPreferencesSchema } from '@swhi/system-contracts';
-import { BUILTIN_THEME_PRESETS } from '@swhi/system-theme';
+import { BUILTIN_THEME_PACKAGES } from '@swhi/system-theme';
 import { describe, expect, it } from 'vitest';
 import {
-  applyPresetPreferences,
+  applyThemeBundle,
   effectiveMaterial,
-  isPresetMatched,
   isReduceTransparencyActive,
+  isThemeCustomized,
   toggleReduceTransparencyPreferences,
 } from './appearance-preset';
 
-const spring = BUILTIN_THEME_PRESETS.find((preset) => preset.id === 'spring-festival');
+const xuanzhi = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'xuanzhi')!;
+const graphite = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'graphite')!;
+const command = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'command')!;
 
-describe('appearance presets', () => {
-  it('treats a fully applied preset as matched and a single axis change as customized', () => {
-    expect(spring).toBeTruthy();
+describe('Theme System v2 appearance bundles', () => {
+  it('applies a theme bundle defaults and detects single-axis user overrides as customized', () => {
     const base = UserPreferencesSchema.parse({});
-    const applied = applyPresetPreferences(base, spring!);
-    expect(isPresetMatched(applied, spring!)).toBe(true);
-    expect(applied.themeId).toBe('spring-festival');
-    expect(applied.wallpaperId).toBe(spring!.recommendedWallpaperId);
-    expect(applied.presetId).toBe('spring-festival');
+    const applied = applyThemeBundle(base, xuanzhi);
 
-    const customWallpaper = { ...applied, wallpaperId: 'swhi-ocean' as const };
-    expect(isPresetMatched(customWallpaper, spring!)).toBe(false);
-    expect(customWallpaper.presetId).toBe('spring-festival');
+    expect(applied.themeId).toBe('xuanzhi');
+    expect(applied.wallpaperId).toBe('wp-xuanzhi');
+    expect(applied.material).toBe('frosted');
+    expect(applied.density).toBe('regular');
+    expect(applied.accentColor).toBe('theme');
+    expect(isThemeCustomized(applied, xuanzhi)).toBe(false);
+
+    const customDensity = { ...applied, density: 'compact' as const };
+    expect(isThemeCustomized(customDensity, xuanzhi)).toBe(true);
+
+    const customWallpaper = { ...applied, wallpaperId: 'wp-vector-horizon' as const };
+    expect(isThemeCustomized(customWallpaper, xuanzhi)).toBe(true);
   });
 
-  it('restores the preset bundle, including solid material when that is the recommendation', () => {
+  it('enforces dark-only constraints for Command and solid/compact defaults for Graphite while preserving accessibility', () => {
     const base = UserPreferencesSchema.parse({
-      themeId: 'graphite',
-      wallpaperId: 'swhi-slate',
+      theme: 'light',
       accentColor: 'crimson',
-      material: 'frosted',
-      accessibility: { reduceMotion: true, reduceTransparency: true, highContrast: true },
+      accessibility: { reduceMotion: true, reduceTransparency: false, highContrast: true },
     });
-    const restored = applyPresetPreferences(base, spring!);
-    expect(isPresetMatched(restored, spring!)).toBe(true);
-    expect(effectiveMaterial(restored)).toBe(spring!.recommendedMaterial);
-    expect(restored.accessibility.reduceMotion).toBe(true);
-    expect(restored.accessibility.highContrast).toBe(true);
-    expect(restored.accessibility.reduceTransparency).toBe(false);
+
+    const appliedGraphite = applyThemeBundle(base, graphite);
+    expect(appliedGraphite.themeId).toBe('graphite');
+    expect(appliedGraphite.material).toBe('solid');
+    expect(appliedGraphite.density).toBe('compact');
+    expect(appliedGraphite.accessibility.reduceTransparency).toBe(true);
+    expect(appliedGraphite.accessibility.reduceMotion).toBe(true);
+    expect(appliedGraphite.accessibility.highContrast).toBe(true);
+    expect(isThemeCustomized(appliedGraphite, graphite)).toBe(false);
+
+    const appliedCommand = applyThemeBundle(base, command);
+    expect(appliedCommand.theme).toBe('dark');
+    expect(appliedCommand.themeId).toBe('command');
+    expect(appliedCommand.wallpaperId).toBe('wp-command');
+    expect(appliedCommand.density).toBe('compact');
   });
 
   it('toggles reduceTransparency non-destructively without overwriting frosted material', () => {

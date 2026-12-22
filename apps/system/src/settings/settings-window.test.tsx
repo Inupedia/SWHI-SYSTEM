@@ -136,9 +136,14 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(appearanceHtml).not.toContain('data-testid="settings-reduce-transparency"');
     expect(appearanceHtml).not.toContain('辅助功能');
 
-    // Every theme appears once in the unified gallery (no duplicate preset vs theme cards)
-    expect(appearanceHtml.match(/data-testid="settings-skin-default"/g)?.length).toBe(1);
-    expect(appearanceHtml.match(/data-testid="settings-skin-spring-festival"/g)?.length).toBe(1);
+    // Every v2 visual-language theme appears once in the unified gallery + density & festive controls exist
+    expect(appearanceHtml.match(/data-testid="settings-skin-jingwei"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-xuanzhi"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-graphite"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-qingshan"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-command"/g)?.length).toBe(1);
+    expect(appearanceHtml).toContain('data-testid="settings-density-compact"');
+    expect(appearanceHtml).toContain('data-testid="settings-festive-auto"');
     expect(appearanceHtml).not.toContain('data-testid="settings-preset-');
 
     const a11yHtml = renderToStaticMarkup(

@@ -1,17 +1,13 @@
 import { z } from 'zod';
 
-export const THEME_TOKEN_VERSION = 1 as const;
+export const THEME_TOKEN_VERSION = 2 as const;
 
 export const BUILTIN_THEME_IDS = [
-  'default',
-  'warm',
-  'qing-shan',
+  'jingwei',
+  'xuanzhi',
   'graphite',
-  'spring-festival',
-  'mid-autumn',
-  'dragon-boat',
-  'national-day',
-  'new-year',
+  'qingshan',
+  'command',
 ] as const;
 
 export const BuiltinThemeIdSchema = z.enum(BUILTIN_THEME_IDS);
@@ -22,15 +18,26 @@ export const ThemeIdSchema = z
   .regex(/^[a-z][a-z0-9-]{1,47}$/, 'ThemeId must be lowercase kebab-case (2-48 chars)');
 export type ThemeId = z.infer<typeof ThemeIdSchema>;
 
-export const ThemePresetIdSchema = z.enum([
-  'default',
+export const ControlDensitySchema = z.enum(['compact', 'regular', 'comfortable']);
+export type ControlDensity = z.infer<typeof ControlDensitySchema>;
+
+export const FestiveIdSchema = z.enum([
   'spring-festival',
-  'mid-autumn',
   'dragon-boat',
+  'mid-autumn',
   'national-day',
   'new-year',
 ]);
-export type ThemePresetId = z.infer<typeof ThemePresetIdSchema>;
+export type FestiveId = z.infer<typeof FestiveIdSchema>;
+
+export const FestiveOverlayModeSchema = z.enum(['auto', 'off', 'manual']);
+export type FestiveOverlayMode = z.infer<typeof FestiveOverlayModeSchema>;
+
+export const FestiveOverlayPreferenceSchema = z.object({
+  mode: FestiveOverlayModeSchema.default('auto'),
+  festivalId: FestiveIdSchema.nullable().default(null),
+});
+export type FestiveOverlayPreference = z.infer<typeof FestiveOverlayPreferenceSchema>;
 
 export const AccentColorIdSchema = z.enum([
   'theme',
@@ -67,6 +74,6 @@ export type SemanticTokenTier = z.infer<typeof SemanticTokenTierSchema>;
 
 export const ResolvedThemeTokensSchema = z.record(
   z.string().regex(/^--swhi-[a-z0-9-]+$/),
-  z.string().min(1).max(240)
+  z.string().min(1).max(320)
 );
 export type ResolvedThemeTokens = z.infer<typeof ResolvedThemeTokensSchema>;

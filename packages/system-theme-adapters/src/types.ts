@@ -1,4 +1,9 @@
-import type { AppearanceSupportLevel, SdkThemeState } from '@swhi/system-contracts';
+import type {
+  AppearanceSupportLevel,
+  ControlDensity,
+  FestiveId,
+  SdkThemeState,
+} from '@swhi/system-contracts';
 import type { ResolvedThemeSnapshot } from '@swhi/system-theme';
 
 export interface ThemeAdapterContext {
@@ -58,7 +63,12 @@ export interface AntDesignThemeConfig {
     colorError: string;
     colorInfo: string;
     borderRadius: number;
+    borderRadiusSM: number;
+    borderRadiusLG: number;
     fontSize: number;
+    fontFamily: string;
+    controlHeight: number;
+    controlHeightSM: number;
   };
   components: {
     Layout: {
@@ -78,10 +88,17 @@ export interface CustomThemeVisualPayload {
   resolvedTheme: 'light' | 'dark';
   themeId: string;
   material: ResolvedThemeSnapshot['material'];
+  density: ControlDensity;
   fontScale: ResolvedThemeSnapshot['fontScale'];
+  festiveId: FestiveId | null;
   reducedMotion: boolean;
   highContrast: boolean;
   tokens: Readonly<Record<string, string>>;
+  typography: {
+    sans: string;
+    display: string;
+    mono: string;
+  };
   chartPalette: readonly string[];
   statusColors: {
     success: string;

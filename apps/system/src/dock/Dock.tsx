@@ -33,6 +33,7 @@ export const Dock: React.FC = () => {
 
   const dockPrefs = useWorkspaceSnapshot((s) => s.preferences.dock);
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
   const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
@@ -200,7 +201,7 @@ export const Dock: React.FC = () => {
             {/* GPU-composited Liquid Glass capsule backdrop (O(n) prefix-sum driven, 100% Theme Engine tokenized) */}
             <motion.div
               aria-hidden="true"
-              className="swhi-dock-glass pointer-events-none absolute inset-0 rounded-[22px]"
+              className="swhi-dock-glass pointer-events-none absolute inset-0 rounded-[var(--swhi-radius-dock,22px)]"
               style={{
                 scaleX: isVertical ? 1 : smoothCapsuleScale,
                 scaleY: isVertical ? smoothCapsuleScale : 1,
@@ -209,6 +210,7 @@ export const Dock: React.FC = () => {
             >
               <ThemeFrameEffect
                 themeId={themeId}
+                festiveId={festiveId}
                 variant="dock"
                 focused
                 reduceMotion={reduceMotion}

@@ -23,14 +23,7 @@ export {
   applySystemAppearance,
   type SystemAppearanceState,
   type SystemFontScale,
-  type SystemSkinId,
 } from './lib/appearance';
-export {
-  SKIN_CATALOG,
-  getSkinById,
-  type SkinBackdropPalette,
-  type SkinDefinition,
-} from './lib/skins';
 export {
   SystemUIProvider,
   useEffectiveReduceMotion,
@@ -436,6 +429,7 @@ export {
   WallpaperLayer,
   WALLPAPER_CATALOG,
   getWallpaperById,
+  getWallpaperPreviewBackground,
   getWallpaperTopTone,
   type WallpaperDefinition,
   type WallpaperLayerProps,

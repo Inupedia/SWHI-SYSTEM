@@ -12,12 +12,15 @@ import {
   SPRING_PRESS,
   SegmentedControl,
   Switch,
+  ToneBadge,
   WALLPAPER_CATALOG,
+  getWallpaperPreviewBackground,
   motionTransitions,
   pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import type { FontScale, ThemeMode } from '@swhi/system-contracts';
+import { defaultThemeRegistry } from '@swhi/system-theme';
 import {
   Eye,
   Lock,
@@ -45,6 +48,11 @@ export const ControlCenterPanel: React.FC = () => {
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'control-center');
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
+  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
+  const activePkg = defaultThemeRegistry.get(prefs.themeId);
+  const darkOnly =
+    activePkg.manifest.constraints.supportedModes.length === 1 &&
+    activePkg.manifest.constraints.supportedModes[0] === 'dark';
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefs.accessibility.reduceMotion;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -102,12 +110,18 @@ export const ControlCenterPanel: React.FC = () => {
           {/* Theme & Typography controls (unified floating panel rhythm without redundant nested cards) */}
           <div className="space-y-3">
             <div>
-              <div className="mb-1.5 text-supporting font-semibold text-foreground/80">外观主题</div>
+              <div className="mb-1.5 flex items-center justify-between text-supporting font-semibold text-foreground/80">
+                <span>外观主题</span>
+                {darkOnly && <ToneBadge tone="info">深色专属</ToneBadge>}
+              </div>
               <SegmentedControl<ThemeMode>
                 ariaLabel="外观主题"
                 fullWidth
-                value={prefs.theme}
-                onValueChange={(theme) => workspace.updatePreferences((p) => ({ ...p, theme }))}
+                value={darkOnly ? 'dark' : prefs.theme}
+                onValueChange={(theme) => {
+                  if (darkOnly && theme !== 'dark') return;
+                  workspace.updatePreferences((p) => ({ ...p, theme }));
+                }}
                 options={[
                   { value: 'light', label: '浅色', icon: <Sun size={14} aria-hidden="true" />, testId: 'cc-theme-light' },
                   { value: 'dark', label: '深色', icon: <Moon size={14} aria-hidden="true" />, testId: 'cc-theme-dark' },
@@ -161,7 +175,7 @@ export const ControlCenterPanel: React.FC = () => {
                       // `outline` keeps a transparent gap on glass; ring-offset would paint an opaque page-color halo
                       active ? 'outline-2 outline-primary outline-solid' : ''
                     }`}
-                    style={{ background: wp.previewGradient }}
+                    style={getWallpaperPreviewBackground(wp, resolvedTheme)}
                   />
                 );
               })}
@@ -199,6 +213,26 @@ export const ControlCenterPanel: React.FC = () => {
                 checked={isReduceTransparencyActive(prefs)}
                 onCheckedChange={(checked) =>
                   workspace.updatePreferences((p) => toggleReduceTransparencyPreferences(p, checked))
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 font-medium">
+                <Sparkles className="size-4 text-foreground/65" />
+                节日氛围
+              </span>
+              <Switch
+                aria-label="节日氛围"
+                data-testid="cc-festive-toggle"
+                checked={prefs.festiveOverlay.mode !== 'off'}
+                onCheckedChange={(checked) =>
+                  workspace.updatePreferences((p) => ({
+                    ...p,
+                    festiveOverlay: checked
+                      ? { mode: 'auto', festivalId: null }
+                      : { mode: 'off', festivalId: null },
+                  }))
                 }
               />
             </div>

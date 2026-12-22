@@ -810,7 +810,7 @@ export interface operations {
                                     supportedModes: ("light" | "dark")[];
                                     /** @default true */
                                     supportsDensity: boolean;
-                                    /** @default 1 */
+                                    /** @default 2 */
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
@@ -1049,7 +1049,7 @@ export interface operations {
                             supportedModes?: ("light" | "dark")[];
                             /** @default true */
                             supportsDensity?: boolean;
-                            /** @default 1 */
+                            /** @default 2 */
                             tokenVersion?: number;
                         };
                         /** @default [] */
@@ -1222,7 +1222,7 @@ export interface operations {
                                 supportedModes: ("light" | "dark")[];
                                 /** @default true */
                                 supportsDensity: boolean;
-                                /** @default 1 */
+                                /** @default 2 */
                                 tokenVersion: number;
                             };
                             /** @default [] */
@@ -6432,7 +6432,7 @@ export interface operations {
                                     supportedModes: ("light" | "dark")[];
                                     /** @default true */
                                     supportsDensity: boolean;
-                                    /** @default 1 */
+                                    /** @default 2 */
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
@@ -7504,6 +7504,11 @@ export interface operations {
                             };
                             /** @default null */
                             customAccentHex: string | null;
+                            /**
+                             * @default regular
+                             * @enum {string}
+                             */
+                            density: "compact" | "regular" | "comfortable";
                             dock: {
                                 /** @default false */
                                 autoHide: boolean;
@@ -7524,6 +7529,15 @@ export interface operations {
                                  */
                                 position: "bottom" | "left" | "right";
                             };
+                            festiveOverlay: {
+                                /** @default null */
+                                festivalId: ("spring-festival" | "dragon-boat" | "mid-autumn" | "national-day" | "new-year") | null;
+                                /**
+                                 * @default auto
+                                 * @enum {string}
+                                 */
+                                mode: "auto" | "off" | "manual";
+                            };
                             /**
                              * @default default
                              * @enum {string}
@@ -7538,25 +7552,18 @@ export interface operations {
                              * @enum {string}
                              */
                             material: "liquid-glass" | "frosted" | "solid";
-                            /** @default null */
-                            presetId: ("default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year") | null;
-                            /**
-                             * @default default
-                             * @enum {string}
-                             */
-                            skinId: "default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year";
                             /**
                              * @default dark
                              * @enum {string}
                              */
                             theme: "light" | "dark" | "system";
-                            /** @default default */
+                            /** @default jingwei */
                             themeId: string;
                             /**
-                             * @default swhi-aurora
+                             * @default wp-jingwei
                              * @enum {string}
                              */
-                            wallpaperId: "swhi-aurora" | "swhi-ocean" | "swhi-slate" | "swhi-dusk" | "swhi-mist" | "swhi-spring-lantern" | "swhi-mid-autumn-moon" | "swhi-dragon-bamboo" | "swhi-national-dawn" | "swhi-new-year-aurora";
+                            wallpaperId: "wp-jingwei" | "wp-xuanzhi" | "wp-graphite" | "wp-qingshan" | "wp-command" | "wp-vector-contour" | "wp-vector-prism" | "wp-vector-horizon";
                             widgets: {
                                 /**
                                  * @default [
@@ -7698,6 +7705,11 @@ export interface operations {
                         };
                         /** @default null */
                         customAccentHex?: string | null;
+                        /**
+                         * @default regular
+                         * @enum {string}
+                         */
+                        density?: "compact" | "regular" | "comfortable";
                         /** @default {} */
                         dock?: {
                             /** @default false */
@@ -7719,6 +7731,16 @@ export interface operations {
                              */
                             position?: "bottom" | "left" | "right";
                         };
+                        /** @default {} */
+                        festiveOverlay?: {
+                            /** @default null */
+                            festivalId?: ("spring-festival" | "dragon-boat" | "mid-autumn" | "national-day" | "new-year") | null;
+                            /**
+                             * @default auto
+                             * @enum {string}
+                             */
+                            mode?: "auto" | "off" | "manual";
+                        };
                         /**
                          * @default default
                          * @enum {string}
@@ -7734,25 +7756,18 @@ export interface operations {
                          * @enum {string}
                          */
                         material?: "liquid-glass" | "frosted" | "solid";
-                        /** @default null */
-                        presetId?: ("default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year") | null;
-                        /**
-                         * @default default
-                         * @enum {string}
-                         */
-                        skinId?: "default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year";
                         /**
                          * @default dark
                          * @enum {string}
                          */
                         theme?: "light" | "dark" | "system";
-                        /** @default default */
+                        /** @default jingwei */
                         themeId?: string;
                         /**
-                         * @default swhi-aurora
+                         * @default wp-jingwei
                          * @enum {string}
                          */
-                        wallpaperId?: "swhi-aurora" | "swhi-ocean" | "swhi-slate" | "swhi-dusk" | "swhi-mist" | "swhi-spring-lantern" | "swhi-mid-autumn-moon" | "swhi-dragon-bamboo" | "swhi-national-dawn" | "swhi-new-year-aurora";
+                        wallpaperId?: "wp-jingwei" | "wp-xuanzhi" | "wp-graphite" | "wp-qingshan" | "wp-command" | "wp-vector-contour" | "wp-vector-prism" | "wp-vector-horizon";
                         /** @default {} */
                         widgets?: {
                             /**
@@ -7846,6 +7861,11 @@ export interface operations {
                             };
                             /** @default null */
                             customAccentHex: string | null;
+                            /**
+                             * @default regular
+                             * @enum {string}
+                             */
+                            density: "compact" | "regular" | "comfortable";
                             dock: {
                                 /** @default false */
                                 autoHide: boolean;
@@ -7866,6 +7886,15 @@ export interface operations {
                                  */
                                 position: "bottom" | "left" | "right";
                             };
+                            festiveOverlay: {
+                                /** @default null */
+                                festivalId: ("spring-festival" | "dragon-boat" | "mid-autumn" | "national-day" | "new-year") | null;
+                                /**
+                                 * @default auto
+                                 * @enum {string}
+                                 */
+                                mode: "auto" | "off" | "manual";
+                            };
                             /**
                              * @default default
                              * @enum {string}
@@ -7880,25 +7909,18 @@ export interface operations {
                              * @enum {string}
                              */
                             material: "liquid-glass" | "frosted" | "solid";
-                            /** @default null */
-                            presetId: ("default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year") | null;
-                            /**
-                             * @default default
-                             * @enum {string}
-                             */
-                            skinId: "default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year";
                             /**
                              * @default dark
                              * @enum {string}
                              */
                             theme: "light" | "dark" | "system";
-                            /** @default default */
+                            /** @default jingwei */
                             themeId: string;
                             /**
-                             * @default swhi-aurora
+                             * @default wp-jingwei
                              * @enum {string}
                              */
-                            wallpaperId: "swhi-aurora" | "swhi-ocean" | "swhi-slate" | "swhi-dusk" | "swhi-mist" | "swhi-spring-lantern" | "swhi-mid-autumn-moon" | "swhi-dragon-bamboo" | "swhi-national-dawn" | "swhi-new-year-aurora";
+                            wallpaperId: "wp-jingwei" | "wp-xuanzhi" | "wp-graphite" | "wp-qingshan" | "wp-command" | "wp-vector-contour" | "wp-vector-prism" | "wp-vector-horizon";
                             widgets: {
                                 /**
                                  * @default [
