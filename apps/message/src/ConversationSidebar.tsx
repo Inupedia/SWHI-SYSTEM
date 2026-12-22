@@ -10,9 +10,12 @@ import {
   UserAvatar,
 } from '@swhi/system-ui';
 import {
+  Archive,
+  BellOff,
   Building2,
   FolderKanban,
   MessageSquare,
+  Pin,
   SquarePen,
   Users,
 } from '@swhi/system-ui/icons';
@@ -21,16 +24,22 @@ import {
   formatRelativeChatTime,
   getAvatarToneClass,
   matchesPinyinQuery,
+  sortConversationsPinnedFirst,
 } from './chat-format';
 
-export type ConversationFilterTab = 'all' | 'unread' | 'mention' | 'project';
+export type ConversationFilterTab = 'all' | 'unread' | 'mention' | 'project' | 'archived';
 
 const FILTER_TABS: Array<{ id: ConversationFilterTab; label: string }> = [
   { id: 'all', label: '全部' },
   { id: 'unread', label: '未读' },
   { id: 'mention', label: '@我' },
   { id: 'project', label: '项目' },
+  { id: 'archived', label: '已归档' },
 ];
+
+export function isConversationMuted(conv: Pick<ConversationSummary, 'notifyLevel'>): boolean {
+  return conv.notifyLevel === 'none' || conv.notifyLevel === 'mentions';
+}
 
 export function filterConversations(
   conversations: readonly ConversationSummary[],
@@ -39,10 +48,23 @@ export function filterConversations(
   search: string
 ): ConversationSummary[] {
   const q = search.trim();
-  return conversations.filter((conv) => {
-    if (filterTab === 'unread' && conv.unreadCount <= 0) return false;
+  const filtered = conversations.filter((conv) => {
+    const isArchived = Boolean(conv.archivedAt);
+    if (filterTab === 'archived') {
+      if (!isArchived) return false;
+    } else if (!q && isArchived) {
+      return false;
+    }
+
+    if (filterTab === 'unread') {
+      if (conv.unreadCount <= 0) return false;
+      const level = conv.notifyLevel ?? 'all';
+      if (level === 'none') return false;
+      if (level === 'mentions' && !conv.hasUnreadMentionMe) return false;
+    }
     if (filterTab === 'mention' && !conv.hasUnreadMentionMe) return false;
     if (filterTab === 'project' && conv.kind !== 'project') return false;
+
     if (q) {
       const members = membersByConv[conv.id] ?? [];
       const memberBlob = members.map((m) => `${m.displayName} ${m.subtitle ?? ''}`).join(' ');
@@ -51,6 +73,8 @@ export function filterConversations(
     }
     return true;
   });
+
+  return sortConversationsPinnedFirst(filtered);
 }
 
 export function ConversationAvatar({
@@ -103,6 +127,7 @@ export interface ConversationSidebarControlsProps {
   collapsed: boolean;
   search: string;
   filterTab: ConversationFilterTab;
+  unreadTotal?: number;
   onSearchChange: (val: string) => void;
   onFilterTabChange: (tab: ConversationFilterTab) => void;
   onCreateNew: () => void;
@@ -112,6 +137,7 @@ export function ConversationSidebarControls({
   collapsed,
   search,
   filterTab,
+  unreadTotal = 0,
   onSearchChange,
   onFilterTabChange,
   onCreateNew,
@@ -129,7 +155,7 @@ export function ConversationSidebarControls({
             aria-label="搜索会话或成员"
           />
         </div>
-        <nav aria-label="会话筛选" className="flex items-center gap-1 px-3 pb-2 pt-0.5">
+        <nav aria-label="会话筛选" className="flex items-center gap-0.5 px-3 pb-2 pt-0.5">
           {FILTER_TABS.map((tab) => {
             const active = filterTab === tab.id;
             return (
@@ -139,13 +165,15 @@ export function ConversationSidebarControls({
                 aria-pressed={active}
                 onClick={() => onFilterTabChange(tab.id)}
                 className={cn(
-                  'flex-1 rounded-lg py-1.5 text-supporting font-medium transition-all',
+                  'flex-1 rounded-lg py-1.5 text-caption font-medium transition-all',
                   active
                     ? 'bg-background font-semibold text-primary dark:text-blue-200 shadow-soft'
                     : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                 )}
               >
-                {tab.label}
+                {tab.id === 'unread' && unreadTotal > 0
+                  ? `${tab.label} ${unreadTotal > 99 ? '99+' : unreadTotal}`
+                  : tab.label}
               </button>
             );
           })}
@@ -185,11 +213,6 @@ export interface ConversationSidebarListProps {
   onSelect: (id: string) => void;
 }
 
-/**
- * Conversation rows locked to the canonical AppShell x = 32px avatar axis
- * (10px SidebarContent px-2.5 + 4px pl-1 + 18px half size-9 avatar = 32px)
- * so sidebar expand/collapse produces 0px horizontal jump.
- */
 export function ConversationSidebarList({
   conversations,
   totalCount,
@@ -215,122 +238,175 @@ export function ConversationSidebarList({
     );
   }
 
-  return (
-    <div className="space-y-0.5">
-      {conversations.map((conv) => {
-        const selected = conv.id === activeConvId;
-        const timeLabel = formatRelativeChatTime(conv.lastMessageAt ?? conv.updatedAt);
-        const draftText = !selected ? (draftPreviewsByConv[conv.id] ?? '') : '';
-        const flag = draftText
-          ? '[草稿]'
-          : conv.hasUnreadMentionMe
-            ? '[有人@我]'
-            : '';
-        const previewText =
-          draftText ||
-          conv.lastMessagePreview ||
-          (conv.kind === 'project' && conv.projectId ? `项目 ${conv.projectId}` : '还没有消息');
-        const unreadText = conv.unreadCount > 99 ? '99+' : String(conv.unreadCount);
+  const pinnedList = conversations.filter((c) => Boolean(c.pinnedAt));
+  const regularList = conversations.filter((c) => !c.pinnedAt);
+  const showPartitionHeaders = !collapsed && pinnedList.length > 0 && regularList.length > 0;
 
-        const row = (
-          <button
-            key={conv.id}
-            type="button"
-            aria-current={selected ? 'true' : undefined}
-            aria-label={
-              collapsed
-                ? conv.unreadCount > 0
-                  ? `${conv.title}（${conv.unreadCount} 条未读）`
-                  : conv.title
-                : undefined
-            }
-            onClick={() => onSelect(conv.id)}
-            className={cn(
-              'relative flex w-full items-center overflow-hidden rounded-xl py-2 pl-1 pr-2 text-left transition-colors',
-              selected
-                ? 'bg-primary/12 text-foreground dark:bg-primary/22'
-                : 'text-foreground hover:bg-muted/75'
-            )}
-          >
-            <span className="relative shrink-0">
-              <ConversationAvatar
-                kind={conv.kind}
-                title={conv.title}
-                seed={conv.peerUserId ?? conv.id}
-                avatar={conv.peerAvatar}
-              />
-              {collapsed && conv.unreadCount > 0 ? (
-                <span
-                  aria-hidden="true"
-                  className="tabular pointer-events-none absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-caption font-semibold leading-none text-primary-foreground ring-2 ring-sidebar"
-                >
-                  {unreadText}
-                </span>
-              ) : null}
-            </span>
+  const renderRow = (conv: ConversationSummary) => {
+    const selected = conv.id === activeConvId;
+    const muted = isConversationMuted(conv);
+    const quietBadge = muted && !conv.hasUnreadMentionMe;
+    const timeLabel = formatRelativeChatTime(conv.lastMessageAt ?? conv.updatedAt);
+    const draftText = !selected ? (draftPreviewsByConv[conv.id] ?? '') : '';
+    const flag = draftText
+      ? '[草稿]'
+      : conv.hasUnreadMentionMe
+        ? '[有人@我]'
+        : '';
+    const previewText =
+      draftText ||
+      conv.lastMessagePreview ||
+      (conv.kind === 'project' && conv.projectId ? `项目 ${conv.projectId}` : '还没有消息');
+    const unreadText = conv.unreadCount > 99 ? '99+' : String(conv.unreadCount);
 
+    const row = (
+      <button
+        key={conv.id}
+        type="button"
+        aria-current={selected ? 'true' : undefined}
+        aria-label={
+          collapsed
+            ? conv.unreadCount > 0
+              ? `${conv.title}（${conv.unreadCount} 条未读）`
+              : conv.title
+            : undefined
+        }
+        onClick={() => onSelect(conv.id)}
+        className={cn(
+          'relative flex w-full items-center overflow-hidden rounded-xl py-2 pl-1 pr-2 text-left transition-colors',
+          selected
+            ? 'bg-primary/12 text-foreground dark:bg-primary/22'
+            : conv.pinnedAt
+              ? 'bg-muted/35 text-foreground hover:bg-muted/75'
+              : 'text-foreground hover:bg-muted/75'
+        )}
+      >
+        <span className="relative shrink-0">
+          <ConversationAvatar
+            kind={conv.kind}
+            title={conv.title}
+            seed={conv.peerUserId ?? conv.id}
+            avatar={conv.peerAvatar}
+          />
+          {collapsed && conv.unreadCount > 0 ? (
             <span
-              data-motion-opacity-confirm=""
-              aria-hidden={collapsed || undefined}
+              aria-hidden="true"
               className={cn(
-                'min-w-0 overflow-hidden transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
-                collapsed
-                  ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
-                  : 'max-w-[214px] flex-1 translate-x-0 pl-2.5 opacity-100 delay-[90ms]'
+                'tabular pointer-events-none absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-caption font-semibold leading-none ring-2 ring-sidebar',
+                quietBadge
+                  ? 'bg-muted-foreground/35 text-foreground'
+                  : 'bg-primary text-primary-foreground'
               )}
             >
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-control font-semibold">{conv.title}</span>
-                {timeLabel ? (
-                  <span
-                    className={cn(
-                      'shrink-0 text-caption tabular',
-                      selected ? 'text-primary' : 'text-muted-foreground'
-                    )}
-                  >
-                    {timeLabel}
-                  </span>
-                ) : null}
-              </span>
-              <span className="mt-0.5 flex items-center justify-between gap-2">
-                <span className="truncate text-supporting text-muted-foreground">
-                  {flag ? (
-                    <span
-                      className={cn(
-                        'mr-1 font-medium',
-                        draftText ? 'text-destructive' : 'text-primary'
-                      )}
-                    >
-                      {flag}
-                    </span>
-                  ) : null}
-                  {previewText}
-                </span>
-                {conv.unreadCount > 0 ? (
-                  <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-caption font-semibold text-primary-foreground tabular">
-                    {unreadText}
-                  </span>
-                ) : null}
-              </span>
+              {unreadText}
             </span>
-          </button>
-        );
+          ) : null}
+        </span>
 
-        if (!collapsed) return row;
-        return (
-          <Tooltip key={conv.id}>
-            <TooltipTrigger asChild>{row}</TooltipTrigger>
-            <TooltipContent side="right" className="flex items-center gap-1.5">
-              <span>{conv.title}</span>
-              {conv.unreadCount > 0 ? (
-                <span className="tabular rounded-full bg-accent px-1.5 py-0.5 text-caption font-medium leading-none text-accent-foreground">
-                  {unreadText}
+        <span
+          data-motion-opacity-confirm=""
+          aria-hidden={collapsed || undefined}
+          className={cn(
+            'min-w-0 overflow-hidden transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+            collapsed
+              ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+              : 'max-w-[214px] flex-1 translate-x-0 pl-2.5 opacity-100 delay-[90ms]'
+          )}
+        >
+          <span className="flex items-center justify-between gap-1.5">
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="truncate text-control font-semibold">{conv.title}</span>
+              {conv.pinnedAt ? (
+                <Pin
+                  aria-label="已置顶"
+                  className="size-3 shrink-0 text-primary"
+                />
+              ) : null}
+              {muted ? (
+                <BellOff
+                  aria-label="免打扰"
+                  className="size-3 shrink-0 text-muted-foreground"
+                />
+              ) : null}
+              {conv.archivedAt ? (
+                <Archive
+                  aria-label="已归档"
+                  className="size-3 shrink-0 text-muted-foreground"
+                />
+              ) : null}
+            </span>
+            {timeLabel ? (
+              <span
+                className={cn(
+                  'shrink-0 text-caption tabular',
+                  selected ? 'text-primary' : 'text-muted-foreground'
+                )}
+              >
+                {timeLabel}
+              </span>
+            ) : null}
+          </span>
+          <span className="mt-0.5 flex items-center justify-between gap-2">
+            <span className="truncate text-supporting text-muted-foreground">
+              {flag ? (
+                <span
+                  className={cn(
+                    'mr-1 font-medium',
+                    draftText ? 'text-destructive' : 'text-primary'
+                  )}
+                >
+                  {flag}
                 </span>
               ) : null}
-            </TooltipContent>
-          </Tooltip>
-        );
-      })}
+              {previewText}
+            </span>
+            {conv.unreadCount > 0 ? (
+              <span
+                className={cn(
+                  'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 text-caption font-semibold tabular',
+                  quietBadge
+                    ? 'bg-muted text-muted-foreground'
+                    : 'bg-primary text-primary-foreground'
+                )}
+              >
+                {unreadText}
+              </span>
+            ) : null}
+          </span>
+        </span>
+      </button>
+    );
+
+    if (!collapsed) return row;
+    return (
+      <Tooltip key={conv.id}>
+        <TooltipTrigger asChild>{row}</TooltipTrigger>
+        <TooltipContent side="right" className="flex items-center gap-1.5">
+          <span>{conv.title}</span>
+          {conv.unreadCount > 0 ? (
+            <span className="tabular rounded-full bg-accent px-1.5 py-0.5 text-caption font-medium leading-none text-accent-foreground">
+              {unreadText}
+            </span>
+          ) : null}
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  if (!showPartitionHeaders) {
+    return <div className="space-y-0.5">{conversations.map(renderRow)}</div>;
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="space-y-0.5">
+        <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">置顶</div>
+        {pinnedList.map(renderRow)}
+      </div>
+      <div className="space-y-0.5">
+        <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">会话</div>
+        {regularList.map(renderRow)}
+      </div>
     </div>
   );
 }

@@ -8,31 +8,22 @@ import React, {
   useState,
 } from 'react';
 import type {
+  AgentStatusEvent,
   BusinessResourceRef,
   FileRef,
   MessageItem,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, UserAvatar } from '@swhi/system-ui';
-import {
-  AtSign,
-  CheckSquare,
-  History,
-  MessageCircle,
-  Reply,
-} from '@swhi/system-ui/icons';
+import { Button } from '@swhi/system-ui';
+import { Bot, History } from '@swhi/system-ui/icons';
 import {
   formatDateDivider,
-  getAvatarToneClass,
   isSameCalendarDay,
   shouldGroupWithPrevious,
 } from './chat-format';
 import { MessageBubbleRow } from './MessageBubbleRow';
-import {
-  computeFloatingCoords,
-  type ActiveMessagePopover,
-  type AnchorBox,
-} from './popover-types';
+import type { ActiveMessagePopover, AnchorBox } from './popover-types';
+import { TimelinePopovers } from './TimelinePopovers';
 import type { FileCardMeta } from './useFileMetadataCache';
 
 export interface DisplayMessageItem extends MessageItem {
@@ -46,6 +37,13 @@ export interface MessageTimelineHandle {
   isNearBottom: () => boolean;
 }
 
+const AGENT_PHASE_LABEL: Record<AgentStatusEvent['phase'], string> = {
+  idle: '',
+  thinking: '正在思考...',
+  calling_tool: '正在调用工具...',
+  responding: '正在组织回复...',
+};
+
 export interface MessageTimelineProps {
   conversationId: string;
   conversationName: string;
@@ -53,6 +51,11 @@ export interface MessageTimelineProps {
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   messages: DisplayMessageItem[];
   hasMore: boolean;
+  agentStatus?: AgentStatusEvent | null;
+  selectionMode?: boolean;
+  selectedMessageIds?: readonly string[];
+  onToggleSelectMessage?: (messageId: string) => void;
+  onEnterSelectionMode?: (initialMsgId: string) => void;
   fileMetaByKey: Record<string, FileCardMeta>;
   reactionsByMsg: Record<string, Record<string, number>>;
   activePopover: ActiveMessagePopover;
@@ -60,6 +63,10 @@ export interface MessageTimelineProps {
   onToggleReaction: (messageId: string, emoji: string) => void;
   onLoadOlder: () => void;
   onReply: (msg: DisplayMessageItem) => void;
+  onCopyMessage?: (msg: DisplayMessageItem) => void;
+  onEditMessage?: (msg: DisplayMessageItem) => void;
+  onForwardMessage?: (msg: DisplayMessageItem) => void;
+  onRecallMessage?: (msg: DisplayMessageItem) => void;
   onConvertToTask: (msg: DisplayMessageItem) => void;
   onOpenTask: (taskId: string, sourceMessageId?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
@@ -83,6 +90,11 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       avatarByUserId,
       messages,
       hasMore,
+      agentStatus,
+      selectionMode = false,
+      selectedMessageIds = [],
+      onToggleSelectMessage,
+      onEnterSelectionMode,
       fileMetaByKey,
       reactionsByMsg,
       activePopover,
@@ -90,6 +102,10 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       onToggleReaction,
       onLoadOlder,
       onReply,
+      onCopyMessage,
+      onEditMessage,
+      onForwardMessage,
+      onRecallMessage,
       onConvertToTask,
       onOpenTask,
       onPreviewFile,
@@ -152,7 +168,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       [checkNearBottom, scrollToBottom, scrollToMessage]
     );
 
-    // P2 fix: distinguish prepending older history from appending newer messages
     useLayoutEffect(() => {
       const el = scrollerRef.current;
       const switched = lastConvIdRef.current !== conversationId;
@@ -169,12 +184,10 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
         el &&
         prependSnapshotRef.current
       ) {
-        // Older messages were prepended: preserve exact viewport scroll offset
         const delta = el.scrollHeight - prependSnapshotRef.current.scrollHeight;
         el.scrollTop = prependSnapshotRef.current.scrollTop + Math.max(0, delta);
         prependSnapshotRef.current = null;
       } else if (newestId && newestId !== lastNewestIdRef.current) {
-        // Genuine new message appended at the bottom
         const sentByMe = Boolean(
           newestMsg && currentUserId && newestMsg.senderUserId === currentUserId
         );
@@ -201,6 +214,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
     }, [conversationId]);
 
     const msgById = new Map(messages.map((m) => [m.id, m]));
+    const selectedSet = new Set(selectedMessageIds);
 
     const handleScroll = () => {
       if (activePopover?.kind === 'messageMenu' || activePopover?.kind === 'contactCard') {
@@ -266,22 +280,8 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       }
     };
 
-    const menuPopover = activePopover?.kind === 'messageMenu' ? activePopover : null;
-    const menuMsg = menuPopover ? msgById.get(menuPopover.msgId) ?? null : null;
-    const menuPos =
-      menuPopover && menuMsg
-        ? computeFloatingCoords(menuPopover.anchor, 176, 128, { align: 'right' })
-        : null;
-
-    const contactPopover = activePopover?.kind === 'contactCard' ? activePopover : null;
-    const contactPos = contactPopover
-      ? computeFloatingCoords(
-          contactPopover.anchor,
-          248,
-          contactPopover.user.id === currentUserId ? 88 : 176,
-          { align: 'left' }
-        )
-      : null;
+    const menuMsg =
+      activePopover?.kind === 'messageMenu' ? (msgById.get(activePopover.msgId) ?? null) : null;
 
     return (
       <div
@@ -337,6 +337,9 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   currentUserId={currentUserId}
                   senderAvatar={avatarByUserId?.[msg.senderUserId]}
                   flashed={flashedId === msg.id}
+                  selectionMode={selectionMode}
+                  selected={selectedSet.has(msg.id)}
+                  onToggleSelect={onToggleSelectMessage}
                   fileMetaByKey={fileMetaByKey}
                   reactions={reactionsByMsg[msg.id]}
                   onToggleReaction={onToggleReaction}
@@ -353,6 +356,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   onJumpToMessage={scrollToMessage}
                   onResourceClick={(r, anchor) => handleResourceClick(r, msg.id, anchor)}
                   onReply={onReply}
+                  onForward={onForwardMessage}
                   onOpenTask={onOpenTask}
                   onPreviewFile={onPreviewFile}
                   onRevealFile={onRevealFile}
@@ -364,132 +368,37 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
               </React.Fragment>
             );
           })}
+
+          {agentStatus && agentStatus.phase !== 'idle' ? (
+            <div
+              data-testid="agent-status-indicator"
+              className="mt-2 inline-flex items-center gap-2 self-start rounded-full border border-primary/25 bg-primary/8 px-3 py-1 text-caption text-primary"
+            >
+              <Bot className="size-3.5 animate-pulse" />
+              <span className="font-medium">{agentStatus.agentDisplayName}</span>
+              <span>{agentStatus.detail || AGENT_PHASE_LABEL[agentStatus.phase]}</span>
+            </div>
+          ) : null}
         </div>
 
-        {menuPopover && menuMsg && menuPos ? (
-          <div
-            data-message-popover="messageMenu"
-            role="menu"
-            style={{ position: 'fixed', left: menuPos.left, top: menuPos.top }}
-            onClick={(e) => e.stopPropagation()}
-            className="msg-anim-rise z-50 w-44 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl"
-          >
-            <div className="flex items-center justify-around px-1 pb-1">
-              {['👍', '👌', '✅'].map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => {
-                    onToggleReaction(menuMsg.id, em);
-                    onSetPopover(null);
-                  }}
-                  className="flex size-8 items-center justify-center rounded-lg text-body transition-colors hover:bg-muted"
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-            <div className="my-1 h-px bg-border" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onSetPopover(null);
-                onReply(menuMsg);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-            >
-              <Reply className="size-4 text-muted-foreground" />
-              <span>回复消息</span>
-            </button>
-            {menuMsg.linkedTaskId ? (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onSetPopover(null);
-                  onOpenTask(menuMsg.linkedTaskId!, menuMsg.id);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-              >
-                <CheckSquare className="size-4 text-violet-600 dark:text-violet-300" />
-                <span>查看任务</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onSetPopover(null);
-                  onConvertToTask(menuMsg);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-              >
-                <CheckSquare className="size-4 text-muted-foreground" />
-                <span>转为任务</span>
-              </button>
-            )}
-          </div>
-        ) : null}
-
-        {contactPopover && contactPos ? (
-          <div
-            data-message-popover="contactCard"
-            role="dialog"
-            aria-label={contactPopover.user.label}
-            style={{ position: 'fixed', left: contactPos.left, top: contactPos.top }}
-            onClick={(e) => e.stopPropagation()}
-            className="msg-anim-rise z-50 w-62 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl"
-          >
-            <div className="flex items-center gap-3 px-2 py-2">
-              <UserAvatar
-                avatar={avatarByUserId?.[contactPopover.user.id]}
-                displayName={contactPopover.user.label}
-                seed={contactPopover.user.id || contactPopover.user.label}
-                size="lg"
-                toneClassName={getAvatarToneClass(contactPopover.user.id || contactPopover.user.label)}
-                className="size-10"
-                decorative
-              />
-              <div className="min-w-0">
-                <p className="truncate text-control font-semibold text-foreground">
-                  {contactPopover.user.label}
-                </p>
-                <p className="truncate text-caption text-muted-foreground">
-                  {contactPopover.user.subtitle ||
-                    (contactPopover.user.id === currentUserId ? '当前登录账号' : '会话协作成员')}
-                </p>
-              </div>
-            </div>
-            {contactPopover.user.id !== currentUserId ? (
-              <>
-                <div className="my-1 h-px bg-border" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDirectMessageUser(contactPopover.user);
-                    onSetPopover(null);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-                >
-                  <MessageCircle className="size-4 text-muted-foreground" />
-                  <span>发消息</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMentionUser(contactPopover.user);
-                    onSetPopover(null);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-                >
-                  <AtSign className="size-4 text-muted-foreground" />
-                  <span>在此提及</span>
-                </button>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+        <TimelinePopovers
+          activePopover={activePopover}
+          menuMsg={menuMsg}
+          currentUserId={currentUserId}
+          avatarByUserId={avatarByUserId}
+          onSetPopover={onSetPopover}
+          onToggleReaction={onToggleReaction}
+          onReply={onReply}
+          onCopyMessage={onCopyMessage}
+          onEditMessage={onEditMessage}
+          onForwardMessage={onForwardMessage}
+          onEnterSelectionMode={onEnterSelectionMode}
+          onConvertToTask={onConvertToTask}
+          onOpenTask={onOpenTask}
+          onRecallMessage={onRecallMessage}
+          onDirectMessageUser={onDirectMessageUser}
+          onMentionUser={onMentionUser}
+        />
       </div>
     );
   }

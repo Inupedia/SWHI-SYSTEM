@@ -1,10 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
-import { cn, IconButton, UserAvatar } from '@swhi/system-ui';
-import { ChevronDown, FolderOpen, Search } from '@swhi/system-ui/icons';
+import { Button, cn, IconButton, UserAvatar } from '@swhi/system-ui';
+import {
+  BellOff,
+  Bot,
+  ChevronDown,
+  FolderOpen,
+  Megaphone,
+  Pin,
+  Search,
+  SlidersHorizontal,
+} from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { CONVERSATION_KIND_LABEL, getAvatarToneClass } from './chat-format';
-import { ConversationAvatar } from './ConversationSidebar';
+import { ConversationAvatar, isConversationMuted } from './ConversationSidebar';
 import type { RightPaneState } from './RightDetailPanel';
 
 export function ConversationHeaderBreadcrumb({
@@ -14,6 +23,8 @@ export function ConversationHeaderBreadcrumb({
   conversation: ConversationSummary;
   onOpenMembers: () => void;
 }) {
+  const muted = isConversationMuted(conversation);
+
   return (
     <button
       type="button"
@@ -34,6 +45,12 @@ export function ConversationHeaderBreadcrumb({
           <h2 className="truncate text-section-title font-semibold tracking-tight text-foreground">
             {conversation.title}
           </h2>
+          {conversation.pinnedAt ? (
+            <Pin className="size-3.5 shrink-0 text-primary" aria-label="已置顶" />
+          ) : null}
+          {muted ? (
+            <BellOff className="size-3.5 shrink-0 text-muted-foreground" aria-label="免打扰" />
+          ) : null}
           {conversation.kind !== 'direct' ? (
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
           ) : null}
@@ -59,7 +76,7 @@ export function ConversationHeaderActions({
   members: ConversationMemberItem[];
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   rightPane: RightPaneState;
-  onTogglePane: (kind: 'members' | 'history' | 'files') => void;
+  onTogglePane: (kind: 'members' | 'history' | 'files' | 'settings' | 'agents') => void;
 }) {
   return (
     <>
@@ -109,6 +126,69 @@ export function ConversationHeaderActions({
       >
         <FolderOpen className="size-[19px]" />
       </IconButton>
+      <IconButton
+        size="sm"
+        variant={rightPane?.kind === 'agents' ? 'secondary' : 'ghost'}
+        aria-label="智能体面板"
+        title="智能体（即将开放）"
+        onClick={() => onTogglePane('agents')}
+      >
+        <Bot className="size-[19px]" />
+      </IconButton>
+      <IconButton
+        size="sm"
+        variant={rightPane?.kind === 'settings' ? 'secondary' : 'ghost'}
+        aria-label="会话设置"
+        title="会话设置"
+        onClick={() => onTogglePane('settings')}
+      >
+        <SlidersHorizontal className="size-[19px]" />
+      </IconButton>
     </>
+  );
+}
+
+export function ConversationAnnouncementBanner({
+  announcement,
+  isOwner,
+  onEditAnnouncement,
+}: {
+  announcement: string;
+  isOwner: boolean;
+  onEditAnnouncement: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div
+      data-testid="conversation-announcement-banner"
+      className="border-b border-border/80 bg-muted/45 px-4 py-2 sm:px-6 lg:px-8"
+    >
+      <div className="mx-auto flex max-w-[1020px] items-start justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="flex min-w-0 flex-1 items-start gap-2 text-left"
+        >
+          <Megaphone className="mt-0.5 size-4 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <span className="mr-1.5 text-caption font-semibold text-primary">群公告</span>
+            <span
+              className={cn(
+                'text-supporting text-foreground [overflow-wrap:anywhere]',
+                !expanded && 'line-clamp-1'
+              )}
+            >
+              {announcement}
+            </span>
+          </div>
+        </button>
+        {isOwner ? (
+          <Button size="xs" variant="ghost" onClick={onEditAnnouncement} className="shrink-0">
+            管理
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }

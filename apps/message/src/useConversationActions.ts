@@ -1,0 +1,325 @@
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
+import type {
+  ConversationSummary,
+  MessageItem,
+  MessageSegment,
+  UpdateConversationInfoInput,
+  UpdateConversationMemberSettingsInput,
+} from '@swhi/system-contracts';
+import {
+  editMessage,
+  forwardMessages,
+  recallMessage,
+  updateConversationInfo,
+  updateConversationSettings,
+} from './api';
+import {
+  extractMentionsFromSegments,
+  formatMessageSummary,
+  segmentsToPlainText,
+  sortConversationsPinnedFirst,
+} from './chat-format';
+import { EMPTY_DRAFT, type ConversationDraft } from './useMessageDispatch';
+import { mergeMessagesById as mergeById } from './useMessageStream';
+
+export function useConversationActions(params: {
+  activeConvId: string | null;
+  activeDraft: ConversationDraft;
+  setConversations: Dispatch<SetStateAction<ConversationSummary[]>>;
+  setMessagesByConv: Dispatch<SetStateAction<Record<string, MessageItem[]>>>;
+  setDraftsByConv: Dispatch<SetStateAction<Record<string, ConversationDraft>>>;
+  setEditorSyncNonce: Dispatch<SetStateAction<number>>;
+  refreshConversations: () => Promise<void>;
+  notifyStatus: (msg: string) => void;
+}) {
+  const {
+    activeConvId,
+    activeDraft,
+    setConversations,
+    setMessagesByConv,
+    setDraftsByConv,
+    setEditorSyncNonce,
+    refreshConversations,
+    notifyStatus,
+  } = params;
+
+  const [editingMessage, setEditingMessage] = useState<MessageItem | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [forwardTargets, setForwardTargets] = useState<MessageItem[]>([]);
+
+  useEffect(() => {
+    setEditingMessage(null);
+    setSelectionMode(false);
+    setSelectedMessageIds([]);
+  }, [activeConvId]);
+
+  const startEditingMessage = useCallback(
+    (msg: MessageItem) => {
+      const cid = msg.conversationId;
+      const segments: MessageSegment[] =
+        msg.segments && msg.segments.length > 0
+          ? msg.segments
+          : msg.body
+            ? [{ kind: 'text', text: msg.body }]
+            : [];
+      setEditingMessage(msg);
+      setSelectionMode(false);
+      setSelectedMessageIds([]);
+      setDraftsByConv((prev) => ({
+        ...prev,
+        [cid]: {
+          segments,
+          attachments: [],
+          replyToMessageId: null,
+          revision: (prev[cid]?.revision ?? 0) + 1,
+        },
+      }));
+      setEditorSyncNonce((n) => n + 1);
+    },
+    [setDraftsByConv, setEditorSyncNonce]
+  );
+
+  const cancelEditingMessage = useCallback(() => {
+    if (!editingMessage) return;
+    const cid = editingMessage.conversationId;
+    setEditingMessage(null);
+    setDraftsByConv((prev) => ({
+      ...prev,
+      [cid]: { ...EMPTY_DRAFT, revision: (prev[cid]?.revision ?? 0) + 1 },
+    }));
+    setEditorSyncNonce((n) => n + 1);
+  }, [editingMessage, setDraftsByConv, setEditorSyncNonce]);
+
+  const submitEditMessage = useCallback(async (): Promise<boolean> => {
+    if (!editingMessage) return false;
+    const bodyText = segmentsToPlainText(activeDraft.segments).trim();
+    const mentions = extractMentionsFromSegments(activeDraft.segments);
+    if (!bodyText && mentions.length === 0) {
+      notifyStatus('编辑后的消息内容不能为空');
+      return false;
+    }
+    try {
+      const updated = await editMessage(editingMessage.id, {
+        body: bodyText,
+        segments: activeDraft.segments,
+        mentions,
+      });
+      setMessagesByConv((prev) => ({
+        ...prev,
+        [updated.conversationId]: mergeById(prev[updated.conversationId] ?? [], [updated]),
+      }));
+      setEditingMessage(null);
+      setDraftsByConv((prev) => ({
+        ...prev,
+        [updated.conversationId]: {
+          ...EMPTY_DRAFT,
+          revision: (prev[updated.conversationId]?.revision ?? 0) + 1,
+        },
+      }));
+      setEditorSyncNonce((n) => n + 1);
+      notifyStatus('消息已更新');
+      void refreshConversations();
+      return true;
+    } catch (err) {
+      notifyStatus(err instanceof Error ? err.message : '编辑消息失败');
+      return false;
+    }
+  }, [
+    activeDraft.segments,
+    editingMessage,
+    notifyStatus,
+    refreshConversations,
+    setDraftsByConv,
+    setEditorSyncNonce,
+    setMessagesByConv,
+  ]);
+
+  const handleRecallMessage = useCallback(
+    async (msg: MessageItem) => {
+      try {
+        const { message } = await recallMessage(msg.id);
+        setMessagesByConv((prev) => ({
+          ...prev,
+          [message.conversationId]: mergeById(prev[message.conversationId] ?? [], [message]),
+        }));
+        if (editingMessage?.id === msg.id) cancelEditingMessage();
+        notifyStatus('已撤回一条消息');
+        void refreshConversations();
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '撤回消息失败');
+      }
+    },
+    [cancelEditingMessage, editingMessage?.id, notifyStatus, refreshConversations, setMessagesByConv]
+  );
+
+  const handleCopyMessage = useCallback(
+    (msg: MessageItem) => {
+      const text = formatMessageSummary(msg);
+      void navigator.clipboard?.writeText(text);
+      notifyStatus('已复制到剪贴板');
+    },
+    [notifyStatus]
+  );
+
+  const handleUpdateConversationSettings = useCallback(
+    async (convId: string, patch: UpdateConversationMemberSettingsInput) => {
+      try {
+        const settings = await updateConversationSettings(convId, patch);
+        setConversations((prev) =>
+          sortConversationsPinnedFirst(
+            prev.map((c) =>
+              c.id === convId
+                ? {
+                    ...c,
+                    notifyLevel: settings.notifyLevel,
+                    pinnedAt: settings.pinnedAt,
+                    archivedAt: settings.archivedAt,
+                  }
+                : c
+            )
+          )
+        );
+        if (patch.pinned !== undefined) {
+          notifyStatus(patch.pinned ? '已置顶会话' : '已取消置顶');
+        } else if (patch.archived !== undefined) {
+          notifyStatus(patch.archived ? '已归档会话' : '已取消归档');
+        } else if (patch.notifyLevel !== undefined) {
+          notifyStatus('消息提醒设置已更新');
+        }
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '更新会话设置失败');
+      }
+    },
+    [notifyStatus, setConversations]
+  );
+
+  const handleUpdateConversationInfo = useCallback(
+    async (convId: string, patch: UpdateConversationInfoInput): Promise<boolean> => {
+      try {
+        const updated = await updateConversationInfo(convId, patch);
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? {
+                  ...c,
+                  title: updated.title,
+                  announcement: updated.announcement ?? null,
+                  announcementUpdatedAt: updated.announcementUpdatedAt ?? null,
+                }
+              : c
+          )
+        );
+        notifyStatus('群信息已保存');
+        return true;
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '更新群信息失败');
+        return false;
+      }
+    },
+    [notifyStatus, setConversations]
+  );
+
+  const enterSelectionMode = useCallback((initialMsgId?: string) => {
+    setEditingMessage(null);
+    setSelectionMode(true);
+    setSelectedMessageIds(initialMsgId ? [initialMsgId] : []);
+  }, []);
+
+  const exitSelectionMode = useCallback(() => {
+    setSelectionMode(false);
+    setSelectedMessageIds([]);
+  }, []);
+
+  const toggleSelectMessage = useCallback((msgId: string) => {
+    setSelectedMessageIds((prev) =>
+      prev.includes(msgId)
+        ? prev.filter((id) => id !== msgId)
+        : prev.length >= 20
+          ? prev
+          : [...prev, msgId]
+    );
+  }, []);
+
+  const openForwardDialogForSingle = useCallback((msg: MessageItem) => {
+    if (msg.recalledAt) return;
+    setForwardTargets([msg]);
+  }, []);
+
+  const openForwardDialogForSelected = useCallback(
+    (activeMessages: readonly MessageItem[]) => {
+      const selectedSet = new Set(selectedMessageIds);
+      const picked = activeMessages.filter(
+        (m) => selectedSet.has(m.id) && !m.recalledAt && !m.id.startsWith('pending:')
+      );
+      if (picked.length === 0) {
+        notifyStatus('请先选择至少一条有效消息');
+        return;
+      }
+      setForwardTargets(picked);
+    },
+    [notifyStatus, selectedMessageIds]
+  );
+
+  const closeForwardDialog = useCallback(() => {
+    setForwardTargets([]);
+  }, []);
+
+  const handleConfirmForward = useCallback(
+    async (targetConversationIds: string[], comment?: string): Promise<boolean> => {
+      if (forwardTargets.length === 0 || targetConversationIds.length === 0) return false;
+      try {
+        const res = await forwardMessages({
+          messageIds: forwardTargets.map((m) => m.id),
+          targetConversationIds,
+          ...(comment?.trim() ? { comment: comment.trim() } : {}),
+        });
+        setMessagesByConv((prev) => {
+          const next = { ...prev };
+          for (const item of res.items) {
+            if (next[item.conversationId]) {
+              next[item.conversationId] = mergeById(next[item.conversationId]!, [item]);
+            }
+          }
+          return next;
+        });
+        setForwardTargets([]);
+        exitSelectionMode();
+        notifyStatus(`已转发至 ${res.targetCount} 个会话`);
+        void refreshConversations();
+        return true;
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '转发消息失败');
+        return false;
+      }
+    },
+    [exitSelectionMode, forwardTargets, notifyStatus, refreshConversations, setMessagesByConv]
+  );
+
+  return {
+    editingMessage,
+    startEditingMessage,
+    cancelEditingMessage,
+    submitEditMessage,
+    handleRecallMessage,
+    handleCopyMessage,
+    handleUpdateConversationSettings,
+    handleUpdateConversationInfo,
+    selectionMode,
+    selectedMessageIds,
+    enterSelectionMode,
+    exitSelectionMode,
+    toggleSelectMessage,
+    forwardTargets,
+    openForwardDialogForSingle,
+    openForwardDialogForSelected,
+    closeForwardDialog,
+    handleConfirmForward,
+  };
+}

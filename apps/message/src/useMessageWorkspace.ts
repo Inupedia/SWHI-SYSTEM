@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AgentStatusEvent,
   ConversationKind,
   ConversationSummary,
   FileRef,
@@ -7,23 +8,30 @@ import type {
 } from '@swhi/system-contracts';
 import {
   createConversation,
-  listConversationMembers,
-  listConversations,
   listMessages,
-  markConversationRead,
-  MessageApiError,
   toggleMessageReaction,
   type ConversationMemberItem,
 } from './api';
-import { buildAvatarByUserId, fileRefKey, segmentsToPlainText } from './chat-format';
+import {
+  buildAvatarByUserId,
+  fileRefKey,
+  segmentsToPlainText,
+  sortConversationsPinnedFirst,
+} from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
+import { useConversationActions } from './useConversationActions';
 import {
   EMPTY_DRAFT,
   useMessageDispatch,
   type ConversationDraft,
 } from './useMessageDispatch';
 import { useMessageSessionBootstrap } from './useMessageSessionBootstrap';
-import { mergeMessagesById as mergeById, useMessageStream } from './useMessageStream';
+import {
+  applyMessageDelta,
+  mergeMessagesById as mergeById,
+  useMessageStream,
+} from './useMessageStream';
+import { useMessageSync } from './useMessageSync';
 
 export type { ConversationDraft };
 
@@ -36,7 +44,6 @@ export function useMessageWorkspace(
   const syncedSeqByConvRef = useRef<Record<string, number>>({});
   const reportedReadSeqByConvRef = useRef<Record<string, number>>({});
   const inFlightReadSeqByConvRef = useRef<Record<string, number>>({});
-  const catchingUpRef = useRef<Set<string>>(new Set());
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -48,6 +55,7 @@ export function useMessageWorkspace(
   const [membersByConv, setMembersByConv] = useState<Record<string, ConversationMemberItem[]>>({});
   const [membersLoading, setMembersLoading] = useState(false);
   const [unseenBelowByConv, setUnseenBelowByConv] = useState<Record<string, number>>({});
+  const [agentStatusByConv, setAgentStatusByConv] = useState<Record<string, AgentStatusEvent | null>>({});
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [editorSyncNonce, setEditorSyncNonce] = useState(0);
   const [reactionsByMsg, setReactionsByMsg] = useState<Record<string, Record<string, number>>>({});
@@ -77,6 +85,7 @@ export function useMessageWorkspace(
     setDraftsByConv(prune);
     setMembersByConv(prune);
     setUnseenBelowByConv(prune);
+    setAgentStatusByConv(prune);
     for (const map of [
       syncedSeqByConvRef.current,
       reportedReadSeqByConvRef.current,
@@ -122,112 +131,34 @@ export function useMessageWorkspace(
     onSessionReady: () => refreshConversationsRef.current(),
   });
 
-  const canMarkReadNow = useCallback(
-    () =>
-      boot.windowActiveRef.current &&
-      document.visibilityState === 'visible' &&
-      nearBottomRef.current,
-    [boot.windowActiveRef]
-  );
-
-  // Deduplicated read-receipt reporter: never posts duplicate or lower seqs
-  const reportConversationRead = useCallback((cid: string, seq: number) => {
-    if (seq <= 0) return;
-    const highWater = Math.max(
-      reportedReadSeqByConvRef.current[cid] ?? 0,
-      inFlightReadSeqByConvRef.current[cid] ?? 0
-    );
-    if (seq <= highWater) return;
-    inFlightReadSeqByConvRef.current[cid] = seq;
-    void markConversationRead(cid, seq)
-      .then(() => {
-        reportedReadSeqByConvRef.current[cid] = Math.max(
-          reportedReadSeqByConvRef.current[cid] ?? 0,
-          seq
-        );
-        if (inFlightReadSeqByConvRef.current[cid] === seq) {
-          delete inFlightReadSeqByConvRef.current[cid];
-        }
-        setConversations((prev) =>
-          prev.map((c) => (c.id === cid ? { ...c, unreadCount: 0, hasUnreadMentionMe: false } : c))
-        );
-      })
-      .catch(() => {
-        if (inFlightReadSeqByConvRef.current[cid] === seq) {
-          delete inFlightReadSeqByConvRef.current[cid];
-        }
-      });
-  }, []);
-
-  const loadMembersForConversation = useCallback(async (convId: string) => {
-    setMembersLoading(true);
-    try {
-      const items = await listConversationMembers(convId);
-      setMembersByConv((prev) => ({ ...prev, [convId]: items }));
-    } catch {
-      // ignore transient failure
-    } finally {
-      setMembersLoading(false);
-    }
-  }, []);
-
-  const refreshConversations = useCallback(async () => {
-    const epoch = boot.sessionEpochRef.current;
-    try {
-      const list = await listConversations();
-      if (epoch !== boot.sessionEpochRef.current) return;
-      const validIds = new Set(list.map((c) => c.id));
-      setConversations(list);
-      setActiveConvId((prev) => (prev && validIds.has(prev) ? prev : (list[0]?.id ?? null)));
-      evictConversationState(validIds);
-    } catch (err) {
-      if (epoch !== boot.sessionEpochRef.current) return;
-      if (err instanceof MessageApiError && err.status === 423) boot.setBootState('locked');
-      else notifyStatus(err instanceof Error ? err.message : '加载会话列表失败');
-    }
-  }, [boot, evictConversationState, notifyStatus]);
+  const {
+    canMarkReadNow,
+    reportConversationRead,
+    loadMembersForConversation,
+    refreshConversations,
+    catchUpConversation,
+  } = useMessageSync({
+    bootState: boot.bootState,
+    sessionEpochRef: boot.sessionEpochRef,
+    windowActiveRef: boot.windowActiveRef,
+    nearBottomRef,
+    activeConvId,
+    activeConvRef,
+    syncedSeqByConvRef,
+    reportedReadSeqByConvRef,
+    inFlightReadSeqByConvRef,
+    setBootState: boot.setBootState,
+    setConversations,
+    setActiveConvId,
+    setMessagesByConv,
+    setHasMoreByConv,
+    setMembersByConv,
+    setMembersLoading,
+    setUnseenBelowByConv,
+    evictConversationState,
+    notifyStatus,
+  });
   refreshConversationsRef.current = refreshConversations;
-
-  const catchUpConversation = useCallback(
-    async (convId: string) => {
-      if (catchingUpRef.current.has(convId)) return;
-      catchingUpRef.current.add(convId);
-      try {
-        let cursorSeq = syncedSeqByConvRef.current[convId];
-        let pages = 0;
-        let newestReadSeq: number | null = null;
-        while (pages < 20) {
-          pages += 1;
-          const res = await listMessages(
-            convId,
-            cursorSeq !== undefined ? { afterSeq: cursorSeq } : undefined
-          );
-          if (res.items.length > 0) {
-            const pageMax = res.items[res.items.length - 1]!.seq;
-            cursorSeq = pageMax;
-            syncedSeqByConvRef.current[convId] = Math.max(
-              syncedSeqByConvRef.current[convId] ?? 0,
-              pageMax
-            );
-            newestReadSeq = pageMax;
-            setMessagesByConv((prev) => ({
-              ...prev,
-              [convId]: mergeById(prev[convId] ?? [], res.items),
-            }));
-          }
-          if (!res.hasMore || res.items.length === 0) break;
-        }
-        if (newestReadSeq !== null && convId === activeConvRef.current && canMarkReadNow()) {
-          reportConversationRead(convId, newestReadSeq);
-        }
-      } catch {
-        // Resume from confirmed syncedSeq on next reconnect
-      } finally {
-        catchingUpRef.current.delete(convId);
-      }
-    },
-    [canMarkReadNow, reportConversationRead]
-  );
   catchUpRef.current = catchUpConversation;
 
   const updateDraft = useCallback(
@@ -240,48 +171,6 @@ export function useMessageWorkspace(
     },
     []
   );
-
-  useEffect(() => {
-    if (boot.bootState !== 'ready' || !activeConvId) return;
-    const targetConvId = activeConvId;
-    nearBottomRef.current = true;
-    setUnseenBelowByConv((prev) => (prev[targetConvId] ? { ...prev, [targetConvId]: 0 } : prev));
-    void loadMembersForConversation(targetConvId);
-
-    if (syncedSeqByConvRef.current[targetConvId] !== undefined) {
-      void catchUpConversation(targetConvId);
-      return;
-    }
-    let cancelled = false;
-    void listMessages(targetConvId)
-      .then((res) => {
-        if (cancelled) return;
-        setMessagesByConv((prev) => ({
-          ...prev,
-          [targetConvId]: mergeById(prev[targetConvId] ?? [], res.items),
-        }));
-        setHasMoreByConv((prev) => ({ ...prev, [targetConvId]: res.hasMore }));
-        const last = res.items[res.items.length - 1];
-        syncedSeqByConvRef.current[targetConvId] = last ? last.seq : 0;
-        if (last && targetConvId === activeConvRef.current && canMarkReadNow()) {
-          reportConversationRead(targetConvId, last.seq);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) notifyStatus(err instanceof Error ? err.message : '加载消息失败');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    boot.bootState,
-    activeConvId,
-    canMarkReadNow,
-    catchUpConversation,
-    loadMembersForConversation,
-    notifyStatus,
-    reportConversationRead,
-  ]);
 
   const removeLocalConversation = useCallback(
     (cid: string) => {
@@ -303,6 +192,9 @@ export function useMessageWorkspace(
     canMarkReadNow,
     onMessageCreated: (convId, msg) => {
       setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
+      if (msg.senderKind === 'agent') {
+        setAgentStatusByConv((prev) => (prev[convId] ? { ...prev, [convId]: null } : prev));
+      }
       if (convId === activeConvRef.current) {
         if (!nearBottomRef.current && msg.senderUserId !== boot.authSession?.user.id) {
           setUnseenBelowByConv((prev) => ({ ...prev, [convId]: (prev[convId] ?? 0) + 1 }));
@@ -313,6 +205,34 @@ export function useMessageWorkspace(
     },
     onMessageUpdated: (convId, msg) => {
       setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
+    },
+    onMessageDelta: (delta) => {
+      setMessagesByConv((prev) => ({
+        ...prev,
+        [delta.conversationId]: applyMessageDelta(prev[delta.conversationId] ?? [], delta),
+      }));
+    },
+    onAgentStatus: (status) => {
+      setAgentStatusByConv((prev) => ({
+        ...prev,
+        [status.conversationId]: status.phase === 'idle' ? null : status,
+      }));
+    },
+    onConversationUpdated: (payload) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === payload.conversationId
+            ? {
+                ...c,
+                ...(payload.title !== undefined ? { title: payload.title } : {}),
+                ...(payload.announcement !== undefined ? { announcement: payload.announcement } : {}),
+                ...(payload.announcementUpdatedAt !== undefined
+                  ? { announcementUpdatedAt: payload.announcementUpdatedAt }
+                  : {}),
+              }
+            : c
+        )
+      );
     },
     onTaskLinked: (convId, msgId, taskId) => {
       setMessagesByConv((prev) => ({
@@ -359,6 +279,7 @@ export function useMessageWorkspace(
   const activeDraft = activeConvId ? (draftsByConv[activeConvId] ?? EMPTY_DRAFT) : EMPTY_DRAFT;
   const activeMembers = activeConvId ? (membersByConv[activeConvId] ?? []) : [];
   const activeUnseenBelow = activeConvId ? (unseenBelowByConv[activeConvId] ?? 0) : 0;
+  const activeAgentStatus = activeConvId ? (agentStatusByConv[activeConvId] ?? null) : null;
 
   const draftPreviewsByConv = useMemo(() => {
     const out: Record<string, string> = {};
@@ -407,6 +328,17 @@ export function useMessageWorkspace(
     notifyStatus,
   });
 
+  const convActions = useConversationActions({
+    activeConvId,
+    activeDraft,
+    setConversations,
+    setMessagesByConv,
+    setDraftsByConv,
+    setEditorSyncNonce,
+    refreshConversations,
+    notifyStatus,
+  });
+
   const handleCreateConversation = useCallback(
     async (input: {
       kind: ConversationKind;
@@ -416,7 +348,9 @@ export function useMessageWorkspace(
     }): Promise<boolean> => {
       try {
         const conv = await createConversation(input);
-        setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)]);
+        setConversations((prev) =>
+          sortConversationsPinnedFirst([conv, ...prev.filter((c) => c.id !== conv.id)])
+        );
         setActiveConvId(conv.id);
         return true;
       } catch (err) {
@@ -468,30 +402,25 @@ export function useMessageWorkspace(
     [activeConvId, updateDraft]
   );
 
-  const toggleReaction = useCallback(
-    (messageId: string, emoji: string) => {
-      setReactionsByMsg((prev) => {
-        const cur = prev[messageId] ?? {};
-        const next = { ...cur };
-        if (cur[emoji]) delete next[emoji];
-        else next[emoji] = 1;
-        return { ...prev, [messageId]: next };
-      });
-      if (!messageId.startsWith('pending:')) {
-        void toggleMessageReaction(messageId, emoji)
-          .then(({ message }) => {
-            setMessagesByConv((prev) => ({
-              ...prev,
-              [message.conversationId]: mergeById(prev[message.conversationId] ?? [], [message]),
-            }));
-          })
-          .catch(() => {
-            // Keep optimistic toggle if backend reactions unavailable
-          });
-      }
-    },
-    []
-  );
+  const toggleReaction = useCallback((messageId: string, emoji: string) => {
+    setReactionsByMsg((prev) => {
+      const cur = prev[messageId] ?? {};
+      const next = { ...cur };
+      if (cur[emoji]) delete next[emoji];
+      else next[emoji] = 1;
+      return { ...prev, [messageId]: next };
+    });
+    if (!messageId.startsWith('pending:')) {
+      void toggleMessageReaction(messageId, emoji)
+        .then(({ message }) => {
+          setMessagesByConv((prev) => ({
+            ...prev,
+            [message.conversationId]: mergeById(prev[message.conversationId] ?? [], [message]),
+          }));
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   const avatarByUserId = useMemo(
     () => buildAvatarByUserId(conversations, membersByConv, boot.hostUser),
@@ -519,6 +448,7 @@ export function useMessageWorkspace(
     membersByConv,
     membersLoading,
     activeUnseenBelow,
+    activeAgentStatus,
     draftPreviewsByConv,
     statusNotice,
     canSend,
@@ -536,5 +466,6 @@ export function useMessageWorkspace(
     handleReachedBottom,
     toggleReaction,
     ...dispatch,
+    ...convActions,
   };
 }

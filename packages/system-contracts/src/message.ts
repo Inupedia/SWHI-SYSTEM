@@ -3,8 +3,22 @@ import { UserAvatarSpecSchema } from './avatar.js';
 import { BusinessResourceRefSchema } from './business-resource.js';
 import { FileRefSchema } from './files-intent.js';
 
+export const MENTION_ALL_USER_ID = 'all' as const;
+
 export const ConversationKindSchema = z.enum(['direct', 'group', 'project', 'department']);
 export type ConversationKind = z.infer<typeof ConversationKindSchema>;
+
+export const ConversationNotifyLevelSchema = z.enum(['all', 'mentions', 'none']);
+export type ConversationNotifyLevel = z.infer<typeof ConversationNotifyLevelSchema>;
+
+export const ConversationMemberKindSchema = z.enum(['user', 'agent']);
+export type ConversationMemberKind = z.infer<typeof ConversationMemberKindSchema>;
+
+export const MessageSenderKindSchema = z.enum(['user', 'agent', 'system']);
+export type MessageSenderKind = z.infer<typeof MessageSenderKindSchema>;
+
+export const MessageStatusSchema = z.enum(['complete', 'streaming', 'failed']);
+export type MessageStatus = z.infer<typeof MessageStatusSchema>;
 
 export const ConversationSummarySchema = z.object({
   id: z.string().uuid(),
@@ -16,6 +30,11 @@ export const ConversationSummarySchema = z.object({
   memberCount: z.number().int().nonnegative(),
   unreadCount: z.number().int().nonnegative().default(0),
   hasUnreadMentionMe: z.boolean().default(false),
+  notifyLevel: ConversationNotifyLevelSchema.optional(),
+  pinnedAt: z.string().datetime().nullable().optional(),
+  archivedAt: z.string().datetime().nullable().optional(),
+  announcement: z.string().max(1000).nullable().optional(),
+  announcementUpdatedAt: z.string().datetime().nullable().optional(),
   lastMessagePreview: z.string().max(240).nullable().optional(),
   lastMessageAt: z.string().datetime().nullable().optional(),
   createdAt: z.string().datetime(),
@@ -31,9 +50,39 @@ export const CreateConversationInputSchema = z.object({
 });
 export type CreateConversationInput = z.infer<typeof CreateConversationInputSchema>;
 
+export const UpdateConversationMemberSettingsInputSchema = z
+  .object({
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+    notifyLevel: ConversationNotifyLevelSchema.optional(),
+  })
+  .refine(
+    (v) => v.pinned !== undefined || v.archived !== undefined || v.notifyLevel !== undefined,
+    'At least one member setting must be provided'
+  );
+export type UpdateConversationMemberSettingsInput = z.infer<
+  typeof UpdateConversationMemberSettingsInputSchema
+>;
+
+export const UpdateConversationInfoInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160).optional(),
+    announcement: z.string().trim().max(1000).nullable().optional(),
+  })
+  .refine(
+    (v) => v.title !== undefined || v.announcement !== undefined,
+    'title or announcement must be provided'
+  );
+export type UpdateConversationInfoInput = z.infer<typeof UpdateConversationInfoInputSchema>;
+
 export const MessageSegmentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string().max(8000) }),
   z.object({ kind: z.literal('resource'), resource: BusinessResourceRefSchema }),
+  z.object({
+    kind: z.literal('code'),
+    code: z.string().max(8000),
+    language: z.string().trim().max(40).optional(),
+  }),
 ]);
 export type MessageSegment = z.infer<typeof MessageSegmentSchema>;
 
@@ -43,16 +92,19 @@ export const MessageCardKindSchema = z.enum([
   'review_updated',
   'handoff_updated',
   'delivery_archived',
+  'tool_call',
+  'approval_request',
 ]);
 export type MessageCardKind = z.infer<typeof MessageCardKindSchema>;
 
 export const MessageCardActionSchema = z.object({
   id: z.string().trim().min(1).max(64),
   label: z.string().trim().min(1).max(40),
-  kind: z.enum(['open_app', 'preview_file', 'reveal_file']),
+  kind: z.enum(['open_app', 'preview_file', 'reveal_file', 'agent_callback']),
   appId: z.string().trim().min(1).max(64).optional(),
   route: z.string().trim().min(1).max(512).optional(),
   fileRef: FileRefSchema.optional(),
+  callbackPayload: z.record(z.string(), z.unknown()).optional(),
   primary: z.boolean().optional(),
 });
 export type MessageCardAction = z.infer<typeof MessageCardActionSchema>;
@@ -78,12 +130,23 @@ export const MessageCardSchema = z.object({
 });
 export type MessageCard = z.infer<typeof MessageCardSchema>;
 
+export const MessageForwardOriginSchema = z.object({
+  messageId: z.string().uuid(),
+  conversationId: z.string().uuid(),
+  conversationTitle: z.string().trim().max(160).optional(),
+  senderDisplayName: z.string().trim().min(1).max(120),
+  createdAt: z.string().datetime(),
+});
+export type MessageForwardOrigin = z.infer<typeof MessageForwardOriginSchema>;
+
 export const MessageItemSchema = z.object({
   id: z.string().uuid(),
   seq: z.number().int().nonnegative(),
   conversationId: z.string().uuid(),
   senderUserId: z.string().uuid(),
   senderDisplayName: z.string().trim().min(1).max(120),
+  senderKind: MessageSenderKindSchema.optional(),
+  status: MessageStatusSchema.optional(),
   body: z.string().max(8000),
   segments: z.array(MessageSegmentSchema).optional(),
   mentions: z.array(BusinessResourceRefSchema).default([]),
@@ -91,6 +154,9 @@ export const MessageItemSchema = z.object({
   card: MessageCardSchema.nullable().optional(),
   cardKey: z.string().trim().max(160).nullable().optional(),
   recalledAt: z.string().datetime().nullable().optional(),
+  editedAt: z.string().datetime().nullable().optional(),
+  forwardedFrom: MessageForwardOriginSchema.nullable().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
   reactions: z.record(z.string().min(1).max(16), z.array(z.string().uuid()).max(200)).optional(),
   replyToMessageId: z.string().uuid().nullable().optional(),
   linkedTaskId: z.string().uuid().nullable().optional(),
@@ -117,3 +183,48 @@ export const SendMessageInputSchema = z
     'Message must contain text, segments, attachments, or mentions'
   );
 export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
+
+export const EditMessageInputSchema = z
+  .object({
+    body: z.string().max(8000).default(''),
+    segments: z.array(MessageSegmentSchema).max(100).optional(),
+    mentions: z.array(BusinessResourceRefSchema).max(30).default([]),
+  })
+  .refine(
+    (v) =>
+      v.body.trim().length > 0 ||
+      v.mentions.length > 0 ||
+      (Array.isArray(v.segments) && v.segments.length > 0),
+    'Edited message must contain text, segments, or mentions'
+  );
+export type EditMessageInput = z.infer<typeof EditMessageInputSchema>;
+
+export const ForwardMessagesInputSchema = z.object({
+  messageIds: z.array(z.string().uuid()).min(1).max(20),
+  targetConversationIds: z.array(z.string().uuid()).min(1).max(10),
+  comment: z.string().trim().max(1000).optional(),
+});
+export type ForwardMessagesInput = z.infer<typeof ForwardMessagesInputSchema>;
+
+export const AgentStatusPhaseSchema = z.enum(['idle', 'thinking', 'calling_tool', 'responding']);
+export type AgentStatusPhase = z.infer<typeof AgentStatusPhaseSchema>;
+
+export const MessageDeltaEventSchema = z.object({
+  type: z.literal('message.delta'),
+  conversationId: z.string().uuid(),
+  messageId: z.string().uuid(),
+  seq: z.number().int().nonnegative(),
+  deltaText: z.string().max(8000),
+  status: MessageStatusSchema,
+});
+export type MessageDeltaEvent = z.infer<typeof MessageDeltaEventSchema>;
+
+export const AgentStatusEventSchema = z.object({
+  type: z.literal('agent.status'),
+  conversationId: z.string().uuid(),
+  agentId: z.string().trim().min(1).max(120),
+  agentDisplayName: z.string().trim().min(1).max(120),
+  phase: AgentStatusPhaseSchema,
+  detail: z.string().trim().max(160).optional(),
+});
+export type AgentStatusEvent = z.infer<typeof AgentStatusEventSchema>;

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "largeSourceFilesOver500": 105,
+  "largeSourceFilesOver500": 104,
   "megaSourceFilesOver1000": 21,
   "nonAdrMarkdownCount": 27,
   "gateExemptionCount": 10,
@@ -15,7 +15,6 @@
     "apps/files/src/app/useFilesWorkspace.ts": 786,
     "apps/files/src/components/QuickLookModal.tsx": 536,
     "apps/files/src/features/inspector/FileInspector.tsx": 875,
-    "apps/message/src/useMessageWorkspace.ts": 540,
     "apps/production-management/src/app/Shell.tsx": 683,
     "apps/production-management/src/features/Applications.tsx": 992,
     "apps/production-management/src/features/Collaboration.tsx": 1000,

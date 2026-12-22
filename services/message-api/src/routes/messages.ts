@@ -14,6 +14,7 @@ import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import {
   buildDirectPairKey,
+  deriveMessageContent,
   loadReactionsByMessageIds,
   mapConversationRow,
   mapMessageRow,
@@ -36,32 +37,34 @@ export function registerMessageRoutes(
     if (!session) return;
 
     const { rows } = await pool.query<ConversationRow>(
-      `SELECT c.id, c.kind, c.title, c.project_id, c.created_at, c.updated_at,
+      `SELECT c.id, c.kind, c.title, c.project_id, c.announcement, c.announcement_updated_at,
+              c.created_at, c.updated_at,
+              cm.notify_level, cm.pinned_at, cm.archived_at,
               CASE WHEN c.kind = 'direct' THEN (
                 SELECT cm3.user_id FROM msg_conversation_members cm3
                 WHERE cm3.conversation_id = c.id AND cm3.user_id <> $1
                 LIMIT 1
               ) ELSE NULL END AS peer_user_id,
-              COALESCE(c.last_message_preview, (SELECT left(mm.body, 120) FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_preview,
+              COALESCE(c.last_message_preview, (SELECT left(mm.body, 120) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.recalled_at IS NULL ORDER BY mm.seq DESC LIMIT 1)) AS last_message_preview,
               COALESCE(c.last_message_at, (SELECT mm.created_at FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_at,
               (SELECT count(*) FROM msg_conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count,
-              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq > cm.last_read_seq) AS unread_count,
+              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.recalled_at IS NULL AND mm.seq > cm.last_read_seq) AS unread_count,
               EXISTS (
                 SELECT 1 FROM msg_message_mentions mmn
                 INNER JOIN msg_messages mm ON mm.id = mmn.message_id
                 WHERE mmn.conversation_id = c.id
                   AND mmn.resource_type = 'user'
-                  AND mmn.resource_id = $1::text
+                  AND (mmn.resource_id = $1::text OR (mmn.resource_id = 'all' AND mm.sender_user_id <> $1))
+                  AND mm.recalled_at IS NULL
                   AND mm.seq > cm.last_read_seq
               ) AS has_unread_mention_me
        FROM msg_conversations c
        INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
-       ORDER BY c.updated_at DESC
+       ORDER BY cm.pinned_at DESC NULLS LAST, c.updated_at DESC
        LIMIT 100`,
       [session.userId]
     );
 
-    // Dynamically resolve the OTHER participant's display name for direct chats
     const peerIds = Array.from(
       new Set(rows.filter((r) => r.kind === 'direct' && r.peer_user_id).map((r) => r.peer_user_id!))
     );
@@ -249,50 +252,35 @@ export function registerMessageRoutes(
       if (!session) return;
 
       const body = request.body;
-      const derivedSegments = Array.isArray(body.segments) && body.segments.length > 0 ? body.segments : null;
-      const derivedBody = derivedSegments
-        ? derivedSegments
-            .map((seg) =>
-              seg.kind === 'text'
-                ? seg.text
-                : seg.resource.type === 'user'
-                  ? `@${seg.resource.label ?? seg.resource.id}`
-                  : (seg.resource.label ?? seg.resource.id)
-            )
-            .join('')
-            .trim()
-        : body.body.trim();
-      const effectiveBody = body.body.trim() || derivedBody;
-      const mentionMap = new Map<string, (typeof body.mentions)[number]>();
-      if (derivedSegments) {
-        for (const seg of derivedSegments) {
-          if (seg.kind === 'resource') {
-            const r = seg.resource;
-            mentionMap.set(`${r.provider}:${r.type}:${r.id}:${r.versionId ?? ''}`, r);
-          }
-        }
-      }
-      for (const m of body.mentions) {
-        mentionMap.set(`${m.provider}:${m.type}:${m.id}:${m.versionId ?? ''}`, m);
-      }
-      const effectiveMentions = Array.from(mentionMap.values()).slice(0, 30);
-      const previewText =
-        effectiveBody.slice(0, 120) ||
-        (body.attachments.length > 0 ? `[文件 × ${body.attachments.length}]` : '[资源引用]');
+      const { derivedSegments, effectiveBody, effectiveMentions, hasMentionAll, previewText } =
+        deriveMessageContent({
+          body: body.body,
+          segments: body.segments,
+          mentions: body.mentions,
+          attachmentsCount: body.attachments.length,
+        });
 
       const outcome = await runInTransaction(pool, async (db) => {
-        const convRes = await db.query<{ project_id: string | null }>(
-          `SELECT c.project_id
+        const convRes = await db.query<{
+          project_id: string | null;
+          kind?: string;
+          role?: string;
+        }>(
+          `SELECT c.project_id, c.kind, cm.role
            FROM msg_conversations c
            INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id
            WHERE c.id = $1 AND cm.user_id = $2
            FOR UPDATE OF c`,
           [request.params.id, session.userId]
         );
-        if (convRes.rows.length === 0) {
+        const convRow = convRes.rows[0];
+        if (!convRow) {
           return { status: 'forbidden' as const };
         }
-        const projectId = convRes.rows[0]!.project_id;
+        if (hasMentionAll && (convRow.kind === 'direct' || convRow.role !== 'owner')) {
+          return { status: 'mention_all_forbidden' as const };
+        }
+        const projectId = convRow.project_id;
 
         if (body.clientMessageId) {
           const dup = await db.query<MessageRow>(
@@ -310,8 +298,8 @@ export function registerMessageRoutes(
 
         const { rows } = await db.query<MessageRow>(
           `INSERT INTO msg_messages
-             (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, reply_to_message_id, client_message_id)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)
+             (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, reply_to_message_id, client_message_id, sender_kind, status)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9, 'user', 'complete')
            RETURNING *`,
           [
             request.params.id,
@@ -387,6 +375,15 @@ export function registerMessageRoutes(
 
       if (outcome.status === 'forbidden') {
         return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+      if (outcome.status === 'mention_all_forbidden') {
+        return sendError(
+          reply,
+          403,
+          'MENTION_ALL_OWNER_ONLY',
+          '仅群主可在群聊中提及 @所有人',
+          request.id
+        );
       }
       if (outcome.status === 'conflict') {
         return sendError(

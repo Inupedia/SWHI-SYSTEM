@@ -7,7 +7,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { BusinessResourceRef, MessageSegment } from '@swhi/system-contracts';
+import {
+  MENTION_ALL_USER_ID,
+  type BusinessResourceRef,
+  type MessageSegment,
+} from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
 import type { ConversationMemberItem } from './api';
 import { matchesPinyinQuery } from './chat-format';
@@ -18,8 +22,11 @@ import {
   type AnchorBox,
 } from './popover-types';
 import {
+  createEditorEndRange,
   createTokenElement,
   findAdjacentTokenForDelete,
+  getCaretAnchorBox,
+  getEditorSelectionRange,
   matchAtRangeInEditor,
   readSegmentsFromDom,
   type MentionMatch,
@@ -38,12 +45,22 @@ export interface RichMessageEditorProps {
   placeholder: string;
   currentUserId: string | null;
   members: ConversationMemberItem[];
+  canMentionAll?: boolean;
   activePopover: ActiveMessagePopover;
   onSetPopover: (next: ActiveMessagePopover) => void;
   onSegmentsChange: (segments: MessageSegment[]) => void;
   onSubmit: () => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
 }
+
+const MENTION_ALL_CANDIDATE: ConversationMemberItem = {
+  userId: MENTION_ALL_USER_ID,
+  displayName: '所有人',
+  subtitle: '通知群内全体成员',
+  role: 'owner',
+  lastReadSeq: 0,
+  joinedAt: '',
+};
 
 export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessageEditorProps>(
   function RichMessageEditor(
@@ -52,6 +69,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       placeholder,
       currentUserId,
       members,
+      canMentionAll = false,
       activePopover,
       onSetPopover,
       onSegmentsChange,
@@ -74,13 +92,15 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
     const mentionOpen = activePopover?.kind === 'mention';
     const editingToken = activePopover?.kind === 'tokenMenu' ? activePopover : null;
 
-    const candidates = useMemo(
-      () =>
-        members
-          .filter((m) => m.userId !== currentUserId)
-          .filter((m) => matchesPinyinQuery(`${m.displayName} ${m.subtitle ?? ''}`, mentionQuery)),
-      [currentUserId, members, mentionQuery]
-    );
+    const candidates = useMemo(() => {
+      const matchedMembers = members
+        .filter((m) => m.userId !== currentUserId)
+        .filter((m) => matchesPinyinQuery(`${m.displayName} ${m.subtitle ?? ''}`, mentionQuery));
+      if (canMentionAll && matchesPinyinQuery('所有人 all 全体', mentionQuery)) {
+        return [MENTION_ALL_CANDIDATE, ...matchedMembers];
+      }
+      return matchedMembers;
+    }, [canMentionAll, currentUserId, members, mentionQuery]);
 
     const disarmToken = useCallback(() => {
       if (armedTokenRef.current) {
@@ -89,13 +109,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       }
     }, []);
 
-    const getEditorRange = useCallback((): Range | null => {
-      const ed = editorRef.current;
-      const sel = window.getSelection();
-      if (!ed || !sel || sel.rangeCount === 0) return null;
-      const r = sel.getRangeAt(0);
-      return ed.contains(r.commonAncestorContainer) ? r : null;
-    }, []);
+    const getEditorRange = useCallback(() => getEditorSelectionRange(editorRef.current), []);
 
     const selectRange = useCallback((r: Range) => {
       const ed = editorRef.current;
@@ -107,14 +121,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       lastRangeRef.current = r.cloneRange();
     }, []);
 
-    const endRange = useCallback((): Range | null => {
-      const ed = editorRef.current;
-      if (!ed) return null;
-      const r = document.createRange();
-      r.selectNodeContents(ed);
-      r.collapse(false);
-      return r;
-    }, []);
+    const endRange = useCallback(() => createEditorEndRange(editorRef.current), []);
 
     const emitChange = useCallback(() => {
       const ed = editorRef.current;
@@ -125,21 +132,6 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       onSegmentsChange(readSegmentsFromDom(ed));
     }, [onSegmentsChange]);
 
-    const getCaretAnchor = useCallback((r: Range | null): AnchorBox => {
-      if (r) {
-        const rect = r.getBoundingClientRect();
-        if (rect.width > 0 || rect.height > 0 || rect.top > 0 || rect.left > 0) {
-          return toAnchorBox(rect);
-        }
-      }
-      const ed = editorRef.current;
-      if (ed) {
-        const rect = ed.getBoundingClientRect();
-        return toAnchorBox(rect);
-      }
-      return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
-    }, []);
-
     const refreshMentionState = useCallback(() => {
       const ed = editorRef.current;
       if (!ed || composingRef.current) return;
@@ -147,16 +139,14 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       const matched = matchAtRangeInEditor(ed, r);
       if (!matched) {
         mentionMatchRef.current = null;
-        if (activePopoverRef.current?.kind === 'mention') {
-          onSetPopover(null);
-        }
+        if (activePopoverRef.current?.kind === 'mention') onSetPopover(null);
         return;
       }
       mentionMatchRef.current = matched;
       setMentionQuery(matched.query);
       setPickIndex(0);
-      onSetPopover({ kind: 'mention', anchor: getCaretAnchor(matched.range) });
-    }, [getCaretAnchor, getEditorRange, onSetPopover]);
+      onSetPopover({ kind: 'mention', anchor: getCaretAnchorBox(ed, matched.range) });
+    }, [getEditorRange, onSetPopover]);
 
     const removeTokenEl = useCallback(
       (tokenEl: HTMLElement) => {
@@ -230,12 +220,13 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         const range = mentionMatchRef.current?.range ?? null;
         mentionMatchRef.current = null;
         onSetPopover(null);
+        const isAll = member.userId === MENTION_ALL_USER_ID;
         insertNodeAtRange(
           {
             v: 1,
             type: 'user',
             id: member.userId,
-            provider: 'system.platform',
+            provider: isAll ? 'system.message' : 'system.platform',
             label: member.displayName,
           },
           range
@@ -285,11 +276,15 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           }
           lastRangeRef.current = null;
           mentionMatchRef.current = null;
-          const nodes = segments.map((seg) =>
-            seg.kind === 'text'
-              ? document.createTextNode(seg.text)
-              : createTokenElement(seg.resource, currentUserId, false)
-          );
+          const nodes = segments.map((seg) => {
+            if (seg.kind === 'text') return document.createTextNode(seg.text);
+            if (seg.kind === 'code') {
+              return document.createTextNode(
+                `\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`
+              );
+            }
+            return createTokenElement(seg.resource, currentUserId, false);
+          });
           ed.replaceChildren(...nodes);
         },
       }),
@@ -311,7 +306,6 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       const replaceArmed = (event: InputEvent) => {
         const token = armedTokenRef.current;
         if (!token || !ed.contains(token) || !event.inputType.startsWith('insert')) return;
-        // WebKit can discard the pending insertion if its target was just removed.
         if (event.cancelable && event.inputType === 'insertText' && event.data) {
           event.preventDefault();
           insertNodeAtRange(event.data);
@@ -324,7 +318,6 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       return () => ed.removeEventListener('beforeinput', replaceArmed);
     }, [insertNodeAtRange, refreshMentionState, removeTokenEl]);
 
-    // Keep caret range and @ mention state in sync whenever user moves cursor
     useEffect(() => {
       const handleSelectionChange = () => {
         const r = getEditorRange();
@@ -454,7 +447,6 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
             ) {
               return;
             }
-            // P1 fix: typing a printable character while a token is armed replaces the armed token!
             if (
               armedTokenRef.current &&
               editorRef.current?.contains(armedTokenRef.current) &&
@@ -464,8 +456,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
               !e.altKey
             ) {
               e.preventDefault();
-              const targetToken = armedTokenRef.current;
-              removeTokenEl(targetToken);
+              removeTokenEl(armedTokenRef.current);
               insertNodeAtRange(e.key);
               refreshMentionState();
               return;

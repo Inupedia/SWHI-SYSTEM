@@ -1,7 +1,7 @@
 import React from 'react';
-import type { BusinessResourceRef } from '@swhi/system-contracts';
+import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
-import { CheckSquare, FileText, FolderKanban, MessageSquare } from '@swhi/system-ui/icons';
+import { CheckSquare, FileText, FolderKanban, MessageSquare, Users } from '@swhi/system-ui/icons';
 import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
 
 export interface InlineResourceTokenProps {
@@ -18,7 +18,8 @@ export function InlineResourceToken({
   onClick,
 }: InlineResourceTokenProps) {
   const isUser = resource.type === 'user';
-  const isMe = isUser && Boolean(currentUserId && resource.id === currentUserId);
+  const isAll = isUser && resource.id === MENTION_ALL_USER_ID;
+  const isMe = isUser && (isAll || Boolean(currentUserId && resource.id === currentUserId));
   const isTask = resource.type === 'task';
   const isFile =
     resource.type === 'file' || resource.type === 'drawing' || resource.type === 'submission';
@@ -38,15 +39,18 @@ export function InlineResourceToken({
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        onClick?.(resource, e.currentTarget);
+        if (!isAll) onClick?.(resource, e.currentTarget);
       }}
       className={cn(
         'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline text-control font-medium leading-snug transition-shadow',
-        'hover:ring-1 hover:ring-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        !isAll &&
+          'hover:ring-1 hover:ring-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
         toneClass
       )}
     >
-      {isUser ? (
+      {isAll ? (
+        <Users className="size-3.5 shrink-0" />
+      ) : isUser ? (
         <span
           className={cn(
             'inline-flex size-4 shrink-0 items-center justify-center rounded-full text-caption font-semibold leading-none whitespace-nowrap',

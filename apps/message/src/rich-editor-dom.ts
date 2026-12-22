@@ -1,6 +1,37 @@
-import type { BusinessResourceRef, MessageSegment } from '@swhi/system-contracts';
+import {
+  MENTION_ALL_USER_ID,
+  type BusinessResourceRef,
+  type MessageSegment,
+} from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
 import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
+import { toAnchorBox, type AnchorBox } from './popover-types';
+
+export function getEditorSelectionRange(ed: HTMLElement | null): Range | null {
+  const sel = window.getSelection();
+  if (!ed || !sel || sel.rangeCount === 0) return null;
+  const r = sel.getRangeAt(0);
+  return ed.contains(r.commonAncestorContainer) ? r : null;
+}
+
+export function createEditorEndRange(ed: HTMLElement | null): Range | null {
+  if (!ed) return null;
+  const r = document.createRange();
+  r.selectNodeContents(ed);
+  r.collapse(false);
+  return r;
+}
+
+export function getCaretAnchorBox(ed: HTMLElement | null, r: Range | null): AnchorBox {
+  if (r) {
+    const rect = r.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0 || rect.top > 0 || rect.left > 0) {
+      return toAnchorBox(rect);
+    }
+  }
+  if (ed) return toAnchorBox(ed.getBoundingClientRect());
+  return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+}
 
 export interface MentionMatch {
   range: Range;
@@ -18,7 +49,8 @@ export function createTokenElement(
   el.contentEditable = 'false';
   el.dataset.swhiResource = JSON.stringify(resource);
   const isUser = resource.type === 'user';
-  const isMe = isUser && Boolean(currentUserId && resource.id === currentUserId);
+  const isAll = isUser && resource.id === MENTION_ALL_USER_ID;
+  const isMe = isUser && (isAll || Boolean(currentUserId && resource.id === currentUserId));
   const isTask = resource.type === 'task';
 
   el.className = cn(
@@ -40,7 +72,7 @@ export function createTokenElement(
         ? 'bg-amber-500/25 text-amber-900 dark:text-amber-100'
         : getAvatarToneClass(resource.id || resource.label || '')
     );
-    avatar.textContent = getMonogram(resource.label || resource.id);
+    avatar.textContent = isAll ? '全' : getMonogram(resource.label || resource.id);
     el.appendChild(avatar);
   } else {
     const badge = document.createElement('span');

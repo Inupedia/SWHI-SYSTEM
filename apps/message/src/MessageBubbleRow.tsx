@@ -1,18 +1,19 @@
 import { AttachmentButton } from './AttachmentButton';
 import React from 'react';
-import {
-  buildBusinessResourceKey,
-  type BusinessResourceRef,
-  type FileRef,
-  type UserAvatarSpec,
+import type {
+  BusinessResourceRef,
+  FileRef,
+  UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { cn, IconButton, UserAvatar } from '@swhi/system-ui';
+import { Checkbox, cn, IconButton, ToneBadge, UserAvatar } from '@swhi/system-ui';
 import {
   AlertCircle,
+  Bot,
   Check,
   CheckSquare,
   Clock,
   Ellipsis,
+  Forward,
   Pencil,
   Reply,
   ThumbsUp,
@@ -24,7 +25,7 @@ import {
   formatMessageSummary,
   getAvatarToneClass,
 } from './chat-format';
-import { InlineResourceToken } from './InlineResourceToken';
+import { MessageSegmentsRenderer } from './MessageMarkdownContent';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { toAnchorBox, type AnchorBox } from './popover-types';
 import type { FileCardMeta } from './useFileMetadataCache';
@@ -37,6 +38,9 @@ export interface MessageBubbleRowProps {
   currentUserId: string | null;
   senderAvatar?: UserAvatarSpec | null;
   flashed: boolean;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (messageId: string) => void;
   fileMetaByKey: Record<string, FileCardMeta>;
   reactions?: Record<string, number>;
   onToggleReaction: (messageId: string, emoji: string) => void;
@@ -45,6 +49,7 @@ export interface MessageBubbleRowProps {
   onJumpToMessage: (messageId: string) => void;
   onResourceClick: (ref: BusinessResourceRef, anchor: AnchorBox) => void;
   onReply: (msg: DisplayMessageItem) => void;
+  onForward?: (msg: DisplayMessageItem) => void;
   onOpenTask: (taskId: string, sourceMessageId?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
   onRevealFile?: (ref: FileRef) => void;
@@ -61,6 +66,9 @@ export function MessageBubbleRow({
   currentUserId,
   senderAvatar,
   flashed,
+  selectionMode = false,
+  selected = false,
+  onToggleSelect,
   fileMetaByKey,
   reactions,
   onToggleReaction,
@@ -69,6 +77,7 @@ export function MessageBubbleRow({
   onJumpToMessage,
   onResourceClick,
   onReply,
+  onForward,
   onOpenTask,
   onPreviewFile,
   onRevealFile,
@@ -77,10 +86,18 @@ export function MessageBubbleRow({
   onEditFailed,
   onDiscardFailed,
 }: MessageBubbleRowProps) {
-  const isSelf = Boolean(currentUserId && msg.senderUserId === currentUserId);
+  const isAgent = msg.senderKind === 'agent';
+  const isStreaming = msg.status === 'streaming';
+  const isRecalled = Boolean(msg.recalledAt);
+  const isSelf = !isAgent && Boolean(currentUserId && msg.senderUserId === currentUserId);
   const hasSegments = Array.isArray(msg.segments) && msg.segments.length > 0;
   const hasBubbleContent =
-    hasSegments || Boolean(msg.body.trim()) || Boolean(quoted) || msg.mentions.length > 0;
+    hasSegments ||
+    Boolean(msg.body.trim()) ||
+    Boolean(quoted) ||
+    Boolean(msg.forwardedFrom) ||
+    isStreaming ||
+    msg.mentions.length > 0;
   const persistedReactions = msg.reactions
     ? Object.entries(msg.reactions)
         .filter(([, users]) => Array.isArray(users) && users.length > 0)
@@ -90,23 +107,54 @@ export function MessageBubbleRow({
     persistedReactions.length > 0
       ? persistedReactions
       : Object.entries(reactions ?? {}).filter(([, count]) => count > 0);
+  const canSelectForForward = selectionMode && !isRecalled && !msg.id.startsWith('pending:');
 
   return (
     <article
       data-message-item={msg.id}
+      onClick={
+        canSelectForForward
+          ? () => {
+              onToggleSelect?.(msg.id);
+            }
+          : undefined
+      }
       className={cn(
-        'group relative flex items-start gap-3 px-1',
+        'group relative flex items-start gap-3 rounded-xl px-1',
         grouped ? 'py-0.5' : 'pt-3 pb-0.5',
         isSelf ? 'flex-row-reverse' : 'flex-row',
+        canSelectForForward && 'cursor-pointer hover:bg-muted/40',
+        selected && 'bg-primary/8',
         flashed && 'msg-anim-flash',
         msg.sendState === 'sending' && 'msg-anim-rise'
       )}
     >
+      {selectionMode ? (
+        <div className="flex h-9 items-center pl-1">
+          <Checkbox
+            aria-label={`选择消息 ${msg.id}`}
+            checked={selected}
+            disabled={!canSelectForForward}
+            onCheckedChange={() => {
+              if (canSelectForForward) onToggleSelect?.(msg.id);
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      ) : null}
+
       {grouped ? (
         <div className="flex w-9 shrink-0 items-center justify-center pt-1.5">
           <time className="text-caption text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 tabular">
             {formatMessageClock(msg.createdAt)}
           </time>
+        </div>
+      ) : isAgent ? (
+        <div
+          aria-label={msg.senderDisplayName}
+          className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/25"
+        >
+          <Bot className="size-4" />
         </div>
       ) : (
         <button
@@ -145,13 +193,14 @@ export function MessageBubbleRow({
         {!grouped ? (
           <div
             className={cn(
-              'flex items-baseline gap-2 px-0.5',
+              'flex items-center gap-2 px-0.5',
               isSelf ? 'flex-row-reverse text-muted-foreground' : 'text-foreground'
             )}
           >
             <span className="text-supporting font-medium">
               {isSelf ? '我' : msg.senderDisplayName}
             </span>
+            {isAgent ? <ToneBadge tone="brand">智能体</ToneBadge> : null}
             <time className="text-caption text-muted-foreground tabular">
               {formatMessageClock(msg.createdAt)}
             </time>
@@ -168,68 +217,78 @@ export function MessageBubbleRow({
         ) : hasBubbleContent ? (
           <div
             className={cn(
-              'max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] px-3.5 py-2.5 text-body leading-relaxed text-foreground',
-              isSelf
-                ? grouped
-                  ? 'rounded-[16px_12px_16px_16px] bg-primary/12 dark:bg-primary/24'
-                  : 'rounded-[16px_5px_16px_16px] bg-primary/12 dark:bg-primary/24'
-                : grouped
-                  ? 'rounded-[12px_16px_16px_16px] bg-muted/80'
-                  : 'rounded-[5px_16px_16px_16px] bg-muted/80'
+              'max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] px-3.5 py-2.5 text-body leading-relaxed',
+              isRecalled
+                ? 'rounded-2xl bg-muted/45 italic text-muted-foreground'
+                : isSelf
+                  ? grouped
+                    ? 'rounded-[16px_12px_16px_16px] bg-primary/12 text-foreground dark:bg-primary/24'
+                    : 'rounded-[16px_5px_16px_16px] bg-primary/12 text-foreground dark:bg-primary/24'
+                  : grouped
+                    ? 'rounded-[12px_16px_16px_16px] bg-muted/80 text-foreground'
+                    : 'rounded-[5px_16px_16px_16px] bg-muted/80 text-foreground'
             )}
           >
-            {quoted ? (
+            {msg.forwardedFrom && !isRecalled ? (
+              <div className="mb-1.5 flex items-center gap-1 border-b border-border/60 pb-1 text-caption text-muted-foreground">
+                <Forward className="size-3 shrink-0" />
+                <span className="truncate">
+                  转发自{' '}
+                  {msg.forwardedFrom.conversationTitle
+                    ? `${msg.forwardedFrom.conversationTitle} · `
+                    : ''}
+                  {msg.forwardedFrom.senderDisplayName}
+                </span>
+              </div>
+            ) : null}
+
+            {quoted && !isRecalled ? (
               <button
                 type="button"
-                onClick={() => onJumpToMessage(quoted.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpToMessage(quoted.id);
+                }}
                 className="mb-1.5 block max-w-full border-l-2 border-primary pl-2.5 text-left text-supporting text-muted-foreground hover:text-foreground"
               >
                 {quoted.senderDisplayName}：{formatMessageSummary(quoted).slice(0, 60)}
               </button>
             ) : null}
 
-            {hasSegments ? (
-              <span>
-                {msg.segments!.map((seg, segIdx) =>
-                  seg.kind === 'text' ? (
-                    <React.Fragment key={segIdx}>{seg.text}</React.Fragment>
-                  ) : (
-                    <InlineResourceToken
-                      key={`${segIdx}:${buildBusinessResourceKey(seg.resource)}`}
-                      resource={seg.resource}
-                      currentUserId={currentUserId}
-                      inOwnBubble={isSelf}
-                      onClick={(r, el) =>
-                        onResourceClick(r, toAnchorBox(el.getBoundingClientRect()))
-                      }
-                    />
-                  )
-                )}
-              </span>
+            {isRecalled ? (
+              <span>{msg.body}</span>
             ) : (
-              <>
-                {msg.body ? <span>{msg.body}</span> : null}
-                {msg.mentions.length > 0 ? (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {msg.mentions.map((r) => (
-                      <InlineResourceToken
-                        key={buildBusinessResourceKey(r)}
-                        resource={r}
-                        currentUserId={currentUserId}
-                        inOwnBubble={isSelf}
-                        onClick={(res, el) =>
-                          onResourceClick(res, toAnchorBox(el.getBoundingClientRect()))
-                        }
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </>
+              <MessageSegmentsRenderer
+                segments={msg.segments}
+                body={msg.body}
+                mentions={msg.mentions}
+                currentUserId={currentUserId}
+                isSelf={isSelf}
+                onResourceClick={(r, el) =>
+                  onResourceClick(r, toAnchorBox(el.getBoundingClientRect()))
+                }
+              />
             )}
+
+            {isStreaming && !isRecalled ? (
+              <span
+                data-testid="agent-streaming-indicator"
+                className="ml-1.5 inline-flex items-center gap-1 align-baseline text-caption text-primary"
+              >
+                <span className="inline-block size-1.5 animate-pulse rounded-full bg-primary" />
+                <span>生成中...</span>
+              </span>
+            ) : null}
+
+            {msg.editedAt && !isRecalled ? (
+              <span className="ml-1.5 select-none text-caption text-muted-foreground">
+                (已编辑)
+              </span>
+            ) : null}
           </div>
         ) : null}
 
-        {msg.attachments.length > 0 ? (
+        {msg.attachments.length > 0 && !isRecalled ? (
           <div className="flex w-full flex-col gap-2">
             {msg.attachments.map((att) => {
               const key = fileRefKey(att);
@@ -249,7 +308,10 @@ export function MessageBubbleRow({
         {msg.linkedTaskId ? (
           <button
             type="button"
-            onClick={() => onOpenTask(msg.linkedTaskId!, msg.id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenTask(msg.linkedTaskId!, msg.id);
+            }}
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/70 px-3 py-1 text-caption font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
           >
             <CheckSquare className="size-3.5 text-violet-600 dark:text-violet-300" />
@@ -257,7 +319,7 @@ export function MessageBubbleRow({
           </button>
         ) : null}
 
-        {reactionEntries.length > 0 ? (
+        {reactionEntries.length > 0 && !isRecalled ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {reactionEntries.map(([emoji, count]) => (
               <button
@@ -327,7 +389,7 @@ export function MessageBubbleRow({
           </div>
         ) : null}
 
-        {!msg.sendState || msg.sendState === 'sent' ? (
+        {!selectionMode && !isRecalled && (!msg.sendState || msg.sendState === 'sent') ? (
           <div
             className={cn(
               'absolute bottom-full -mb-1 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-popover/95 p-0.5 shadow-soft backdrop-blur-md transition-opacity',
@@ -359,6 +421,20 @@ export function MessageBubbleRow({
             >
               <Reply className="size-3.5" />
             </IconButton>
+            {onForward ? (
+              <IconButton
+                size="xs"
+                variant="ghost"
+                aria-label="转发"
+                title="转发"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onForward(msg);
+                }}
+              >
+                <Forward className="size-3.5" />
+              </IconButton>
+            ) : null}
             <IconButton
               size="xs"
               variant="ghost"

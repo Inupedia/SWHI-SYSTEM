@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { BusinessResourceRef, FileRef, MessageItem } from '@swhi/system-contracts';
-import { AppShell, Button, IconButton, ResourcePickerDialog } from '@swhi/system-ui';
+import type { MessageItem } from '@swhi/system-contracts';
+import { AppShell, IconButton, ResourcePickerDialog } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
 import { searchResources } from './api';
+import { computeEffectiveUnreadTotal } from './chat-format';
 import {
+  ConversationAnnouncementBanner,
   ConversationHeaderActions,
   ConversationHeaderBreadcrumb,
 } from './ConversationHeaderSlots';
@@ -13,14 +15,21 @@ import {
   filterConversations,
   type ConversationFilterTab,
 } from './ConversationSidebar';
+import { ForwardMessagesDialog } from './ForwardMessagesDialog';
 import { MessageComposer } from './MessageComposer';
 import { CreateTaskFromMessageDialog, NewConversationDialog } from './MessageDialogs';
+import {
+  inspectComposerResource,
+  MessageBootScreen,
+  MessageEmptyStage,
+  useMessageOverlayDismissal,
+} from './MessageStageChrome';
 import {
   MessageTimeline,
   type DisplayMessageItem,
   type MessageTimelineHandle,
 } from './MessageTimeline';
-import type { ActiveMessagePopover, AnchorBox } from './popover-types';
+import type { ActiveMessagePopover } from './popover-types';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import { RightDetailPanel, type RightPaneState } from './RightDetailPanel';
 import { useFileMetadataCache } from './useFileMetadataCache';
@@ -45,6 +54,12 @@ export function App() {
     (taskId) => setRightPane({ kind: 'task', taskId })
   );
   const activeConv = ws.activeConversation;
+  const currentUserId = ws.authSession?.user.id ?? null;
+  const isActiveOwner = Boolean(
+    activeConv &&
+      activeConv.kind !== 'direct' &&
+      ws.activeMembers.some((m) => m.userId === currentUserId && m.role === 'owner')
+  );
 
   useEffect(() => {
     if (!ws.pendingJumpMsgId || ws.activeMessages.length === 0) return;
@@ -59,6 +74,13 @@ export function App() {
     () => filterConversations(ws.conversations, ws.membersByConv, filterTab, sidebarSearch),
     [filterTab, sidebarSearch, ws.conversations, ws.membersByConv]
   );
+  const effectiveUnreadTotal = useMemo(
+    () => computeEffectiveUnreadTotal(ws.conversations),
+    [ws.conversations]
+  );
+  useEffect(() => {
+    document.title = effectiveUnreadTotal > 0 ? `(${effectiveUnreadTotal}) 即时通讯` : '即时通讯';
+  }, [effectiveUnreadTotal]);
 
   const fileMetaByKey = useFileMetadataCache(
     ws.bootState === 'ready',
@@ -66,8 +88,6 @@ export function App() {
     ws.activeDraft.attachments
   );
 
-  // P1 fix: reset loadedConvRef whenever bootState leaves 'ready' (e.g. lock screen),
-  // and reload editor DOM on conversation switch, unlock reconnect, or draft restoration.
   const loadedConvRef = useRef<string | null>(null);
   const lastSyncNonceRef = useRef<number>(0);
   useEffect(() => {
@@ -88,65 +108,31 @@ export function App() {
     }
   }, [ws.bootState, ws.activeConvId, ws.activeDraft.segments, ws.editorSyncNonce]);
 
-  // Unified popover dismissal: outside click, window resize, and Escape (with focus restore)
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
-      if (!activePopover) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-message-popover]')) return;
-      setActivePopover(null);
-    };
-    const onResize = () => {
-      if (activePopover) setActivePopover(null);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (activePopover) {
-        e.preventDefault();
-        const shouldRestoreEditor =
-          activePopover.kind === 'mention' ||
-          activePopover.kind === 'emoji' ||
-          activePopover.kind === 'tokenMenu';
-        setActivePopover(null);
-        if (shouldRestoreEditor) editorRef.current?.focus();
-        return;
-      }
-      if (rightPane) setRightPane(null);
-      else if (ws.activeConvId && ws.activeDraft.replyToMessageId) {
+  useMessageOverlayDismissal({
+    activePopover,
+    setActivePopover,
+    editorRef,
+    selectionMode: ws.selectionMode,
+    exitSelectionMode: ws.exitSelectionMode,
+    hasEditingMessage: Boolean(ws.editingMessage),
+    cancelEditingMessage: ws.cancelEditingMessage,
+    rightPane,
+    setRightPane,
+    hasReplyTarget: Boolean(ws.activeConvId && ws.activeDraft.replyToMessageId),
+    clearReplyTarget: () => {
+      if (ws.activeConvId) {
         ws.updateDraft(ws.activeConvId, (p) => ({ ...p, replyToMessageId: null }));
       }
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', onResize);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [activePopover, rightPane, ws]);
+    },
+  });
 
   if (ws.bootState !== 'ready') {
-    const statusLabel =
-      ws.bootState === 'loading'
-        ? '正在建立安全会话...'
-        : ws.bootState === 'locked'
-          ? '桌面已锁屏，请解锁后继续使用'
-          : ws.bootError || '无法连接即时通讯服务';
     return (
-      <div className="flex h-full w-full items-center justify-center bg-background p-6 text-foreground">
-        <div className="max-w-sm space-y-3 text-center">
-          <div className="mx-auto flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <MessageSquare className="size-5" />
-          </div>
-          <p className="text-control font-medium">{statusLabel}</p>
-          {ws.bootState !== 'loading' ? (
-            <Button size="sm" onClick={() => void ws.bootstrapSession()}>
-              重新连接
-            </Button>
-          ) : null}
-        </div>
-      </div>
+      <MessageBootScreen
+        bootState={ws.bootState}
+        bootError={ws.bootError}
+        onReconnect={() => void ws.bootstrapSession()}
+      />
     );
   }
 
@@ -154,53 +140,20 @@ export function App() {
     ? (ws.activeMessages.find((m) => m.id === ws.activeDraft.replyToMessageId) ?? null)
     : null;
 
-  const togglePane = (kind: 'members' | 'history' | 'files') => {
+  const togglePane = (kind: 'members' | 'history' | 'files' | 'settings' | 'agents') => {
     setActivePopover(null);
     setRightPane((cur) => (cur?.kind === kind ? null : { kind }));
   };
 
-  const handleSendAndClearEditor = () => {
+  const handleSubmitComposer = () => {
     setActivePopover(null);
+    if (ws.editingMessage) {
+      void ws.submitEditMessage();
+      return;
+    }
     if (ws.handleSend()) {
       editorRef.current?.loadSegments([]);
       editorRef.current?.focus();
-    }
-  };
-
-  const handleInspectEditorResource = (r: BusinessResourceRef, anchor: AnchorBox) => {
-    if (r.type === 'user') {
-      const member = ws.activeMembers.find((m) => m.userId === r.id);
-      setActivePopover({
-        kind: 'contactCard',
-        anchor,
-        user: {
-          id: r.id,
-          label: member?.displayName || r.label || r.id,
-          subtitle: member?.subtitle,
-        },
-      });
-      return;
-    }
-    if (r.type === 'task') {
-      if (r.provider === 'production.management') {
-        ws.openApp('production.management', r.route || '/projects');
-        return;
-      }
-      setRightPane({ kind: 'task', taskId: r.id });
-      return;
-    }
-    if (r.type === 'project' || r.type === 'department') {
-      ws.openApp(
-        'production.management',
-        r.route || `/projects/${encodeURIComponent(r.projectId ?? r.id)}`
-      );
-      return;
-    }
-    if (r.type === 'file' || r.type === 'drawing' || r.type === 'submission') {
-      const fRef: FileRef = r.versionId
-        ? { v: 1, resourceId: r.id, revision: { mode: 'pinned', versionId: r.versionId } }
-        : { v: 1, resourceId: r.id, revision: { mode: 'latest' } };
-      ws.previewFile(fRef);
     }
   };
 
@@ -247,6 +200,7 @@ export function App() {
             collapsed={collapsed}
             search={sidebarSearch}
             filterTab={filterTab}
+            unreadTotal={effectiveUnreadTotal}
             onSearchChange={setSidebarSearch}
             onFilterTabChange={setFilterTab}
             onCreateNew={() => {
@@ -306,14 +260,27 @@ export function App() {
           <div className="relative flex min-w-0 flex-1 flex-col">
             {activeConv ? (
               <>
+                {activeConv.announcement ? (
+                  <ConversationAnnouncementBanner
+                    announcement={activeConv.announcement}
+                    isOwner={isActiveOwner}
+                    onEditAnnouncement={() => setRightPane({ kind: 'settings' })}
+                  />
+                ) : null}
+
                 <MessageTimeline
                   ref={timelineRef}
                   conversationId={activeConv.id}
                   conversationName={activeConv.title}
-                  currentUserId={ws.authSession?.user.id ?? null}
+                  currentUserId={currentUserId}
                   avatarByUserId={ws.avatarByUserId}
                   messages={ws.activeMessages}
                   hasMore={ws.activeHasMore}
+                  agentStatus={ws.activeAgentStatus}
+                  selectionMode={ws.selectionMode}
+                  selectedMessageIds={ws.selectedMessageIds}
+                  onToggleSelectMessage={ws.toggleSelectMessage}
+                  onEnterSelectionMode={ws.enterSelectionMode}
                   fileMetaByKey={fileMetaByKey}
                   reactionsByMsg={ws.reactionsByMsg}
                   activePopover={activePopover}
@@ -321,12 +288,17 @@ export function App() {
                   onToggleReaction={ws.toggleReaction}
                   onLoadOlder={() => void ws.handleLoadOlder()}
                   onReply={(msg) => {
+                    ws.cancelEditingMessage();
                     ws.updateDraft(activeConv.id, (prev) => ({
                       ...prev,
                       replyToMessageId: msg.id,
                     }));
                     editorRef.current?.focus();
                   }}
+                  onCopyMessage={ws.handleCopyMessage}
+                  onEditMessage={ws.startEditingMessage}
+                  onForwardMessage={ws.openForwardDialogForSingle}
+                  onRecallMessage={(msg) => void ws.handleRecallMessage(msg)}
                   onConvertToTask={(msg) => {
                     setTaskSourceMsg(msg);
                     setTaskTitle((msg.body || '消息跟进任务').slice(0, 60));
@@ -362,11 +334,15 @@ export function App() {
                   editorRef={editorRef}
                   disabled={!ws.activeConvId}
                   canSend={ws.canSend}
-                  currentUserId={ws.authSession?.user.id ?? null}
+                  currentUserId={currentUserId}
                   members={ws.activeMembers}
+                  canMentionAll={isActiveOwner}
                   attachments={ws.activeDraft.attachments}
                   fileMetaByKey={fileMetaByKey}
                   replyTarget={replyTarget}
+                  editingTarget={ws.editingMessage}
+                  selectionMode={ws.selectionMode}
+                  selectedCount={ws.selectedMessageIds.length}
                   unseenBelowCount={ws.activeUnseenBelow}
                   showScrollToLatest={showScrollLatest}
                   activePopover={activePopover}
@@ -379,31 +355,32 @@ export function App() {
                   onCancelReply={() =>
                     ws.updateDraft(activeConv.id, (prev) => ({ ...prev, replyToMessageId: null }))
                   }
+                  onCancelEdit={ws.cancelEditingMessage}
+                  onForwardSelected={() => ws.openForwardDialogForSelected(ws.activeConfirmed)}
+                  onExitSelectionMode={ws.exitSelectionMode}
                   onOpenResourcePicker={() => {
                     setActivePopover(null);
                     setPickerOpen(true);
                   }}
                   onPickFiles={() => void ws.handlePickFiles()}
                   onUploadFiles={(files) => void ws.handleUploadFiles(files)}
-                  onSend={handleSendAndClearEditor}
+                  onSend={handleSubmitComposer}
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
-                  onInspectResource={handleInspectEditorResource}
+                  onInspectResource={(resource, anchor) =>
+                    inspectComposerResource({
+                      resource,
+                      anchor,
+                      activeMembers: ws.activeMembers,
+                      setActivePopover,
+                      setRightPane,
+                      openApp: ws.openApp,
+                      previewFile: ws.previewFile,
+                    })
+                  }
                 />
               </>
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-                <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-muted/80 text-muted-foreground">
-                  <MessageSquare className="size-7" />
-                </div>
-                <h2 className="text-section-title font-semibold text-foreground">开始即时协作</h2>
-                <p className="mt-1.5 max-w-xs text-supporting text-muted-foreground">
-                  从左侧选择已有会话，或发起新的私聊、项目群与部门群
-                </p>
-                <Button size="sm" className="mt-5" onClick={openNewConversation}>
-                  <SquarePen className="mr-1.5 size-4" />
-                  发起聊天
-                </Button>
-              </div>
+              <MessageEmptyStage onCreateNew={openNewConversation} />
             )}
 
             {ws.statusNotice ? (
@@ -425,7 +402,7 @@ export function App() {
               avatarByUserId={ws.avatarByUserId}
               membersLoading={ws.membersLoading}
               fileMetaByKey={fileMetaByKey}
-              currentUserId={ws.authSession?.user.id ?? null}
+              currentUserId={currentUserId}
               onClose={() => setRightPane(null)}
               onJumpToMessage={(mid) => {
                 setRightPane(null);
@@ -442,6 +419,8 @@ export function App() {
                 setRightPane(null);
                 void ws.handleDirectMessageUser(u);
               }}
+              onUpdateSettings={(patch) => ws.handleUpdateConversationSettings(activeConv.id, patch)}
+              onUpdateInfo={(patch) => ws.handleUpdateConversationInfo(activeConv.id, patch)}
             />
           ) : null}
         </div>
@@ -460,7 +439,7 @@ export function App() {
       <NewConversationDialog
         open={newConvOpen}
         onOpenChange={setNewConvOpen}
-        currentUserId={ws.authSession?.user.id ?? null}
+        currentUserId={currentUserId}
         onConfirm={async (input) => {
           const ok = await ws.handleCreateConversation(input);
           if (ok) {
@@ -469,6 +448,13 @@ export function App() {
           }
           return ok;
         }}
+      />
+      <ForwardMessagesDialog
+        open={ws.forwardTargets.length > 0}
+        messages={ws.forwardTargets}
+        conversations={ws.conversations}
+        onClose={ws.closeForwardDialog}
+        onConfirm={ws.handleConfirmForward}
       />
       <CreateTaskFromMessageDialog
         open={Boolean(taskSourceMsg)}

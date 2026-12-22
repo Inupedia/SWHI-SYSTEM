@@ -10,7 +10,11 @@ import { Button, cn, IconButton } from '@swhi/system-ui';
 import {
   ArrowDown,
   AtSign,
+  Bot,
+  Code2,
+  Forward,
   Paperclip,
+  Pencil,
   PlusCircle,
   Reply,
   Send,
@@ -40,9 +44,13 @@ export interface MessageComposerProps {
   canSend: boolean;
   currentUserId: string | null;
   members: ConversationMemberItem[];
+  canMentionAll?: boolean;
   attachments: FileRef[];
   fileMetaByKey: Record<string, FileCardMeta>;
   replyTarget: MessageItem | null;
+  editingTarget?: MessageItem | null;
+  selectionMode?: boolean;
+  selectedCount?: number;
   unseenBelowCount: number;
   showScrollToLatest: boolean;
   activePopover: ActiveMessagePopover;
@@ -51,6 +59,9 @@ export interface MessageComposerProps {
   onRemoveAttachment: (ref: FileRef) => void;
   onPreviewAttachment: (ref: FileRef) => void;
   onCancelReply: () => void;
+  onCancelEdit?: () => void;
+  onForwardSelected?: () => void;
+  onExitSelectionMode?: () => void;
   onOpenResourcePicker: () => void;
   onPickFiles: () => void;
   onUploadFiles?: (files: File[]) => void;
@@ -65,9 +76,13 @@ export function MessageComposer({
   canSend,
   currentUserId,
   members,
+  canMentionAll = false,
   attachments,
   fileMetaByKey,
   replyTarget,
+  editingTarget = null,
+  selectionMode = false,
+  selectedCount = 0,
   unseenBelowCount,
   showScrollToLatest,
   activePopover,
@@ -76,6 +91,9 @@ export function MessageComposer({
   onRemoveAttachment,
   onPreviewAttachment,
   onCancelReply,
+  onCancelEdit,
+  onForwardSelected,
+  onExitSelectionMode,
   onOpenResourcePicker,
   onPickFiles,
   onUploadFiles,
@@ -87,6 +105,31 @@ export function MessageComposer({
   const emojiPos = emojiOpen
     ? computeFloatingCoords(activePopover.anchor, 256, 148, { preferAbove: true })
     : null;
+
+  if (selectionMode) {
+    return (
+      <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
+          <span className="text-control font-medium text-foreground tabular">
+            已选择 {selectedCount} 条消息
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={onExitSelectionMode}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              disabled={selectedCount === 0}
+              onClick={onForwardSelected}
+            >
+              <Forward className="mr-1.5 size-3.5" />
+              批量转发
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
@@ -103,7 +146,7 @@ export function MessageComposer({
 
       <div
         onPaste={(e) => {
-          if (disabled || !onUploadFiles) return;
+          if (disabled || !onUploadFiles || editingTarget) return;
           const files = Array.from(e.clipboardData?.files ?? []);
           if (files.length > 0) {
             e.preventDefault();
@@ -111,10 +154,10 @@ export function MessageComposer({
           }
         }}
         onDragOver={(e) => {
-          if (!disabled && onUploadFiles) e.preventDefault();
+          if (!disabled && onUploadFiles && !editingTarget) e.preventDefault();
         }}
         onDrop={(e) => {
-          if (disabled || !onUploadFiles) return;
+          if (disabled || !onUploadFiles || editingTarget) return;
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length > 0) {
             e.preventDefault();
@@ -124,10 +167,27 @@ export function MessageComposer({
         className={cn(
           'relative rounded-2xl border border-border bg-card transition-colors',
           'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',
+          editingTarget && 'border-primary/60',
           disabled && 'opacity-60'
         )}
       >
-        {replyTarget ? (
+        {editingTarget ? (
+          <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-supporting text-foreground">
+            <Pencil className="size-3.5 shrink-0 text-primary" />
+            <span className="flex-1 truncate">
+              <strong className="font-medium text-primary">正在编辑消息</strong>
+              ：{formatMessageSummary(editingTarget)}
+            </span>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              aria-label="取消编辑"
+              onClick={onCancelEdit}
+            >
+              <X className="size-3.5" />
+            </IconButton>
+          </div>
+        ) : replyTarget ? (
           <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-lg bg-muted/75 px-3 py-1.5 text-supporting text-muted-foreground">
             <Reply className="size-3.5 shrink-0 text-primary" />
             <span className="flex-1 truncate">
@@ -147,7 +207,7 @@ export function MessageComposer({
           </div>
         ) : null}
 
-        {attachments.length > 0 ? (
+        {attachments.length > 0 && !editingTarget ? (
           <div className="flex gap-2 overflow-x-auto px-3 pt-2.5">
             {attachments.map((att) => {
               const key = fileRefKey(att);
@@ -171,9 +231,10 @@ export function MessageComposer({
         <RichMessageEditor
           ref={editorRef}
           disabled={disabled}
-          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员'}
+          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员，支持 ``` 代码块'}
           currentUserId={currentUserId}
           members={members}
+          canMentionAll={canMentionAll}
           activePopover={activePopover}
           onSetPopover={onSetPopover}
           onSegmentsChange={onSegmentsChange}
@@ -249,16 +310,33 @@ export function MessageComposer({
             type="button"
             size="sm"
             variant="ghost"
-            aria-label="添加附件"
-            title="添加附件"
+            aria-label="插入代码块"
+            title="插入代码块"
             disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               onSetPopover(null);
-              onPickFiles();
+              editorRef.current?.insertText('```\n\n```');
             }}
           >
-            <Paperclip className="size-[19px]" />
+            <Code2 className="size-[19px]" />
           </IconButton>
+          {!editingTarget ? (
+            <IconButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="添加附件"
+              title="添加附件"
+              disabled={disabled}
+              onClick={() => {
+                onSetPopover(null);
+                onPickFiles();
+              }}
+            >
+              <Paperclip className="size-[19px]" />
+            </IconButton>
+          ) : null}
 
           <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
 
@@ -276,6 +354,16 @@ export function MessageComposer({
           >
             <PlusCircle className="size-[19px]" />
           </IconButton>
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="提及智能体（即将开放）"
+            title="@智能体（即将开放）"
+            disabled
+          >
+            <Bot className="size-[19px]" />
+          </IconButton>
 
           <div className="flex-1" />
 
@@ -289,7 +377,7 @@ export function MessageComposer({
             disabled={!canSend}
             className="rounded-xl px-4"
           >
-            发送
+            {editingTarget ? '保存' : '发送'}
             <Send className="ml-1.5 size-3.5" />
           </Button>
         </div>

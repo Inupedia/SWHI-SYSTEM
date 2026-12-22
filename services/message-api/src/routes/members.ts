@@ -35,10 +35,11 @@ export function registerMemberRoutes(
       const { rows } = await pool.query<{
         user_id: string;
         role: 'owner' | 'member';
+        member_kind?: 'user' | 'agent';
         last_read_seq: string | number;
         joined_at: Date;
       }>(
-        `SELECT user_id, role, last_read_seq, joined_at
+        `SELECT user_id, role, member_kind, last_read_seq, joined_at
          FROM msg_conversation_members
          WHERE conversation_id = $1
          ORDER BY joined_at ASC`,
@@ -84,6 +85,7 @@ export function registerMemberRoutes(
             subtitle: meta?.subtitle,
             ...(meta?.avatar ? { avatar: meta.avatar } : {}),
             role: r.role,
+            memberKind: r.member_kind ?? 'user',
             lastReadSeq: Number(r.last_read_seq),
             joinedAt: r.joined_at instanceof Date ? r.joined_at.toISOString() : new Date(r.joined_at).toISOString(),
           };

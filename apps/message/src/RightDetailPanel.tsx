@@ -5,6 +5,8 @@ import type {
   FileRef,
   MessageItem,
   ResolvedBusinessResource,
+  UpdateConversationInfoInput,
+  UpdateConversationMemberSettingsInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import { Button, cn, IconButton, ScrollArea, SearchInput } from '@swhi/system-ui';
@@ -20,6 +22,10 @@ import {
   formatMessageClock,
   formatMessageSummary,
 } from './chat-format';
+import {
+  AgentReservedPanelContent,
+  ConversationSettingsContent,
+} from './ConversationSettingsPanel';
 import { GroupMembersContent } from './GroupMembersDrawer';
 import type { FileCardMeta } from './useFileMetadataCache';
 
@@ -28,6 +34,8 @@ export type RightPaneState =
   | { kind: 'members' }
   | { kind: 'history' }
   | { kind: 'files' }
+  | { kind: 'settings' }
+  | { kind: 'agents' }
   | { kind: 'task'; taskId: string; sourceMessageId?: string };
 
 export interface RightDetailPanelProps {
@@ -46,6 +54,8 @@ export interface RightDetailPanelProps {
   onLeftGroup: (conversationId: string) => void;
   onMembersChanged: () => void;
   onDirectMessageUser: (user: { id: string; label: string }) => void;
+  onUpdateSettings?: (patch: UpdateConversationMemberSettingsInput) => Promise<void> | void;
+  onUpdateInfo?: (patch: UpdateConversationInfoInput) => Promise<boolean> | boolean;
 }
 
 export function RightDetailPanel({
@@ -64,6 +74,8 @@ export function RightDetailPanel({
   onLeftGroup,
   onMembersChanged,
   onDirectMessageUser,
+  onUpdateSettings,
+  onUpdateInfo,
 }: RightDetailPanelProps) {
   const [query, setQuery] = useState('');
   const [resolvedTask, setResolvedTask] = useState<ResolvedBusinessResource | null>(null);
@@ -97,7 +109,6 @@ export function RightDetailPanel({
     };
   }, [pane]);
 
-  // Only confirmed messages are passed here, so failed optimistic attachments never leak
   const sharedFiles = useMemo(() => {
     const map = new Map<string, { ref: FileRef; sender: string; createdAt: string }>();
     for (const msg of [...messages].reverse()) {
@@ -113,6 +124,7 @@ export function RightDetailPanel({
 
   if (!pane) return null;
 
+  const isOwner = members.some((m) => m.userId === currentUserId && m.role === 'owner');
   const title =
     pane.kind === 'members'
       ? `群成员 · ${members.length || conversation.memberCount}`
@@ -120,7 +132,11 @@ export function RightDetailPanel({
         ? '聊天记录'
         : pane.kind === 'files'
           ? '会话文件'
-          : '任务详情';
+          : pane.kind === 'settings'
+            ? '会话设置'
+            : pane.kind === 'agents'
+              ? '智能体'
+              : '任务详情';
 
   const qLower = query.trim().toLowerCase();
   const matchedMessages =
@@ -145,7 +161,7 @@ export function RightDetailPanel({
     <aside
       aria-label="会话详情"
       className={cn(
-        'msg-anim-rise flex w-[304px] shrink-0 flex-col border-l border-border bg-background text-foreground',
+        'msg-anim-rise flex w-[320px] shrink-0 flex-col border-l border-border bg-background text-foreground',
         'max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-float'
       )}
     >
@@ -168,6 +184,15 @@ export function RightDetailPanel({
           onMembersChanged={onMembersChanged}
           onDirectMessageUser={onDirectMessageUser}
         />
+      ) : pane.kind === 'settings' ? (
+        <ConversationSettingsContent
+          conversation={conversation}
+          isOwner={isOwner}
+          onUpdateSettings={(patch) => onUpdateSettings?.(patch)}
+          onUpdateInfo={(patch) => onUpdateInfo?.(patch) ?? false}
+        />
+      ) : pane.kind === 'agents' ? (
+        <AgentReservedPanelContent />
       ) : pane.kind === 'history' ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="border-b border-border p-3.5">
@@ -225,7 +250,15 @@ export function RightDetailPanel({
               <div className="space-y-1.5">
                 {matchedFiles.map((item) => {
                   const key = fileRefKey(item.ref);
-                  return <AttachmentButton key={key} file={item.ref} sender={item.sender} meta={fileMetaByKey[key]} onPreview={onPreviewFile} />;
+                  return (
+                    <AttachmentButton
+                      key={key}
+                      file={item.ref}
+                      sender={item.sender}
+                      meta={fileMetaByKey[key]}
+                      onPreview={onPreviewFile}
+                    />
+                  );
                 })}
               </div>
             )}

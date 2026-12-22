@@ -1,5 +1,6 @@
 import {
   buildBusinessResourceKey,
+  MENTION_ALL_USER_ID,
   type BusinessResourceRef,
   type ConversationKind,
   type ConversationSummary,
@@ -60,10 +61,6 @@ export function buildAvatarByUserId(
   return map;
 }
 
-/**
- * Returns a single crisp non-wrapping initial for avatars (1 CJK char or 1-2 Latin letters)
- * so small avatar stacks and badges never wrap or clip.
- */
 export function getMonogram(name: string): string {
   const clean = name.trim();
   if (!clean) return '?';
@@ -77,7 +74,6 @@ export function getMonogram(name: string): string {
   return clean.slice(0, 1).toUpperCase();
 }
 
-// Standard GB2312 pinyin-initial boundary characters (a..z without i/u/v)
 const PINYIN_BOUNDARIES: Array<[string, string]> = [
   ['a', '阿'],
   ['b', '芭'],
@@ -143,6 +139,7 @@ export function matchesPinyinQuery(text: string, rawQuery: string): boolean {
 }
 
 export function formatResourceLabel(ref: BusinessResourceRef): string {
+  if (ref.type === 'user' && ref.id === MENTION_ALL_USER_ID) return '@所有人';
   const raw = (ref.label || ref.id).trim();
   if (ref.type === 'user') return raw.startsWith('@') ? raw : `@${raw}`;
   return raw;
@@ -150,7 +147,13 @@ export function formatResourceLabel(ref: BusinessResourceRef): string {
 
 export function segmentsToPlainText(segments: readonly MessageSegment[]): string {
   return segments
-    .map((seg) => (seg.kind === 'text' ? seg.text : formatResourceLabel(seg.resource)))
+    .map((seg) => {
+      if (seg.kind === 'text') return seg.text;
+      if (seg.kind === 'code') {
+        return `\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`;
+      }
+      return formatResourceLabel(seg.resource);
+    })
     .join('');
 }
 
@@ -200,6 +203,48 @@ export function formatMessageSummary(
     return `[文件 × ${msg.attachments.length}]`;
   }
   return '[消息]';
+}
+
+export function isMessageEditable(
+  msg: Pick<
+    MessageItem,
+    'senderUserId' | 'senderKind' | 'recalledAt' | 'card' | 'createdAt'
+  > & { sendState?: string },
+  currentUserId: string | null,
+  nowMs = Date.now()
+): boolean {
+  if (!currentUserId || msg.senderUserId !== currentUserId) return false;
+  if (msg.sendState && msg.sendState !== 'sent') return false;
+  if ((msg.senderKind ?? 'user') !== 'user') return false;
+  if (msg.recalledAt || msg.card) return false;
+  const age = nowMs - new Date(msg.createdAt).getTime();
+  return Number.isFinite(age) && age <= 24 * 60 * 60 * 1000;
+}
+
+export function sortConversationsPinnedFirst(
+  list: readonly ConversationSummary[]
+): ConversationSummary[] {
+  return [...list].sort((a, b) => {
+    const aPin = a.pinnedAt ? new Date(a.pinnedAt).getTime() : 0;
+    const bPin = b.pinnedAt ? new Date(b.pinnedAt).getTime() : 0;
+    if (Boolean(aPin) !== Boolean(bPin)) return bPin ? 1 : -1;
+    if (aPin && bPin && aPin !== bPin) return bPin - aPin;
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+}
+
+export function computeEffectiveUnreadTotal(
+  conversations: readonly ConversationSummary[]
+): number {
+  let total = 0;
+  for (const conv of conversations) {
+    if (conv.archivedAt || conv.unreadCount <= 0) continue;
+    const level = conv.notifyLevel ?? 'all';
+    if (level === 'none') continue;
+    if (level === 'mentions' && !conv.hasUnreadMentionMe) continue;
+    total += conv.unreadCount;
+  }
+  return total;
 }
 
 export function getDocBadgeMeta(nameOrExt: string): { ext: string; toneClass: string } {

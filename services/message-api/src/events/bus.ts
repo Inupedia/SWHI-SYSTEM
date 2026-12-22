@@ -1,18 +1,35 @@
-import type { MessageItem } from '@swhi/system-contracts';
+import type {
+  AgentStatusEvent,
+  MessageDeltaEvent,
+  MessageItem,
+} from '@swhi/system-contracts';
 
-export interface MessageStreamEvent {
-  type:
-    | 'message.created'
-    | 'message.updated'
-    | 'message.task_linked'
-    | 'member.added'
-    | 'member.removed';
-  conversationId: string;
-  message?: MessageItem;
-  messageId?: string;
-  linkedTaskId?: string;
-  userId?: string;
-}
+export type MessageStreamEvent =
+  | {
+      type: 'message.created' | 'message.updated';
+      conversationId: string;
+      message: MessageItem;
+    }
+  | {
+      type: 'message.task_linked';
+      conversationId: string;
+      messageId: string;
+      linkedTaskId: string;
+    }
+  | {
+      type: 'conversation.updated';
+      conversationId: string;
+      title?: string;
+      announcement?: string | null;
+      announcementUpdatedAt?: string | null;
+    }
+  | {
+      type: 'member.added' | 'member.removed';
+      conversationId: string;
+      userId: string;
+    }
+  | MessageDeltaEvent
+  | AgentStatusEvent;
 
 type Listener = (event: MessageStreamEvent) => void;
 

@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
-import type { MessageItem } from '@swhi/system-contracts';
+import type {
+  AgentStatusEvent,
+  MessageDeltaEvent,
+  MessageItem,
+} from '@swhi/system-contracts';
 import { markConversationRead } from './api';
 
 export function mergeMessagesById(
@@ -12,12 +16,59 @@ export function mergeMessagesById(
   return Array.from(map.values()).sort((a, b) => a.seq - b.seq);
 }
 
+/**
+ * Applies a reserved `message.delta` streaming chunk onto an in-memory message list.
+ * Kept pure so streaming agent bubble transitions can be verified deterministically without live LLMs.
+ */
+export function applyMessageDelta(
+  existing: MessageItem[],
+  delta: MessageDeltaEvent
+): MessageItem[] {
+  const idx = existing.findIndex((m) => m.id === delta.messageId);
+  if (idx === -1) {
+    const placeholder: MessageItem = {
+      id: delta.messageId,
+      seq: delta.seq,
+      conversationId: delta.conversationId,
+      senderUserId: '00000000-0000-4000-8000-000000000000',
+      senderDisplayName: '智能体',
+      senderKind: 'agent',
+      status: delta.status,
+      body: delta.deltaText,
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+    return mergeMessagesById(existing, [placeholder]);
+  }
+  const target = existing[idx]!;
+  const updated: MessageItem = {
+    ...target,
+    body: `${target.body}${delta.deltaText}`,
+    status: delta.status,
+  };
+  const next = [...existing];
+  next[idx] = updated;
+  return next;
+}
+
+export interface ConversationUpdatedPayload {
+  conversationId: string;
+  title?: string;
+  announcement?: string | null;
+  announcementUpdatedAt?: string | null;
+}
+
 export interface MessageStreamHandlers {
   currentUserId: string | null;
   activeConvRef: React.MutableRefObject<string | null>;
   canMarkReadNow: () => boolean;
   onMessageCreated: (conversationId: string, message: MessageItem) => void;
   onMessageUpdated?: (conversationId: string, message: MessageItem) => void;
+  onMessageDelta?: (delta: MessageDeltaEvent) => void;
+  onAgentStatus?: (status: AgentStatusEvent) => void;
+  onConversationUpdated?: (payload: ConversationUpdatedPayload) => void;
   onTaskLinked: (conversationId: string, messageId: string, taskId: string) => void;
   onRefreshConversations: () => void;
   onCatchUpActive: (convId: string) => void;
@@ -92,6 +143,41 @@ export function useMessageStream(
       }
     });
 
+    // Reserved ADR-030 SSE slot: streaming agent message delta
+    es.addEventListener('message.delta', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as MessageDeltaEvent;
+        if (data.conversationId && data.messageId) {
+          handlersRef.current.onMessageDelta?.(data);
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    // Reserved ADR-030 SSE slot: agent thinking / tool-calling status
+    es.addEventListener('agent.status', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as AgentStatusEvent;
+        if (data.conversationId && data.agentId) {
+          handlersRef.current.onAgentStatus?.(data);
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('conversation.updated', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as ConversationUpdatedPayload;
+        if (data.conversationId) {
+          handlersRef.current.onConversationUpdated?.(data);
+        }
+      } catch {
+        // ignore
+      }
+    });
+
     es.addEventListener('message.task_linked', (ev) => {
       try {
         const data = JSON.parse((ev as MessageEvent<string>).data) as {
@@ -118,8 +204,6 @@ export function useMessageStream(
       h.onRefreshConversations();
     });
 
-    // ONLY evict local conversation & draft when the REMOVED user is the CURRENT user!
-    // When another member leaves, refresh the member list without disrupting the user's draft.
     es.addEventListener('member.removed', (ev) => {
       const h = handlersRef.current;
       try {

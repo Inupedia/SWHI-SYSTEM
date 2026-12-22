@@ -1,12 +1,18 @@
 import type {
   BusinessResourceRef,
   BusinessResourceSearchQuery,
+  ConversationMemberKind,
+  ConversationNotifyLevel,
   ConversationSummary,
   CreateConversationInput,
+  EditMessageInput,
   FileRef,
+  ForwardMessagesInput,
   MessageItem,
   MessageSegment,
   ResolvedBusinessResource,
+  UpdateConversationInfoInput,
+  UpdateConversationMemberSettingsInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import {
@@ -80,6 +86,46 @@ export async function createConversation(
   return res.item;
 }
 
+export async function updateConversationSettings(
+  conversationId: string,
+  input: UpdateConversationMemberSettingsInput
+): Promise<{
+  notifyLevel: ConversationNotifyLevel;
+  pinnedAt: string | null;
+  archivedAt: string | null;
+}> {
+  const res = await mapHttpError(
+    httpClient.requestJson<{
+      ok: boolean;
+      settings: {
+        notifyLevel: ConversationNotifyLevel;
+        pinnedAt: string | null;
+        archivedAt: string | null;
+      };
+    }>(`/api/v1/conversations/${encodeURIComponent(conversationId)}/settings`, {
+      method: 'PATCH',
+      body: input,
+    })
+  );
+  return res.settings;
+}
+
+export async function updateConversationInfo(
+  conversationId: string,
+  input: UpdateConversationInfoInput
+): Promise<ConversationSummary> {
+  const res = await mapHttpError(
+    httpClient.requestJson<{ item: ConversationSummary }>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+      {
+        method: 'PATCH',
+        body: input,
+      }
+    )
+  );
+  return res.item;
+}
+
 export async function listMessages(
   conversationId: string,
   cursor?: { beforeSeq?: number; afterSeq?: number; limit?: number }
@@ -115,6 +161,30 @@ export async function sendMessage(
     )
   );
   return res.item;
+}
+
+export async function editMessage(
+  messageId: string,
+  input: EditMessageInput
+): Promise<MessageItem> {
+  const res = await mapHttpError(
+    httpClient.requestJson<{ item: MessageItem }>(
+      `/api/v1/messages/${encodeURIComponent(messageId)}`,
+      { method: 'PATCH', body: input }
+    )
+  );
+  return res.item;
+}
+
+export async function forwardMessages(
+  input: ForwardMessagesInput
+): Promise<{ items: MessageItem[]; targetCount: number }> {
+  return mapHttpError(
+    httpClient.requestJson<{ items: MessageItem[]; targetCount: number }>(
+      '/api/v1/messages/forward',
+      { method: 'POST', body: input }
+    )
+  );
 }
 
 export async function markConversationRead(
@@ -161,6 +231,7 @@ export interface ConversationMemberItem {
   subtitle?: string;
   avatar?: UserAvatarSpec | null;
   role: 'owner' | 'member';
+  memberKind?: ConversationMemberKind;
   lastReadSeq: number;
   joinedAt: string;
 }

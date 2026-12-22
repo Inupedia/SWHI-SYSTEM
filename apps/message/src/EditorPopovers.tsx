@@ -1,7 +1,7 @@
 import React from 'react';
-import type { BusinessResourceRef } from '@swhi/system-contracts';
-import { cn, UserAvatar } from '@swhi/system-ui';
-import { CornerDownLeft, PanelRight, X } from '@swhi/system-ui/icons';
+import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-contracts';
+import { cn, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Bot, CornerDownLeft, PanelRight, Users, X } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
@@ -42,7 +42,7 @@ export function EditorPopovers({
   }, [mentionOpen, pickIndex, candidates]);
 
   const mentionPos = mentionOpen
-    ? computeFloatingCoords(activePopover.anchor, 304, height || 272, { preferAbove: true })
+    ? computeFloatingCoords(activePopover.anchor, 304, height || 300, { preferAbove: true })
     : null;
 
   const tokenMenuPos = editingToken
@@ -61,7 +61,7 @@ export function EditorPopovers({
           className="msg-anim-rise z-50 w-76 overflow-hidden rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl"
         >
           <div className="flex items-center justify-between px-2.5 py-1.5 text-caption text-muted-foreground">
-            <span className="font-semibold text-foreground">会话成员</span>
+            <span className="font-semibold text-foreground">提及对象</span>
             <span>↑↓ 选择 · ↵ 确认</span>
           </div>
           <div className="max-h-56 overflow-y-auto">
@@ -72,6 +72,7 @@ export function EditorPopovers({
             ) : (
               candidates.map((m, i) => {
                 const active = i === pickIndex;
+                const isAll = m.userId === MENTION_ALL_USER_ID;
                 return (
                   <button
                     key={m.userId}
@@ -83,18 +84,28 @@ export function EditorPopovers({
                     onClick={() => onChooseMember(m)}
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors',
-                      active ? 'bg-primary/12 text-primary dark:text-blue-200' : 'text-foreground hover:bg-muted/70'
+                      active
+                        ? 'bg-primary/12 text-primary dark:text-blue-200'
+                        : 'text-foreground hover:bg-muted/70'
                     )}
                   >
-                    <UserAvatar
-                      avatar={m.avatar}
-                      displayName={m.displayName}
-                      seed={m.userId || m.displayName}
-                      size="sm"
-                      toneClassName={getAvatarToneClass(m.userId)}
-                      decorative
-                    />
-                    <span className="truncate text-control font-medium">{m.displayName}</span>
+                    {isAll ? (
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200">
+                        <Users className="size-3.5" />
+                      </span>
+                    ) : (
+                      <UserAvatar
+                        avatar={m.avatar}
+                        displayName={m.displayName}
+                        seed={m.userId || m.displayName}
+                        size="sm"
+                        toneClassName={getAvatarToneClass(m.userId)}
+                        decorative
+                      />
+                    )}
+                    <span className="truncate text-control font-medium">
+                      {isAll ? '所有人' : m.displayName}
+                    </span>
                     {m.subtitle ? (
                       <span className="ml-auto truncate text-caption text-muted-foreground">
                         {m.subtitle}
@@ -105,6 +116,22 @@ export function EditorPopovers({
                 );
               })
             )}
+          </div>
+
+          <div className="mt-1 border-t border-border/70 pt-1">
+            <div
+              aria-disabled="true"
+              data-testid="reserved-agent-mention-slot"
+              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 opacity-60"
+            >
+              <span className="flex items-center gap-2 text-supporting text-muted-foreground">
+                <span className="flex size-6 items-center justify-center rounded-full bg-muted">
+                  <Bot className="size-3.5" />
+                </span>
+                <span>@智能体</span>
+              </span>
+              <ToneBadge tone="neutral">即将开放</ToneBadge>
+            </div>
           </div>
         </div>
       ) : null}
@@ -119,7 +146,7 @@ export function EditorPopovers({
           <div className="truncate px-2.5 py-1.5 text-supporting font-semibold text-foreground">
             {formatResourceLabel(editingToken.resource)}
           </div>
-          {onInspectResource ? (
+          {onInspectResource && editingToken.resource.id !== MENTION_ALL_USER_ID ? (
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}

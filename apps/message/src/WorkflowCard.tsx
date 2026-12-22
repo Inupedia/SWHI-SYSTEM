@@ -3,23 +3,28 @@ import type { FileRef, MessageCard, MessageCardAction } from '@swhi/system-contr
 import { Button, ToneBadge } from '@swhi/system-ui';
 import {
   ArrowUpRight,
+  Bot,
   CheckSquare,
   Eye,
   FolderKanban,
   FolderOpen,
   PackageCheck,
   Send,
+  ShieldAlert,
+  Terminal,
 } from '@swhi/system-ui/icons';
 
 const KIND_META: Record<
   MessageCard['kind'],
-  { label: string; Icon: React.ComponentType<{ className?: string }> }
+  { label: string; Icon: React.ComponentType<{ className?: string }>; agentSlot?: boolean }
 > = {
   project_created: { label: '项目启动', Icon: FolderKanban },
   task_assigned: { label: '设计派工', Icon: CheckSquare },
   review_updated: { label: '三审校审', Icon: CheckSquare },
   handoff_updated: { label: '跨专业提资', Icon: Send },
   delivery_archived: { label: '交付归档', Icon: PackageCheck },
+  tool_call: { label: '智能体工具调用', Icon: Terminal, agentSlot: true },
+  approval_request: { label: '智能体操作审批', Icon: ShieldAlert, agentSlot: true },
 };
 
 export interface WorkflowCardProps {
@@ -35,10 +40,11 @@ export function WorkflowCard({
   onPreviewFile,
   onRevealFile,
 }: WorkflowCardProps) {
-  const { label: kindLabel, Icon } = KIND_META[card.kind] ?? KIND_META.task_assigned;
-  const tone = card.statusTone ?? 'neutral';
+  const { label: kindLabel, Icon, agentSlot } = KIND_META[card.kind] ?? KIND_META.task_assigned;
+  const tone = card.statusTone ?? (card.kind === 'approval_request' ? 'warning' : 'neutral');
 
   const handleAction = (action: MessageCardAction) => {
+    if (action.kind === 'agent_callback') return;
     if (action.kind === 'open_app' && action.appId) {
       onOpenApp(action.appId, action.route);
       return;
@@ -61,6 +67,7 @@ export function WorkflowCard({
         <span className="inline-flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
           <Icon className="size-3.5 text-primary" />
           <span>{kindLabel}</span>
+          {agentSlot ? <ToneBadge tone="brand">智能体</ToneBadge> : null}
         </span>
         {card.statusLabel ? <ToneBadge tone={tone}>{card.statusLabel}</ToneBadge> : null}
       </div>
@@ -77,32 +84,41 @@ export function WorkflowCard({
           {card.fields.map((f, idx) => (
             <div key={`${f.label}-${idx}`} className="flex items-start justify-between gap-3">
               <dt className="shrink-0 text-muted-foreground">{f.label}</dt>
-              <dd className="text-right font-medium text-foreground">{f.value}</dd>
+              <dd className="text-right font-medium text-foreground [overflow-wrap:anywhere]">
+                {f.value}
+              </dd>
             </div>
           ))}
         </dl>
       ) : null}
 
       {card.actions && card.actions.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/70 pt-2.5">
-          {card.actions.map((action) => (
-            <Button
-              key={action.id}
-              type="button"
-              size="xs"
-              variant={action.primary ? 'default' : 'outline'}
-              onClick={() => handleAction(action)}
-            >
-              {action.kind === 'preview_file' ? (
-                <Eye className="mr-1 size-3.5" />
-              ) : action.kind === 'reveal_file' ? (
-                <FolderOpen className="mr-1 size-3.5" />
-              ) : (
-                <ArrowUpRight className="mr-1 size-3.5" />
-              )}
-              {action.label}
-            </Button>
-          ))}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2.5">
+          {card.actions.map((action) => {
+            const isReservedCallback = action.kind === 'agent_callback';
+            return (
+              <Button
+                key={action.id}
+                type="button"
+                size="xs"
+                variant={action.primary ? 'default' : 'outline'}
+                disabled={isReservedCallback}
+                title={isReservedCallback ? '智能体回调通道即将开放' : undefined}
+                onClick={() => handleAction(action)}
+              >
+                {isReservedCallback ? (
+                  <Bot className="mr-1 size-3.5" />
+                ) : action.kind === 'preview_file' ? (
+                  <Eye className="mr-1 size-3.5" />
+                ) : action.kind === 'reveal_file' ? (
+                  <FolderOpen className="mr-1 size-3.5" />
+                ) : (
+                  <ArrowUpRight className="mr-1 size-3.5" />
+                )}
+                {action.label}
+              </Button>
+            );
+          })}
         </div>
       ) : null}
     </div>
