@@ -334,11 +334,11 @@ function Peek({ mode, gazeX, gazeY, reduceMotion: still, spot }: ThemeAuthPeekPr
   return (
     <svg
       viewBox={spot ? '-5 0 130 98' : '-5 0 130 109'}
-      width="100%"
-      height="100%"
+      width={spot ? 118 : 148}
+      height={spot ? 88 : 124}
       preserveAspectRatio="xMidYMax meet"
       aria-hidden="true"
-      style={{ overflow: 'visible', pointerEvents: 'none' }}
+      style={{ overflow: 'visible', pointerEvents: 'none', display: 'block' }}
     >
       <Paint id={id} />
       <g transform={mode === 'confused' ? 'rotate(-10 60 70)' : undefined}>

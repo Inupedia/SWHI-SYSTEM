@@ -118,7 +118,7 @@ export const ThemeSpotlightChrome: React.FC<ThemeSpotlightChromeProps> = ({
         aria-hidden="true"
         data-slot="theme-spotlight-peek"
         data-theme-skin={pack.id}
-        className="pointer-events-none absolute -top-12 left-1/2 z-20 -translate-x-1/2"
+        className="pointer-events-none absolute -top-16 left-1/2 z-20 -translate-x-1/2"
       >
         <Peek gazeX={gazeX} gazeY={gazeY} mood={mood} reduceMotion={reduceMotion} />
       </div>
