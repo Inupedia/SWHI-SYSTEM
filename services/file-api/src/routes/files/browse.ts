@@ -180,7 +180,20 @@ export function registerNodeBrowseRoutes(
       }
 
       const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
-      const params: unknown[] = [location.id, session.user.id, login, actorRoles];
+      const params: unknown[] = [location.id, session.user.id];
+      let loginParam = '' as string;
+      const ensureLoginParam = (): string => {
+        if (!loginParam) {
+          params.push(login);
+          loginParam = `$${params.length}`;
+        }
+        return loginParam;
+      };
+      const bindListLoginParam = (targetParams: unknown[]): string => {
+        if (loginParam) return loginParam;
+        targetParams.push(login);
+        return `$${targetParams.length}`;
+      };
       const conditions: string[] = [
         `n.location_id = $1`,
         `n.status IN ('active', 'missing')`,
@@ -192,6 +205,9 @@ export function registerNodeBrowseRoutes(
       // Hide isolated subfolders (`acl_inherit = false`, such as another department or isolated project root)
       // unless the caller is space admin, explicit ACL grantee, or ancestor department lead!
       if (location.category !== 'personal' && permission !== 'admin') {
+        const aclLoginParam = ensureLoginParam();
+        params.push(actorRoles);
+        const aclRolesParam = `$${params.length}`;
         conditions.push(`(
           n.acl_inherit = true
           OR EXISTS (
@@ -202,8 +218,8 @@ export function registerNodeBrowseRoutes(
               AND ${nodeAclMatchSql({
                 alias: 'a',
                 userIdParam: '$2',
-                loginParam: '$3',
-                rolesParam: '$4',
+                loginParam: aclLoginParam,
+                rolesParam: aclRolesParam,
               })}
           )
           OR (l.category = 'department' AND EXISTS (
@@ -220,7 +236,7 @@ export function registerNodeBrowseRoutes(
       if (q.foldersOnly) conditions.push("n.kind = 'folder' AND n.status = 'active'");
 
       if (location.category === 'personal') {
-        conditions.push(personalOwnerMatchSql('n', '$2', '$3'));
+        conditions.push(personalOwnerMatchSql('n', '$2', ensureLoginParam()));
       }
 
       if (searchPattern) {
@@ -286,13 +302,15 @@ export function registerNodeBrowseRoutes(
         }
         const keysetFiltered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
           WHERE ${keysetConditions.join(' AND ')}`;
-        const limitIdx = keysetParams.length + 1;
-        const listParams = [...keysetParams, effectiveLimit + 1];
+        const listParams = [...keysetParams];
+        const listLoginParam = bindListLoginParam(listParams);
+        listParams.push(effectiveLimit + 1);
+        const limitIdx = listParams.length;
         const rows = await pool.query<RawNodeRow>(
           `SELECT n.*,
                   to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
-                  ${nodeAuthorityColumns('$2', '$3')},
-                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', '$3')} AND f.node_id = n.id) AS is_favorite
+                  ${nodeAuthorityColumns('$2', listLoginParam)},
+                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', listLoginParam)} AND f.node_id = n.id) AS is_favorite
            ${keysetFiltered}
            ORDER BY ${orderSql}, n.id ASC
            LIMIT $${limitIdx}`,
@@ -318,14 +336,16 @@ export function registerNodeBrowseRoutes(
       const total = Number(countRes.rows[0]?.total ?? 0);
       const position = await resolveListingPage(pool, q, filtered, orderSql, params);
       const offset = (position.page - 1) * q.pageSize;
-      const limitIdx = params.length + 1;
-      const offsetIdx = params.length + 2;
-      const listParams = [...params, q.pageSize + 1, offset];
+      const listParams = [...params];
+      const listLoginParam = bindListLoginParam(listParams);
+      listParams.push(q.pageSize + 1, offset);
+      const limitIdx = listParams.length - 1;
+      const offsetIdx = listParams.length;
       const rows = await pool.query<RawNodeRow>(
         `SELECT n.*,
                  to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
-                 ${nodeAuthorityColumns('$2', '$3')},
-                 EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', '$3')} AND f.node_id = n.id) AS is_favorite
+                 ${nodeAuthorityColumns('$2', listLoginParam)},
+                 EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', listLoginParam)} AND f.node_id = n.id) AS is_favorite
          ${filtered}
          ORDER BY ${orderSql}, n.id ASC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
