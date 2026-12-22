@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { BadgeCheck, Maximize2, Minus, X } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 export type WindowResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
@@ -22,14 +23,14 @@ export interface WindowControlsProps {
 }
 
 const RESIZE_HANDLES: Array<{ dir: WindowResizeDirection; className: string }> = [
-  { dir: 'n', className: 'absolute left-2 right-2 top-0 z-30 h-1.5 cursor-ns-resize' },
-  { dir: 's', className: 'absolute bottom-0 left-2 right-2 z-30 h-1.5 cursor-ns-resize' },
-  { dir: 'w', className: 'absolute bottom-2 left-0 top-2 z-30 w-1.5 cursor-ew-resize' },
-  { dir: 'e', className: 'absolute bottom-2 right-0 top-2 z-30 w-1.5 cursor-ew-resize' },
-  { dir: 'nw', className: 'absolute left-0 top-0 z-40 h-3 w-3 cursor-nwse-resize' },
-  { dir: 'ne', className: 'absolute right-0 top-0 z-40 h-3 w-3 cursor-nesw-resize' },
-  { dir: 'sw', className: 'absolute bottom-0 left-0 z-40 h-3 w-3 cursor-nesw-resize' },
-  { dir: 'se', className: 'absolute bottom-0 right-0 z-40 h-3 w-3 cursor-nwse-resize' },
+  { dir: 'n', className: 'absolute -top-1.5 left-2 right-2 z-30 h-2 cursor-ns-resize' },
+  { dir: 's', className: 'absolute -bottom-1.5 left-2 right-2 z-30 h-2 cursor-ns-resize' },
+  { dir: 'w', className: 'absolute bottom-2 -left-1.5 top-2 z-30 w-2 cursor-ew-resize' },
+  { dir: 'e', className: 'absolute bottom-2 -right-1.5 top-2 z-30 w-2 cursor-ew-resize' },
+  { dir: 'nw', className: 'absolute -left-1.5 -top-1.5 z-40 h-3.5 w-3.5 cursor-nwse-resize' },
+  { dir: 'ne', className: 'absolute -right-1.5 -top-1.5 z-40 h-3.5 w-3.5 cursor-nesw-resize' },
+  { dir: 'sw', className: 'absolute -bottom-1.5 -left-1.5 z-40 h-3.5 w-3.5 cursor-nesw-resize' },
+  { dir: 'se', className: 'absolute -bottom-1.5 -right-1.5 z-40 h-3.5 w-3.5 cursor-nwse-resize' },
 ];
 
 function TrafficButton({
@@ -172,16 +173,20 @@ export function WindowTitlebar({
           {trailing}
         </div>
       ) : official ? (
-        <span
-          data-testid={officialTestId}
-          title="InupediaOS · SWHI 官方应用"
-          onPointerDown={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          className="z-10 inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-caption font-medium leading-none text-primary"
-        >
-          <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
-          <span>官方</span>
-        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              data-testid={officialTestId}
+              onPointerDown={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              className="z-10 inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-caption font-medium leading-none text-primary"
+            >
+              <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
+              <span>官方</span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>InupediaOS · SWHI 官方应用</TooltipContent>
+        </Tooltip>
       ) : (
         <div className="w-[5.75rem]" aria-hidden="true" />
       )}

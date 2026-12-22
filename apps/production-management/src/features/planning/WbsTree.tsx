@@ -7,14 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  IconButton,
-  Input,
-  Progress,
-  ScrollArea,
-  ToneBadge,
-  cn,
-  motionTransitions,
-  useEffectiveReduceMotion,
+  IconButton, Input, MiddleTruncate, Progress, ScrollArea, ToneBadge, cn, motionTransitions, useEffectiveReduceMotion,
 } from '@swhi/system-ui'
 import { Empty, onTableViewportKeyDown } from '@swhi/system-ui/patterns'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -296,7 +289,7 @@ export function WbsTree({
             size="xs"
             className="text-muted-foreground"
             aria-label="展开全部"
-            title="展开全部"
+            tooltip="展开全部"
             onClick={() => onExpandedChange(new Set(nodes.filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0).map((node) => node.id)))}
           >
             <ChevronRight size={14} className="rotate-90" aria-hidden="true" />
@@ -307,7 +300,7 @@ export function WbsTree({
             size="xs"
             className="text-muted-foreground"
             aria-label="折叠全部"
-            title="折叠全部"
+            tooltip="折叠全部"
             onClick={() => onExpandedChange(new Set())}
           >
             <ChevronRight size={14} className="-rotate-90" aria-hidden="true" />
@@ -391,8 +384,7 @@ export function WbsTree({
                       type="button"
                       data-ui-surface="custom-trigger"
                       className="grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/50 hover:bg-muted hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-35"
-                      aria-label={`拖动 ${node.name}`}
-                      title={rowEditable ? '拖动调整层级或顺序' : '无权调整此目录'}
+                      aria-label={rowEditable ? `拖动 ${node.name}（调整层级或顺序）` : `无权调整 ${node.name}`}
                       disabled={!rowEditable}
                       {...item.getDragHandleProps()}
                       onClick={(event) => event.stopPropagation()}
@@ -449,12 +441,11 @@ export function WbsTree({
                           <button
                             type="button"
                             data-ui-surface="custom-trigger"
-                            className="min-w-0 truncate text-left text-control font-medium text-foreground hover:text-primary"
+                            className="min-w-0 text-left text-control font-medium text-foreground hover:text-primary"
                             onClick={(event) => { event.stopPropagation(); onSelect(node.id); item.select() }}
                             onDoubleClick={(event) => { event.stopPropagation(); startRename(node) }}
-                            title={node.name}
                           >
-                            {node.name}
+                            <MiddleTruncate text={node.name} />
                           </button>
                         )}
                         {node.isMilestone ? (

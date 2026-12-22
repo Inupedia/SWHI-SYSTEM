@@ -22,7 +22,6 @@ export const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability
   'window.setTitle': 'window:title',
   'window.requestClose': 'window:control',
   'window.minimize': 'window:control',
-  'window.focus': 'window:control',
   'window.setDirty': 'window:control',
   'theme.get': 'theme:read',
   'notification.create': 'notification:create',

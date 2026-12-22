@@ -5,18 +5,15 @@ import type {
   FileRef,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Checkbox, cn, IconButton, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Button, Checkbox, cn, IconButton, ToneBadge, UserAvatar } from '@swhi/system-ui';
 import {
   AlertCircle,
   Bot,
   Check,
   CheckSquare,
   Clock,
-  Ellipsis,
   Forward,
   Pencil,
-  Reply,
-  ThumbsUp,
   Trash2,
 } from '@swhi/system-ui/icons';
 import {
@@ -26,9 +23,11 @@ import {
   getAvatarToneClass,
 } from './chat-format';
 import { MessageSegmentsRenderer } from './MessageMarkdownContent';
+import { MessageRowActions } from './MessageRowActions';
 import type { DisplayMessageItem } from './MessageTimeline';
-import { toAnchorBox, type AnchorBox } from './popover-types';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { UserProfileHoverCard } from './UserProfileHoverCard';
+import type { UserProfileLookupItem } from './user-profile-meta';
 import { WorkflowCard } from './WorkflowCard';
 
 export interface MessageBubbleRowProps {
@@ -37,6 +36,7 @@ export interface MessageBubbleRowProps {
   grouped: boolean;
   currentUserId: string | null;
   senderAvatar?: UserAvatarSpec | null;
+  membersById?: Record<string, UserProfileLookupItem>;
   flashed: boolean;
   selectionMode?: boolean;
   selected?: boolean;
@@ -44,19 +44,24 @@ export interface MessageBubbleRowProps {
   fileMetaByKey: Record<string, FileCardMeta>;
   reactions?: Record<string, number>;
   onToggleReaction: (messageId: string, emoji: string) => void;
-  onOpenMenu: (msgId: string, anchor: AnchorBox) => void;
-  onOpenContact: (user: { id: string; label: string }, anchor: AnchorBox) => void;
   onJumpToMessage: (messageId: string) => void;
-  onResourceClick: (ref: BusinessResourceRef, anchor: AnchorBox) => void;
+  onResourceClick: (ref: BusinessResourceRef) => void;
   onReply: (msg: DisplayMessageItem) => void;
+  onCopyMessage?: (msg: DisplayMessageItem) => void;
+  onEditMessage?: (msg: DisplayMessageItem) => void;
   onForward?: (msg: DisplayMessageItem) => void;
+  onEnterSelectionMode?: (initialMsgId: string) => void;
+  onConvertToTask: (msg: DisplayMessageItem) => void;
   onOpenTask: (taskId: string, sourceMessageId?: string) => void;
+  onRecallMessage?: (msg: DisplayMessageItem) => void;
   onPreviewFile: (ref: FileRef) => void;
   onRevealFile?: (ref: FileRef) => void;
   onOpenApp?: (appId: string, route?: string) => void;
   onRetrySend: (msg: DisplayMessageItem) => void;
   onEditFailed: (msg: DisplayMessageItem) => void;
   onDiscardFailed: (msg: DisplayMessageItem) => void;
+  onDirectMessageUser: (user: { id: string; label: string }) => void;
+  onMentionUser: (user: { id: string; label: string }) => void;
 }
 
 export function MessageBubbleRow({
@@ -65,6 +70,7 @@ export function MessageBubbleRow({
   grouped,
   currentUserId,
   senderAvatar,
+  membersById,
   flashed,
   selectionMode = false,
   selected = false,
@@ -72,24 +78,31 @@ export function MessageBubbleRow({
   fileMetaByKey,
   reactions,
   onToggleReaction,
-  onOpenMenu,
-  onOpenContact,
   onJumpToMessage,
   onResourceClick,
   onReply,
+  onCopyMessage,
+  onEditMessage,
   onForward,
+  onEnterSelectionMode,
+  onConvertToTask,
   onOpenTask,
+  onRecallMessage,
   onPreviewFile,
   onRevealFile,
   onOpenApp,
   onRetrySend,
   onEditFailed,
   onDiscardFailed,
+  onDirectMessageUser,
+  onMentionUser,
 }: MessageBubbleRowProps) {
   const isAgent = msg.senderKind === 'agent';
   const isStreaming = msg.status === 'streaming';
   const isRecalled = Boolean(msg.recalledAt);
   const isSelf = !isAgent && Boolean(currentUserId && msg.senderUserId === currentUserId);
+  const senderProfile = membersById?.[msg.senderUserId];
+  const resolvedAvatar = senderAvatar ?? senderProfile?.avatar;
   const hasSegments = Array.isArray(msg.segments) && msg.segments.length > 0;
   const hasBubbleContent =
     hasSegments ||
@@ -120,8 +133,8 @@ export function MessageBubbleRow({
           : undefined
       }
       className={cn(
-        'group relative flex items-start gap-3 rounded-xl px-1',
-        grouped ? 'py-0.5' : 'pt-3 pb-0.5',
+        'group relative flex items-start gap-3 rounded-lg px-1',
+        grouped ? 'py-1' : 'pt-3 pb-0.5',
         isSelf ? 'flex-row-reverse' : 'flex-row',
         canSelectForForward && 'cursor-pointer hover:bg-muted/40',
         selected && 'bg-primary/8',
@@ -157,31 +170,42 @@ export function MessageBubbleRow({
           <Bot className="size-4" />
         </div>
       ) : (
-        <button
-          type="button"
-          aria-label={msg.senderDisplayName}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenContact(
-              { id: msg.senderUserId, label: msg.senderDisplayName },
-              toAnchorBox(e.currentTarget.getBoundingClientRect())
-            );
-          }}
-          className="mt-0.5 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        <UserProfileHoverCard
+          userId={msg.senderUserId}
+          displayName={msg.senderDisplayName}
+          avatar={resolvedAvatar}
+          subtitle={senderProfile?.subtitle}
+          departmentName={senderProfile?.departmentName}
+          departmentPath={senderProfile?.departmentPath}
+          username={senderProfile?.username}
+          role={senderProfile?.role}
+          isCurrentUser={isSelf}
+          side={isSelf ? 'left' : 'right'}
+          align="start"
+          onDirectMessage={onDirectMessageUser}
+          onMention={onMentionUser}
         >
-          <UserAvatar
-            avatar={senderAvatar}
-            displayName={msg.senderDisplayName}
-            seed={msg.senderUserId || msg.senderDisplayName}
-            size="lg"
-            toneClassName={
-              isSelf
-                ? 'bg-primary/15 text-primary dark:text-blue-200'
-                : getAvatarToneClass(msg.senderUserId || msg.senderDisplayName)
-            }
-            decorative
-          />
-        </button>
+          <button
+            type="button"
+            data-ui-surface="custom-trigger"
+            aria-label={msg.senderDisplayName}
+            onClick={(e) => e.stopPropagation()}
+            className="mt-0.5 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <UserAvatar
+              avatar={resolvedAvatar}
+              displayName={msg.senderDisplayName}
+              seed={msg.senderUserId || msg.senderDisplayName}
+              size="lg"
+              toneClassName={
+                isSelf
+                  ? 'bg-primary/15 text-primary dark:text-blue-200'
+                  : getAvatarToneClass(msg.senderUserId || msg.senderDisplayName)
+              }
+              decorative
+            />
+          </button>
+        </UserProfileHoverCard>
       )}
 
       <div
@@ -197,9 +221,36 @@ export function MessageBubbleRow({
               isSelf ? 'flex-row-reverse text-muted-foreground' : 'text-foreground'
             )}
           >
-            <span className="text-supporting font-medium">
-              {isSelf ? '我' : msg.senderDisplayName}
-            </span>
+            {isSelf || isAgent ? (
+              <span className="text-supporting font-medium">
+                {isSelf ? '我' : msg.senderDisplayName}
+              </span>
+            ) : (
+              <UserProfileHoverCard
+                userId={msg.senderUserId}
+                displayName={msg.senderDisplayName}
+                avatar={resolvedAvatar}
+                subtitle={senderProfile?.subtitle}
+                departmentName={senderProfile?.departmentName}
+                departmentPath={senderProfile?.departmentPath}
+                username={senderProfile?.username}
+                role={senderProfile?.role}
+                isCurrentUser={false}
+                side="top"
+                align="start"
+                onDirectMessage={onDirectMessageUser}
+                onMention={onMentionUser}
+              >
+                <button
+                  type="button"
+                  data-ui-surface="custom-trigger"
+                  onClick={(e) => e.stopPropagation()}
+                  className="rounded-xs text-supporting font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {msg.senderDisplayName}
+                </button>
+              </UserProfileHoverCard>
+            )}
             {isAgent ? <ToneBadge tone="brand">智能体</ToneBadge> : null}
             <time className="text-caption text-muted-foreground tabular">
               {formatMessageClock(msg.createdAt)}
@@ -219,32 +270,33 @@ export function MessageBubbleRow({
             className={cn(
               'max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] px-3.5 py-2.5 text-body leading-relaxed',
               isRecalled
-                ? 'rounded-2xl bg-muted/45 italic text-muted-foreground'
+                ? 'rounded-lg bg-muted/45 italic text-muted-foreground'
                 : isSelf
                   ? grouped
-                    ? 'rounded-[16px_12px_16px_16px] bg-primary/12 text-foreground dark:bg-primary/24'
-                    : 'rounded-[16px_5px_16px_16px] bg-primary/12 text-foreground dark:bg-primary/24'
+                    ? 'msg-bubble-self-grouped bg-primary/12 text-foreground dark:bg-primary/24'
+                    : 'msg-bubble-self bg-primary/12 text-foreground dark:bg-primary/24'
                   : grouped
-                    ? 'rounded-[12px_16px_16px_16px] bg-muted/80 text-foreground'
-                    : 'rounded-[5px_16px_16px_16px] bg-muted/80 text-foreground'
+                    ? 'msg-bubble-peer-grouped bg-muted/80 text-foreground'
+                    : 'msg-bubble-peer bg-muted/80 text-foreground'
             )}
           >
             {msg.forwardedFrom && !isRecalled ? (
-              <div className="mb-1.5 flex items-center gap-1 border-b border-border/60 pb-1 text-caption text-muted-foreground">
+              <div className="mb-1.5 flex min-w-0 items-center gap-1 border-b border-border/60 pb-1 text-caption text-muted-foreground">
                 <Forward className="size-3 shrink-0" />
-                <span className="truncate">
-                  转发自{' '}
-                  {msg.forwardedFrom.conversationTitle
-                    ? `${msg.forwardedFrom.conversationTitle} · `
-                    : ''}
-                  {msg.forwardedFrom.senderDisplayName}
+                <span className="min-w-0 truncate">
+                  {'转发自 '}
+                  {msg.forwardedFrom.conversationTitle || msg.forwardedFrom.senderDisplayName}
                 </span>
+                {msg.forwardedFrom.conversationTitle ? (
+                  <span className="shrink-0">{` · ${msg.forwardedFrom.senderDisplayName}`}</span>
+                ) : null}
               </div>
             ) : null}
 
             {quoted && !isRecalled ? (
               <button
                 type="button"
+                data-ui-surface="custom-trigger"
                 onClick={(e) => {
                   e.stopPropagation();
                   onJumpToMessage(quoted.id);
@@ -264,9 +316,10 @@ export function MessageBubbleRow({
                 mentions={msg.mentions}
                 currentUserId={currentUserId}
                 isSelf={isSelf}
-                onResourceClick={(r, el) =>
-                  onResourceClick(r, toAnchorBox(el.getBoundingClientRect()))
-                }
+                membersById={membersById}
+                onDirectMessageUser={onDirectMessageUser}
+                onMentionUser={onMentionUser}
+                onResourceClick={(r) => onResourceClick(r)}
               />
             )}
 
@@ -306,17 +359,19 @@ export function MessageBubbleRow({
         ) : null}
 
         {msg.linkedTaskId ? (
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="outline"
             onClick={(e) => {
               e.stopPropagation();
               onOpenTask(msg.linkedTaskId!, msg.id);
             }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/70 px-3 py-1 text-caption font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            className="rounded-full bg-muted/70 text-caption"
           >
-            <CheckSquare className="size-3.5 text-violet-600 dark:text-violet-300" />
+            <CheckSquare className="mr-1.5 size-3.5 text-primary" />
             <span>已转任务 · 查看任务</span>
-          </button>
+          </Button>
         ) : null}
 
         {reactionEntries.length > 0 && !isRecalled ? (
@@ -325,6 +380,7 @@ export function MessageBubbleRow({
               <button
                 key={emoji}
                 type="button"
+                data-ui-surface="custom-trigger"
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleReaction(msg.id, emoji);
@@ -351,29 +407,36 @@ export function MessageBubbleRow({
                   <AlertCircle className="size-3.5" />
                   <span>{msg.sendError || '发送失败'}</span>
                 </span>
-                <button
+                <Button
                   type="button"
+                  size="xs"
+                  variant="ghost"
                   onClick={() => onRetrySend(msg)}
-                  className="font-medium text-primary dark:text-blue-200 hover:underline"
+                  className="text-primary dark:text-blue-200"
                 >
                   重试
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  size="xs"
+                  variant="ghost"
                   onClick={() => onEditFailed(msg)}
-                  className="inline-flex items-center gap-0.5 font-medium text-foreground hover:text-primary hover:underline"
+                  className="gap-1 text-foreground"
                 >
                   <Pencil className="size-3" />
                   编辑修改
-                </button>
-                <button
+                </Button>
+                <IconButton
                   type="button"
-                  onClick={() => onDiscardFailed(msg)}
-                  className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-destructive"
+                  size="xs"
+                  variant="ghost"
+                  tooltip="删除失败消息"
                   aria-label="删除失败消息"
+                  onClick={() => onDiscardFailed(msg)}
+                  className="ml-1 text-muted-foreground hover:text-destructive"
                 >
-                  <Trash2 className="size-3" />
-                </button>
+                  <Trash2 className="size-3.5" />
+                </IconButton>
               </>
             ) : msg.sendState === 'sending' ? (
               <>
@@ -390,64 +453,21 @@ export function MessageBubbleRow({
         ) : null}
 
         {!selectionMode && !isRecalled && (!msg.sendState || msg.sendState === 'sent') ? (
-          <div
-            className={cn(
-              'absolute bottom-full -mb-1 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-popover/95 p-0.5 shadow-soft backdrop-blur-md transition-opacity',
-              'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
-              isSelf ? 'left-0' : 'right-0'
-            )}
-          >
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label="点赞"
-              title="点赞 👍"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleReaction(msg.id, '👍');
-              }}
-            >
-              <ThumbsUp className="size-3.5" />
-            </IconButton>
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label="回复"
-              title="回复"
-              onClick={(e) => {
-                e.stopPropagation();
-                onReply(msg);
-              }}
-            >
-              <Reply className="size-3.5" />
-            </IconButton>
-            {onForward ? (
-              <IconButton
-                size="xs"
-                variant="ghost"
-                aria-label="转发"
-                title="转发"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onForward(msg);
-                }}
-              >
-                <Forward className="size-3.5" />
-              </IconButton>
-            ) : null}
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label="更多消息操作"
-              title="更多消息操作"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenMenu(msg.id, toAnchorBox(e.currentTarget.getBoundingClientRect()));
-              }}
-            >
-              <Ellipsis className="size-3.5" />
-            </IconButton>
-          </div>
+          <MessageRowActions
+            msg={msg}
+            isSelf={isSelf}
+            grouped={grouped}
+            currentUserId={currentUserId}
+            onToggleReaction={onToggleReaction}
+            onReply={onReply}
+            onCopyMessage={onCopyMessage}
+            onEditMessage={onEditMessage}
+            onForwardMessage={onForward}
+            onEnterSelectionMode={onEnterSelectionMode}
+            onConvertToTask={onConvertToTask}
+            onOpenTask={onOpenTask}
+            onRecallMessage={onRecallMessage}
+          />
         ) : null}
       </div>
     </article>

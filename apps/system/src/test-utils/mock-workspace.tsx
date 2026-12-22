@@ -130,6 +130,7 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     refreshNotifications: async () => {},
     markAllNotificationsRead: async () => {},
     markNotificationRead: async () => {},
+    dismissNotification: async () => {},
     createNotification: async () => {},
     openDeepLink: () => {},
     lock: async () => {},

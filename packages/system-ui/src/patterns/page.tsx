@@ -535,7 +535,7 @@ export function ToolbarOverflowMenu({
           variant={variant}
           data-toolbar-overflow-trigger=""
           aria-label={label}
-          title={label}
+          tooltip={label}
           className={cn('shrink-0', triggerClassName)}
         >
           <MoreHorizontal size={16} aria-hidden="true" />
@@ -560,7 +560,7 @@ export type ContentSurfaceVariant = 'card' | 'plain' | 'split';
 
 export interface ContentSurfaceProps extends React.HTMLAttributes<HTMLElement> {
   /**
-   * - `'card'` (default): structured bordered surface (`rounded-2xl border border-border/85 bg-card shadow-soft overflow-hidden`).
+   * - `'card'` (default): structured bordered surface (`rounded-lg border border-border/85 bg-card shadow-soft overflow-hidden`).
    * - `'plain'`: frameless content container for multi-card grids, workshops, or bento layouts.
    * - `'split'`: structured multi-pane split container with crisp border, divider, and scroll bounds.
    */
@@ -579,10 +579,10 @@ export const ContentSurface = React.forwardRef<HTMLElement, ContentSurfaceProps>
         className={cn(
           'flex min-h-0 min-w-0 flex-1',
           variant === 'card' &&
-            'flex-col overflow-hidden rounded-2xl border border-border/85 bg-card shadow-soft',
+            'flex-col overflow-hidden rounded-lg border border-border/85 bg-card shadow-soft',
           variant === 'plain' && 'flex-col gap-4',
           variant === 'split' &&
-            'overflow-hidden rounded-2xl border border-border/85 bg-card shadow-soft divide-x divide-border/80 max-lg:flex-col max-lg:divide-x-0 max-lg:divide-y',
+            'overflow-hidden rounded-lg border border-border/85 bg-card shadow-soft divide-x divide-border/80 max-lg:flex-col max-lg:divide-x-0 max-lg:divide-y',
           className
         )}
         {...props}

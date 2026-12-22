@@ -52,7 +52,14 @@ export function registerMemberRoutes(
 
       const userMeta = new Map<
         string,
-        { displayName: string; subtitle?: string; avatar?: UserAvatarSpec | null }
+        {
+          displayName: string;
+          subtitle?: string;
+          departmentName?: string | null;
+          departmentPath?: string | null;
+          username?: string | null;
+          avatar?: UserAvatarSpec | null;
+        }
       >();
       if (rows.length > 0 && platformClient.resolveCollaborationResources) {
         try {
@@ -68,9 +75,18 @@ export function registerMemberRoutes(
           for (const item of resolved) {
             if (item.status === 'available' && item.title) {
               const avatar = parseUserAvatarSpec(item.metadata?.avatar);
+              const departmentName =
+                typeof item.metadata?.departmentName === 'string' ? item.metadata.departmentName : null;
+              const departmentPath =
+                typeof item.metadata?.departmentPath === 'string' ? item.metadata.departmentPath : null;
+              const username =
+                typeof item.metadata?.username === 'string' ? item.metadata.username : null;
               userMeta.set(item.ref.id, {
                 displayName: item.title,
                 subtitle: item.subtitle,
+                departmentName,
+                departmentPath,
+                username,
                 ...(avatar ? { avatar } : {}),
               });
             }
@@ -87,6 +103,9 @@ export function registerMemberRoutes(
             userId: r.user_id,
             displayName: meta?.displayName ?? (r.user_id === session.userId ? session.displayName : `成员 ${r.user_id.slice(0, 6)}`),
             subtitle: meta?.subtitle,
+            ...(meta?.departmentName !== undefined ? { departmentName: meta.departmentName } : {}),
+            ...(meta?.departmentPath !== undefined ? { departmentPath: meta.departmentPath } : {}),
+            ...(meta?.username !== undefined ? { username: meta.username } : {}),
             ...(meta?.avatar ? { avatar: meta.avatar } : {}),
             role: r.role,
             memberKind: r.member_kind ?? 'user',

@@ -5,6 +5,7 @@ import { cn } from '../lib/cn.js';
 import { motionTransitions } from '../motion/tokens.js';
 import { useControlSize, type ControlSize } from '../ui/control-size.js';
 import { nextRadioIndex } from '../ui/radio-group.js';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.js';
 
 export const segmentedControlVariants = cva(
   'items-center gap-0.5 border border-border/80 bg-foreground/[0.055] shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.08] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]',
@@ -100,7 +101,7 @@ export function SegmentedControl<T extends string>({
       {options.map((opt, index) => {
         const active = opt.value === value;
         const tabStop = index === activeIndex;
-        return (
+        const btnNode = (
           <button
             key={opt.value}
             ref={(el) => {
@@ -110,7 +111,6 @@ export function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={active}
             aria-label={opt.iconOnly ? opt.label : undefined}
-            title={opt.iconOnly ? opt.label : undefined}
             tabIndex={tabStop ? 0 : -1}
             data-testid={opt.testId}
             data-state={active ? 'active' : 'inactive'}
@@ -149,6 +149,14 @@ export function SegmentedControl<T extends string>({
               {!opt.iconOnly && <span>{opt.label}</span>}
             </span>
           </button>
+        );
+        return opt.iconOnly ? (
+          <Tooltip key={opt.value}>
+            <TooltipTrigger asChild>{btnNode}</TooltipTrigger>
+            <TooltipContent>{opt.label}</TooltipContent>
+          </Tooltip>
+        ) : (
+          btnNode
         );
       })}
     </div>

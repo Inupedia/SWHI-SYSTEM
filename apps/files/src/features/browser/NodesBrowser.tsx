@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type Reac
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { FileNode } from '@swhi/system-contracts';
 import {
-  Button,
   ContextMenu,
   ContextMenuTrigger,
+  MiddleTruncate,
   ScrollArea,
   Table,
   TableBody,
@@ -15,7 +15,7 @@ import {
   ToneBadge,
   cn,
 } from '@swhi/system-ui';
-import { Eye, RotateCcw, Star, Trash2 } from '@swhi/system-ui/icons';
+import { Star } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';
@@ -24,6 +24,7 @@ import {
   formatGrantSourceLabel,
 } from '../preview/permission-labels';
 import { FileGlyph } from './FileGlyph';
+import { NodeListRowActions } from './NodeListRowActions';
 import type { FileDropHandlers } from './useFileDrag';
 
 export interface PickerItemVisualState {
@@ -55,6 +56,8 @@ export interface NodesBrowserProps {
   thumbnail?: (node: FileNode) => string | undefined;
   onPreview: (node: FileNode) => void;
   onFavorite: (node: FileNode) => void;
+  onShare?: (node: FileNode) => void;
+  onInspect?: (node: FileNode) => void;
   onTrash: (node: FileNode) => void;
   onPurge: (node: FileNode) => void;
   onRestore: (node: FileNode) => void;
@@ -255,7 +258,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         role="option"
                         data-testid={`file-item-${node.name}`}
                         className={cn(
-                          'app-lift flex min-w-0 select-none flex-col items-center rounded-xl border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
+                          'app-lift flex min-w-0 select-none flex-col items-center rounded-lg border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
                           isDisabledInPicker ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
                           isSelected ? 'border-primary bg-accent/60' : 'border-border bg-card hover:bg-surface-secondary/50'
                         )}
@@ -265,7 +268,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         ) : (
                           <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />
                         )}
-                        <span className="w-full truncate text-control font-medium" title={node.name}>{node.name}</span>
+                        <MiddleTruncate text={node.name} className="w-full text-control font-medium" />
                         {node.tags.length > 0 && (
                           <span className="mt-1 inline-flex items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
                             {node.tags.slice(0, 4).map((tag) => (
@@ -332,7 +335,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                       <TableCell className="max-w-0 truncate font-medium">
                         <div className="flex min-w-0 items-center gap-2">
                           <FileGlyph kind={node.kind} extension={node.extension} className="size-4 shrink-0" />
-                          <span className="truncate" title={node.name}>{node.name}</span>
+                          <MiddleTruncate text={node.name} className="min-w-0" />
                           {node.tags.length > 0 && (
                             <span className="inline-flex shrink-0 items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
                               {node.tags.slice(0, 4).map((tag) => (
@@ -377,74 +380,18 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         onClick={(event) => event.stopPropagation()}
                         onDoubleClick={(event) => event.stopPropagation()}
                       >
-                        <div className="inline-flex items-center gap-0.5">
-                          {node.capabilities.includes('preview') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              tabIndex={actionTabIndex}
-                              aria-label={`快速预览 ${node.name}`}
-                              title="快速预览 (Space)"
-                              onClick={() => props.onPreview(node)}
-                            >
-                              <Eye className="size-4" />
-                            </Button>
-                          )}
-                          {!inPickerMode && node.capabilities.includes('favorite') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              tabIndex={actionTabIndex}
-                              aria-label={node.isFavorite ? `取消收藏 ${node.name}` : `收藏 ${node.name}`}
-                              aria-pressed={node.isFavorite}
-                              title={node.isFavorite ? '取消收藏' : '收藏'}
-                              onClick={() => props.onFavorite(node)}
-                            >
-                              <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
-                            </Button>
-                          )}
-                          {!inPickerMode && node.capabilities.includes('trash') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              tabIndex={actionTabIndex}
-                              aria-label={`移至回收站 ${node.name}`}
-                              title="移至回收站"
-                              onClick={() => props.onTrash(node)}
-                            >
-                              <Trash2 className="size-4" />
-                            </Button>
-                          )}
-                          {!inPickerMode && node.capabilities.includes('restore') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              tabIndex={actionTabIndex}
-                              aria-label={`恢复 ${node.name}`}
-                              title="恢复"
-                              onClick={() => props.onRestore(node)}
-                            >
-                              <RotateCcw className="size-4" />
-                            </Button>
-                          )}
-                          {!inPickerMode && node.capabilities.includes('purge') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              tabIndex={actionTabIndex}
-                              aria-label={`彻底删除 ${node.name}`}
-                              title="彻底删除"
-                              onClick={() => props.onPurge(node)}
-                            >
-                              <Trash2 className="size-4 text-danger" />
-                            </Button>
-                          )}
-                        </div>
+                        <NodeListRowActions
+                          node={node}
+                          inPickerMode={inPickerMode}
+                          actionTabIndex={actionTabIndex}
+                          onPreview={props.onPreview}
+                          onFavorite={props.onFavorite}
+                          onShare={props.onShare}
+                          onInspect={props.onInspect}
+                          onTrash={props.onTrash}
+                          onPurge={props.onPurge}
+                          onRestore={props.onRestore}
+                        />
                       </TableCell>
                     </TableRow>
                   </ContextMenuTrigger>

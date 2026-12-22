@@ -249,7 +249,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                 size="sm"
                 variant="outline"
                 aria-label="撤销（⌘Z）"
-                title="撤销（⌘Z）"
+                tooltip="撤销（⌘Z）"
                 disabled={!canUndo}
                 onClick={handleUndo}
               >
@@ -260,7 +260,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                 size="sm"
                 variant="outline"
                 aria-label="重做（⇧⌘Z）"
-                title="重做（⇧⌘Z）"
+                tooltip="重做（⇧⌘Z）"
                 disabled={!canRedo}
                 onClick={handleRedo}
               >
@@ -271,7 +271,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                 size="sm"
                 variant="outline"
                 aria-label="还原当前保存"
-                title="还原当前保存"
+                tooltip="还原当前保存"
                 disabled={!dirty}
                 onClick={handleReset}
               >

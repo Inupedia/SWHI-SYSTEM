@@ -113,7 +113,7 @@ function DesktopScene({
   const menubarTone = getWallpaperTopTone(wallpaper, resolvedTheme);
   const festive = getFestiveOverlayById(festiveId);
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border">
+    <div className="relative overflow-hidden rounded-md border border-border">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -191,7 +191,7 @@ function DesktopScene({
 
 function DockGlyph({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
-    <span className="flex size-9 items-center justify-center rounded-xl bg-card text-foreground shadow-soft" title={label}>
+    <span className="flex size-9 items-center justify-center rounded-md bg-card text-foreground shadow-soft" title={label}>
       {icon}
       <span className="sr-only">{label}</span>
     </span>
@@ -205,7 +205,7 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
     { name: '测站照片', meta: '文件夹 · 36 项', selected: false },
   ];
   return (
-    <div className="grid overflow-hidden rounded-2xl border border-border bg-card @[38rem]/settings:grid-cols-[148px_minmax(0,1fr)_168px]">
+    <div className="grid overflow-hidden rounded-md border border-border bg-card @[38rem]/settings:grid-cols-[148px_minmax(0,1fr)_168px]">
       <div className="hidden flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2.5 text-sidebar-foreground @[38rem]/settings:flex">
         <div
           data-slot="app-shell-nav-item"
@@ -224,7 +224,7 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
             <span className="truncate py-1.5">搜索当前目录</span>
           </div>
         </div>
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        <ul className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
           {files.map((file) => (
             <li
               key={file.name}
@@ -258,7 +258,7 @@ function BusinessScene() {
   return (
     <div
       data-slot="card"
-      className="space-y-3 rounded-2xl border border-border bg-background p-3 @[38rem]/settings:p-4"
+      className="space-y-3 rounded-md border border-border bg-background p-3 @[38rem]/settings:p-4"
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="min-w-[180px] flex-1 space-y-1">

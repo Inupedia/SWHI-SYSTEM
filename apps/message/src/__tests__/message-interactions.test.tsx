@@ -23,6 +23,8 @@ import { MessageTimeline, type DisplayMessageItem } from '../MessageTimeline';
 import { computeFloatingCoords, type ActiveMessagePopover } from '../popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from '../RichMessageEditor';
 import { RightDetailPanel } from '../RightDetailPanel';
+import { UserProfileHoverCard } from '../UserProfileHoverCard';
+import { parseMemberProfileMeta } from '../user-profile-meta';
 
 // Enable React 19 act environment + ResizeObserver polyfill for jsdom ScrollArea
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -234,8 +236,6 @@ describe('MessageTimeline P2 loadOlder scroll stability & real file metadata', (
         hasMore
         fileMetaByKey={fileMeta}
         reactionsByMsg={{}}
-        activePopover={null}
-        onSetPopover={() => {}}
         onToggleReaction={() => {}}
         onLoadOlder={() => {}}
         onReply={() => {}}
@@ -510,8 +510,8 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
     act(() => {
       root!.render(renderComposer());
     });
-    expect(container.querySelector('[data-message-popover="mention"]')).toBeTruthy();
-    expect(container.querySelector('[data-message-popover="emoji"]')).toBeNull();
+    expect(document.body.querySelector('[data-message-popover="mention"]')).toBeTruthy();
+    expect(document.body.querySelector('[data-message-popover="emoji"]')).toBeNull();
 
     // Clicking emoji replaces mention popover cleanly (never both visible)
     const emojiBtn = container.querySelector<HTMLButtonElement>('[aria-label="表情"]')!;
@@ -521,7 +521,89 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
     act(() => {
       root!.render(renderComposer());
     });
-    expect(container.querySelector('[data-message-popover="mention"]')).toBeNull();
-    expect(container.querySelector('[data-message-popover="emoji"]')).toBeTruthy();
+    expect(document.body.querySelector('[data-message-popover="mention"]')).toBeNull();
+    expect(document.body.querySelector('[data-message-popover="emoji"]')).toBeTruthy();
+  });
+
+  it('keeps @ candidate person name shrink-0 (never squeezed) with leaf department only, and displays full profile in UserProfileHoverCard', () => {
+    const parsed = parseMemberProfileMeta({
+      subtitle: '水利水电规划设计总院 / 水工结构设计二室 · @linzhixia',
+    });
+    expect(parsed).toEqual({
+      leafDept: '水工结构设计二室',
+      fullDeptPath: '水利水电规划设计总院 / 水工结构设计二室',
+      username: 'linzhixia',
+    });
+
+    const editorRef = React.createRef<RichMessageEditorHandle>();
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <div>
+          <MessageComposer
+            editorRef={editorRef}
+            disabled={false}
+            canSend={false}
+            currentUserId="u-self"
+            members={[
+              {
+                userId: 'u-lin',
+                displayName: '林知夏',
+                subtitle: '水利水电规划设计总院 / 水工结构设计二室 · @linzhixia',
+                role: 'owner',
+                lastReadSeq: 0,
+                joinedAt: '2026-12-20T00:00:00.000Z',
+              },
+            ]}
+            attachments={[]}
+            fileMetaByKey={{}}
+            replyTarget={null}
+            unseenBelowCount={0}
+            showScrollToLatest={false}
+            activePopover={{
+              kind: 'mention',
+              anchor: { top: 420, bottom: 440, left: 240, right: 280, width: 40, height: 20 },
+            }}
+            onSetPopover={() => {}}
+            onSegmentsChange={() => {}}
+            onRemoveAttachment={() => {}}
+            onPreviewAttachment={() => {}}
+            onCancelReply={() => {}}
+            onOpenResourcePicker={() => {}}
+            onPickFiles={() => {}}
+            onSend={() => {}}
+            onScrollToLatest={() => {}}
+          />
+          <UserProfileHoverCard
+            open
+            userId="u-lin"
+            displayName="林知夏"
+            subtitle="水利水电规划设计总院 / 水工结构设计二室 · @linzhixia"
+            role="owner"
+            onDirectMessage={() => {}}
+            onMention={() => {}}
+          >
+            <span>trigger</span>
+          </UserProfileHoverCard>
+        </div>
+      );
+    });
+
+    const nameEl = document.body.querySelector<HTMLElement>('[data-testid="mention-candidate-name-u-lin"]')!;
+    const deptEl = document.body.querySelector<HTMLElement>('[data-testid="mention-candidate-dept-u-lin"]')!;
+    expect(nameEl.textContent).toBe('林知夏');
+    expect(nameEl.className).toContain('shrink-0');
+    expect(deptEl.textContent).toBe('水工结构设计二室');
+    expect(deptEl.textContent).not.toContain('@linzhixia');
+
+    const hoverCardEl = document.body.querySelector<HTMLElement>(
+      '[data-testid="user-profile-hover-card-u-lin"]'
+    )!;
+    expect(hoverCardEl).toBeTruthy();
+    expect(hoverCardEl.textContent).toContain('林知夏');
+    expect(hoverCardEl.textContent).toContain('水利水电规划设计总院 / 水工结构设计二室');
+    expect(hoverCardEl.textContent).toContain('@linzhixia');
+    expect(hoverCardEl.textContent).toContain('发私信');
+    expect(hoverCardEl.textContent).toContain('@TA');
   });
 });

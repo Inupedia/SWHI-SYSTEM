@@ -1,12 +1,8 @@
-# SWHI System — Message module (+1 container: message-api, exposes swhi-web :3087 -> :8087)
+# SWHI System — Message module (+1 container: message-api; swhi-web :3087 -> :8087 is published in infra/compose.yml)
 # Combine with infra/compose.yml:
 #   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.message.yml ...
 
 services:
-  swhi-web:
-    ports:
-      - '${MESSAGE_HTTP_PORT:-3087}:8087'
-
   message-api:
     image: swhi-system-message-api:${SWHI_IMAGE_TAG:-latest}
     build:

@@ -16,6 +16,10 @@ import { selectGrantedApps } from '@swhi/system-core';
 import {
   AppIcon,
   Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
   GlassSearchField,
   SortableItem,
   SortableList,
@@ -92,9 +96,7 @@ export const LaunchpadOverlay: React.FC = () => {
         return () => observer.disconnect();
       }
     }
-    const onResize = () => {
-      setGrid(estimateInitialLaunchpadGrid(window.innerWidth, window.innerHeight));
-    };
+    const onResize = () => setGrid(estimateInitialLaunchpadGrid(window.innerWidth, window.innerHeight));
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   }, [open]);
@@ -358,7 +360,7 @@ export const LaunchpadOverlay: React.FC = () => {
             transition: { duration: reduceMotion ? 0.08 : MOTION_DURATIONS.close },
           }}
           onWheel={handleWheel}
-          className="fixed inset-0 z-[600] overflow-hidden text-white"
+          className="fixed inset-0 z-[var(--z-launchpad)] overflow-hidden text-white"
         >
           {/* Layer 1: Pure opacity-only progressive blur backdrop (zero frame-1 stall) */}
           <motion.div
@@ -637,47 +639,38 @@ const LaunchpadAppTile: React.FC<{
 }> = ({ entry, index, pinned, reduceMotion, onOpen, onTogglePin }) => {
   const manifest = entry.manifest;
   return (
-    <motion.div
-      initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 10 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={
-        reduceMotion
-          ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
-          : { opacity: 0, scale: 0.9, transition: motionTransitions.dismiss }
-      }
-      transition={pickTransition(reduceMotion, SPRING_REFLOW)}
-      className="group relative flex flex-col items-center"
-    >
-      <motion.button
-        type="button"
-        data-testid={`launchpad-app-${manifest.id}`}
-        data-launchpad-tile-index={index}
-        whileHover={reduceMotion ? undefined : { scale: 1.07, y: -3 }}
-        whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-        transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-        onClick={() => onOpen(manifest.id)}
-        className="swhi-focus-ring flex flex-col items-center gap-1.5 rounded-2xl p-2"
-      >
-        <AppIcon icon={manifest.icon} name={manifest.name} size={68} accentColor={manifest.accentColor} />
-        <span className="max-w-[120px] truncate text-caption font-medium text-white drop-shadow">{manifest.name}</span>
-        <span className="max-w-[120px] truncate text-caption text-white/70">
-          {LAUNCHPAD_TRUST_LABEL[manifest.trustMode]}
-        </span>
-      </motion.button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={pinned ? `取消固定 ${manifest.name}` : `固定 ${manifest.name} 到程序坞`}
-        title={pinned ? '取消固定到程序坞' : '固定到程序坞'}
-        onClick={(event) => {
-          event.stopPropagation();
-          onTogglePin(manifest.id);
-        }}
-        className="touch-target absolute right-2 top-1 size-6 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
-      >
-        {pinned ? <PinOff className="size-3" /> : <Pin className="size-3" />}
-      </Button>
-    </motion.div>
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={reduceMotion ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION } : { opacity: 0, scale: 0.9, transition: motionTransitions.dismiss }}
+          transition={pickTransition(reduceMotion, SPRING_REFLOW)}
+          className="group relative flex flex-col items-center"
+        >
+          <motion.button
+            type="button"
+            data-testid={`launchpad-app-${manifest.id}`}
+            data-launchpad-tile-index={index}
+            whileHover={reduceMotion ? undefined : { scale: 1.07, y: -3 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+            transition={pickTransition(reduceMotion, SPRING_POPOVER)}
+            onClick={() => onOpen(manifest.id)}
+            className="swhi-focus-ring flex flex-col items-center gap-1.5 rounded-xl p-2"
+          >
+            <AppIcon icon={manifest.icon} name={manifest.name} size={68} accentColor={manifest.accentColor} />
+            <span className="max-w-[120px] truncate text-caption font-medium text-white drop-shadow">{manifest.name}</span>
+            <span className="max-w-[120px] truncate text-caption text-white/70">{LAUNCHPAD_TRUST_LABEL[manifest.trustMode]}</span>
+          </motion.button>
+        </motion.div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-44">
+        <ContextMenuItem onSelect={() => onOpen(manifest.id)}>打开「{manifest.name}」</ContextMenuItem>
+        <ContextMenuItem className="gap-2" onSelect={() => onTogglePin(manifest.id)}>
+          {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+          <span>{pinned ? '从程序坞移除' : '固定到程序坞'}</span>
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 };

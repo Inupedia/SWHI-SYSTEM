@@ -47,6 +47,7 @@ export interface RightDetailPanelProps {
   membersLoading: boolean;
   fileMetaByKey: Record<string, FileCardMeta>;
   currentUserId: string | null;
+  inSheet?: boolean;
   onClose: () => void;
   onJumpToMessage: (messageId: string) => void;
   onPreviewFile: (ref: FileRef) => void;
@@ -67,6 +68,7 @@ export function RightDetailPanel({
   membersLoading,
   fileMetaByKey,
   currentUserId,
+  inSheet = false,
   onClose,
   onJumpToMessage,
   onPreviewFile,
@@ -161,15 +163,28 @@ export function RightDetailPanel({
     <aside
       aria-label="会话详情"
       className={cn(
-        'msg-anim-rise flex w-[320px] shrink-0 flex-col border-l border-border bg-background text-foreground',
-        'max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-float'
+        'flex shrink-0 flex-col bg-background text-foreground',
+        inSheet ? 'h-full w-full' : 'msg-anim-rise w-[320px] border-l border-border'
       )}
     >
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pl-5">
+      <header
+        className={cn(
+          'flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pl-5',
+          inSheet && 'pr-12'
+        )}
+      >
         <h2 className="text-section-title font-semibold text-foreground">{title}</h2>
-        <IconButton size="xs" variant="ghost" aria-label="关闭面板" onClick={onClose}>
-          <X className="size-4" />
-        </IconButton>
+        {!inSheet ? (
+          <IconButton
+            size="xs"
+            variant="ghost"
+            aria-label="关闭面板"
+            tooltip="关闭面板"
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </IconButton>
+        ) : null}
       </header>
 
       {pane.kind === 'members' ? (
@@ -215,8 +230,9 @@ export function RightDetailPanel({
                   <button
                     key={m.id}
                     type="button"
+                    data-ui-surface="custom-trigger"
                     onClick={() => onJumpToMessage(m.id)}
-                    className="flex w-full flex-col items-start gap-1 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-muted/70"
+                    className="flex w-full flex-col items-start gap-1 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-muted/70"
                   >
                     <span className="text-caption text-muted-foreground tabular">
                       {m.senderDisplayName} · {formatMessageClock(m.createdAt)}

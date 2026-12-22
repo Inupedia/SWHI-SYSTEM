@@ -243,8 +243,6 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
           }}
           fileMetaByKey={{}}
           reactionsByMsg={{}}
-          activePopover={null}
-          onSetPopover={() => {}}
           onToggleReaction={() => {}}
           onLoadOlder={() => {}}
           onReply={() => {}}
@@ -353,10 +351,10 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
       );
     });
 
-    expect(container.textContent).toContain('所有人');
-    expect(container.querySelector('[data-testid="reserved-agent-mention-slot"]')?.textContent).toContain(
-      '即将开放'
-    );
+    expect(document.body.textContent).toContain('所有人');
+    expect(
+      document.body.querySelector('[data-testid="reserved-agent-mention-slot"]')?.textContent
+    ).toContain('即将开放');
     const toolbarAgentBtn = container.querySelector<HTMLButtonElement>(
       '[aria-label="提及智能体（即将开放）"]'
     )!;

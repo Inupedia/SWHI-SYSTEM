@@ -110,7 +110,23 @@ body,
 
 .msg-anim-flash {
   animation: msg-flash 1200ms ease;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
+}
+
+.msg-bubble-self {
+  border-radius: var(--radius-lg) var(--radius-xs) var(--radius-lg) var(--radius-lg);
+}
+
+.msg-bubble-self-grouped {
+  border-radius: var(--radius-lg) var(--radius-md) var(--radius-lg) var(--radius-lg);
+}
+
+.msg-bubble-peer {
+  border-radius: var(--radius-xs) var(--radius-lg) var(--radius-lg) var(--radius-lg);
+}
+
+.msg-bubble-peer-grouped {
+  border-radius: var(--radius-md) var(--radius-lg) var(--radius-lg) var(--radius-lg);
 }
 
 @media (prefers-reduced-motion: reduce) {

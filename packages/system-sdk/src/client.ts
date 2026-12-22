@@ -282,6 +282,7 @@ export function createWorkspaceClientFromTransport(
 export async function createWorkspaceClient(
   options: CreateWorkspaceClientOptions = {}
 ): Promise<WorkspaceClient> {
+  const isIframeHandshake = !options.transport;
   const transport = options.transport ?? (await connectIframePortTransport(options));
   const client = createWorkspaceClientFromTransport(
     transport,
@@ -290,6 +291,30 @@ export async function createWorkspaceClient(
   );
   if (options.autoReady !== false) {
     await client.app.ready();
+  }
+  if (
+    isIframeHandshake &&
+    typeof window !== 'undefined' &&
+    window.parent &&
+    window.parent !== window
+  ) {
+    let lastFocusSentAt = 0;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!event.isTrusted || !client.isConnected()) return;
+      const now = Date.now();
+      if (now - lastFocusSentAt < 250) return;
+      lastFocusSentAt = now;
+      void client.window.focus().catch(() => {});
+    };
+    window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+    const origDispose = client.dispose.bind(client);
+    return {
+      ...client,
+      dispose() {
+        window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+        origDispose();
+      },
+    };
   }
   return client;
 }

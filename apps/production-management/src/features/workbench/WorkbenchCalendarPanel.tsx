@@ -22,12 +22,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  IconButton,
-  Input,
-  PageToolbar,
-  ScrollArea,
-  SegmentedControl,
-  SelectControl,
+  IconButton, Input, MiddleTruncate, PageToolbar, ScrollArea, SegmentedControl, SelectControl,
   Textarea,
   ToneBadge,
   ToolbarButtonGroup,
@@ -523,8 +518,7 @@ export function WorkbenchCalendarPanel({
                   <button
                     type="button"
                     data-ui-surface="custom-trigger"
-                    aria-label={`在 ${key} 新增会议`}
-                    title="安排会议"
+                    aria-label={`在 ${key} 安排会议`}
                     onClick={() => openNewMeeting(key)}
                     className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 [div:hover>&]:opacity-100"
                   >
@@ -540,19 +534,19 @@ export function WorkbenchCalendarPanel({
                         key={`${evt.id}-${key}`}
                         type="button"
                         data-ui-surface="custom-trigger"
+                        aria-label={`${evt.itemType} · ${evt.status}${evt.priority === '紧急' ? ' · 紧急' : ''} · ${evt.title}`}
                         onClick={() => handleEventClick(evt)}
                         className={cn(
                           'flex w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-left text-caption leading-snug transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           typeBadgeClass(evt.itemType, evt.status === '已取消'),
                           isSpan && !isStart && 'border-l-0 rounded-l-none opacity-90',
                         )}
-                        title={`${evt.itemType} · ${evt.status}${evt.priority === '紧急' ? ' · 紧急' : ''} · ${evt.title}`}
                       >
                         {evt.priority === '紧急' && (
                           <span className="size-1.5 shrink-0 rounded-full bg-danger" aria-label="紧急" />
                         )}
                         <span className="shrink-0 font-medium">[{evt.itemType}]</span>
-                        <span className="min-w-0 flex-1 truncate">{evt.title}</span>
+                        <MiddleTruncate text={evt.title} className="min-w-0 flex-1" />
                       </button>
                     )
                   })}

@@ -974,7 +974,7 @@ export const SpotlightOverlay: React.FC = () => {
             pointerEvents: 'none',
             transition: { duration: reduceMotion ? 0.08 : MOTION_DURATIONS.dismiss },
           }}
-          className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[13vh]"
+          className="fixed inset-0 z-[var(--z-spotlight)] flex items-start justify-center px-4 pt-[13vh]"
         >
           {/* Separate opacity-only backdrop so GPU never stalls on frame 1 */}
           <motion.div
@@ -1017,7 +1017,7 @@ export const SpotlightOverlay: React.FC = () => {
                   }
             }
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-clear relative z-10 w-full max-w-3xl overflow-hidden rounded-[26px] text-foreground"
+            className="swhi-glass-clear relative z-10 w-full max-w-3xl overflow-hidden rounded-2xl text-foreground"
             style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
           >
             {activeInputSession ? (

@@ -81,6 +81,7 @@ export {
   type PageBodyProps,
 } from './patterns/page';
 export {
+  Empty,
   Failure,
   PageLayout,
   Panel,
@@ -115,32 +116,20 @@ export {
 export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
 /* Canonical Production Management shadcn / Animate UI / Radix primitives */
-export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './ui/accordion';
+export {
+  Accordion, AccordionItem, AccordionTrigger, AccordionContent,
+} from './ui/accordion';
 export { Alert, AlertTitle, AlertDescription } from './ui/alert';
 export {
-  AlertDialog,
-  AlertDialogPortal,
-  AlertDialogOverlay,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
+  AlertDialog, AlertDialogPortal, AlertDialogOverlay, AlertDialogTrigger, AlertDialogContent,
+  AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription,
+  AlertDialogAction, AlertDialogCancel,
 } from './ui/alert-dialog';
 export { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
 export {
-  UserAvatar,
-  AvatarGroup,
-  getAvatarMonogram,
-  getAvatarToneClass,
-  type UserAvatarProps,
-  type UserAvatarSize,
-  type UserAvatarPresence,
-  type AvatarGroupProps,
-  type AvatarGroupItem,
+  UserAvatar, AvatarGroup, getAvatarMonogram, getAvatarToneClass,
+  type UserAvatarProps, type UserAvatarSize, type UserAvatarPresence,
+  type AvatarGroupProps, type AvatarGroupItem,
 } from './ui/user-avatar';
 export {
   getPineconeAvatarDataUrl,
@@ -310,6 +299,7 @@ export {
   PaginationNext,
   PaginationEllipsis,
 } from './ui/pagination';
+export { HoverCard, HoverCardTrigger, HoverCardContent, HoverCardPortal } from './ui/hover-card';
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from './ui/popover';
 export { Progress, type ProgressProps } from './ui/progress';
 export { RecordDrawer } from './ui/record-drawer';
@@ -380,7 +370,18 @@ export {
   type WindowSurfaceStyleOptions,
   type WindowTitlebarProps,
 } from './windows/window-chrome';
-export { containTabKey, resolveSurfaceOpener } from './lib/focus-trap';
+export {
+  OPEN_MODAL_OVERLAY_SELECTOR,
+  OPEN_OVERLAY_SELECTOR,
+  containTabKey,
+  isOverlayOpen,
+  resolveSurfaceOpener,
+} from './lib/focus-trap';
+export {
+  MiddleTruncate,
+  splitMiddleTruncate,
+  type MiddleTruncateProps,
+} from './primitives/MiddleTruncate';
 export { CloseButton, type CloseButtonProps } from './primitives/CloseButton';
 export {
   SegmentedControl,
@@ -479,9 +480,11 @@ export {
   CalendarWidgetRenderer,
   ClockWidgetRenderer,
   StandardWidgetRenderer,
+  WidgetHeaderAction,
   WidgetInvalidFallback,
   type WidgetSizeMeta,
   type CalendarWidgetRendererProps,
   type ClockWidgetRendererProps,
   type StandardWidgetRendererProps,
+  type WidgetHeaderActionProps,
 } from './widgets/index';

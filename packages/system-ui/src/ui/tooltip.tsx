@@ -5,9 +5,30 @@ import * as TooltipPrimitive from "@animate-ui/react/primitives/radix-ui/tooltip
 
 import { cn } from "../lib/cn"
 
-const TooltipProvider = TooltipPrimitive.Provider
+const HasTooltipProviderContext = React.createContext(false)
 
-const Tooltip = TooltipPrimitive.Root
+function TooltipProvider({
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Provider>) {
+  return (
+    <HasTooltipProviderContext.Provider value={true}>
+      <TooltipPrimitive.Provider {...props}>{children}</TooltipPrimitive.Provider>
+    </HasTooltipProviderContext.Provider>
+  )
+}
+
+function Tooltip(props: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>) {
+  const hasProvider = React.useContext(HasTooltipProviderContext)
+  if (hasProvider) {
+    return <TooltipPrimitive.Root {...props} />
+  }
+  return (
+    <TooltipProvider delayDuration={240}>
+      <TooltipPrimitive.Root {...props} />
+    </TooltipProvider>
+  )
+}
 
 const TooltipTrigger = TooltipPrimitive.Trigger
 

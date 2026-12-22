@@ -55,7 +55,7 @@ export function CommercialImprovementTab({
                 variant="outline"
                 size="sm"
                 disabled={!isProjectLead}
-                title={isProjectLead ? '记录改进措施' : '仅项目设总可记录改进措施'}
+                tooltip={isProjectLead ? '记录改进措施' : '仅项目设总可记录改进措施'}
               >
                 记录措施
               </Button>

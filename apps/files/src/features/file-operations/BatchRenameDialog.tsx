@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, ScrollArea, SelectControl } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, MiddleTruncate, ScrollArea, SelectControl } from '@swhi/system-ui';
 
 export function BatchRenameDialog({ items, onClose, onRename }: {
   items: FileNode[];
@@ -80,8 +80,8 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
               <ul className="divide-y text-control">
                 {targets.map(({ node, newName }) => (
                   <li className="flex flex-wrap items-center justify-between gap-1 py-2" key={node.id}>
-                    <span className="max-w-[48%] truncate text-muted-foreground">{node.name}</span>
-                    <span className="max-w-[48%] truncate">{newName}</span>
+                    <MiddleTruncate text={node.name} className="max-w-[48%] text-muted-foreground" />
+                    <MiddleTruncate text={newName} className="max-w-[48%]" />
                   </li>
                 ))}
               </ul>

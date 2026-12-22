@@ -61,7 +61,7 @@ export function WorkflowCard({
   return (
     <div
       data-testid={`workflow-card-${card.kind}`}
-      className="w-full max-w-[420px] rounded-2xl border border-border bg-card p-3.5 text-left shadow-soft"
+      className="w-full max-w-[420px] rounded-lg border border-border bg-card p-3.5 text-left shadow-soft"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
@@ -80,7 +80,7 @@ export function WorkflowCard({
       ) : null}
 
       {card.fields && card.fields.length > 0 ? (
-        <dl className="mt-2.5 space-y-1 rounded-xl bg-muted/50 px-3 py-2 text-caption">
+        <dl className="mt-2.5 space-y-1 rounded-md bg-muted/50 px-3 py-2 text-caption">
           {card.fields.map((f, idx) => (
             <div key={`${f.label}-${idx}`} className="flex items-start justify-between gap-3">
               <dt className="shrink-0 text-muted-foreground">{f.label}</dt>
@@ -103,7 +103,7 @@ export function WorkflowCard({
                 size="xs"
                 variant={action.primary ? 'default' : 'outline'}
                 disabled={isReservedCallback}
-                title={isReservedCallback ? '智能体回调通道即将开放' : undefined}
+                tooltip={isReservedCallback ? '智能体回调通道即将开放' : undefined}
                 onClick={() => handleAction(action)}
               >
                 {isReservedCallback ? (

@@ -10,7 +10,7 @@ const Card = React.forwardRef<
     ref={ref}
     data-slot="card"
     className={cn(
-      "rounded-2xl border border-border/85 bg-card text-card-foreground",
+      "rounded-lg border border-border/85 bg-card text-card-foreground",
       className
     )}
     {...props}

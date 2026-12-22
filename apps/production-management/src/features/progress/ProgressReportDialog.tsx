@@ -52,7 +52,7 @@ export function ProgressReportDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[90dvh] rounded-3xl border-border bg-card shadow-modal sm:max-w-2xl"
+        className="max-h-[90dvh] border-border bg-card shadow-modal sm:max-w-2xl"
         footer={
           <DialogFooter className="flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between sm:space-x-0">
             <p className="max-w-[68%] text-left text-supporting leading-relaxed text-muted-foreground">

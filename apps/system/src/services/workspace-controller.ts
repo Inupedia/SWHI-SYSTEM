@@ -134,12 +134,8 @@ export class WorkspaceController {
             this.core.setWindowRoute(filesWin.id, route);
           }
         },
-        openQuickPreview: (ref) => {
-          this.patchState({ activeFilePreviewRef: ref });
-        },
-        openQuickPicker: (request) => {
-          this.patchState({ activeFilePickRequest: request });
-        },
+        openQuickPreview: (ref) => this.patchState({ activeFilePreviewRef: ref }),
+        openQuickPicker: (request) => this.patchState({ activeFilePickRequest: request }),
         cancelQuickPicker: (intentSessionId) => {
           if (this.state.activeFilePickRequest?.intentSessionId === intentSessionId) {
             this.patchState({ activeFilePickRequest: null });
@@ -855,30 +851,31 @@ export class WorkspaceController {
     await this.api.markAllNotificationsRead();
     if (this.state.sessionEpoch !== epoch) return;
     const nowIso = new Date().toISOString();
-    const nextList = this.state.notifications.map((n) => ({
-      ...n,
-      readAt: n.readAt ?? nowIso,
-    }));
-    this.patchState({ notifications: nextList, unreadCount: 0 });
+    this.patchState({
+      notifications: this.state.notifications.map((n) => ({ ...n, readAt: n.readAt ?? nowIso })),
+      unreadCount: 0,
+    });
+  }
+
+  async dismissNotification(id: string): Promise<void> {
+    const epoch = this.state.sessionEpoch;
+    await this.api.deleteNotification(id);
+    if (this.state.sessionEpoch !== epoch) return;
+    const nextList = this.state.notifications.filter((n) => n.id !== id);
+    this.patchState({ notifications: nextList, unreadCount: nextList.filter((n) => !n.readAt).length });
   }
 
   togglePinApp(appId: string): void {
     this.updatePreferences((prev) => {
-      const exists = prev.dock.pinnedAppIds.includes(appId);
-      const pinnedAppIds = exists
+      const pinnedAppIds = prev.dock.pinnedAppIds.includes(appId)
         ? prev.dock.pinnedAppIds.filter((id) => id !== appId)
         : [...prev.dock.pinnedAppIds, appId];
       return { ...prev, dock: { ...prev.dock, pinnedAppIds } };
     });
   }
 
-  savePendingDeepLink(appId: string, route: string): void {
-    persistPendingDeepLink(appId, route);
-  }
-
-  consumePendingDeepLink(): PendingDeepLink | null {
-    return readPendingDeepLink();
-  }
+  savePendingDeepLink(appId: string, route: string): void { persistPendingDeepLink(appId, route); }
+  consumePendingDeepLink(): PendingDeepLink | null { return readPendingDeepLink(); }
 
   openDeepLink(appId: string, route: string): { ok: boolean; error?: string } {
     const routeCheck = SafeRelativeRouteSchema.safeParse(route);
@@ -902,13 +899,8 @@ export class WorkspaceController {
     return { ok: true };
   }
 
-  setBanner(kind: 'info' | 'error', text: string): void {
-    this.patchState({ bannerMessage: { kind, text } });
-  }
-
-  clearBanner(): void {
-    this.patchState({ bannerMessage: null });
-  }
+  setBanner(kind: 'info' | 'error', text: string): void { this.patchState({ bannerMessage: { kind, text } }); }
+  clearBanner(): void { this.patchState({ bannerMessage: null }); }
 
   async dispose(): Promise<void> {
     if (this.disposed) return;

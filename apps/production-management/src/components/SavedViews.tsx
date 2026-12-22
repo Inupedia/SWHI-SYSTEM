@@ -169,7 +169,7 @@ export function SavedViews({
           type="button"
           onClick={() => void removeActive()}
           aria-label={`删除已保存视图：${activeView.name}`}
-          title={`删除视图：${activeView.name}`}
+          tooltip={`删除视图：${activeView.name}`}
         >
           <Trash2 size={14} />
         </IconButton>

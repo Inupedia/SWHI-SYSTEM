@@ -661,7 +661,8 @@ describe('Files M4 — FS-19 Shortcut Safety, Narrow Sidebar Drawer Focus Restor
 
     expect(browserHtml).toContain('table-fixed');
     expect(browserHtml).toContain('flex min-w-0 items-center gap-2');
-    expect(browserHtml).toContain(`title="${longNode.name}"`);
+    expect(browserHtml).toContain('data-slot="middle-truncate"');
+    expect(browserHtml).toContain('.pdf</span>');
 
     const breadcrumbHtml = renderToStaticMarkup(
       <SystemUIProvider>
@@ -685,7 +686,8 @@ describe('Files M4 — FS-19 Shortcut Safety, Narrow Sidebar Drawer Focus Restor
     );
 
     expect(breadcrumbHtml).toContain('overflow-hidden');
-    expect(breadcrumbHtml).toContain('title="最终归档签章版施工图纸全集"');
+    expect(breadcrumbHtml).toContain('data-slot="middle-truncate"');
+    expect(breadcrumbHtml).toContain('最终归档签章版施工图纸全集');
     expect(breadcrumbHtml).toContain('truncate');
   });
 });

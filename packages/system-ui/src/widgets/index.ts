@@ -8,8 +8,10 @@ export {
   CalendarWidgetRenderer,
   ClockWidgetRenderer,
   StandardWidgetRenderer,
+  WidgetHeaderAction,
   WidgetInvalidFallback,
   type CalendarWidgetRendererProps,
   type ClockWidgetRendererProps,
   type StandardWidgetRendererProps,
+  type WidgetHeaderActionProps,
 } from './WidgetRenderers';

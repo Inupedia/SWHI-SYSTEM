@@ -1,6 +1,6 @@
 import React from 'react';
 import type { FileRef } from '@swhi/system-contracts';
-import { cn, IconButton } from '@swhi/system-ui';
+import { cn, IconButton, MiddleTruncate } from '@swhi/system-ui';
 import { Expand, FolderOpen } from '@swhi/system-ui/icons';
 import { formatFileSize, getDocBadgeMeta } from './chat-format';
 import type { FileCardMeta } from './useFileMetadataCache';
@@ -29,7 +29,7 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
   return (
     <div
       className={cn(
-        'group/file flex min-w-0 items-center gap-1 rounded-xl transition-colors',
+        'group/file flex min-w-0 items-center gap-1 rounded-lg transition-colors',
         draft
           ? 'flex-1'
           : 'w-full max-w-[380px] border border-border bg-card pr-1.5 hover:border-primary/50 hover:bg-accent'
@@ -37,11 +37,11 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
     >
       <button
         type="button"
-        title={`预览 ${name}`}
+        data-ui-surface="custom-trigger"
         aria-label={`预览 ${name}，${detail}`}
         onClick={() => onPreview(file)}
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring',
+          'flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-ring',
           draft ? 'px-2 py-2 hover:bg-muted' : 'p-3'
         )}
       >
@@ -49,7 +49,10 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
           {doc.ext}
         </span>
         <span className="min-w-0 flex-1 space-y-0.5">
-          <span className="block truncate text-control font-medium text-foreground">{name}</span>
+          <MiddleTruncate
+            text={name}
+            className="block text-control font-medium text-foreground"
+          />
           <span className={cn('block truncate text-caption tabular', issue ? 'text-destructive' : 'text-muted-foreground')}>
             {detail}
           </span>
@@ -62,7 +65,7 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
           size="xs"
           variant="ghost"
           aria-label={`在文件中心定位 ${name}`}
-          title="在文件中心定位"
+          tooltip="在文件中心定位"
           onClick={(e) => {
             e.stopPropagation();
             onReveal(file);

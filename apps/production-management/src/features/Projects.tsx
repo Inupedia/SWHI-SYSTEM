@@ -531,7 +531,7 @@ export function Projects() {
               className="max-sm:w-(--control-height-sm) max-sm:gap-0 max-sm:px-0"
               onClick={refreshProjects}
               disabled={listLoading}
-              title="刷新项目列表"
+              tooltip="刷新项目列表"
             >
               <RefreshCw size={14} className={listLoading ? 'animate-spin' : ''} />
               <span className="max-sm:sr-only">刷新</span>
@@ -542,7 +542,7 @@ export function Projects() {
               type="button"
               onClick={() => void downloadProjectCsv()}
               disabled={exporting}
-              title={exporting ? '正在导出筛选结果' : '导出筛选结果'}
+              tooltip={exporting ? '正在导出筛选结果' : '导出筛选结果'}
             >
               <FileDown size={14} />
               <span className="max-sm:sr-only">{exporting ? '正在导出' : '导出筛选结果'}</span>

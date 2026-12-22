@@ -14,7 +14,7 @@ import {
   pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
-import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
+import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw, Trash2 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useShellPanelDismiss, useShellPanelFocus } from '../desktop/useShellPanelFocus';
@@ -133,7 +133,7 @@ export const NotificationCenterPanel: React.FC = () => {
               ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
               : { opacity: 0, x: 24, scale: 0.98, transition: motionTransitions.dismiss }
           }
-          className="swhi-glass-regular fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
+          className="swhi-glass-regular fixed right-3 top-9 z-[var(--z-panel)] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           {/* Clock Header */}
@@ -152,7 +152,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                title="新建提醒"
+                tooltip="新建提醒"
                 aria-label="新建提醒"
                 onClick={() => setComposeOpen((o) => !o)}
                 className="text-muted-foreground"
@@ -163,7 +163,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                title="刷新通知"
+                tooltip="刷新通知"
                 aria-label="刷新通知"
                 onClick={() => void workspace.refreshNotifications()}
                 className="text-muted-foreground"
@@ -302,18 +302,8 @@ export const NotificationCenterPanel: React.FC = () => {
                               }
                         }
                         transition={pickTransition(reduceMotion, MOTION_SPRINGS.notification)}
-                        drag={reduceMotion ? false : 'x'}
-                        dragConstraints={{ left: 0, right: 0 }}
-                        dragElastic={0.45}
-                        onDragEnd={(_event, info) => {
-                          if (Math.abs(info.offset.x) >= 72 || Math.abs(info.velocity.x) >= 420) {
-                            if (unread) {
-                              void workspace.markNotificationRead(n.id, true);
-                            }
-                          }
-                        }}
                         data-testid={`notification-item-${n.id}`}
-                        className={`rounded-2xl border p-3 transition-colors ${
+                        className={`group relative rounded-lg border p-3 transition-colors ${
                           unread
                             ? 'border-primary/35 bg-primary/12'
                             : 'border-foreground/[0.08] bg-white/60 dark:border-white/[0.10] dark:bg-white/[0.06]'
@@ -321,9 +311,23 @@ export const NotificationCenterPanel: React.FC = () => {
                       >
                         <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">
                           <span className="truncate font-semibold">{n.sourceLabel}</span>
-                          <time className="tabular shrink-0" dateTime={n.createdAt}>
-                            {formatNotificationTime(n.createdAt)}
-                          </time>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <time className="tabular" dateTime={n.createdAt}>
+                              {formatNotificationTime(n.createdAt)}
+                            </time>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              tooltip="移除通知"
+                              aria-label={`移除通知：${n.title}`}
+                              data-testid={`notification-dismiss-${n.id}`}
+                              onClick={() => void workspace.dismissNotification(n.id)}
+                              className="size-6 text-muted-foreground opacity-75 hover:bg-danger-soft hover:text-danger hover:opacity-100"
+                            >
+                              <Trash2 size={13} aria-hidden="true" />
+                            </Button>
+                          </div>
                         </div>
                         <h4 className="mt-1 text-control font-semibold text-foreground">{n.title}</h4>
                         <p className="mt-0.5 break-words text-supporting leading-relaxed text-muted-foreground">
@@ -341,9 +345,9 @@ export const NotificationCenterPanel: React.FC = () => {
                                 workspace.openDeepLink(n.action!.appId, n.action!.route);
                                 core.setOverlay('none');
                               }}
-                              className="h-auto gap-1 px-0 py-0.5 text-supporting font-medium"
+                              className="min-h-7 gap-1 px-0 text-supporting font-medium"
                             >
-                              <ExternalLink className="h-3.5 w-3.5" />
+                              <ExternalLink className="size-3.5" />
                               {n.action.label}
                             </Button>
                           ) : (
@@ -354,7 +358,7 @@ export const NotificationCenterPanel: React.FC = () => {
                             variant="ghost"
                             size="xs"
                             onClick={() => void workspace.markNotificationRead(n.id, unread)}
-                            className="h-auto px-1.5 py-0.5 text-supporting text-muted-foreground hover:text-foreground"
+                            className="min-h-7 px-2 text-supporting text-muted-foreground hover:text-foreground"
                           >
                             {unread ? '标为已读' : '标为未读'}
                           </Button>

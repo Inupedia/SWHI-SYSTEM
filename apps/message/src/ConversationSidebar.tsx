@@ -162,10 +162,11 @@ export function ConversationSidebarControls({
               <button
                 key={tab.id}
                 type="button"
+                data-ui-surface="custom-trigger"
                 aria-pressed={active}
                 onClick={() => onFilterTabChange(tab.id)}
                 className={cn(
-                  'flex-1 rounded-lg py-1.5 text-caption font-medium transition-all',
+                  'flex-1 rounded-md py-1.5 text-caption font-medium transition-colors',
                   active
                     ? 'bg-background font-semibold text-primary dark:text-blue-200 shadow-soft'
                     : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
@@ -186,6 +187,7 @@ export function ConversationSidebarControls({
             <TooltipTrigger asChild>
               <button
                 type="button"
+                data-ui-surface="custom-trigger"
                 aria-label="发起聊天"
                 onClick={onCreateNew}
                 className="flex w-full items-center rounded-lg py-1.5 pl-1 pr-2 text-sidebar-foreground transition-colors hover:bg-muted"
@@ -263,6 +265,7 @@ export function ConversationSidebarList({
       <button
         key={conv.id}
         type="button"
+        data-ui-surface="custom-trigger"
         aria-current={selected ? 'true' : undefined}
         aria-label={
           collapsed
@@ -273,7 +276,7 @@ export function ConversationSidebarList({
         }
         onClick={() => onSelect(conv.id)}
         className={cn(
-          'relative flex w-full items-center overflow-hidden rounded-xl py-2 pl-1 pr-2 text-left transition-colors',
+          'relative flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left transition-colors',
           selected
             ? 'bg-primary/12 text-foreground dark:bg-primary/22'
             : conv.pinnedAt

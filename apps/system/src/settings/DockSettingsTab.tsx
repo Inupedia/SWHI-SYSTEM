@@ -63,8 +63,10 @@ export const DockSettingsTab: React.FC<DockSettingsTabProps> = ({
     />
     <SettingsRow
       label="悬停放大"
+      htmlFor="settings-switch-dock-magnification"
       control={
         <Switch
+          id="settings-switch-dock-magnification"
           aria-label="悬停放大"
           checked={prefs.dock.magnification}
           onCheckedChange={(checked) =>
@@ -78,8 +80,10 @@ export const DockSettingsTab: React.FC<DockSettingsTabProps> = ({
     />
     <SettingsRow
       label="自动隐藏"
+      htmlFor="settings-switch-dock-autohide"
       control={
         <Switch
+          id="settings-switch-dock-autohide"
           aria-label="自动隐藏"
           data-testid="settings-dock-autohide"
           checked={prefs.dock.autoHide}

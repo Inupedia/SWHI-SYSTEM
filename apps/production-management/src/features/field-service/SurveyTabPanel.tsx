@@ -287,13 +287,12 @@ export function SurveyTabPanel({
                           <Checkbox
                             checked={checked}
                             onCheckedChange={(val) => {
-                              const next = val === true
-                                ? [...new Set([...currentMembers, person.id])]
-                                : currentMembers.filter((id) => id !== person.id)
+                              const next = val === true ? [...new Set([...currentMembers, person.id])] : currentMembers.filter((id) => id !== person.id)
                               setMemberDraft(next)
                             }}
                           />
-                          <span className="truncate">{person.name} · {person.department}</span>
+                          <span className="shrink-0 font-medium">{person.name}</span>
+                          <span className="min-w-0 truncate text-muted-foreground">· {person.department}</span>
                         </label>
                       )
                     })}

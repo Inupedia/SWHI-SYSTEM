@@ -318,7 +318,7 @@ export function Progress() {
           <Button
             type="button"
             disabled={!canReportSelected}
-            title={canReportSelected ? '提交进度报告' : '当前身份或所选专业不可提交进度报告'}
+            tooltip={canReportSelected ? '提交进度报告' : '当前身份或所选专业不可提交进度报告'}
             aria-haspopup="dialog"
             aria-expanded={reportDialogOpen}
             onClick={() => setReportDialogOpen(true)}

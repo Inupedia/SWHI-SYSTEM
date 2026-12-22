@@ -24,13 +24,7 @@ export type ActiveMessagePopover =
   | null
   | { kind: 'mention'; anchor: AnchorBox }
   | { kind: 'emoji'; anchor: AnchorBox }
-  | { kind: 'tokenMenu'; anchor: AnchorBox; el: HTMLElement; resource: BusinessResourceRef }
-  | { kind: 'messageMenu'; anchor: AnchorBox; msgId: string }
-  | {
-      kind: 'contactCard';
-      anchor: AnchorBox;
-      user: { id: string; label: string; subtitle?: string };
-    };
+  | { kind: 'tokenMenu'; anchor: AnchorBox; el: HTMLElement; resource: BusinessResourceRef };
 
 export interface FloatingCoords {
   left: number;

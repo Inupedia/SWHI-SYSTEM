@@ -146,6 +146,7 @@
   --z-dialog: 860;
   --z-popover: 880;
   --z-tooltip: 890;
+  --z-drag-overlay: 895;
   --motion-highlight: var(--swhi-color-motion-highlight, #7ec8ff);
 
   /* shadcn/ui Adapter Layer mapped from stable `--swhi-*` Semantic Tokens */
@@ -370,7 +371,7 @@
 }
 
 @utility surface-frame {
-  @apply rounded-2xl border border-border bg-card shadow-soft;
+  @apply rounded-lg border border-border bg-card shadow-soft;
 }
 
 /* Touch Hit Area Expansion (Apple HIG 44x44pt coarse-pointer target without inflating desktop icons) */

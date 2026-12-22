@@ -367,7 +367,7 @@ export function TableViewport({ className, children, ...props }: ComponentProps<
       axis="both"
       data-slot="table-frame"
       className={cn(
-        'rounded-xl border border-border bg-card',
+        'rounded-lg border border-border bg-card',
         '[--table-inner-radius:calc(var(--radius-lg)_-_1px)]',
         className,
       )}
@@ -414,7 +414,7 @@ export function RecordTable({
         'aria-label': viewportLabel,
         'aria-describedby': viewportDescriptionId,
         className: cn(
-          'w-auto rounded-xl border border-border bg-card',
+          'w-auto rounded-lg border border-border bg-card',
           'max-lg:max-h-[65dvh] lg:flex-1 [&_thead_th]:whitespace-nowrap [&_thead]:bg-surface-secondary [&_thead]:backdrop-blur-none',
           viewportClassName,
         ),
@@ -537,7 +537,7 @@ export function RowActions({
           size="icon"
           className={cn('size-8 text-muted-foreground', className)}
           aria-label={label}
-          title={label}
+          tooltip={label}
         >
           <MoreHorizontal size={16} aria-hidden="true" />
         </Button>

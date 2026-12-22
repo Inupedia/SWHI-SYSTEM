@@ -229,6 +229,9 @@ export interface ConversationMemberItem {
   userId: string;
   displayName: string;
   subtitle?: string;
+  departmentName?: string | null;
+  departmentPath?: string | null;
+  username?: string | null;
   avatar?: UserAvatarSpec | null;
   role: 'owner' | 'member';
   memberKind?: ConversationMemberKind;

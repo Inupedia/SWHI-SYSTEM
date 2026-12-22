@@ -3,6 +3,7 @@ import {
   Button,
   ControlSizeProvider,
   IconButton,
+  MiddleTruncate,
   PreviewModal,
   ScrollArea,
   Table,
@@ -66,9 +67,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
   const [copiedRef, setCopiedRef] = useState(false);
   const [cachedTarget, setCachedTarget] = useState<PreviewTarget | null>(target);
 
-  if (target && target !== cachedTarget) {
-    setCachedTarget(target);
-  }
+  if (target && target !== cachedTarget) setCachedTarget(target);
   const activeTarget = target ?? cachedTarget;
 
   const resolved = useMemo(
@@ -226,7 +225,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
             </IconButton>
           </ToolbarGroup>
         )}
-        <span className="truncate text-section-title font-semibold">{activeTarget.name}</span>
+        <MiddleTruncate text={activeTarget.name} className="text-section-title font-semibold" />
         <ToneBadge tone="brand">{activeTarget.sourceLabel}</ToneBadge>
         {resolved && (
           <span className="hidden shrink-0 text-supporting text-muted-foreground sm:inline">
@@ -287,7 +286,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
                 variant="ghost"
                 size="xs"
                 aria-label="重置缩放为 100%"
-                title="点击重置为 100%"
+                tooltip="点击重置为 100%"
                 onClick={() => setZoom(1)}
                 className="tabular w-12 justify-center px-1 font-mono text-supporting"
               >

@@ -21,6 +21,7 @@ import {
   ThemeFrameEffect,
   WindowResizeHandles,
   WindowTitlebar,
+  isOverlayOpen,
   resolveSurfaceOpener,
   windowSurfaceClassName,
   windowSurfaceStyle,
@@ -199,11 +200,7 @@ export const SettingsWindow: React.FC = () => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       // Never close Settings when a shell overlay or nested modal/menu is active above it
       if (activeOverlay !== 'none' || !isFrontmost || resetConfirmOpen) return;
-      if (
-        document.querySelector(
-          '[role="alertdialog"][data-state="open"], [data-slot="dialog-content"][data-state="open"], [role="listbox"][data-state="open"], [role="menu"][data-state="open"]'
-        )
-      ) {
+      if (isOverlayOpen()) {
         return;
       }
       e.preventDefault();
@@ -290,7 +287,7 @@ export const SettingsWindow: React.FC = () => {
                       ? String(motionState.lastMinimizeTarget.y)
                       : undefined
                   }
-                  onMouseDown={() => {
+                  onPointerDownCapture={() => {
                     if (!minimized && !inLiveOverview && !isFrontmost) core.focusSettings();
                   }}
                   initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
@@ -315,7 +312,7 @@ export const SettingsWindow: React.FC = () => {
                       effect: minimizeEffect,
                     }),
                   }}
-                  className={`relative h-full w-full rounded-2xl text-foreground ${
+                  className={`relative h-full w-full rounded-[var(--swhi-radius-window,16px)] text-foreground ${
                     overviewHovered
                       ? 'ring-2 ring-white/70'
                       : inLiveOverview

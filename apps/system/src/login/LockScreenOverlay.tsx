@@ -103,7 +103,7 @@ export const LockScreenOverlay: React.FC = () => {
           ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
           : { opacity: 0, y: -12, transition: motionTransitions.dismiss }
       }
-      className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
+      className="fixed inset-0 z-[var(--z-lock)] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
     >
       <WallpaperLayer wallpaperId={wallpaperId} resolvedTheme={resolvedTheme} />
       <div

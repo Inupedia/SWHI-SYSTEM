@@ -811,7 +811,7 @@ export function ProjectPlanning() {
                         type="button"
                         variant="ghost"
                         aria-label="新增同级目录"
-                        title="新增同级"
+                        tooltip="新增同级"
                         onClick={() => addWbsNode(selectedNode?.parentId ?? null)}
                       >
                         <Plus size={14} aria-hidden="true" />
@@ -820,7 +820,7 @@ export function ProjectPlanning() {
                         type="button"
                         variant="ghost"
                         aria-label="新增子级目录"
-                        title="新增子级"
+                        tooltip="新增子级"
                         disabled={!selectedNode || selectedNode.isMilestone}
                         onClick={() => addWbsNode(selectedNode?.id ?? null)}
                       >
@@ -830,7 +830,7 @@ export function ProjectPlanning() {
                         type="button"
                         variant="ghost"
                         aria-label="缩进一级"
-                        title="缩进一级"
+                        tooltip="缩进一级"
                         disabled={!selectedNode}
                         onClick={() => selectedNode && indentWbsNode(selectedNode.id)}
                       >
@@ -840,7 +840,7 @@ export function ProjectPlanning() {
                         type="button"
                         variant="ghost"
                         aria-label="提升一级"
-                        title="提升一级"
+                        tooltip="提升一级"
                         disabled={!selectedNode?.parentId}
                         onClick={() => selectedNode && outdentWbsNode(selectedNode.id)}
                       >
@@ -850,7 +850,7 @@ export function ProjectPlanning() {
                         type="button"
                         variant="ghost"
                         aria-label="复制目录及子树"
-                        title="复制目录及子树"
+                        tooltip="复制目录及子树"
                         disabled={!selectedNode}
                         onClick={() => selectedNode && duplicateWbsNode(selectedNode.id)}
                       >
@@ -861,7 +861,7 @@ export function ProjectPlanning() {
                         variant="ghost"
                         className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
                         aria-label="删除目录及子树"
-                        title="删除目录及子树"
+                        tooltip="删除目录及子树"
                         disabled={!selectedNode}
                         onClick={() => selectedNode && requestDeleteWbsNode(selectedNode.id)}
                       >

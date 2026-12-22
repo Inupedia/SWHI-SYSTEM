@@ -8,6 +8,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
+  MiddleTruncate,
 } from '@swhi/system-ui';
 import { ChevronLeft, ChevronRight } from '@swhi/system-ui/icons';
 import type { LocalMountState } from '../../local-fs';
@@ -85,10 +86,9 @@ export function FilesBreadcrumb({
                       variant="ghost"
                       size="xs"
                       onClick={() => onNavigateLocal()}
-                      title={`本地电脑${localMount ? ` · ${localMount.rootName}` : ''}`}
                       className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                     >
-                      <span className="truncate">本地电脑{localMount ? ` · ${localMount.rootName}` : ''}</span>
+                      <MiddleTruncate text={`本地电脑${localMount ? ` · ${localMount.rootName}` : ''}`} />
                     </Button>
                   </BreadcrumbLink>
                 ) : (
@@ -113,8 +113,8 @@ export function FilesBreadcrumb({
                       </BreadcrumbSeparator>
                       <BreadcrumbItem className="min-w-0 max-w-36 sm:max-w-52">
                         {isLast ? (
-                          <BreadcrumbPage title={seg} className="truncate font-medium text-foreground">
-                            {seg}
+                          <BreadcrumbPage className="font-medium text-foreground">
+                            <MiddleTruncate text={seg} />
                           </BreadcrumbPage>
                         ) : (
                           <BreadcrumbLink asChild className="text-muted-foreground">
@@ -122,11 +122,10 @@ export function FilesBreadcrumb({
                               type="button"
                               variant="ghost"
                               size="xs"
-                              title={seg}
                               onClick={() => onNavigateLocal(targetPath)}
                               className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground transition-[background-color,color,box-shadow] duration-(--motion-feedback) hover:text-foreground data-[drop-target=true]:bg-accent data-[drop-target=true]:text-accent-foreground data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
                             >
-                              <span className="truncate">{seg}</span>
+                              <MiddleTruncate text={seg} />
                             </Button>
                           </BreadcrumbLink>
                         )}
@@ -148,8 +147,8 @@ export function FilesBreadcrumb({
                   )}
                   <BreadcrumbItem className="min-w-0 max-w-36 sm:max-w-52">
                     {isLast ? (
-                      <BreadcrumbPage title={crumb.name} className="truncate font-medium text-foreground">
-                        {crumb.name}
+                      <BreadcrumbPage className="font-medium text-foreground">
+                        <MiddleTruncate text={crumb.name} />
                       </BreadcrumbPage>
                     ) : (
                       <BreadcrumbLink asChild className="text-muted-foreground">
@@ -157,7 +156,6 @@ export function FilesBreadcrumb({
                           type="button"
                           variant="ghost"
                           size="xs"
-                          title={crumb.name}
                           {...(droppable ? dropHandlers({ locationId: section.locationId, parentId: crumb.id }) : {})}
                           onClick={() => {
                             if (section.kind === 'location') {
@@ -166,7 +164,7 @@ export function FilesBreadcrumb({
                           }}
                           className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground transition-[background-color,color,box-shadow] duration-(--motion-feedback) hover:text-foreground data-[drop-target=true]:bg-accent data-[drop-target=true]:text-accent-foreground data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
                         >
-                          <span className="truncate">{crumb.name}</span>
+                          <MiddleTruncate text={crumb.name} />
                         </Button>
                       </BreadcrumbLink>
                     )}

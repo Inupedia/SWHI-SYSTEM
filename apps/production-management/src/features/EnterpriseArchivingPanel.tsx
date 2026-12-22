@@ -549,7 +549,7 @@ export function EnterpriseArchivingPanel() {
                     type="button"
                     size="sm"
                     disabled={!canWriteEnterprise || !selectedEngineeringId}
-                    title={selectedEngineeringId ? '在所选工程下新建项目' : '请先在左侧工程建档中选择工程'}
+                    tooltip={selectedEngineeringId ? '在所选工程下新建项目' : '请先在左侧工程建档中选择工程'}
                     onClick={() => openCreateProject(selectedEngineeringId ?? undefined)}
                   >
                     <Plus size={14} aria-hidden="true" />
@@ -665,7 +665,7 @@ export function EnterpriseArchivingPanel() {
                                   size="sm"
                                   aria-label={`删除项目 ${proj.projectName}`}
                                   disabled
-                                  title="企业接口标注本期不支持项目删除"
+                                  tooltip="企业接口标注本期不支持项目删除"
                                 >
                                   <Trash2 size={14} aria-hidden="true" />
                                 </Button>

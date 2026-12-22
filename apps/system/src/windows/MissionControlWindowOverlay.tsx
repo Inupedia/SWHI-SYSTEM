@@ -40,26 +40,27 @@ export const MissionControlWindowOverlay: React.FC<MissionControlWindowOverlayPr
           missionControl.hoveredId === targetId ? null : missionControl.hoveredId
         )
       }
-      className="absolute inset-0 z-50 flex flex-col justify-between rounded-2xl"
+      className="group absolute inset-0 z-50 flex flex-col justify-between rounded-[var(--swhi-radius-window,16px)]"
     >
       <button
         type="button"
         aria-label={`切换到窗口 ${title}`}
         data-testid={`mission-control-select-${testIdSuffix}`}
         onClick={onSelect}
-        className="h-full w-full cursor-pointer rounded-2xl bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary"
+        className="h-full w-full cursor-pointer rounded-[var(--swhi-radius-window,16px)] bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary"
       />
       <Button
         type="button"
         variant="secondary"
         size="icon-sm"
         aria-label={`关闭窗口 ${title}`}
+        tooltip={`关闭 ${title}`}
         data-testid={`mission-control-close-${testIdSuffix}`}
         onClick={(e) => {
           e.stopPropagation();
           onClose();
         }}
-        className="absolute -right-3 -top-3 z-10 size-9 rounded-full border border-border bg-card/95 text-foreground shadow-float hover:bg-destructive hover:text-destructive-foreground"
+        className="absolute -left-2.5 -top-2.5 z-10 size-8 rounded-full border border-border bg-card/95 text-foreground opacity-0 shadow-float transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
       >
         <X className="size-4" aria-hidden="true" />
       </Button>

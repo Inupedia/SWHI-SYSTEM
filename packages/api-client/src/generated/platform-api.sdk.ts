@@ -152,6 +152,9 @@ export function createPlatformSdk(
       /** Create a notification for the current user (POST /api/v1/me/notifications) */
       createMyNotification: (body: NonNullable<paths["/api/v1/me/notifications"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/notifications"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/me/notifications", { body }, options),
+      /** Delete a single notification for the current user (DELETE /api/v1/me/notifications/{id}) */
+      deleteMyNotification: (params: NonNullable<paths["/api/v1/me/notifications/{id}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/notifications/{id}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/notifications/{id}", { params: { path: params } }, options),
       /** Get current user desktop preferences and revision (GET /api/v1/me/preferences) */
       getMyPreferences: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/preferences", undefined, options),

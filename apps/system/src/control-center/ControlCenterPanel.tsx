@@ -13,6 +13,9 @@ import {
   SegmentedControl,
   Switch,
   ToneBadge,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   WALLPAPER_CATALOG,
   getWallpaperPreviewBackground,
   motionTransitions,
@@ -92,7 +95,7 @@ export const ControlCenterPanel: React.FC = () => {
           aria-label="控制中心"
           tabIndex={-1}
           data-testid="control-center-panel"
-          className="swhi-glass-regular fixed top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground outline-none"
+          className="swhi-glass-regular fixed top-9 z-[var(--z-panel)] w-[348px] max-w-[calc(100vw-24px)] rounded-2xl p-4 text-foreground outline-none"
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.94 }}
           animate={{
             opacity: 1,
@@ -155,28 +158,31 @@ export const ControlCenterPanel: React.FC = () => {
               {WALLPAPER_CATALOG.slice(0, 5).map((wp) => {
                 const active = prefs.wallpaperId === wp.id;
                 return (
-                  <motion.button
-                    key={wp.id}
-                    type="button"
-                    title={wp.name}
-                    aria-label={`切换壁纸：${wp.name}`}
-                    aria-pressed={active}
-                    data-testid={`cc-wallpaper-${wp.id}`}
-                    whileHover={reduceMotion ? undefined : { scale: 1.05 }}
-                    whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-                    transition={pickTransition(reduceMotion, SPRING_PRESS)}
-                    onClick={() =>
-                      workspace.updatePreferences((p) => ({
-                        ...p,
-                        wallpaperId: wp.id,
-                      }))
-                    }
-                    className={`touch-target h-9 rounded-lg outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring ${
-                      // `outline` keeps a transparent gap on glass; ring-offset would paint an opaque page-color halo
-                      active ? 'outline-2 outline-primary outline-solid' : ''
-                    }`}
-                    style={getWallpaperPreviewBackground(wp, resolvedTheme)}
-                  />
+                  <Tooltip key={wp.id}>
+                    <TooltipTrigger asChild>
+                      <motion.button
+                        type="button"
+                        aria-label={`切换壁纸：${wp.name}`}
+                        aria-pressed={active}
+                        data-testid={`cc-wallpaper-${wp.id}`}
+                        whileHover={reduceMotion ? undefined : { scale: 1.05 }}
+                        whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                        transition={pickTransition(reduceMotion, SPRING_PRESS)}
+                        onClick={() =>
+                          workspace.updatePreferences((p) => ({
+                            ...p,
+                            wallpaperId: wp.id,
+                          }))
+                        }
+                        className={`touch-target h-9 rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring ${
+                          // `outline` keeps a transparent gap on glass; ring-offset would paint an opaque page-color halo
+                          active ? 'outline-2 outline-primary outline-solid' : ''
+                        }`}
+                        style={getWallpaperPreviewBackground(wp, resolvedTheme)}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>{wp.name}</TooltipContent>
+                  </Tooltip>
                 );
               })}
             </div>
@@ -187,11 +193,12 @@ export const ControlCenterPanel: React.FC = () => {
           {/* Accessibility & Dock Switches */}
           <div className="space-y-2.5 text-control">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-medium">
+              <label htmlFor="cc-reduce-motion" className="flex cursor-pointer items-center gap-2 font-medium select-none">
                 <Sparkles className="size-4 text-foreground/65" />
                 减弱动态效果
-              </span>
+              </label>
               <Switch
+                id="cc-reduce-motion"
                 aria-label="减弱动态效果"
                 checked={prefs.accessibility.reduceMotion}
                 onCheckedChange={(checked) =>
@@ -204,11 +211,12 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-medium">
+              <label htmlFor="cc-reduce-transparency" className="flex cursor-pointer items-center gap-2 font-medium select-none">
                 <Eye className="size-4 text-foreground/65" />
                 降低毛玻璃透明度
-              </span>
+              </label>
               <Switch
+                id="cc-reduce-transparency"
                 aria-label="降低毛玻璃透明度"
                 checked={isReduceTransparencyActive(prefs)}
                 onCheckedChange={(checked) =>
@@ -218,11 +226,12 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-medium">
+              <label htmlFor="cc-festive-toggle" className="flex cursor-pointer items-center gap-2 font-medium select-none">
                 <Sparkles className="size-4 text-foreground/65" />
                 节日氛围
-              </span>
+              </label>
               <Switch
+                id="cc-festive-toggle"
                 aria-label="节日氛围"
                 data-testid="cc-festive-toggle"
                 checked={prefs.festiveOverlay.mode !== 'off'}
@@ -238,11 +247,12 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-medium">
+              <label htmlFor="cc-dock-autohide" className="flex cursor-pointer items-center gap-2 font-medium select-none">
                 <PanelBottom className="size-4 text-foreground/65" />
                 自动隐藏程序坞
-              </span>
+              </label>
               <Switch
+                id="cc-dock-autohide"
                 aria-label="自动隐藏程序坞"
                 checked={prefs.dock.autoHide}
                 onCheckedChange={(checked) =>

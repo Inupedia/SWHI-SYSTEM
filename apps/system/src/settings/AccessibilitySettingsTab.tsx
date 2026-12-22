@@ -22,8 +22,10 @@ export const AccessibilitySettingsTab: React.FC<AccessibilitySettingsTabProps> =
     <SettingsGroup title="视觉与动态">
       <SettingsRow
         label="高对比度"
+        htmlFor="settings-switch-high-contrast"
         control={
           <Switch
+            id="settings-switch-high-contrast"
             aria-label="高对比度"
             data-testid="settings-high-contrast"
             checked={prefs.accessibility.highContrast}
@@ -38,8 +40,10 @@ export const AccessibilitySettingsTab: React.FC<AccessibilitySettingsTabProps> =
       />
       <SettingsRow
         label="减弱动态效果"
+        htmlFor="settings-switch-reduce-motion"
         control={
           <Switch
+            id="settings-switch-reduce-motion"
             aria-label="减弱动态效果"
             data-testid="settings-reduce-motion"
             checked={prefs.accessibility.reduceMotion}
@@ -54,8 +58,10 @@ export const AccessibilitySettingsTab: React.FC<AccessibilitySettingsTabProps> =
       />
       <SettingsRow
         label="降低毛玻璃透明度"
+        htmlFor="settings-switch-reduce-transparency"
         control={
           <Switch
+            id="settings-switch-reduce-transparency"
             aria-label="降低毛玻璃透明度"
             data-testid="settings-reduce-transparency"
             checked={isReduceTransparencyActive(prefs)}

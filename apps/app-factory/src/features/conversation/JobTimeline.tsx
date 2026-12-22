@@ -1,14 +1,6 @@
 import { useRef, useState } from 'react';
 import type { JobEvent, ResumeJobRequest } from '@swhi/app-factory-contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Card,
   CardContent,
@@ -27,6 +19,7 @@ import {
   LogDialog,
   Progress,
   Spinner,
+  useConfirm,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import {
@@ -148,7 +141,7 @@ export function JobTimeline({
 }) {
   const active = isActiveJobStatus(job.status);
   const reduceMotion = useEffectiveReduceMotion();
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const confirm = useConfirm();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [failureReviewTick, setFailureReviewTick] = useState(0);
@@ -265,7 +258,18 @@ export function JobTimeline({
               variant="outline"
               size="sm"
               disabled={cancelBusy}
-              onClick={() => setConfirmCancel(true)}
+              onClick={() => {
+                void confirm({
+                  title: '取消这个任务？',
+                  description:
+                    '取消后将停止当前生成任务，已完成的记录会保留，之后可调整需求重新创建。',
+                  cancelLabel: '继续等待',
+                  confirmLabel: '确认取消',
+                  tone: 'danger',
+                }).then((ok) => {
+                  if (ok && isActiveJobStatus(job.status)) onCancel();
+                });
+              }}
             >
               {cancelBusy ? <Spinner aria-hidden="true" /> : null}
               {cancelBusy ? '取消中…' : '取消任务'}
@@ -637,29 +641,6 @@ export function JobTimeline({
             )}
           </DialogContent>
         </Dialog>
-
-        <AlertDialog open={confirmCancel && active} onOpenChange={setConfirmCancel}>
-          <AlertDialogContent className="max-w-md">
-            <AlertDialogHeader>
-              <AlertDialogTitle>取消这个任务？</AlertDialogTitle>
-              <AlertDialogDescription>
-                取消后将停止当前生成任务，已完成的记录会保留，之后可调整需求重新创建。
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setConfirmCancel(false)}>继续等待</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => {
-                  setConfirmCancel(false);
-                  onCancel();
-                }}
-              >
-                确认取消
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </CardContent>
     </Card>
   );

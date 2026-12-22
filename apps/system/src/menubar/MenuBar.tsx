@@ -116,7 +116,7 @@ export const MenuBar: React.FC = () => {
       data-testid="system-menubar"
       data-menubar-tone={menubarTone}
       inert={hideForLaunchpad || undefined}
-      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between overflow-hidden px-2.5 text-caption leading-none select-none"
+      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[var(--z-menubar)] flex h-7 items-center justify-between overflow-hidden px-2.5 text-caption leading-none select-none"
       style={{
         transform: hideForLaunchpad ? 'translateY(-100%)' : undefined,
         opacity: hideForLaunchpad ? 0 : 1,
@@ -323,7 +323,6 @@ export const MenuBar: React.FC = () => {
         {!online && (
           <span
             className="inline-flex h-full items-center gap-1 rounded-md bg-warning-soft px-2 text-caption font-medium text-warning"
-            title="网络连接已断开"
             aria-label="网络连接已断开"
           >
             <CloudOff className="size-3.5" aria-hidden="true" />
@@ -342,7 +341,6 @@ export const MenuBar: React.FC = () => {
             }
             className="inline-flex h-full items-center gap-1 rounded-md bg-warning-soft px-2 text-caption font-medium text-warning"
             aria-label={prefSync === 'conflict' ? '配置发生版本冲突，点击拉取服务器最新配置' : '配置未同步，点击重试保存'}
-            title={prefSync === 'conflict' ? '配置发生版本冲突，点击拉取服务器最新配置' : '配置未同步，点击重试保存'}
           >
             <AlertCircle className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{prefSync === 'conflict' ? '配置冲突' : '未同步'}</span>
@@ -356,7 +354,6 @@ export const MenuBar: React.FC = () => {
           aria-controls="mission-control-overlay"
           data-overlay-trigger="mission-control"
           data-testid="menubar-mission-control"
-          title="调度中心 (F3 / Ctrl+↑)"
           onClick={() => core.toggleOverlay('mission-control')}
           data-active={activeOverlay === 'mission-control' ? 'true' : undefined}
           className={btnClass}
@@ -371,7 +368,6 @@ export const MenuBar: React.FC = () => {
           aria-expanded={activeOverlay === 'spotlight'}
           aria-controls="spotlight-overlay"
           data-overlay-trigger="spotlight"
-          title="全局搜索"
           onClick={() => core.toggleOverlay('spotlight')}
           data-active={activeOverlay === 'spotlight' ? 'true' : undefined}
           className={btnClass}
@@ -385,7 +381,6 @@ export const MenuBar: React.FC = () => {
           aria-expanded={activeOverlay === 'intelligence'}
           aria-controls="intelligence-panel"
           data-overlay-trigger="intelligence"
-          title="尚未开放"
           data-testid="menubar-ai-entry"
           onClick={() => core.toggleOverlay('intelligence')}
           data-active={activeOverlay === 'intelligence' ? 'true' : undefined}
@@ -402,7 +397,6 @@ export const MenuBar: React.FC = () => {
           aria-expanded={activeOverlay === 'control-center'}
           aria-controls="control-center-panel"
           data-overlay-trigger="control-center"
-          title="控制中心"
           data-testid="menubar-control-center"
           onClick={() => core.toggleOverlay('control-center')}
           data-active={activeOverlay === 'control-center' ? 'true' : undefined}
@@ -418,7 +412,6 @@ export const MenuBar: React.FC = () => {
           aria-expanded={activeOverlay === 'notifications'}
           aria-controls="notification-center-panel"
           data-overlay-trigger="notifications"
-          title="通知中心"
           data-testid="menubar-notifications"
           onClick={() => core.toggleOverlay('notifications')}
           data-active={activeOverlay === 'notifications' ? 'true' : undefined}
@@ -438,12 +431,12 @@ export const MenuBar: React.FC = () => {
         <button
           type="button"
           aria-label="日期与时间"
-          aria-expanded={activeOverlay === 'control-center'}
-          aria-controls="control-center-panel"
-          data-overlay-trigger="control-center"
+          aria-expanded={activeOverlay === 'notifications'}
+          aria-controls="notification-center-panel"
+          data-overlay-trigger="notifications"
           data-testid="menubar-clock"
-          onClick={() => core.toggleOverlay('control-center')}
-          data-active={activeOverlay === 'control-center' ? 'true' : undefined}
+          onClick={() => core.toggleOverlay('notifications')}
+          data-active={activeOverlay === 'notifications' ? 'true' : undefined}
           className={`${btnClass} tabular`}
         >
           <span className="sm:hidden">{clockTime}</span>

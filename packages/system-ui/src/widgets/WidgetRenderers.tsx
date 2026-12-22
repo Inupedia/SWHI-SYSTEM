@@ -28,6 +28,34 @@ import type {
   WidgetViewConfig,
 } from '@swhi/system-contracts';
 import { cn } from '../lib/cn';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+
+export interface WidgetHeaderActionProps {
+  label: string;
+  onClick: () => void;
+  className?: string;
+}
+
+export function WidgetHeaderAction({ label, onClick, className }: WidgetHeaderActionProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          onClick={onClick}
+          className={cn(
+            'touch-target flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary/75 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+            className
+          )}
+        >
+          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 function toneTextClass(tone: WidgetTone | undefined): string {
   switch (tone) {
@@ -208,7 +236,7 @@ export const ClockWidgetRenderer: React.FC<ClockWidgetRendererProps> = ({
           <div className="mt-2 text-body text-muted-foreground">{fullDate}</div>
         </div>
 
-        <div className="rounded-xl bg-secondary/55 p-3">
+        <div className="rounded-lg bg-secondary/55 p-3">
           <div className="flex items-center justify-between text-caption text-muted-foreground">
             <span>今日工作时段（09:00 - 18:00）</span>
             <span className="font-mono font-medium tabular-nums text-foreground">
@@ -472,14 +500,7 @@ const MetricWidgetContent: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-control font-semibold text-foreground">{title}</span>
           {canClick && (
-            <button
-              type="button"
-              onClick={handlePrimaryClick}
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-secondary/75 px-2 py-0.5 text-caption text-foreground hover:bg-secondary"
-            >
-              进入
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-            </button>
+            <WidgetHeaderAction label={`打开 ${title}`} onClick={handlePrimaryClick} />
           )}
         </div>
 
@@ -496,7 +517,7 @@ const MetricWidgetContent: React.FC<{
         {secondary.length > 0 ? (
           <div className="grid grid-cols-2 gap-2">
             {secondary.slice(0, 4).map((metric, idx) => (
-              <div key={idx} className="rounded-xl bg-secondary/55 px-2.5 py-2">
+              <div key={idx} className="rounded-lg bg-secondary/55 px-2.5 py-2">
                 <div className="truncate text-caption text-muted-foreground">{metric.label}</div>
                 <div className={cn('mt-0.5 truncate text-body font-semibold tabular-nums', metric.tone ? toneTextClass(metric.tone) : 'text-foreground')}>
                   {metric.value}
@@ -505,7 +526,7 @@ const MetricWidgetContent: React.FC<{
             ))}
           </div>
         ) : (
-          <div className="rounded-xl bg-secondary/55 px-3 py-2 text-caption text-muted-foreground">
+          <div className="rounded-lg bg-secondary/55 px-3 py-2 text-caption text-muted-foreground">
             受控数据源实时同步
           </div>
         )}
@@ -516,30 +537,40 @@ const MetricWidgetContent: React.FC<{
   if (size === 'md') {
     const secondary = data.secondaryMetrics ?? [];
     return (
-      <div data-widget-size="md" className="flex h-full min-h-0 items-stretch justify-between gap-3 text-foreground">
-        <div className="flex min-w-0 flex-1 flex-col justify-between">
-          <div className="truncate text-caption font-medium text-muted-foreground">{title}</div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-display font-semibold leading-none tabular-nums text-foreground">
-              {data.value}
-            </span>
-            {data.unit && <span className="text-caption text-muted-foreground">{data.unit}</span>}
-          </div>
-          {data.delta && <div className={cn('truncate text-caption font-medium', statusTone)}>{data.delta}</div>}
+      <div data-widget-size="md" className="flex h-full min-h-0 flex-col justify-between gap-2 text-foreground">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-caption font-medium text-muted-foreground">{title}</span>
+          {canClick && (
+            <WidgetHeaderAction label={`打开 ${title}`} onClick={handlePrimaryClick} />
+          )}
         </div>
 
-        {secondary.length > 0 && (
-          <div className="flex w-[124px] shrink-0 flex-col justify-center gap-1.5">
-            {secondary.slice(0, 2).map((metric, idx) => (
-              <div key={idx} className="rounded-xl bg-secondary/55 px-2.5 py-1.5">
-                <div className="truncate text-caption text-muted-foreground">{metric.label}</div>
-                <div className={cn('truncate text-supporting font-semibold tabular-nums', metric.tone ? toneTextClass(metric.tone) : 'text-foreground')}>
-                  {metric.value}
-                </div>
-              </div>
-            ))}
+        <div className="flex min-h-0 flex-1 items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-display font-semibold leading-none tabular-nums text-foreground">
+                {data.value}
+              </span>
+              {data.unit && <span className="text-caption text-muted-foreground">{data.unit}</span>}
+            </div>
+            {data.delta && (
+              <div className={cn('mt-1.5 truncate text-caption font-medium', statusTone)}>{data.delta}</div>
+            )}
           </div>
-        )}
+
+          {secondary.length > 0 && (
+            <div className="flex w-[124px] shrink-0 flex-col justify-end gap-1.5">
+              {secondary.slice(0, 2).map((metric, idx) => (
+                <div key={idx} className="rounded-lg bg-secondary/55 px-2.5 py-1">
+                  <div className="truncate text-caption text-muted-foreground">{metric.label}</div>
+                  <div className={cn('truncate text-supporting font-semibold tabular-nums', metric.tone ? toneTextClass(metric.tone) : 'text-foreground')}>
+                    {metric.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -549,14 +580,7 @@ const MetricWidgetContent: React.FC<{
       <div className="flex items-center justify-between gap-1">
         <span className="truncate text-caption font-medium text-muted-foreground">{title}</span>
         {canClick && (
-          <button
-            type="button"
-            aria-label={`打开 ${title}`}
-            onClick={handlePrimaryClick}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground"
-          >
-            <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-          </button>
+          <WidgetHeaderAction label={`打开 ${title}`} onClick={handlePrimaryClick} />
         )}
       </div>
       <div className="my-auto flex items-baseline gap-1">
@@ -588,14 +612,10 @@ const ListWidgetContent: React.FC<{
         <div className="flex items-center justify-between gap-1">
           <span className="truncate text-caption font-semibold text-muted-foreground">{heading}</span>
           {data.primaryAction && onAction && (
-            <button
-              type="button"
-              aria-label={`打开 ${heading}`}
+            <WidgetHeaderAction
+              label={`打开 ${heading}`}
               onClick={() => onAction(data.primaryAction!.appId, data.primaryAction!.route)}
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-            </button>
+            />
           )}
         </div>
         <div className="my-auto flex items-baseline gap-1.5">
@@ -851,14 +871,7 @@ const ProgressWidgetContent: React.FC<{
               {pct}%
             </span>
             {canOpen && (
-              <button
-                type="button"
-                aria-label={`进入 ${title}`}
-                onClick={openAction}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary/75 text-foreground hover:bg-secondary"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              <WidgetHeaderAction label={`进入 ${title}`} onClick={openAction} />
             )}
           </div>
         </div>
@@ -913,14 +926,7 @@ const ProgressWidgetContent: React.FC<{
             {pct}%
           </span>
           {canOpen && (
-            <button
-              type="button"
-              aria-label={`进入 ${title}`}
-              onClick={openAction}
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary/75 text-foreground hover:bg-secondary"
-            >
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <WidgetHeaderAction label={`进入 ${title}`} onClick={openAction} />
           )}
         </div>
       </div>
@@ -1013,14 +1019,10 @@ const FileListWidgetContent: React.FC<{
             <span className="truncate">{heading}</span>
           </span>
           {data.primaryAction && onAction && (
-            <button
-              type="button"
-              aria-label={`打开 ${heading}`}
+            <WidgetHeaderAction
+              label={`打开 ${heading}`}
               onClick={() => onAction(data.primaryAction!.appId, data.primaryAction!.route)}
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-            </button>
+            />
           )}
         </div>
         <div className="my-auto flex items-baseline gap-1.5">
@@ -1058,14 +1060,10 @@ const FileListWidgetContent: React.FC<{
             {data.totalCount}
           </span>
           {data.primaryAction && onAction && (
-            <button
-              type="button"
-              aria-label={`查看全部 ${heading}`}
+            <WidgetHeaderAction
+              label={`查看全部 ${heading}`}
               onClick={() => onAction(data.primaryAction!.appId, data.primaryAction!.route)}
-              className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary/75 text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-            </button>
+            />
           )}
         </div>
       </div>
@@ -1203,14 +1201,10 @@ const ChartWidgetContent: React.FC<{
           <span className="truncate">{title}</span>
         </span>
         {data.action && onAction && (
-          <button
-            type="button"
-            aria-label={`查看 ${title}`}
+          <WidgetHeaderAction
+            label={`查看 ${title}`}
             onClick={() => onAction(data.action!.appId, data.action!.route)}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground"
-          >
-            <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-          </button>
+          />
         )}
       </div>
 

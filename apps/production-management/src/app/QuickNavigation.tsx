@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
   Input,
+  isOverlayOpen,
   ScrollArea,
   cn,
 } from '@swhi/system-ui'
@@ -55,7 +56,7 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
     function shortcutPressed(event: globalThis.KeyboardEvent) {
       if (event.repeat || event.isComposing || event.defaultPrevented || event.altKey || event.shiftKey ||
         !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
-      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return
+      if (isOverlayOpen({ includeMenus: false })) return
       event.preventDefault()
       changeOpen(true)
     }
@@ -89,7 +90,7 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" title="快速导航">
+        <Button type="button" variant="ghost" size="sm" className="gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" tooltip="快速导航">
           <Search aria-hidden="true" />
           <span className="hidden md:inline">快速导航</span>
           <kbd className="hidden rounded border border-border bg-muted px-1.5 text-caption lg:inline">{shortcut}</kbd>

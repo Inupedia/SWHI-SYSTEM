@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { MessageItem } from '@swhi/system-contracts';
-import { AppShell, IconButton, ResourcePickerDialog } from '@swhi/system-ui';
+import {
+  AppShell,
+  IconButton,
+  ResourcePickerDialog,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  useConfirm,
+} from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
 import { searchResources } from './api';
 import { computeEffectiveUnreadTotal } from './chat-format';
@@ -22,6 +30,7 @@ import {
   inspectComposerResource,
   MessageBootScreen,
   MessageEmptyStage,
+  useIsWideSplitScreen,
   useMessageOverlayDismissal,
 } from './MessageStageChrome';
 import {
@@ -36,6 +45,8 @@ import { useFileMetadataCache } from './useFileMetadataCache';
 import { useMessageWorkspace } from './useMessageWorkspace';
 
 export function App() {
+  const confirm = useConfirm();
+  const isWideSplit = useIsWideSplitScreen();
   const editorRef = useRef<RichMessageEditorHandle | null>(null);
   const timelineRef = useRef<MessageTimelineHandle | null>(null);
 
@@ -164,6 +175,49 @@ export function App() {
     setNewConvOpen(true);
   };
 
+  const handleConfirmRecall = async (msg: DisplayMessageItem) => {
+    const ok = await confirm({
+      title: '撤回这条消息？',
+      description: '撤回后会话内所有成员将无法继续查看原消息内容。',
+      confirmLabel: '确认撤回',
+      tone: 'danger',
+    });
+    if (ok) await ws.handleRecallMessage(msg);
+  };
+
+  const renderDetailPanel = (inSheet: boolean) =>
+    activeConv && rightPane ? (
+      <RightDetailPanel
+        pane={rightPane}
+        conversation={activeConv}
+        messages={ws.activeConfirmed}
+        members={ws.activeMembers}
+        avatarByUserId={ws.avatarByUserId}
+        membersLoading={ws.membersLoading}
+        fileMetaByKey={fileMetaByKey}
+        currentUserId={currentUserId}
+        inSheet={inSheet}
+        onClose={() => setRightPane(null)}
+        onJumpToMessage={(mid) => {
+          setRightPane(null);
+          timelineRef.current?.scrollToMessage(mid);
+        }}
+        onPreviewFile={ws.previewFile}
+        onReloadMembers={() => ws.loadMembersForConversation(activeConv.id)}
+        onLeftGroup={(cid) => {
+          setRightPane(null);
+          ws.removeLocalConversation(cid);
+        }}
+        onMembersChanged={() => void ws.refreshConversations()}
+        onDirectMessageUser={(u) => {
+          setRightPane(null);
+          void ws.handleDirectMessageUser(u);
+        }}
+        onUpdateSettings={(patch) => ws.handleUpdateConversationSettings(activeConv.id, patch)}
+        onUpdateInfo={(patch) => ws.handleUpdateConversationInfo(activeConv.id, patch)}
+      />
+    ) : null;
+
   return (
     <>
       <AppShell
@@ -181,7 +235,7 @@ export function App() {
             variant="ghost"
             size="xs"
             aria-label="发起聊天"
-            title="发起聊天"
+            tooltip="发起聊天"
             onClick={openNewConversation}
           >
             <SquarePen className="size-4" />
@@ -250,15 +304,6 @@ export function App() {
         }
       >
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          {rightPane ? (
-            <button
-              type="button"
-              aria-label="收起详情面板"
-              onClick={() => setRightPane(null)}
-              className="fixed inset-0 z-30 bg-foreground/15 xl:hidden"
-            />
-          ) : null}
-
           <div className="relative flex min-w-0 flex-1 flex-col">
             {activeConv ? (
               <>
@@ -275,6 +320,7 @@ export function App() {
                   conversationId={activeConv.id}
                   conversationName={activeConv.title}
                   currentUserId={currentUserId}
+                  members={ws.activeMembers}
                   avatarByUserId={ws.avatarByUserId}
                   messages={ws.activeMessages}
                   hasMore={ws.activeHasMore}
@@ -285,8 +331,6 @@ export function App() {
                   onEnterSelectionMode={ws.enterSelectionMode}
                   fileMetaByKey={fileMetaByKey}
                   reactionsByMsg={ws.reactionsByMsg}
-                  activePopover={activePopover}
-                  onSetPopover={setActivePopover}
                   onToggleReaction={ws.toggleReaction}
                   onLoadOlder={() => void ws.handleLoadOlder()}
                   onReply={(msg) => {
@@ -300,7 +344,7 @@ export function App() {
                   onCopyMessage={ws.handleCopyMessage}
                   onEditMessage={ws.startEditingMessage}
                   onForwardMessage={ws.openForwardDialogForSingle}
-                  onRecallMessage={(msg) => void ws.handleRecallMessage(msg)}
+                  onRecallMessage={(msg) => void handleConfirmRecall(msg)}
                   onConvertToTask={(msg) => {
                     setTaskSourceMsg(msg);
                     setTaskTitle((msg.body || '消息跟进任务').slice(0, 60));
@@ -368,12 +412,9 @@ export function App() {
                   onUploadFiles={(files) => void ws.handleUploadFiles(files)}
                   onSend={handleSubmitComposer}
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
-                  onInspectResource={(resource, anchor) =>
+                  onInspectResource={(resource) =>
                     inspectComposerResource({
                       resource,
-                      anchor,
-                      activeMembers: ws.activeMembers,
-                      setActivePopover,
                       setRightPane,
                       openApp: ws.openApp,
                       previewFile: ws.previewFile,
@@ -384,49 +425,25 @@ export function App() {
             ) : (
               <MessageEmptyStage onCreateNew={openNewConversation} />
             )}
-
-            {ws.statusNotice ? (
-              <div
-                role="status"
-                className="msg-anim-rise pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-xl bg-foreground px-4 py-2 text-supporting text-background shadow-float"
-              >
-                {ws.statusNotice}
-              </div>
-            ) : null}
           </div>
 
-          {activeConv && rightPane ? (
-            <RightDetailPanel
-              pane={rightPane}
-              conversation={activeConv}
-              messages={ws.activeConfirmed}
-              members={ws.activeMembers}
-              avatarByUserId={ws.avatarByUserId}
-              membersLoading={ws.membersLoading}
-              fileMetaByKey={fileMetaByKey}
-              currentUserId={currentUserId}
-              onClose={() => setRightPane(null)}
-              onJumpToMessage={(mid) => {
-                setRightPane(null);
-                timelineRef.current?.scrollToMessage(mid);
-              }}
-              onPreviewFile={ws.previewFile}
-              onReloadMembers={() => ws.loadMembersForConversation(activeConv.id)}
-              onLeftGroup={(cid) => {
-                setRightPane(null);
-                ws.removeLocalConversation(cid);
-              }}
-              onMembersChanged={() => void ws.refreshConversations()}
-              onDirectMessageUser={(u) => {
-                setRightPane(null);
-                void ws.handleDirectMessageUser(u);
-              }}
-              onUpdateSettings={(patch) => ws.handleUpdateConversationSettings(activeConv.id, patch)}
-              onUpdateInfo={(patch) => ws.handleUpdateConversationInfo(activeConv.id, patch)}
-            />
-          ) : null}
+          {isWideSplit ? renderDetailPanel(false) : null}
         </div>
       </AppShell>
+
+      {!isWideSplit ? (
+        <Sheet
+          open={Boolean(activeConv && rightPane)}
+          onOpenChange={(open) => {
+            if (!open) setRightPane(null);
+          }}
+        >
+          <SheetContent side="right" className="w-[320px] gap-0 p-0 sm:max-w-[320px]">
+            <SheetTitle className="sr-only">会话详情</SheetTitle>
+            {renderDetailPanel(true)}
+          </SheetContent>
+        </Sheet>
+      ) : null}
 
       <ResourcePickerDialog
         open={pickerOpen}

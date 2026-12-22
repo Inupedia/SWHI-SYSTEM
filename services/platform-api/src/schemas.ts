@@ -175,6 +175,11 @@ export const MarkAllNotificationsReadResponseSchema = z.object({
   updatedCount: z.number().int().min(0),
 });
 
+export const DeleteNotificationResponseSchema = z.object({
+  id: z.string().uuid(),
+  deleted: z.literal(true),
+});
+
 export const WidgetDataTypedResponseSchema = z.object({
   widgetId: WidgetIdSchema,
   source: z.union([z.literal('system'), AppIdSchema]),

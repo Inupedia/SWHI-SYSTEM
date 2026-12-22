@@ -186,7 +186,7 @@ export function SettingsBody({
         className={
           stackedNav
             ? 'macos-sidebar-glass relative shrink-0 border-b border-sidebar-border'
-            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden rounded-bl-[15px] border-r border-sidebar-border'
+            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden rounded-bl-[calc(var(--swhi-radius-window,16px)-1px)] border-r border-sidebar-border'
         }
       >
         {stackedNav ? (
@@ -267,7 +267,9 @@ export function SettingsBody({
 
       <ScrollArea
         className={`macos-stage-surface min-h-0 min-w-0 flex-1 overflow-hidden ${
-          stackedNav ? 'rounded-b-[15px]' : 'rounded-br-[15px]'
+          stackedNav
+            ? 'rounded-b-[calc(var(--swhi-radius-window,16px)-1px)]'
+            : 'rounded-br-[calc(var(--swhi-radius-window,16px)-1px)]'
         }`}
         contentClassName={stackedNav ? 'p-4' : 'p-6'}
       >

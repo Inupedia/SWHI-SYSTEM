@@ -469,7 +469,7 @@ describePg('Platform API — Real PostgreSQL Integration & Security Tests (T04-T
     });
     expect(bobSpoofApp.statusCode).toBe(403);
 
-    // Bob cannot mark Alice's notification read (IDOR -> 404)
+    // Bob cannot mark or delete Alice's notification (IDOR -> 404)
     const bobIdor = await api.app.inject({
       method: 'PATCH',
       url: `/api/v1/me/notifications/${notifId}`,
@@ -477,6 +477,22 @@ describePg('Platform API — Real PostgreSQL Integration & Security Tests (T04-T
       payload: { read: true },
     });
     expect(bobIdor.statusCode).toBe(404);
+
+    const bobDeleteIdor = await api.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/me/notifications/${notifId}`,
+      headers: { origin: ORIGIN, cookie: bobCookie, 'x-csrf-token': bobCsrf },
+    });
+    expect(bobDeleteIdor.statusCode).toBe(404);
+
+    // Alice can delete her own notification
+    const aliceDeleteNotif = await api.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/me/notifications/${notifId}`,
+      headers: { origin: ORIGIN, cookie: aliceCookie, 'x-csrf-token': aliceCsrf },
+    });
+    expect(aliceDeleteNotif.statusCode).toBe(200);
+    expect(aliceDeleteNotif.json()).toEqual({ id: notifId, deleted: true });
 
     // Alice disables -> active session immediately revoked (T05, T22)
     const disableRes = await api.app.inject({

@@ -149,7 +149,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(51);
+      expect(operations).toHaveLength(52);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -169,6 +169,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'createMyNotification',
         'deleteAdminNasLocation',
         'deleteCollaborationRelation',
+        'deleteMyNotification',
         'getAdminStorageOverview',
         'getAuthSession',
         'getDiagnosticsOverview',

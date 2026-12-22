@@ -61,6 +61,28 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
 }) => {
   const confirm = useConfirm();
   const feedback = useFeedbackDialog();
+  const purgePromptingRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (ops.purgeTarget.length === 0 || purgePromptingRef.current) return;
+    purgePromptingRef.current = true;
+    const targets = ops.purgeTarget;
+    const summary = `${targets.slice(0, 5).map((item) => item.name).join('、')}${
+      targets.length > 5 ? ` 等 ${targets.length} 项` : ''
+    }`;
+    void confirm({
+      title: `彻底删除 ${targets.length} 项？`,
+      description: `彻底删除后无法从回收站恢复。将删除：${summary}。`,
+      confirmLabel: '彻底删除',
+      tone: 'danger',
+    }).then((ok) => {
+      purgePromptingRef.current = false;
+      ops.setPurgeTarget([]);
+      if (ok) {
+        void ops.removeFiles(targets, true);
+      }
+    });
+  }, [confirm, ops]);
 
   return (
   <>
@@ -110,10 +132,6 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
       onResolveConflictsKeepBoth={(clipboard, destination) => {
         void ops.transferFiles(clipboard, destination, 'keepBoth');
       }}
-      purgeTarget={ops.purgeTarget}
-      purgeBusy={ops.purgeBusy}
-      onClosePurge={() => ops.setPurgeTarget([])}
-      onConfirmPurge={(items) => ops.removeFiles(items, true)}
     />
 
     {searchDialogOpen && (

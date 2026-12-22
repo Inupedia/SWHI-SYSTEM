@@ -4,8 +4,10 @@ import {
   type BusinessResourceRef,
   type MessageSegment,
 } from '@swhi/system-contracts';
+import { Button } from '@swhi/system-ui';
 import { Check, Copy } from '@swhi/system-ui/icons';
 import { InlineResourceToken } from './InlineResourceToken';
+import type { UserProfileLookupItem } from './user-profile-meta';
 
 export function CodeBlockCard({
   code,
@@ -26,20 +28,22 @@ export function CodeBlockCard({
   return (
     <div
       data-testid="message-code-block"
-      className="my-1.5 w-full overflow-hidden rounded-xl border border-border/85 bg-background/90 text-left shadow-soft"
+      className="my-1.5 w-full overflow-hidden rounded-lg border border-border/85 bg-background/90 text-left shadow-soft"
     >
       <div className="flex items-center justify-between border-b border-border/75 bg-muted/50 px-3 py-1 text-caption text-muted-foreground">
         <span className="font-mono font-medium uppercase tracking-wide">
           {language?.trim() || 'code'}
         </span>
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant="ghost"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-caption font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="gap-1 text-caption text-muted-foreground hover:text-foreground"
         >
           {copied ? <Check className="size-3 text-primary" /> : <Copy className="size-3" />}
           <span>{copied ? '已复制' : '复制'}</span>
-        </button>
+        </Button>
       </div>
       <pre className="overflow-x-auto p-3 font-mono text-supporting leading-relaxed text-foreground">
         <code>{code}</code>
@@ -186,6 +190,9 @@ export function MessageSegmentsRenderer({
   mentions,
   currentUserId,
   isSelf,
+  membersById,
+  onDirectMessageUser,
+  onMentionUser,
   onResourceClick,
 }: {
   segments?: MessageSegment[];
@@ -193,6 +200,9 @@ export function MessageSegmentsRenderer({
   mentions: BusinessResourceRef[];
   currentUserId: string | null;
   isSelf: boolean;
+  membersById?: Record<string, UserProfileLookupItem>;
+  onDirectMessageUser?: (user: { id: string; label: string }) => void;
+  onMentionUser?: (user: { id: string; label: string }) => void;
   onResourceClick: (resource: BusinessResourceRef, anchorEl: HTMLElement) => void;
 }) {
   if (Array.isArray(segments) && segments.length > 0) {
@@ -223,6 +233,9 @@ export function MessageSegmentsRenderer({
               resource={seg.resource}
               currentUserId={currentUserId}
               inOwnBubble={isSelf}
+              userMeta={seg.resource.type === 'user' ? membersById?.[seg.resource.id] : undefined}
+              onDirectMessageUser={onDirectMessageUser}
+              onMentionUser={onMentionUser}
               onClick={onResourceClick}
             />
           );
@@ -242,6 +255,9 @@ export function MessageSegmentsRenderer({
               resource={r}
               currentUserId={currentUserId}
               inOwnBubble={isSelf}
+              userMeta={r.type === 'user' ? membersById?.[r.id] : undefined}
+              onDirectMessageUser={onDirectMessageUser}
+              onMentionUser={onMentionUser}
               onClick={onResourceClick}
             />
           ))}

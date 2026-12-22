@@ -427,13 +427,13 @@ export function InteractiveMapCanvas({
       </div>
 
       {/* Top-Right Map Zoom & Locate Toolbar */}
-      <div className="absolute right-3 top-3 z-10 flex flex-col gap-1 rounded-xl border border-border bg-card/95 p-1 shadow-soft backdrop-blur-sm">
+      <div className="absolute right-3 top-3 z-10 flex flex-col gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-soft backdrop-blur-sm">
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           aria-label="放大地图"
-          title="放大"
+          tooltip="放大"
           onClick={() => setZoom((z) => Math.min(18, z + 1))}
         >
           <Plus size={14} />
@@ -443,7 +443,7 @@ export function InteractiveMapCanvas({
           variant="ghost"
           size="icon-xs"
           aria-label="缩小地图"
-          title="缩小"
+          tooltip="缩小"
           onClick={() => setZoom((z) => Math.max(4, z - 1))}
         >
           <Minus size={14} />
@@ -453,7 +453,7 @@ export function InteractiveMapCanvas({
           variant="ghost"
           size="icon-xs"
           aria-label="回到全图"
-          title="回到全图"
+          tooltip="回到全图"
           onClick={fitAll}
         >
           <Maximize2 size={14} />
@@ -463,7 +463,7 @@ export function InteractiveMapCanvas({
           variant="ghost"
           size="icon-xs"
           aria-label="定位当前选中对象"
-          title="定位对象"
+          tooltip="定位对象"
           onClick={locateSelected}
         >
           <MapPin size={14} />
@@ -473,7 +473,7 @@ export function InteractiveMapCanvas({
           variant="ghost"
           size="icon-xs"
           aria-label="图层图例开关"
-          title="图例"
+          tooltip="图例"
           onClick={() => setShowLegend((v) => !v)}
         >
           <Layers3 size={14} />
@@ -483,7 +483,7 @@ export function InteractiveMapCanvas({
           variant="ghost"
           size="icon-xs"
           aria-label="底图服务配置"
-          title="底图设置（天地图授权）"
+          tooltip="底图设置（天地图授权）"
           onClick={onOpenBasemapConfig}
         >
           <Settings size={14} />

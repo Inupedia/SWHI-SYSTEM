@@ -1,7 +1,6 @@
 import React, {
   forwardRef,
   useCallback,
-  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -16,15 +15,15 @@ import type {
 } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
 import { Bot, History } from '@swhi/system-ui/icons';
+import type { ConversationMemberItem } from './api';
 import {
   formatDateDivider,
   isSameCalendarDay,
   shouldGroupWithPrevious,
 } from './chat-format';
 import { MessageBubbleRow } from './MessageBubbleRow';
-import type { ActiveMessagePopover, AnchorBox } from './popover-types';
-import { TimelinePopovers } from './TimelinePopovers';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { buildMemberLookupMap } from './user-profile-meta';
 
 export interface DisplayMessageItem extends MessageItem {
   sendState?: 'sending' | 'sent' | 'failed';
@@ -48,6 +47,7 @@ export interface MessageTimelineProps {
   conversationId: string;
   conversationName: string;
   currentUserId: string | null;
+  members?: readonly ConversationMemberItem[];
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   messages: DisplayMessageItem[];
   hasMore: boolean;
@@ -58,8 +58,6 @@ export interface MessageTimelineProps {
   onEnterSelectionMode?: (initialMsgId: string) => void;
   fileMetaByKey: Record<string, FileCardMeta>;
   reactionsByMsg: Record<string, Record<string, number>>;
-  activePopover: ActiveMessagePopover;
-  onSetPopover: (next: ActiveMessagePopover) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onLoadOlder: () => void;
   onReply: (msg: DisplayMessageItem) => void;
@@ -87,6 +85,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       conversationId,
       conversationName,
       currentUserId,
+      members = [],
       avatarByUserId,
       messages,
       hasMore,
@@ -97,8 +96,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       onEnterSelectionMode,
       fileMetaByKey,
       reactionsByMsg,
-      activePopover,
-      onSetPopover,
       onToggleReaction,
       onLoadOlder,
       onReply,
@@ -201,25 +198,14 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       lastNewestIdRef.current = newestId;
     }, [conversationId, currentUserId, messages, scrollToBottom]);
 
-    const activePopoverRef = useRef(activePopover);
-    activePopoverRef.current = activePopover;
-    const onSetPopoverRef = useRef(onSetPopover);
-    onSetPopoverRef.current = onSetPopover;
-
-    useEffect(() => {
-      const kind = activePopoverRef.current?.kind;
-      if (kind === 'messageMenu' || kind === 'contactCard') {
-        onSetPopoverRef.current(null);
-      }
-    }, [conversationId]);
-
+    const membersById = React.useMemo(
+      () => buildMemberLookupMap(members, avatarByUserId),
+      [avatarByUserId, members]
+    );
     const msgById = new Map(messages.map((m) => [m.id, m]));
     const selectedSet = new Set(selectedMessageIds);
 
     const handleScroll = () => {
-      if (activePopover?.kind === 'messageMenu' || activePopover?.kind === 'contactCard') {
-        onSetPopover(null);
-      }
       const near = checkNearBottom();
       if (near !== nearBottomRef.current) {
         nearBottomRef.current = near;
@@ -244,15 +230,8 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       onLoadOlder();
     };
 
-    const handleResourceClick = (refItem: BusinessResourceRef, msgId: string, anchor: AnchorBox) => {
-      if (refItem.type === 'user') {
-        onSetPopover({
-          kind: 'contactCard',
-          anchor,
-          user: { id: refItem.id, label: refItem.label || refItem.id },
-        });
-        return;
-      }
+    const handleResourceClick = (refItem: BusinessResourceRef, msgId: string) => {
+      if (refItem.type === 'user') return;
       if (refItem.type === 'task') {
         if (refItem.provider === 'production.management') {
           onOpenApp?.('production.management', refItem.route || '/projects');
@@ -279,9 +258,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
         onPreviewFile(fRef);
       }
     };
-
-    const menuMsg =
-      activePopover?.kind === 'messageMenu' ? (msgById.get(activePopover.msgId) ?? null) : null;
 
     return (
       <div
@@ -336,6 +312,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   grouped={grouped}
                   currentUserId={currentUserId}
                   senderAvatar={avatarByUserId?.[msg.senderUserId]}
+                  membersById={membersById}
                   flashed={flashedId === msg.id}
                   selectionMode={selectionMode}
                   selected={selectedSet.has(msg.id)}
@@ -343,27 +320,24 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   fileMetaByKey={fileMetaByKey}
                   reactions={reactionsByMsg[msg.id]}
                   onToggleReaction={onToggleReaction}
-                  onOpenMenu={(msgId, anchor) => {
-                    if (activePopover?.kind === 'messageMenu' && activePopover.msgId === msgId) {
-                      onSetPopover(null);
-                    } else {
-                      onSetPopover({ kind: 'messageMenu', msgId, anchor });
-                    }
-                  }}
-                  onOpenContact={(user, anchor) =>
-                    onSetPopover({ kind: 'contactCard', user, anchor })
-                  }
                   onJumpToMessage={scrollToMessage}
-                  onResourceClick={(r, anchor) => handleResourceClick(r, msg.id, anchor)}
+                  onResourceClick={(r) => handleResourceClick(r, msg.id)}
                   onReply={onReply}
+                  onCopyMessage={onCopyMessage}
+                  onEditMessage={onEditMessage}
                   onForward={onForwardMessage}
+                  onEnterSelectionMode={onEnterSelectionMode}
+                  onConvertToTask={onConvertToTask}
                   onOpenTask={onOpenTask}
+                  onRecallMessage={onRecallMessage}
                   onPreviewFile={onPreviewFile}
                   onRevealFile={onRevealFile}
                   onOpenApp={onOpenApp}
                   onRetrySend={onRetrySend}
                   onEditFailed={onEditFailed}
                   onDiscardFailed={onDiscardFailed}
+                  onDirectMessageUser={onDirectMessageUser}
+                  onMentionUser={onMentionUser}
                 />
               </React.Fragment>
             );
@@ -380,25 +354,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
             </div>
           ) : null}
         </div>
-
-        <TimelinePopovers
-          activePopover={activePopover}
-          menuMsg={menuMsg}
-          currentUserId={currentUserId}
-          avatarByUserId={avatarByUserId}
-          onSetPopover={onSetPopover}
-          onToggleReaction={onToggleReaction}
-          onReply={onReply}
-          onCopyMessage={onCopyMessage}
-          onEditMessage={onEditMessage}
-          onForwardMessage={onForwardMessage}
-          onEnterSelectionMode={onEnterSelectionMode}
-          onConvertToTask={onConvertToTask}
-          onOpenTask={onOpenTask}
-          onRecallMessage={onRecallMessage}
-          onDirectMessageUser={onDirectMessageUser}
-          onMentionUser={onMentionUser}
-        />
       </div>
     );
   }

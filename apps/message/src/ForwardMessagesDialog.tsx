@@ -96,7 +96,7 @@ export function ForwardMessagesDialog({
             placeholder="搜索目标会话"
           />
 
-          <ScrollArea className="h-52 rounded-xl border border-border/80 bg-card">
+          <ScrollArea className="h-52 rounded-lg border border-border/80 bg-card">
             <div className="space-y-0.5 p-1.5">
               {candidates.length === 0 ? (
                 <div className="py-10 text-center text-supporting text-muted-foreground">
@@ -109,9 +109,10 @@ export function ForwardMessagesDialog({
                     <button
                       key={conv.id}
                       type="button"
+                      data-ui-surface="custom-trigger"
                       onClick={() => toggleConv(conv.id)}
                       className={cn(
-                        'flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors',
+                        'flex w-full items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
                         picked ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/70'
                       )}
                     >

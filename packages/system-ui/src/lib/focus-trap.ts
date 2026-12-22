@@ -89,3 +89,32 @@ export function resolveSurfaceOpener(
   }
   return null;
 }
+
+export const OPEN_MODAL_OVERLAY_SELECTOR = [
+  '[role="dialog"][data-state="open"]',
+  '[role="alertdialog"][data-state="open"]',
+  '[data-slot="dialog-content"][data-state="open"]',
+  '[role="dialog"][aria-modal="true"]',
+  '[role="alertdialog"][aria-modal="true"]',
+  'dialog[open]',
+].join(', ');
+
+export const OPEN_OVERLAY_SELECTOR = [
+  OPEN_MODAL_OVERLAY_SELECTOR,
+  '[role="menu"][data-state="open"]',
+  '[role="listbox"][data-state="open"]',
+  '[data-slot="popover-content"][data-state="open"]',
+].join(', ');
+
+/**
+ * Single source of truth for whether an active modal dialog (and optionally open menu/popover)
+ * is mounted in the document, preventing global keyboard shortcuts from firing behind overlays.
+ */
+export function isOverlayOpen(options?: { includeMenus?: boolean; doc?: Document }): boolean {
+  const targetDoc = options?.doc ?? (typeof document !== 'undefined' ? document : undefined);
+  if (!targetDoc) return false;
+  const includeMenus = options?.includeMenus ?? true;
+  return Boolean(
+    targetDoc.querySelector(includeMenus ? OPEN_OVERLAY_SELECTOR : OPEN_MODAL_OVERLAY_SELECTOR)
+  );
+}

@@ -124,7 +124,7 @@ export function CommercialAllocationTab({
                 variant="outline"
                 size="sm"
                 disabled={!isProjectLead || !selectedResult}
-                title={isProjectLead ? '保存人工分配' : '仅项目设总可保存分配'}
+                tooltip={isProjectLead ? '保存人工分配' : '仅项目设总可保存分配'}
               >
                 保存分配
               </Button>

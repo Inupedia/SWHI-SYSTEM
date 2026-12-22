@@ -1,16 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useMatch, useNavigate } from 'react-router-dom'
+import { isOverlayOpen } from '@swhi/system-ui'
 import {
   createWorkspaceClient,
   type SdkUserSummary,
   type SpotlightCommandItem,
   type WorkspaceClient,
 } from '@swhi/system-sdk'
-import {
-  bindStandaloneTheme,
-  bindWorkspaceTheme,
-  shadcnAdapter,
-} from '@swhi/system-theme-adapters'
+import { bindStandaloneTheme, bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters'
 import { useProduction } from '@/stores/production'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { canAccessProjectStage } from '@/services/production'
@@ -143,9 +140,7 @@ export function SystemSdkBridge() {
       ) {
         return
       }
-      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) {
-        return
-      }
+      if (isOverlayOpen({ includeMenus: false })) return
       const client = clientRef.current
       if (!client) return
       event.preventDefault()

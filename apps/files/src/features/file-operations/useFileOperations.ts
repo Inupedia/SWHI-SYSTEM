@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
+import { notify as notifyToast } from '@swhi/system-ui';
 import {
   copyNode,
   createFolder,
@@ -260,8 +261,22 @@ export function useFileOperations({
         removeFromSelection(removedIds);
         if (failed.length) {
           notify(`${permanent ? '已彻底删除' : '已移至回收站'} ${removedIds.size} 项，失败 ${failed.length} 项（${failed[0]}）`);
+        } else if (!permanent) {
+          const ids = Array.from(removedIds);
+          notifyToast.info(`已移至回收站 ${removedIds.size} 项`, {
+            duration: 5000,
+            action: {
+              label: '撤销',
+              onClick: () => {
+                void Promise.all(ids.map((id) => restoreNode(id)))
+                  .then(() => Promise.all([refreshNodes(), refreshLocations()]))
+                  .then(() => notify(`已撤销移入回收站（${ids.length} 项）`))
+                  .catch(() => notify('撤销失败，请在回收站手动还原'));
+              },
+            },
+          });
         } else {
-          notify(`${permanent ? '已彻底删除' : '已移至回收站'} ${removedIds.size} 项`);
+          notify(`已彻底删除 ${removedIds.size} 项`);
         }
         await Promise.all([refreshNodes(), refreshLocations()]);
       } else if (failed.length) {

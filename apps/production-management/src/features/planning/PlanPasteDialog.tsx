@@ -126,7 +126,7 @@ export function PlanPasteDialog({
     >
       <DialogContent
         scrollContentClassName="gap-0"
-        className="max-h-[90vh] rounded-3xl border-border bg-card shadow-modal sm:max-w-2xl"
+        className="max-h-[90vh] border-border bg-card shadow-modal sm:max-w-2xl"
         footer={
           <DialogFooter>
             <Button

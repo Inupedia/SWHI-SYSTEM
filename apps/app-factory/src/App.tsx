@@ -4,14 +4,6 @@ import {
   type ModelSettingsResponse,
 } from '@swhi/app-factory-contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AppPage,
   AppShell,
   AppShellCollapsibleSection,
@@ -31,6 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   StageTransition,
+  useConfirm,
 } from '@swhi/system-ui';
 import {
   ArrowRight,
@@ -121,11 +114,11 @@ function routeToHash(view: FactoryView, creationId: string | null): string {
 }
 
 export function App() {
+  const confirm = useConfirm();
   const [view, setView] = useState<FactoryView>('create');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creationFilter, setCreationFilter] = useState<CreationFilter>('all');
   const [draft, setDraft] = useState('');
-  const [pendingOverwrite, setPendingOverwrite] = useState<PendingDraftOverwrite | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<unknown | null>(null);
   const [refineDrafts, setRefineDrafts] = useState<Record<string, RefineDraft>>({});
@@ -364,7 +357,15 @@ export function App() {
 
   const requestDraftReplacement = (next: PendingDraftOverwrite) => {
     if (shouldConfirmDraftOverwrite(draft, next.requirement)) {
-      setPendingOverwrite(next);
+      const copy = describeDraftOverwrite(next);
+      void confirm({
+        title: copy.title,
+        description: copy.description,
+        cancelLabel: '保留当前草稿',
+        confirmLabel: '确认覆盖',
+      }).then((ok) => {
+        if (ok) applyDraftReplacement(next.requirement, next.source === 'recreate');
+      });
       return;
     }
     applyDraftReplacement(next.requirement, next.source === 'recreate');
@@ -510,7 +511,7 @@ export function App() {
             size="sm"
             aria-label="工厂设置"
             aria-haspopup="dialog"
-            title="模型引擎与工厂设置"
+            tooltip="模型引擎与工厂设置"
             onClick={(event) => openConnections(event.currentTarget)}
           >
             <Settings className="size-4" aria-hidden="true" />
@@ -540,44 +541,6 @@ export function App() {
           }}
         />
       )}
-
-      <AlertDialog
-        open={pendingOverwrite !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingOverwrite(null);
-        }}
-      >
-        <AlertDialogContent className="max-w-md">
-          {(() => {
-            const copy = pendingOverwrite
-              ? describeDraftOverwrite(pendingOverwrite)
-              : {
-                  title: '覆盖当前正在编写的需求？',
-                  description: '输入框中已有未提交的需求草稿，继续将替换当前内容。',
-                };
-            return (
-              <>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{copy.title}</AlertDialogTitle>
-                  <AlertDialogDescription>{copy.description}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel onClick={() => setPendingOverwrite(null)}>保留当前草稿</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => {
-                      const next = pendingOverwrite;
-                      setPendingOverwrite(null);
-                      if (next) applyDraftReplacement(next.requirement, next.source === 'recreate');
-                    }}
-                  >
-                    确认覆盖
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </>
-            );
-          })()}
-        </AlertDialogContent>
-      </AlertDialog>
 
       <div ref={stageContentRef} className="min-w-0">
         <StageTransition transitionKey={activeRouteKey} className="min-w-0">

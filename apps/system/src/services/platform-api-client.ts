@@ -230,6 +230,10 @@ export class PlatformApiClient {
     return this.sdk.me.markAllMyNotificationsRead();
   }
 
+  async deleteNotification(id: string): Promise<{ id: string; deleted: true }> {
+    return this.sdk.me.deleteMyNotification({ id });
+  }
+
   async getWidgetCatalog(signal?: AbortSignal): Promise<WidgetCatalogResponse> {
     return this.sdk.me.listMyWidgetsCatalog({ signal });
   }

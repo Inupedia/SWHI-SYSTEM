@@ -4,8 +4,10 @@ import {
   Button,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  Empty,
   FeedbackModal,
   Input,
+  MiddleTruncate,
   PageToolbar,
   ScrollArea,
   SelectControl,
@@ -20,7 +22,6 @@ import {
   ToolbarOverflowMenu,
   useConfirm,
 } from '@swhi/system-ui';
-import { Empty } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
@@ -274,11 +275,11 @@ export function LocalLocationsView({
                 const badge = mountStatusLabel(item, permissions[item.id]);
                 const needsReauth = item.mode === 'native' && permissions[item.id] !== 'granted' && directoryMode === 'native';
                 return (
-                  <li key={item.id} className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                  <li key={item.id} className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <FolderOpen className="size-5 shrink-0 text-primary" />
-                        <span className="truncate font-medium text-foreground">{item.rootName}</span>
+                        <MiddleTruncate text={item.rootName} className="font-medium text-foreground" />
                       </div>
                       <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
                     </div>
@@ -296,8 +297,8 @@ export function LocalLocationsView({
             </ul>
           </ScrollArea>
         ) : (
-          <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
-            <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
+          <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-lg border border-border bg-surface-secondary/50 p-8 text-center">
+            <div className="mb-4 grid size-12 place-items-center rounded-lg bg-accent text-accent-foreground">
               <Laptop className="size-6" />
             </div>
             <h2 className="text-detail-title font-semibold text-foreground">
@@ -407,10 +408,10 @@ export function LocalLocationsView({
                         onDoubleClick={() => onOpenEntry(entry)}
                         className="h-11 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       >
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-2.5">
-                            <FileGlyph kind={entry.kind} extension={entry.extension} />
-                            <span className="truncate">{entry.name}</span>
+                        <TableCell className="max-w-0 font-medium">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <FileGlyph kind={entry.kind} extension={entry.extension} className="shrink-0" />
+                            <MiddleTruncate text={entry.name} className="min-w-0" />
                           </div>
                         </TableCell>
                         <TableCell className="text-muted-foreground">本地</TableCell>

@@ -4,6 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "../lib/cn"
 import { ControlSizeContext, useControlSize, type ControlSize } from "./control-size"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-control font-medium app-press focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -44,14 +45,17 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  /** Optional themed tooltip content rendered via `@swhi/system-ui` Tooltip instead of native `title=`. */
+  tooltip?: React.ReactNode
+  tooltipSide?: "top" | "right" | "bottom" | "left"
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, tooltip, tooltipSide = "top", ...props }, ref) => {
     const inheritedSize = React.useContext(ControlSizeContext)
     const resolvedSize = size ?? inheritedSize ?? "default"
     const Comp = asChild ? Slot : "button"
-    return (
+    const buttonNode = (
       <Comp
         data-slot="button"
         data-control-size={resolvedSize}
@@ -59,6 +63,15 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         {...props}
       />
+    )
+    if (!tooltip || props.disabled) {
+      return buttonNode
+    }
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{buttonNode}</TooltipTrigger>
+        <TooltipContent side={tooltipSide}>{tooltip}</TooltipContent>
+      </Tooltip>
     )
   }
 )

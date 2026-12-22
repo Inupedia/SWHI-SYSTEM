@@ -15,7 +15,7 @@ export const GlassPanel = React.forwardRef<HTMLDivElement, GlassPanelProps>(
           : strength === 'strong'
             ? 'swhi-glass-strong'
             : 'swhi-glass-regular',
-        'rounded-2xl',
+        'rounded-xl',
         className
       )}
       {...props}

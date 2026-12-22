@@ -318,7 +318,7 @@ export function Panel({
   as?: 'section' | 'div' | 'aside' | 'article'
 } & Omit<React.HTMLAttributes<HTMLElement>, 'children' | 'className'>) {
   return (
-    <As {...props} className={cn('rounded-2xl border border-border/85 bg-card', className)}>
+    <As {...props} className={cn('rounded-lg border border-border/85 bg-card', className)}>
       {children}
     </As>
   )
@@ -359,7 +359,7 @@ export function Empty({
         'relative flex flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center',
         fill
           ? 'min-h-0 w-full flex-1 self-stretch bg-card'
-          : 'min-h-[240px] rounded-2xl border border-dashed border-border bg-card/85',
+          : 'min-h-[240px] rounded-lg border border-dashed border-border bg-card/85',
         className,
       )}
     >
@@ -370,7 +370,7 @@ export function Empty({
         className="pointer-events-none absolute inset-0 size-full text-muted-foreground/25 [mask-image:radial-gradient(320px_circle_at_center,white,transparent)]"
         aria-hidden="true"
       />
-      <span className="relative grid size-12 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-soft">
+      <span className="relative grid size-12 place-items-center rounded-md border border-border bg-card text-muted-foreground shadow-soft">
         <Icon size={22} strokeWidth={1.5} aria-hidden="true" />
       </span>
       <div className="relative space-y-1">
@@ -805,7 +805,7 @@ export function MetricCard({
   compact?: boolean
 }) {
   return (
-    <Card className={cn('rounded-2xl border border-border/90 bg-card px-4 py-3.5 shadow-soft', compact && 'max-sm:p-3')}>
+    <Card className={cn('rounded-lg border border-border/90 bg-card px-4 py-3.5 shadow-soft', compact && 'max-sm:p-3')}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-supporting font-medium leading-snug text-balance text-muted-foreground">{label}</p>

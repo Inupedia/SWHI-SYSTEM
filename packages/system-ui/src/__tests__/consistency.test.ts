@@ -18,11 +18,17 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuTrigger,
   GlassSearchField,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
   IconButton,
   Input,
   InputGroup,
   InputGroupInput,
+  MiddleTruncate,
   PageBody,
   PageHeader,
   PageToolbar,
@@ -47,10 +53,12 @@ import {
   buttonVariants,
   inputGroupVariants,
   inputVariants,
+  isOverlayOpen,
   resolveThemeAtmosphereEffect,
   segmentedControlVariants,
   selectTriggerVariants,
   splitButtonVariants,
+  splitMiddleTruncate,
   tabsListVariants,
   type ControlSize,
 } from '../index';
@@ -419,7 +427,7 @@ describe('@swhi/system-ui control height parity', () => {
     expect(pageHtml).toContain('max-w-6xl');
     expect(pageHtml).toContain('text-detail-title');
     expect(pageHtml).toContain('data-slot="content-surface"');
-    expect(pageHtml).toContain('rounded-2xl border border-border/85 bg-card shadow-soft');
+    expect(pageHtml).toContain('rounded-lg border border-border/85 bg-card shadow-soft');
     expect(pageHtml).toContain('data-slot="page-body"');
 
     const glassSearchHtml = renderToStaticMarkup(
@@ -521,6 +529,51 @@ describe('@swhi/system-ui control height parity', () => {
     expect(DialogTitle).toBeDefined();
     expect(DialogDescription).toBeDefined();
     expect(DialogFooter).toBeDefined();
+    expect(dialogSource).toContain('rounded-xl');
+    expect(dialogSource).not.toContain('rounded-3xl');
+  });
+
+  it('supports Button/IconButton tooltip forwarding inside DropdownMenuTrigger, MiddleTruncate extension preservation, HoverCard, and isOverlayOpen', () => {
+    const triggerHtml = renderToStaticMarkup(
+      React.createElement(
+        DropdownMenu,
+        null,
+        React.createElement(
+          DropdownMenuTrigger,
+          { asChild: true },
+          React.createElement(IconButton, { 'aria-label': '更多操作', tooltip: '更多操作' }, '…')
+        )
+      )
+    );
+    expect(triggerHtml).toContain('data-slot="button"');
+    expect(triggerHtml).toContain('aria-haspopup="menu"');
+    expect(triggerHtml).not.toMatch(/\stitle="/);
+
+    const splitDwg = splitMiddleTruncate('东干渠除险加固工程施工图设计_v3_终版.dwg');
+    expect(splitDwg.head + splitDwg.tail).toBe('东干渠除险加固工程施工图设计_v3_终版.dwg');
+    expect(splitDwg.tail.endsWith('.dwg')).toBe(true);
+
+    const mtHtml = renderToStaticMarkup(
+      React.createElement(MiddleTruncate, {
+        text: '东干渠除险加固工程施工图设计_v3_终版.dwg',
+        className: 'block text-control',
+      })
+    );
+    expect(mtHtml).toContain('data-slot="middle-truncate"');
+    expect(mtHtml).toContain('flex');
+    expect(mtHtml).not.toMatch(/class="[^"]*\bblock\b/);
+    expect(mtHtml).toContain('.dwg');
+
+    const hcHtml = renderToStaticMarkup(
+      React.createElement(
+        HoverCard,
+        null,
+        React.createElement(HoverCardTrigger, { asChild: true }, React.createElement('span', null, '@张三')),
+        React.createElement(HoverCardContent, null, '详情')
+      )
+    );
+    expect(hcHtml).toContain('@张三');
+    expect(typeof isOverlayOpen).toBe('function');
   });
 });
 

@@ -234,7 +234,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                       }
                 }
                 transition={pickTransition(reduceMotion, SPRING_WINDOW)}
-                className={`relative h-full w-full rounded-2xl ${
+                className={`relative h-full w-full rounded-[var(--swhi-radius-window,16px)] ${
                   overviewHovered ? 'ring-2 ring-white/70' : inLiveOverview ? 'ring-1 ring-white/20' : ''
                 }`}
                 style={{
@@ -281,14 +281,6 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                     className="swhi-window-body relative flex-1 overflow-hidden rounded-b-[calc(var(--swhi-radius-window,16px)-1px)]"
                   >
                     <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
-                    {!isFocused && !isMinimized && !inLiveOverview && interaction === 'idle' && win.status === 'ready' && (
-                      <div
-                        aria-hidden="true"
-                        data-testid={`window-focus-catcher-${win.appId}`}
-                        onPointerDown={() => core.focusWindow(win.id)}
-                        className="absolute inset-0 z-20 cursor-default bg-transparent"
-                      />
-                    )}
                     {interaction !== 'idle' && (
                       <div
                         aria-hidden="true"

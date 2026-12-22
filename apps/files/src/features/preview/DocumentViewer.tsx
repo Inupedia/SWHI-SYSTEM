@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
   FeedbackModal,
+  MiddleTruncate,
   Table,
   TableBody,
   TableCell,
@@ -200,7 +201,9 @@ export function DocumentViewer({ target, onClose, onImageStep, onDownload, onFra
         <DialogHeader className="shrink-0 border-b border-border px-4 pb-3 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pe-10">
             <div className="min-w-0">
-              <DialogTitle className="truncate">{target.name}</DialogTitle>
+              <DialogTitle>
+                <MiddleTruncate text={target.name} />
+              </DialogTitle>
               <DialogDescription>
                 {target.sourceLabel} · {formatBytes(target.sizeBytes)}
                 {target.watermark ? ` · ${formatAccessTierLabel(target.accessTier)}` : ''}

@@ -11,6 +11,7 @@ import { requireUnlockedSession } from '../middleware/session.js';
 import {
   ApiErrorEnvelopeSchema,
   CreateNotificationRequestSchema,
+  DeleteNotificationResponseSchema,
   MarkAllNotificationsReadResponseSchema,
   NotificationsListQuerySchema,
   NotificationsListResponseSchema,
@@ -306,6 +307,45 @@ export function registerNotificationRoutes(
       );
 
       return reply.code(200).send({ updatedCount: res.rowCount ?? 0 });
+    }
+  );
+
+  typedApp.delete(
+    '/api/v1/me/notifications/:id',
+    {
+      schema: {
+        tags: ['Notifications'],
+        summary: 'Delete a single notification for the current user',
+        operationId: 'deleteMyNotification',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: UuidIdParamsSchema,
+        response: {
+          200: DeleteNotificationResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireUnlockedSession(request, reply, config, true)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const session = request.activeSession!;
+      const { id } = request.params;
+
+      const res = await pool.query<{ id: string }>(
+        `DELETE FROM notifications WHERE id = $1 AND user_id = $2 RETURNING id`,
+        [id, session.userId]
+      );
+
+      if (res.rowCount === 0) {
+        return sendApiError(reply, 404, 'NOT_FOUND', 'Notification not found', request.id);
+      }
+
+      return reply.code(200).send({ id: res.rows[0]!.id, deleted: true });
     }
   );
 }

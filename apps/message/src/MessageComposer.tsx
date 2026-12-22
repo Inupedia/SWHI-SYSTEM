@@ -6,7 +6,14 @@ import type {
   MessageItem,
   MessageSegment,
 } from '@swhi/system-contracts';
-import { Button, cn, IconButton } from '@swhi/system-ui';
+import {
+  Button,
+  cn,
+  IconButton,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@swhi/system-ui';
 import {
   ArrowDown,
   AtSign,
@@ -24,7 +31,6 @@ import {
 import type { ConversationMemberItem } from './api';
 import { fileRefKey, formatMessageSummary } from './chat-format';
 import {
-  computeFloatingCoords,
   toAnchorBox,
   type ActiveMessagePopover,
   type AnchorBox,
@@ -102,14 +108,12 @@ export function MessageComposer({
   onInspectResource,
 }: MessageComposerProps) {
   const emojiOpen = activePopover?.kind === 'emoji';
-  const emojiPos = emojiOpen
-    ? computeFloatingCoords(activePopover.anchor, 256, 148, { preferAbove: true })
-    : null;
+  const emojiTriggerRef = React.useRef<HTMLButtonElement>(null);
 
   if (selectionMode) {
     return (
       <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-soft">
           <span className="text-control font-medium text-foreground tabular">
             已选择 {selectedCount} 条消息
           </span>
@@ -134,14 +138,16 @@ export function MessageComposer({
   return (
     <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
       {showScrollToLatest || unseenBelowCount > 0 ? (
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant="outline"
           onClick={onScrollToLatest}
-          className="msg-anim-rise absolute -top-10 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-popover/95 px-3.5 py-1.5 text-supporting font-medium text-primary shadow-float backdrop-blur-md transition-colors hover:bg-accent"
+          className="msg-anim-rise absolute -top-10 left-1/2 z-20 -translate-x-1/2 rounded-full bg-popover/95 px-3.5 text-primary shadow-float backdrop-blur-md"
         >
-          <ArrowDown className="size-3.5" />
+          <ArrowDown className="mr-1.5 size-3.5" />
           <span>{unseenBelowCount > 0 ? `${unseenBelowCount} 条新消息` : '回到最新'}</span>
-        </button>
+        </Button>
       ) : null}
 
       <div
@@ -165,14 +171,14 @@ export function MessageComposer({
           }
         }}
         className={cn(
-          'relative rounded-2xl border border-border bg-card transition-colors',
+          'relative rounded-lg border border-border bg-card transition-colors',
           'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',
           editingTarget && 'border-primary/60',
           disabled && 'opacity-60'
         )}
       >
         {editingTarget ? (
-          <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-supporting text-foreground">
+          <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-md bg-primary/10 px-3 py-1.5 text-supporting text-foreground">
             <Pencil className="size-3.5 shrink-0 text-primary" />
             <span className="flex-1 truncate">
               <strong className="font-medium text-primary">正在编辑消息</strong>
@@ -182,13 +188,14 @@ export function MessageComposer({
               size="xs"
               variant="ghost"
               aria-label="取消编辑"
+              tooltip="取消编辑"
               onClick={onCancelEdit}
             >
               <X className="size-3.5" />
             </IconButton>
           </div>
         ) : replyTarget ? (
-          <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-lg bg-muted/75 px-3 py-1.5 text-supporting text-muted-foreground">
+          <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-md bg-muted/75 px-3 py-1.5 text-supporting text-muted-foreground">
             <Reply className="size-3.5 shrink-0 text-primary" />
             <span className="flex-1 truncate">
               <strong className="font-medium text-foreground">
@@ -200,6 +207,7 @@ export function MessageComposer({
               size="xs"
               variant="ghost"
               aria-label="取消回复"
+              tooltip="取消回复"
               onClick={onCancelReply}
             >
               <X className="size-3.5" />
@@ -212,12 +220,13 @@ export function MessageComposer({
             {attachments.map((att) => {
               const key = fileRefKey(att);
               return (
-                <div key={key} className="flex w-64 shrink-0 items-center gap-1 rounded-xl bg-muted/70 pr-2">
+                <div key={key} className="flex w-64 shrink-0 items-center gap-1 rounded-lg bg-muted/70 pr-2">
                   <AttachmentButton draft file={att} meta={fileMetaByKey[key]} onPreview={onPreviewAttachment} />
                   <IconButton
                     size="xs"
                     variant="ghost"
                     aria-label="移除附件"
+                    tooltip="移除附件"
                     onClick={() => onRemoveAttachment(att)}
                   >
                     <X className="size-3.5" />
@@ -245,58 +254,68 @@ export function MessageComposer({
         />
 
         <div className="relative flex items-center gap-1 px-2.5 pb-2.5 pt-1">
-          {emojiOpen && emojiPos ? (
-            <div
+          <Popover
+            open={emojiOpen}
+            onOpenChange={(next) => {
+              if (!next) {
+                if (emojiOpen) onSetPopover(null);
+              } else {
+                const rect = emojiTriggerRef.current?.getBoundingClientRect();
+                onSetPopover({
+                  kind: 'emoji',
+                  anchor: rect
+                    ? toAnchorBox(rect)
+                    : { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 },
+                });
+              }
+            }}
+          >
+            <PopoverTrigger asChild>
+              <IconButton
+                ref={emojiTriggerRef}
+                type="button"
+                size="sm"
+                variant={emojiOpen ? 'secondary' : 'ghost'}
+                aria-label="表情"
+                tooltip="表情"
+                disabled={disabled}
+              >
+                <Smile className="size-[19px]" />
+              </IconButton>
+            </PopoverTrigger>
+            <PopoverContent
+              side="top"
+              align="start"
+              sideOffset={8}
               data-message-popover="emoji"
-              role="dialog"
               aria-label="选择表情"
-              style={{ position: 'fixed', left: emojiPos.left, top: emojiPos.top }}
-              className="msg-anim-rise z-50 grid w-64 grid-cols-6 gap-1 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl"
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              className="grid w-64 grid-cols-6 gap-1 p-2"
             >
               {QUICK_EMOJIS.map((em) => (
                 <button
                   key={em}
                   type="button"
+                  data-ui-surface="custom-trigger"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     editorRef.current?.insertText(em);
                     onSetPopover(null);
                   }}
-                  className="flex h-9 items-center justify-center rounded-lg text-section-title transition-colors hover:bg-muted"
+                  className="flex h-9 items-center justify-center rounded-md text-section-title transition-colors hover:bg-muted"
                 >
                   {em}
                 </button>
               ))}
-            </div>
-          ) : null}
+            </PopoverContent>
+          </Popover>
 
-          <IconButton
-            type="button"
-            size="sm"
-            variant={emojiOpen ? 'secondary' : 'ghost'}
-            aria-label="表情"
-            title="表情"
-            disabled={disabled}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (emojiOpen) {
-                onSetPopover(null);
-              } else {
-                onSetPopover({
-                  kind: 'emoji',
-                  anchor: toAnchorBox(e.currentTarget.getBoundingClientRect()),
-                });
-              }
-            }}
-          >
-            <Smile className="size-[19px]" />
-          </IconButton>
           <IconButton
             type="button"
             size="sm"
             variant="ghost"
             aria-label="提及成员"
-            title="提及成员 (@)"
+            tooltip="提及成员 (@)"
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
@@ -311,7 +330,7 @@ export function MessageComposer({
             size="sm"
             variant="ghost"
             aria-label="插入代码块"
-            title="插入代码块"
+            tooltip="插入代码块"
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
@@ -327,7 +346,7 @@ export function MessageComposer({
               size="sm"
               variant="ghost"
               aria-label="添加附件"
-              title="添加附件"
+              tooltip="添加附件"
               disabled={disabled}
               onClick={() => {
                 onSetPopover(null);
@@ -345,7 +364,7 @@ export function MessageComposer({
             size="sm"
             variant="ghost"
             aria-label="插入任务或项目"
-            title="插入任务、项目或资源"
+            tooltip="插入任务、项目或资源"
             disabled={disabled}
             onClick={() => {
               onSetPopover(null);
@@ -359,7 +378,7 @@ export function MessageComposer({
             size="sm"
             variant="ghost"
             aria-label="提及智能体（即将开放）"
-            title="@智能体（即将开放）"
+            tooltip="@智能体（即将开放）"
             disabled
           >
             <Bot className="size-[19px]" />
@@ -375,7 +394,7 @@ export function MessageComposer({
             size="sm"
             onClick={onSend}
             disabled={!canSend}
-            className="rounded-xl px-4"
+            className="px-4"
           >
             {editingTarget ? '保存' : '发送'}
             <Send className="ml-1.5 size-3.5" />

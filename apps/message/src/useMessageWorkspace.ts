@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type {
   AgentStatusEvent,
   ConversationKind,
@@ -6,6 +6,7 @@ import type {
   FileRef,
   MessageItem,
 } from '@swhi/system-contracts';
+import { notify } from '@swhi/system-ui';
 import {
   createConversation,
   listMessages,
@@ -57,18 +58,18 @@ export function useMessageWorkspace(
   const [membersLoading, setMembersLoading] = useState(false);
   const [unseenBelowByConv, setUnseenBelowByConv] = useState<Record<string, number>>({});
   const [agentStatusByConv, setAgentStatusByConv] = useState<Record<string, AgentStatusEvent | null>>({});
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [editorSyncNonce, setEditorSyncNonce] = useState(0);
   const [reactionsByMsg, setReactionsByMsg] = useState<Record<string, Record<string, number>>>({});
 
   activeConvRef.current = activeConvId;
 
-  const notifyStatus = useCallback((msg: string) => setStatusNotice(msg), []);
-  useEffect(() => {
-    if (!statusNotice) return;
-    const t = window.setTimeout(() => setStatusNotice(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [statusNotice]);
+  const notifyStatus = useCallback((msg: string) => {
+    if (/失败|无权|不能|无效|异常|错误/.test(msg)) {
+      notify.error(msg);
+    } else {
+      notify.info(msg);
+    }
+  }, []);
 
   const evictConversationState = useCallback((validIds: Set<string>) => {
     const prune = <T,>(prev: Record<string, T>): Record<string, T> => {
@@ -467,7 +468,6 @@ export function useMessageWorkspace(
     activeUnseenBelow,
     activeAgentStatus,
     draftPreviewsByConv,
-    statusNotice,
     canSend,
     editorSyncNonce,
     reactionsByMsg,

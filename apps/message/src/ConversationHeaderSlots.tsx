@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import type { ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
-import { Button, cn, IconButton, UserAvatar } from '@swhi/system-ui';
+import {
+  Button,
+  cn,
+  IconButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  UserAvatar,
+} from '@swhi/system-ui';
 import {
   BellOff,
   Bot,
@@ -28,10 +36,11 @@ export function ConversationHeaderBreadcrumb({
   return (
     <button
       type="button"
+      data-ui-surface="custom-trigger"
       onClick={() => {
         if (conversation.kind !== 'direct') onOpenMembers();
       }}
-      className="flex min-w-0 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left transition-colors hover:text-primary"
+      className="flex min-w-0 items-center gap-2.5 rounded-lg py-0.5 pr-2 text-left transition-colors hover:text-primary"
     >
       <ConversationAvatar
         kind={conversation.kind}
@@ -82,29 +91,34 @@ export function ConversationHeaderActions({
     <>
       {conversation.kind !== 'direct' ? (
         <>
-          <button
-            type="button"
-            aria-label="查看群成员"
-            title="查看群成员"
-            onClick={() => onTogglePane('members')}
-            className="hidden items-center rounded-full px-1.5 py-1 transition-colors hover:bg-muted sm:inline-flex"
-          >
-            {(members.length > 0
-              ? members.slice(0, 3)
-              : [{ userId: conversation.id, displayName: conversation.title, avatar: undefined }]
-            ).map((m, idx) => (
-              <UserAvatar
-                key={m.userId}
-                avatar={avatarByUserId?.[m.userId] ?? m.avatar}
-                displayName={m.displayName}
-                seed={m.userId || m.displayName}
-                size="sm"
-                toneClassName={getAvatarToneClass(m.userId || m.displayName)}
-                decorative
-                className={cn('ring-2 ring-background', idx > 0 && '-ml-2')}
-              />
-            ))}
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                data-ui-surface="custom-trigger"
+                aria-label="查看群成员"
+                onClick={() => onTogglePane('members')}
+                className="hidden items-center rounded-full px-1.5 py-1 transition-colors hover:bg-muted sm:inline-flex"
+              >
+                {(members.length > 0
+                  ? members.slice(0, 3)
+                  : [{ userId: conversation.id, displayName: conversation.title, avatar: undefined }]
+                ).map((m, idx) => (
+                  <UserAvatar
+                    key={m.userId}
+                    avatar={avatarByUserId?.[m.userId] ?? m.avatar}
+                    displayName={m.displayName}
+                    seed={m.userId || m.displayName}
+                    size="sm"
+                    toneClassName={getAvatarToneClass(m.userId || m.displayName)}
+                    decorative
+                    className={cn('ring-2 ring-background', idx > 0 && '-ml-2')}
+                  />
+                ))}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">查看群成员</TooltipContent>
+          </Tooltip>
           <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
         </>
       ) : null}
@@ -112,7 +126,7 @@ export function ConversationHeaderActions({
         size="sm"
         variant={rightPane?.kind === 'history' ? 'secondary' : 'ghost'}
         aria-label="搜索聊天记录"
-        title="搜索聊天记录"
+        tooltip="搜索聊天记录"
         onClick={() => onTogglePane('history')}
       >
         <Search className="size-[19px]" />
@@ -121,7 +135,7 @@ export function ConversationHeaderActions({
         size="sm"
         variant={rightPane?.kind === 'files' ? 'secondary' : 'ghost'}
         aria-label="会话文件"
-        title="会话文件"
+        tooltip="会话文件"
         onClick={() => onTogglePane('files')}
       >
         <FolderOpen className="size-[19px]" />
@@ -130,7 +144,7 @@ export function ConversationHeaderActions({
         size="sm"
         variant={rightPane?.kind === 'agents' ? 'secondary' : 'ghost'}
         aria-label="智能体面板"
-        title="智能体（即将开放）"
+        tooltip="智能体（即将开放）"
         onClick={() => onTogglePane('agents')}
       >
         <Bot className="size-[19px]" />
@@ -139,7 +153,7 @@ export function ConversationHeaderActions({
         size="sm"
         variant={rightPane?.kind === 'settings' ? 'secondary' : 'ghost'}
         aria-label="会话设置"
-        title="会话设置"
+        tooltip="会话设置"
         onClick={() => onTogglePane('settings')}
       >
         <SlidersHorizontal className="size-[19px]" />
@@ -167,6 +181,7 @@ export function ConversationAnnouncementBanner({
       <div className="mx-auto flex max-w-[1020px] items-start justify-between gap-3">
         <button
           type="button"
+          data-ui-surface="custom-trigger"
           onClick={() => setExpanded((v) => !v)}
           className="flex min-w-0 flex-1 items-start gap-2 text-left"
         >

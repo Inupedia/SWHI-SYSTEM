@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { OPEN_MODAL_OVERLAY_SELECTOR, isOverlayOpen } from '@swhi/system-ui';
 
 /**
  * Move focus into a non-modal shell panel and return it to the opener on close
@@ -61,7 +62,7 @@ export function useShellPanelDismiss(
   useEffect(() => {
     if (!open) return;
     const ignoreSelector = ignoreModalDialogs
-      ? '[data-overlay-trigger], [role="alertdialog"], [role="dialog"]'
+      ? `[data-overlay-trigger], ${OPEN_MODAL_OVERLAY_SELECTOR}, [role="alertdialog"], [role="dialog"]`
       : '[data-overlay-trigger]';
     const onDown = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -72,7 +73,7 @@ export function useShellPanelDismiss(
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (ignoreModalDialogs && document.querySelector('[role="alertdialog"], [role="dialog"]')) {
+      if (ignoreModalDialogs && isOverlayOpen({ includeMenus: false })) {
         return;
       }
       onDismiss();

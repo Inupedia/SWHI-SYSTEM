@@ -1,14 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import type { CreationSummary } from '@swhi/app-factory-contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Card,
   CardContent,
@@ -42,6 +34,7 @@ import {
   StageTransition,
   motionTransitions,
   notify,
+  useConfirm,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { AnimatePresence } from '@swhi/system-ui/motion';
@@ -103,12 +96,11 @@ export function CreationsList({
   const [layoutMode, setLayoutMode] = useState<'grid' | 'list'>('grid');
   const reduceMotion = useEffectiveReduceMotion();
 
+  const confirm = useConfirm();
   const [renameTarget, setRenameTarget] = useState<CreationSummary | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
-
-  const [deleteTarget, setDeleteTarget] = useState<CreationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const counts = useMemo(() => {
@@ -163,13 +155,19 @@ export function CreationsList({
     }
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!deleteTarget || deleting) return;
+  const promptDeleteCreation = async (target: CreationSummary) => {
+    if (deleting) return;
+    const ok = await confirm({
+      title: `删除「${target.title}」？`,
+      description: '将永久移除该应用的历史任务、版本与预览数据，此操作不可撤销。',
+      confirmLabel: '确认删除',
+      tone: 'danger',
+    });
+    if (!ok || deleting) return;
     setDeleting(true);
     try {
-      await deleteCreation(deleteTarget.id);
-      notify.success(`已删除「${deleteTarget.title}」`);
-      setDeleteTarget(null);
+      await deleteCreation(target.id);
+      notify.success(`已删除「${target.title}」`);
       onRefresh();
     } catch (caught) {
       notify.error(describeFactoryError(caught));
@@ -346,7 +344,7 @@ export function CreationsList({
                                     disabled={!canDelete}
                                     className="text-destructive focus:text-destructive"
                                     onSelect={() => {
-                                      if (canDelete) setDeleteTarget(creation);
+                                      if (canDelete) void promptDeleteCreation(creation);
                                     }}
                                   >
                                     <Trash2 className="size-3.5" aria-hidden="true" />
@@ -491,7 +489,7 @@ export function CreationsList({
                               disabled={!canDelete}
                               className="text-destructive focus:text-destructive"
                               onSelect={() => {
-                                if (canDelete) setDeleteTarget(creation);
+                                if (canDelete) void promptDeleteCreation(creation);
                               }}
                             >
                               <Trash2 className="size-3.5" aria-hidden="true" />
@@ -551,26 +549,6 @@ export function CreationsList({
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* Delete AlertDialog */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && !deleting && setDeleteTarget(null)}>
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除「{deleteTarget?.title}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将永久移除该应用的历史任务、版本与预览数据，此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting} onClick={() => setDeleteTarget(null)}>
-              取消
-            </AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={deleting} onClick={() => void handleDeleteConfirm()}>
-              {deleting ? '正在删除…' : '确认删除'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

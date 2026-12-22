@@ -444,7 +444,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
           showOverlay={false}
           showHandle={false}
           data-testid="widget-add-menu"
-          className="swhi-glass-strong top-[28px] bottom-0 z-[660] flex w-[min(412px,calc(100vw-24px))] max-w-none flex-col overflow-hidden rounded-l-2xl border-l border-border/90 p-0 text-foreground sm:max-w-[412px]"
+          className="swhi-glass-strong top-[28px] bottom-0 z-[var(--z-widget-gallery)] flex w-[min(412px,calc(100vw-24px))] max-w-none flex-col overflow-hidden rounded-l-2xl border-l border-border/90 p-0 text-foreground sm:max-w-[412px]"
         >
           {/* Official Animate UI Right-Side Drawer Handle Pill */}
           <div
@@ -685,7 +685,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                           className="relative shrink-0 overflow-visible"
                         >
                           <div
-                            className="swhi-widget-glass pointer-events-none select-none rounded-[22px] p-[14px] text-foreground"
+                            className="swhi-widget-glass pointer-events-none select-none rounded-xl p-[14px] text-foreground"
                             style={{
                               width: dims.width,
                               height: dims.height,
@@ -740,7 +740,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
               opacity: activeDrag.phase === 'dragging' && !activeDrag.overDesktop ? 0.92 : 1,
             }}
             transition={pickTransition(reduceMotion, SPRING_REFLOW)}
-            className={`swhi-widget-glass h-full w-full rounded-[22px] p-[14px] text-foreground ${
+            className={`swhi-widget-glass h-full w-full rounded-xl p-[14px] text-foreground ${
               activeDrag.phase === 'dragging' && activeDrag.overDesktop ? 'ring-2 ring-primary' : ''
             }`}
             style={{

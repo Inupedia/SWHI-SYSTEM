@@ -1,14 +1,18 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-contracts';
-import { cn, ToneBadge, UserAvatar } from '@swhi/system-ui';
-import { Bot, CornerDownLeft, PanelRight, Users, X } from '@swhi/system-ui/icons';
+import { Button, cn, ScrollArea, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Bot, Building2, CornerDownLeft, PanelRight, Users, X } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
+import { UserProfileHoverCard } from './UserProfileHoverCard';
+import { parseMemberProfileMeta } from './user-profile-meta';
 
 export interface EditorPopoversProps {
   activePopover: ActiveMessagePopover;
   candidates: ConversationMemberItem[];
+  allMembers?: readonly ConversationMemberItem[];
   pickIndex: number;
   onHoverIndex: (idx: number) => void;
   onChooseMember: (member: ConversationMemberItem) => void;
@@ -20,6 +24,7 @@ export interface EditorPopoversProps {
 export function EditorPopovers({
   activePopover,
   candidates,
+  allMembers = [],
   pickIndex,
   onHoverIndex,
   onChooseMember,
@@ -41,15 +46,23 @@ export function EditorPopovers({
     }
   }, [mentionOpen, pickIndex, candidates]);
 
+  if (typeof document === 'undefined') return null;
+
   const mentionPos = mentionOpen
-    ? computeFloatingCoords(activePopover.anchor, 304, height || 300, { preferAbove: true })
+    ? computeFloatingCoords(activePopover.anchor, 320, height || 300, { preferAbove: true })
     : null;
 
   const tokenMenuPos = editingToken
-    ? computeFloatingCoords(editingToken.anchor, 224, height || 132, { preferAbove: true })
+    ? computeFloatingCoords(editingToken.anchor, 248, height || 156, { preferAbove: true })
     : null;
 
-  return (
+  const tokenMember =
+    editingToken && editingToken.resource.type === 'user'
+      ? allMembers.find((m) => m.userId === editingToken.resource.id)
+      : undefined;
+  const tokenMeta = tokenMember ? parseMemberProfileMeta(tokenMember) : null;
+
+  return createPortal(
     <>
       {mentionOpen && mentionPos ? (
         <div
@@ -58,71 +71,109 @@ export function EditorPopovers({
           data-message-popover="mention"
           ref={panel}
           style={{ position: 'fixed', left: mentionPos.left, top: mentionPos.top }}
-          className="msg-anim-rise z-50 w-76 overflow-hidden rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl"
+          className="macos-popover-glass msg-anim-rise z-[var(--z-popover)] w-80 overflow-hidden rounded-xl border border-border/80 bg-popover/95 p-1.5 shadow-float"
         >
           <div className="flex items-center justify-between px-2.5 py-1.5 text-caption text-muted-foreground">
             <span className="font-semibold text-foreground">提及对象</span>
             <span>↑↓ 选择 · ↵ 确认</span>
           </div>
-          <div className="max-h-56 overflow-y-auto">
+          <ScrollArea className="max-h-56">
             {candidates.length === 0 ? (
               <div className="py-5 text-center text-supporting text-muted-foreground">
                 没有匹配的会话成员
               </div>
             ) : (
-              candidates.map((m, i) => {
-                const active = i === pickIndex;
-                const isAll = m.userId === MENTION_ALL_USER_ID;
-                return (
-                  <button
-                    key={m.userId}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => onHoverIndex(i)}
-                    onClick={() => onChooseMember(m)}
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors',
-                      active
-                        ? 'bg-primary/12 text-primary dark:text-blue-200'
-                        : 'text-foreground hover:bg-muted/70'
-                    )}
-                  >
-                    {isAll ? (
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200">
-                        <Users className="size-3.5" />
+              <div className="space-y-0.5">
+                {candidates.map((m, i) => {
+                  const active = i === pickIndex;
+                  const isAll = m.userId === MENTION_ALL_USER_ID;
+                  const meta = isAll ? null : parseMemberProfileMeta(m);
+                  const rightLabel = isAll ? m.subtitle : meta?.leafDept;
+
+                  const optionBtn = (
+                    <button
+                      key={m.userId}
+                      type="button"
+                      data-ui-surface="custom-trigger"
+                      data-testid={`mention-candidate-${m.userId}`}
+                      role="option"
+                      aria-selected={active}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => onHoverIndex(i)}
+                      onClick={() => onChooseMember(m)}
+                      className={cn(
+                        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
+                        active
+                          ? 'bg-primary/12 text-primary dark:text-blue-200'
+                          : 'text-foreground hover:bg-muted/70'
+                      )}
+                    >
+                      {isAll ? (
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
+                          <Users className="size-3.5" />
+                        </span>
+                      ) : (
+                        <UserAvatar
+                          avatar={m.avatar}
+                          displayName={m.displayName}
+                          seed={m.userId || m.displayName}
+                          size="sm"
+                          toneClassName={getAvatarToneClass(m.userId)}
+                          decorative
+                        />
+                      )}
+                      <span
+                        data-testid={`mention-candidate-name-${m.userId}`}
+                        className="shrink-0 text-control font-medium"
+                      >
+                        {isAll ? '所有人' : m.displayName}
                       </span>
-                    ) : (
-                      <UserAvatar
-                        avatar={m.avatar}
-                        displayName={m.displayName}
-                        seed={m.userId || m.displayName}
-                        size="sm"
-                        toneClassName={getAvatarToneClass(m.userId)}
-                        decorative
-                      />
-                    )}
-                    <span className="truncate text-control font-medium">
-                      {isAll ? '所有人' : m.displayName}
-                    </span>
-                    {m.subtitle ? (
-                      <span className="ml-auto truncate text-caption text-muted-foreground">
-                        {m.subtitle}
-                      </span>
-                    ) : null}
-                    {active ? <CornerDownLeft className="size-3.5 shrink-0" /> : null}
-                  </button>
-                );
-              })
+                      {rightLabel ? (
+                        <span
+                          data-testid={`mention-candidate-dept-${m.userId}`}
+                          className="ml-auto min-w-0 truncate text-caption text-muted-foreground"
+                        >
+                          {rightLabel}
+                        </span>
+                      ) : null}
+                      {active ? (
+                        <CornerDownLeft
+                          className={cn('size-3.5 shrink-0', !rightLabel && 'ml-auto')}
+                        />
+                      ) : null}
+                    </button>
+                  );
+
+                  if (isAll) return optionBtn;
+
+                  return (
+                    <UserProfileHoverCard
+                      key={m.userId}
+                      userId={m.userId}
+                      displayName={m.displayName}
+                      avatar={m.avatar}
+                      subtitle={m.subtitle}
+                      departmentName={m.departmentName}
+                      departmentPath={m.departmentPath}
+                      username={m.username}
+                      role={m.role}
+                      readOnly
+                      side="right"
+                      align="start"
+                    >
+                      {optionBtn}
+                    </UserProfileHoverCard>
+                  );
+                })}
+              </div>
             )}
-          </div>
+          </ScrollArea>
 
           <div className="mt-1 border-t border-border/70 pt-1">
             <div
               aria-disabled="true"
               data-testid="reserved-agent-mention-slot"
-              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 opacity-60"
+              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-md px-2.5 py-1.5 opacity-60"
             >
               <span className="flex items-center gap-2 text-supporting text-muted-foreground">
                 <span className="flex size-6 items-center justify-center rounded-full bg-muted">
@@ -141,37 +192,76 @@ export function EditorPopovers({
           data-message-popover="tokenMenu"
           ref={panel}
           style={{ position: 'fixed', left: tokenMenuPos.left, top: tokenMenuPos.top }}
-          className="msg-anim-rise z-50 w-56 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl"
+          className="macos-popover-glass msg-anim-rise z-[var(--z-popover)] w-62 rounded-xl border border-border/80 bg-popover/95 p-2 shadow-float"
         >
-          <div className="truncate px-2.5 py-1.5 text-supporting font-semibold text-foreground">
-            {formatResourceLabel(editingToken.resource)}
-          </div>
-          {onInspectResource && editingToken.resource.id !== MENTION_ALL_USER_ID ? (
-            <button
+          {tokenMember ? (
+            <div className="mb-1.5 space-y-1.5 rounded-md bg-muted/45 p-2">
+              <div className="flex items-center gap-2.5">
+                <UserAvatar
+                  avatar={tokenMember.avatar}
+                  displayName={tokenMember.displayName}
+                  seed={tokenMember.userId}
+                  size="sm"
+                  toneClassName={getAvatarToneClass(tokenMember.userId)}
+                  decorative
+                />
+                <div className="min-w-0">
+                  <p className="text-supporting font-semibold text-foreground [overflow-wrap:anywhere]">
+                    {tokenMember.displayName}
+                  </p>
+                  {tokenMeta?.username ? (
+                    <p className="font-mono text-caption text-muted-foreground">
+                      @{tokenMeta.username}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {tokenMeta?.fullDeptPath ? (
+                <p className="flex items-start gap-1.5 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+                  <Building2 className="mt-0.5 size-3 shrink-0" />
+                  <span>{tokenMeta.fullDeptPath}</span>
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="truncate px-2 py-1 text-supporting font-semibold text-foreground">
+              {formatResourceLabel(editingToken.resource)}
+            </div>
+          )}
+
+          {onInspectResource &&
+          editingToken.resource.type !== 'user' &&
+          editingToken.resource.id !== MENTION_ALL_USER_ID ? (
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 const { resource, anchor } = editingToken;
                 onClosePopover();
                 onInspectResource(resource, anchor);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-supporting text-foreground hover:bg-muted"
+              className="w-full justify-start gap-2"
             >
               <PanelRight className="size-3.5 text-muted-foreground" />
               <span>查看详情</span>
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="ghost"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onRemoveToken(editingToken.el)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-supporting text-destructive hover:bg-muted"
+            className="w-full justify-start gap-2 text-destructive hover:text-destructive"
           >
             <X className="size-3.5" />
             <span>移除此引用</span>
-          </button>
+          </Button>
         </div>
       ) : null}
-    </>
+    </>,
+    document.body
   );
 }

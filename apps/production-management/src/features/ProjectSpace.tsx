@@ -817,7 +817,7 @@ export function ProjectOverview() {
         }}
       >
         <DialogContent
-          className="rounded-3xl border-border bg-card shadow-modal sm:max-w-xl"
+          className="border-border bg-card shadow-modal sm:max-w-xl"
           hideCloseButton={actionBusy}
           footer={
             <DialogFooter>

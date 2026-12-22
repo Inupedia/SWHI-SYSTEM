@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  MiddleTruncate,
   ScrollArea,
   SearchInput,
   Spinner,
@@ -244,7 +245,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
               <button key={file.ref.id} type="button" aria-label={`移除 ${file.title}`}
                 onClick={() => toggleItem(file)}
                 className="flex max-w-48 shrink-0 items-center gap-2 rounded-md bg-primary/10 px-2 py-1 text-supporting text-primary dark:text-blue-200">
-                <span className="truncate">{file.title}</span><X className="size-3.5 shrink-0" />
+                <MiddleTruncate text={file.title} className="min-w-0 flex-1" /><X className="size-3.5 shrink-0" />
               </button>
             ))}
           </div>
@@ -255,7 +256,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
           </p>
         ) : null}
 
-        <ScrollArea className="h-[min(36vh,288px)] rounded-xl border border-border bg-canvas/50 p-1.5">
+        <ScrollArea className="h-[min(36vh,288px)] rounded-lg border border-border bg-canvas/50 p-1.5">
           {loading ? (
             <div className="flex h-60 items-center justify-center gap-2 text-supporting text-muted-foreground">
               <Spinner />
@@ -278,7 +279,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
                     type="button"
                     onClick={() => toggleItem(item)}
                     className={cn(
-                      'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors',
+                      'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors',
                       selected
                         ? 'bg-primary/12 text-foreground ring-1 ring-primary/40'
                         : 'hover:bg-muted/75'
@@ -286,7 +287,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
                   >
                     <span
                       className={cn(
-                        'flex size-5 shrink-0 items-center justify-center rounded-md border',
+                        'flex size-5 shrink-0 items-center justify-center rounded-xs border',
                         selected
                           ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-border bg-card'
@@ -296,9 +297,10 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
                     </span>
                     <FileText className="size-4 shrink-0 text-primary dark:text-blue-200" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-control font-medium text-foreground">
-                        {item.title}
-                      </span>
+                      <MiddleTruncate
+                        text={item.title}
+                        className="block text-control font-medium text-foreground"
+                      />
                       {item.subtitle ? (
                         <span className="block truncate text-caption text-muted-foreground tabular">
                           {item.subtitle}

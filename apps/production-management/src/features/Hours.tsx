@@ -643,7 +643,7 @@ export function PersonalHours() {
       </div>
       <Dialog open={editOpen && Boolean(selectedEditBatch && selectedEditEntry)} onOpenChange={setEditOpen}>
         <DialogContent
-          className="rounded-3xl sm:max-w-lg"
+          className="sm:max-w-lg"
           footer={
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-supporting leading-relaxed text-muted-foreground">

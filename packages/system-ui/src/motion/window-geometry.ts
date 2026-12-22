@@ -37,6 +37,18 @@ function fmtPct(n: number): string {
   return `${Number(n.toFixed(2))}%`;
 }
 
+export function resolveCurrentWindowRadiusPx(fallback = 16): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !document.documentElement) {
+    return fallback;
+  }
+  const raw = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue('--swhi-radius-window')
+    .trim();
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 /**
  * Smooth cubic S-curve easing (0 -> 1) used to sample continuous curved Genie funnel walls.
  */
@@ -187,6 +199,7 @@ export function computeMinimizeTargetTransform(input: {
         ? clamp(ratioY * 0.84, 0.05, 0.2)
         : ratioY;
 
+  const baseRadius = resolveCurrentWindowRadiusPx(16);
   return {
     x: dx,
     y: dy,
@@ -194,7 +207,19 @@ export function computeMinimizeTargetTransform(input: {
     scaleY,
     opacity: 0,
     clipPath: computeGenieClipPath(dockPosition, style),
-    borderRadius: 24,
+    borderRadius: Math.round(baseRadius * 1.4),
+  };
+}
+
+export function getRestoredWindowTransform(): MinimizeTransformTarget {
+  return {
+    x: 0,
+    y: 0,
+    scaleX: 1,
+    scaleY: 1,
+    opacity: 1,
+    clipPath: 'none',
+    borderRadius: resolveCurrentWindowRadiusPx(16),
   };
 }
 

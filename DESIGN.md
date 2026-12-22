@@ -48,7 +48,7 @@ shared_package: "@swhi/system-ui"
 | `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`，浅色 `#f5f5f7` / 深色 `#232325`）、应用停靠顶栏（`56px`） | 柔和导航层玻璃；`<AppShell>` 默认采用 `headerMode="docked"` 停靠纯白磨砂顶栏（带底部分隔线，不再因 `scrollStage` 隐式变为灰底浮动顶栏）；仅当显式传入 `headerMode="floating"` 时在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`） |
 | `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（与当前主题 `canvas` 一致，默认浅色 `#ffffff` / 深色 `#1c1c1e`），彻底杜绝全窗毛玻璃与壁纸透色 |
 | `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **纯白工作画布（Option A）**：默认浅色 `#ffffff` / 深色 `#1c1c1e`，与中性灰侧栏（`--sidebar: #f5f5f7` / `#232325`）形成清晰 L1/L2 中性分层；应用路由根容器严禁私自覆写 `bg-card` / `bg-white` / `bg-canvas` |
-| `surface.card` | `--swhi-color-surface-card` / `<ContentSurface variant="card">` / `.surface-frame` | 数据卡片、表格、表单、GIS 信息面板 | 实色结构化细描边表面（`rounded-2xl border border-border/85 bg-card shadow-soft`），严禁无意义的卡片套卡片 |
+| `surface.card` | `--swhi-color-surface-card` / `<ContentSurface variant="card">` / `.surface-frame` | 数据卡片、表格、表单、GIS 信息面板 | 实色结构化细描边表面（`rounded-lg border border-border/85 bg-card shadow-soft`），遵循**外大内小同心圆角递减法则**（窗口 `--swhi-radius-window` → 弹窗 `rounded-xl` → 一级卡片/表格 `rounded-lg` → 嵌套子块/控件 `rounded-md` → 复选框/微件 `rounded-xs`/`sm`），严禁无意义的卡片套卡片或硬编码 `rounded-[Npx]` |
 | `surface.popover` | `--swhi-color-surface-popover` / `.macos-popover-glass` | 下拉菜单、右键菜单、选择器浮层 | 轻微透明毛玻璃（`rounded-xl shadow-float`），`solid` 与高对比度时退回实色 |
 
 > **LightningCSS / Vite 8 强制规则**：所有手写 CSS 规则中，**`-webkit-backdrop-filter` 必须写在标准 `backdrop-filter` 之前**，否则 Vite 8 / LightningCSS 压缩时会丢弃标准 `backdrop-filter` 导致 Chromium 模糊完全失效（已由单元测试锁死）。
@@ -60,7 +60,7 @@ shared_package: "@swhi/system-ui"
 - **统一 SDK 页面解剖（全部从 `@swhi/system-ui` 根入口导出）**：
   - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
   - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="sm">`（`36px`）。
-  - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供结构化细描边主容器（`rounded-2xl border border-border/85 bg-card shadow-soft overflow-hidden`）；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
+  - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供结构化细描边主容器（`rounded-lg border border-border/85 bg-card shadow-soft overflow-hidden`）；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
   - `<PageToolbar variant="attached" | "standalone" density="toolbar" | "comfortable" | "compact" collapseBelow narrowBelow start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarButtonGroup>` / `<ToolbarSeparator>` / `<ToolbarFilterPopover>` / `<ToolbarOverflowMenu>`）：默认 `density="toolbar"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `sm`（`36px`），零手写高度覆写；内置 `ResizeObserver` 容器宽度感知（`start` / `filters` / `end` 支持接收 `{ width, isCompact, isNarrow }`），并强制遵循**桌面单行工具栏纪律**：
     - `search` 槽位锁定最小可用宽度（`min-w-[10.5rem]`），严禁被兄弟控件挤压至占位符不可见；
     - 禁止在同一卡片顶部叠加空壳主工具栏 + 超载次工具栏（如视图切换器独占一行、下方按钮被迫折成两排错落换行）；
@@ -92,19 +92,23 @@ shared_package: "@swhi/system-ui"
 | 桌面小组件 | `--z-widgets` | `10` | `WidgetBoard` 网格 |
 | 应用窗口 | `--z-windows-base` | `20+` | Core 顺序不变；画面层叠压缩至 `≤ 480`，留在菜单栏之下 |
 | 顶部菜单栏 | `--z-menubar` | `500` | 固定 `28px`，全局状态与入口 |
+| 小组件拖拽放置层 | `--z-widget-drop` | `510` | 桌面小组件编辑/拖拽落点高亮 |
 | 窄屏提示 | `--z-notice` | `540` | 视口过窄时的非阻塞提示 |
 | 系统设置窗口 | `--z-settings` | `560` | `system-surface`，独立于业务 App |
 | 启动台 | `--z-launchpad` | `600` | 全屏模糊网格，`Escape` 关闭 |
+| 调度中心（Mission Control） | `--z-mission-control` | `605` | 窗口平铺总览舞台（HUD 顶栏 `--z-mission-hud: 618`） |
 | 程序坞呼出条 | `--z-dock-reveal` | `610` | 自动隐藏时的边缘热区 |
 | 程序坞 | `--z-dock` | `620` | 位于启动台之上，支持下/左/右位置 |
 | Spotlight | `--z-spotlight` | `650` | `Ctrl/⌘K`，关闭后恢复原焦点 |
 | 小组件库 | `--z-widget-gallery` | `660` | 桌面小组件目录 |
+| 应用切换器 | `--z-switcher` | `670` | `⌘Tab` / `Alt+Tab` 快速切换面板 |
 | 控制中心/通知/AI | `--z-panel` | `680` | 顶栏右侧下拉浮层 |
 | 系统横幅 | `--z-banner` | `690` | 桌面警告条 |
 | 模态对话框 | `--z-dialog` | `860` | Dialog、Alert、Sheet、Drawer |
-| 菜单与弹出层 | `--z-popover` | `880` | Popover、下拉、右键和选择器；可从对话框内打开 |
+| 菜单与弹出层 | `--z-popover` | `880` | Popover、HoverCard、下拉、右键和选择器；可从对话框内打开 |
 | 提示 | `--z-tooltip` | `890` | 不透明弹出表面，低于锁屏 |
-| 隐私锁屏 | `--z-lock` | `900` | 服务端锁屏全屏遮罩 |
+| 拖拽幽灵层 | `--z-drag-overlay` | `895` | 甘特图/看板跨区拖拽跟随浮层，严禁越过锁屏 |
+| 隐私锁屏 | `--z-lock` | `900` | 服务端锁屏全屏遮罩（全系统最高层，严禁任何业务组件 ≥ 900） |
 
 ## 3. 系统级字体缩放与统一排印体系
 
@@ -168,7 +172,14 @@ shared_package: "@swhi/system-ui"
 
 - **统一 Motion Tokens 与降级钩子**：Button Press `90–100ms`、Hover/Feedback `120–160ms`、Menu/Popover `150–200ms`、Page Transition `180–240ms`、Window Open `250–320ms`、Launchpad `300–350ms`、Window Minimize `350–450ms`。优先使用 `transform` / `opacity`，窗口位置与 Dock 放大保持连续 Spring，禁止无意义的持续闪烁或装饰性动画；所有动效严格响应 `prefers-reduced-motion: reduce` 与用户偏好类 `.swhi-reduce-motion`，降低毛玻璃透明度开关 `.swhi-reduce-transparency` 立即关闭 `backdrop-filter` 并退回高对比实色表面。
 - **触控 Hit Area（Apple HIG）**：桌面端保持视觉紧凑，不强行放大图标；所有紧凑图标按钮、窗口交通灯、菜单栏按钮与关闭按钮均通过 `touch-target` 工具类在 `@media (pointer: coarse)` 下扩展不可见 `44×44px` 点击区。
-- **键盘优先**：重要操作不得仅存在于右键菜单；窗口、启动台、Spotlight、设置侧栏与表格均须支持键盘操作与可见焦点环。
+- **键盘优先**：重要操作不得仅存在于右键菜单；窗口、启动台、Spotlight、设置侧栏与表格均须支持键盘操作与可见焦点环。全局键盘快捷键须统一通过 `@swhi/system-ui` 的 `isOverlayOpen()` 判断是否存在激活的模态弹窗或打开菜单，禁止各自手写 DOM 选择器。
+
+### 4.3 交互语义、文本截断与图标尺寸契约
+
+- **热区零重叠与符号隔离**：同一角落严禁叠加两个可点动作（如小组件右上角专属留给 `WidgetHeaderAction` `↗`，日常态禁止放置悬浮删除叉号；Launchpad 固定操作收归右键菜单；Mission Control 关闭统一置于缩略图左上角；窗口缩放热区置于窗口外沿 `-inset-1.5` 不遮挡滚动条）。`CloseButton`（`×`）**仅限无损关闭视图、收起面板或清空输入**；可逆移除使用「即时执行 + 撤销 Toast」；不可逆业务删除/撤回统一调用 `useConfirm()`，禁止各应用散装手写 `AlertDialog`。
+- **提示与悬浮资料卡**：交互按钮统一使用 `<Button tooltip="...">` / `<IconButton tooltip="...">` 或 `<Tooltip>`，**严禁在交互按钮上使用原生 `title=`**；结构化成员/资源预览统一使用 `@swhi/system-ui` `<HoverCard>`（默认 `250ms` 延迟，兼顾键盘聚焦与触屏）。
+- **文本省略规范**：带扩展名或版本号的文件名必须使用 `<MiddleTruncate>` 中间省略（始终保留末尾版本与 `.ext`，仅在真实溢出时悬停弹出 `Tooltip`）；「主名称 + 次要说明/后缀」（如 `@候选` 的「姓名 + 末级部门」、群成员「姓名 +（我）」、转发头「群名 + 发送人」）必须拆分为独立弹性节点，确保主标识或关键短后缀 `shrink-0` 不被次要长文本挤压截断。
+- **空状态与四档图标尺度**：第一方业务应用统一使用 `<Empty>`（属性驱动工作区空态）或 `<EmptyState>`（组合式空态），`StatePanel` 仅保留给 App Factory 模板兼容；Lucide 图标收敛为 4 档标准尺度：紧凑辅助 `14px`（`size-3.5`）、常规控件/菜单 `16px`（`size-4`）、导航与面板头部 `20px`（`size-5`）、空状态与特征徽标 `24–32px`（`size-6`–`size-8`）。
 
 ---
 

@@ -534,7 +534,7 @@ export function ComponentShowcase() {
                 </Button>
               </DialogTrigger>
               <DialogContent
-                className="rounded-3xl sm:max-w-md"
+                className="sm:max-w-md"
                 footer={
                   <DialogFooter>
                     <Button

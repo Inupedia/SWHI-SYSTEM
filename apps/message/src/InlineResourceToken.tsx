@@ -3,11 +3,16 @@ import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-cont
 import { cn } from '@swhi/system-ui';
 import { CheckSquare, FileText, FolderKanban, MessageSquare, Users } from '@swhi/system-ui/icons';
 import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
+import { UserProfileHoverCard } from './UserProfileHoverCard';
+import type { UserProfileLookupItem } from './user-profile-meta';
 
 export interface InlineResourceTokenProps {
   resource: BusinessResourceRef;
   currentUserId: string | null;
   inOwnBubble?: boolean;
+  userMeta?: UserProfileLookupItem;
+  onDirectMessageUser?: (user: { id: string; label: string }) => void;
+  onMentionUser?: (user: { id: string; label: string }) => void;
   onClick?: (resource: BusinessResourceRef, anchorEl: HTMLElement) => void;
 }
 
@@ -15,6 +20,9 @@ export function InlineResourceToken({
   resource,
   currentUserId,
   inOwnBubble = false,
+  userMeta,
+  onDirectMessageUser,
+  onMentionUser,
   onClick,
 }: InlineResourceTokenProps) {
   const isUser = resource.type === 'user';
@@ -34,9 +42,10 @@ export function InlineResourceToken({
         ? 'bg-background text-primary dark:text-blue-200 shadow-soft'
         : 'bg-primary/12 text-primary dark:text-blue-200 dark:bg-primary/25';
 
-  return (
+  const chip = (
     <button
       type="button"
+      data-ui-surface="custom-trigger"
       onClick={(e) => {
         e.stopPropagation();
         if (!isAll) onClick?.(resource, e.currentTarget);
@@ -73,4 +82,27 @@ export function InlineResourceToken({
       <span className="truncate">{label}</span>
     </button>
   );
+
+  if (isUser && !isAll) {
+    const displayName = userMeta?.displayName || resource.label || resource.id;
+    return (
+      <UserProfileHoverCard
+        userId={resource.id}
+        displayName={displayName}
+        avatar={userMeta?.avatar}
+        subtitle={userMeta?.subtitle}
+        departmentName={userMeta?.departmentName}
+        departmentPath={userMeta?.departmentPath}
+        username={userMeta?.username}
+        role={userMeta?.role}
+        isCurrentUser={Boolean(currentUserId && resource.id === currentUserId)}
+        onDirectMessage={onDirectMessageUser}
+        onMention={onMentionUser}
+      >
+        {chip}
+      </UserProfileHoverCard>
+    );
+  }
+
+  return chip;
 }

@@ -1,14 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ModelSettingsResponse } from '@swhi/app-factory-contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Dialog,
   DialogContent,
@@ -20,6 +12,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  useConfirm,
 } from '@swhi/system-ui';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusPill } from '../../components/StatusPill';
@@ -39,15 +32,26 @@ export function ModelSettingsDialog({
   onSaved,
   restoreFocus,
 }: ModelSettingsDialogProps) {
+  const confirm = useConfirm();
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [activeTab, setActiveTab] = useState<'models' | 'budget'>('models');
 
   const requestClose = () => {
     if (saving) return;
     if (dirty) {
-      setConfirmDiscard(true);
+      void confirm({
+        title: '放弃未保存的模型配置？',
+        description: '你已修改模型服务商、模型选择或 API Key，关闭后将不会保存本次更改。',
+        cancelLabel: '继续编辑',
+        confirmLabel: '放弃并关闭',
+        tone: 'danger',
+      }).then((ok) => {
+        if (ok) {
+          setDirty(false);
+          onOpenChange(false);
+        }
+      });
       return;
     }
     onOpenChange(false);
@@ -166,30 +170,6 @@ export function ModelSettingsDialog({
           </Tabs>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>放弃未保存的模型配置？</AlertDialogTitle>
-            <AlertDialogDescription>
-              你已修改模型服务商、模型选择或 API Key，关闭后将不会保存本次更改。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmDiscard(false)}>继续编辑</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setConfirmDiscard(false);
-                setDirty(false);
-                onOpenChange(false);
-              }}
-            >
-              放弃并关闭
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

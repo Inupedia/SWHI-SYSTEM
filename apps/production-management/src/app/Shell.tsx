@@ -39,10 +39,7 @@ import {
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-  Button,
-  SelectControl,
+  BreadcrumbPage, BreadcrumbSeparator, Button, isOverlayOpen, SelectControl,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -200,7 +197,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     let timer = 0
     let attempts = 0
     const focusHeading = () => {
-      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return
+      if (isOverlayOpen({ includeMenus: false })) return
       const active = document.activeElement
       if (active !== document.body && active !== activeOnNavigation) return
 
@@ -225,7 +222,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing) return
       const target = event.target
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return
+      if (isOverlayOpen({ includeMenus: false })) return
       const search = document.querySelector<HTMLInputElement>('input[type="search"]')
       if (!search || search.disabled || search.readOnly || !search.getClientRects().length) return
       event.preventDefault()

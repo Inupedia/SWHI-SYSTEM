@@ -215,17 +215,8 @@ requireIncludes('apps/system/src/windows/WindowLayer.tsx', [
   'paintZIndex={Math.min(480, 100 + zRank)}',
   'stableWindows.map',
 ]);
-requireIncludes('packages/system-ui/src/styles/theme.css', [
-  '--z-tooltip: 890;',
-  '--z-popover: 880;',
-  '--z-dialog: 860;',
-]);
-requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
-  '--z-dock: 620;',
-  '--z-dialog: 860;',
-  '--z-tooltip: 890;',
-  '--z-popover: 880;',
-]);
+requireIncludes('packages/system-ui/src/styles/theme.css', ['--z-tooltip: 890;', '--z-popover: 880;', '--z-dialog: 860;', '--z-drag-overlay: 895;']);
+requireIncludes('packages/system-ui/src/styles/desktop-glass.css', ['--z-mission-control: 605;', '--z-dock: 620;', '--z-switcher: 670;', '--z-lock: 900;']);
 requireIncludes('DESIGN.md', ['`--z-dock` | `620`', '`--z-dialog` | `860`']);
 requireIncludes('apps/system/src/settings/SettingsBody.tsx', [
   'useStackedSettingsNav', 'SETTINGS_STACKED_NAV_WIDTH', '@container/settings',
@@ -315,19 +306,8 @@ requireIncludes('apps/files/src/App.tsx', [
 ]);
 requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['min-h-14 shrink-0 flex-wrap']);
 requireIncludes('docs/design/component-api.md', [
-  'ProjectStatus',
-  'TaskProgress',
-  'ApprovalTimeline',
-  'EngineeringAlert',
-  'GisLegend',
-  'WindowTitlebar',
-  'FilterPanel',
-  'DataTable',
-  'registerSpotlightProvider',
-  'ContextMenu',
-  'Tooltip',
-  'containTabKey',
-  'TableViewport',
+  'ProjectStatus', 'TaskProgress', 'ApprovalTimeline', 'EngineeringAlert', 'GisLegend', 'WindowTitlebar',
+  'FilterPanel', 'DataTable', 'registerSpotlightProvider', 'ContextMenu', 'Tooltip', 'HoverCard', 'MiddleTruncate', 'containTabKey', 'isOverlayOpen', 'TableViewport',
 ]);
 requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
 
@@ -417,9 +397,9 @@ for (const confirmSurface of [
   'apps/app-factory/src/features/releases/ReleasesPanel.tsx',
   'apps/app-factory/src/features/conversation/JobTimeline.tsx',
 ]) {
-  requireIncludes(confirmSurface, ['<AlertDialog', 'AlertDialogAction']);
+  requireIncludes(confirmSurface, ['useConfirm']);
 }
-requireIncludes('packages/system-ui/src/index.ts', ['ToneBadge', 'notify']);
+requireIncludes('packages/system-ui/src/index.ts', ['ToneBadge', 'notify', 'HoverCard', 'MiddleTruncate', 'isOverlayOpen', 'Empty']);
 requireIncludes('services/app-factory/runner/src/validate.ts', [
   'SystemUIProvider',
   'Tailwind 原始色板类',
@@ -433,13 +413,7 @@ requireIncludes('services/app-factory/engineering/templates/app-template/.factor
   'fixed inset-0',
 ]);
 
-const appRoots = [
-  'apps/system/src',
-  'apps/files/src',
-  'apps/production-management/src',
-  'apps/app-factory/src',
-  'apps/dev-diagnostics/src',
-];
+const appRoots = ['apps/system/src', 'apps/files/src', 'apps/message/src', 'apps/production-management/src', 'apps/app-factory/src', 'apps/dev-diagnostics/src'];
 for (const shellCheckRoot of ['packages/system-ui/src', ...appRoots]) {
   walk(path.join(root, shellCheckRoot), (file, source) => {
     if (file.includes(`${path.sep}__tests__${path.sep}`) || /\.test\.[tj]sx?$/.test(file)) {
@@ -543,31 +517,32 @@ requireIncludes('packages/system-theme/src/validation/validator.ts', [
 requireIncludes('packages/system-ui/src/styles/theme-recipes.css', ['html[data-swhi-theme="xuanzhi"]', 'html[data-swhi-theme="graphite"]', 'html[data-swhi-theme="qingshan"]', 'html[data-swhi-theme="command"]']);
 
 // Phase 4 hard SDK unification guardrails across all app source trees (excluding tests).
-const businessAppRoots = [
-  'apps/files/src',
-  'apps/app-factory/src',
-  'apps/production-management/src',
-  'apps/dev-diagnostics/src',
-];
+const pageSkeletonAppRoots = ['apps/files/src', 'apps/app-factory/src', 'apps/production-management/src', 'apps/dev-diagnostics/src'];
+const businessAppRoots = [...pageSkeletonAppRoots, 'apps/message/src'];
 const allUnifiedAppRoots = [...businessAppRoots, 'apps/system/src'];
 
 const controlledUiTags = new Set([
-  'Button',
-  'IconButton',
-  'Input',
-  'InputGroup',
-  'SearchInput',
-  'SelectTrigger',
-  'SelectControl',
-  'SegmentedControl',
-  'TabsList',
-  'DatePicker',
-  'SplitButton',
+  'Button', 'IconButton', 'Input', 'InputGroup', 'SearchInput',
+  'SelectTrigger', 'SelectControl', 'SegmentedControl', 'TabsList', 'DatePicker', 'SplitButton',
 ]);
+const buttonTitleCheckTags = new Set(['Button', 'IconButton', 'button']);
 const rawControlTags = new Set(['select', 'input', 'button']);
 const canvasWrapperTags = new Set(['WorkspaceTransition', 'AppPage']);
 const manualControlHeightRe = /(?<![a-zA-Z0-9-])(?:h-(?:6|7|8|9|10|11|12|\[\d+px\])|size-(?:7|8|9|10))\b/;
 const canvasBgOverrideRe = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|background)\b/;
+
+for (const tokenRoot of ['packages/system-ui/src', ...allUnifiedAppRoots]) {
+  walkNonTestSources(path.join(root, tokenRoot), (file, source) => {
+    const rel = path.relative(root, file);
+    const cleaned = stripJsComments(source);
+    if (!rel.startsWith(`packages${path.sep}system-ui${path.sep}src${path.sep}reui${path.sep}gantt${path.sep}`) && /\brounded-\[\d+px\]/.test(cleaned)) {
+      failures.push(`${rel} uses hardcoded rounded-[Npx]; use concentric radius tokens (rounded-xs/sm/md/lg/xl or var(--swhi-radius-*))`);
+    }
+    if (/\bz-\[\d+\]/.test(cleaned)) {
+      failures.push(`${rel} uses raw numeric z-[N]; use semantic z-[var(--z-*)] tokens`);
+    }
+  });
+}
 
 for (const appRoot of allUnifiedAppRoots) {
   const isSystemApp = appRoot === 'apps/system/src';
@@ -583,6 +558,13 @@ for (const appRoot of allUnifiedAppRoots) {
       failures.push(`${rel} uses GlassSearchField outside apps/system/src; business apps must use SearchInput`);
     }
 
+    const tags = file.endsWith('.tsx') ? findJsxOpeningTags(cleaned) : [];
+    for (const tag of tags) {
+      if (buttonTitleCheckTags.has(tag.name) && /\btitle\s*=/.test(tag.attrs)) {
+        failures.push(`${rel}:${tag.line} uses native HTML title= on <${tag.name}>; use tooltip= or <Tooltip>`);
+      }
+    }
+
     if (isSystemApp) return;
 
     // 4. Ban deep @swhi/system-ui/patterns/* imports in business apps.
@@ -592,7 +574,7 @@ for (const appRoot of allUnifiedAppRoots) {
 
     // Scan JSX opening tags for rules 1, 2, and 5.
     if (file.endsWith('.tsx')) {
-      for (const tag of findJsxOpeningTags(cleaned)) {
+      for (const tag of tags) {
         // 1. Ban raw form controls in business apps.
         if (rawControlTags.has(tag.name)) {
           if (tag.name === 'select') {
@@ -635,6 +617,7 @@ for (const appRoot of allUnifiedAppRoots) {
 // 5b. Ban body { background... } overrides in business app index.css.
 for (const cssRel of [
   'apps/files/src/index.css',
+  'apps/message/src/index.css',
   'apps/app-factory/src/index.css',
   'apps/production-management/src/index.css',
   'apps/dev-diagnostics/src/index.css',
@@ -648,8 +631,8 @@ for (const cssRel of [
   }
 }
 
-// 6. Enforce standard SDK page skeleton (<AppPage>, <PageHeader>, <PageToolbar>) across all 3 business apps.
-for (const appRoot of businessAppRoots) {
+// 6. Enforce standard SDK page skeleton (<AppPage>, <PageHeader>, <PageToolbar>) across document/CRUD business apps.
+for (const appRoot of pageSkeletonAppRoots) {
   let hasAppPage = false;
   let hasPageHeader = false;
   let hasPageToolbar = false;

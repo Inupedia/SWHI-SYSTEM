@@ -575,7 +575,7 @@ export function Team() {
                   </Button>
                 </DialogTrigger>
                 <DialogContent
-                  className="max-h-[85vh] rounded-3xl sm:max-w-3xl"
+                  className="max-h-[85vh] sm:max-w-3xl"
                   footer={
                     <DialogFooter>
                       <Button type="submit" form="team-candidates-form" disabled={busy} className="gap-1.5">
@@ -621,7 +621,7 @@ export function Team() {
                                 type="button"
                                 className="text-muted-foreground"
                                 aria-label={`移除第 ${index + 1} 行`}
-                                title="移除本行"
+                                tooltip="移除本行"
                                 disabled={candidateRows.length === 1}
                                 onClick={() => removeCandidate(row.key)}
                               >

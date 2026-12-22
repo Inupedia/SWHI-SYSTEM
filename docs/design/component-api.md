@@ -12,7 +12,7 @@
 | `AppPage` | `@swhi/system-ui` | 统一业务页容器：`layout`（`'scroll'` / `'viewport'`）、`width`（`'full'` / `'contained'` `max-w-6xl` / `'narrow'` `max-w-4xl`），锁定 `px-5 py-4 lg:px-6 lg:py-5` 与 `gap-4` |
 | `PageHeader` | `@swhi/system-ui` | 页面主标题（始终位于卡片外顶部）、`description`、`meta`、`leading`、`size`（`'default'` `26px` / `'compact'` `18px`）与 `actions`（自动包裹 `ControlSizeProvider value="sm"` = `36px`） |
 | `PageToolbar` | `@swhi/system-ui` | 容器宽度感知工具栏（内置 `ResizeObserver` 与 `PageToolbarContext`）：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'toolbar'` -> `36px`；`'comfortable'` -> `40px`；`'compact'` -> `32px`）、`collapseBelow`（默认 `820`）、`narrowBelow`（默认 `540`）、语义插槽 `start` / `search`（锁定最小可用宽 `min-w-[10.5rem]`）/ `filters` / `end`（支持渲染函数按 `{ width, isCompact, isNarrow }` 折叠次要控件），配套 `ToolbarGroup`（默认 `flex-nowrap`）、`ToolbarButtonGroup`、`ToolbarSeparator`、`ToolbarFilterPopover`、`ToolbarOverflowMenu` |
-| `ContentSurface` / `PageBody` | `@swhi/system-ui` | 主内容表面：`variant="card"`（`rounded-2xl border-border/85 bg-card shadow-soft`）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
+| `ContentSurface` / `PageBody` | `@swhi/system-ui` | 主内容表面：`variant="card"`（`rounded-lg border-border/85 bg-card shadow-soft`，遵循窗口外大内小同心递减）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
 | `PageLayout` / `Panel` | `@swhi/system-ui` | 兼容工作空间滚动容器与卡片面板 |
 | `WorkspaceToolbar` / `WorkspaceSearch` | `@swhi/system-ui` | 响应式筛选对话框工作区工具栏（内置 `ControlSizeProvider`，默认 `density="toolbar"` = `36px`，筛选弹窗内部自动恢复 `40px`） |
 | `FilterPanel` | `@swhi/system-ui/patterns` | 筛选字段网格，由工具栏的筛选对话框使用 |
@@ -26,7 +26,7 @@
 | 组件 | 来源 | 说明 |
 |---|---|---|
 | `ControlSizeProvider` / `useControlSize` | `@swhi/system-ui` | 上下文尺寸继承（显式 `size` > 最近 Provider > `'default'`） |
-| `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `outline` 统一 `border-input`；`IconButton` 自动映射 `icon-xs` / `icon-sm` / `icon`；`SplitButton` 提供主操作 + 下拉菜单无缝组合 |
+| `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `outline` 统一 `border-input`；`IconButton` 自动映射 `icon-xs` / `icon-sm` / `icon`；内置 `tooltip` / `tooltipSide` 属性（直连统一 `Tooltip`，替代原生 `title=`）；`SplitButton` 提供主操作 + 下拉菜单无缝组合 |
 | `Input` / `InputGroup` / `SearchInput` | `@swhi/system-ui` | `SearchInput` 为所有业务应用唯一标准搜索框（支持 `value` / `onChange` / `onValueChange` / `onSubmit` / `clearable` / `shortcut`）；`GlassSearchField` 仅限 `apps/system` 深色壁纸覆盖层 |
 | `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
 | `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
@@ -76,7 +76,8 @@
   - `FeedbackDialogProvider`（由 `SystemUIProvider` 自动挂载）+ `useFeedbackDialog()` / `FeedbackModal` / `Failure`：零布局占位，自动按语义合并重复错误并在点击「重试」时合并触发全部重试回调；
   - `ConfirmProvider`（由 `SystemUIProvider` 自动挂载）+ `useConfirm()`：统一危险操作与不可逆操作模态确认；
   - `LogDialog`：三段式 `<Dialog>` 日志与诊断详情弹窗（固定头部 + 独立 `<ScrollArea>` + 一键复制与关闭底部栏）。
-- **Tooltip**：`Tooltip` 使用弹出层的不透明表面、边框和 `text-caption`，不使用强调色填充。程序坞标签与应用内提示都走这个组件。提示层叠在程序坞和普通窗口之上。
+- **Tooltip、HoverCard 与 MiddleTruncate**：`Tooltip` 使用弹出层的不透明表面、边框和 `text-caption`，不使用强调色填充；按钮优先通过 `tooltip` 属性挂载，禁止交互按钮使用原生 `title=`。`HoverCard`（`openDelay=250`）用于成员名片等富信息悬停预览。`<MiddleTruncate>` 用于文件名中间省略（保留末尾版本号与扩展名，仅在溢出时显示 `Tooltip`）。
+- **快捷键弹层感知**：`isOverlayOpen()`（`@swhi/system-ui`）统一检测当前文档是否存在打开的 `Dialog` / `AlertDialog` / 菜单浮层，供全局快捷键与路由焦点管理调用。
 
 ## 程序坞
 

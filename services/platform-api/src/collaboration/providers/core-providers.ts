@@ -16,6 +16,7 @@ interface UserRow {
   id: string;
   login: string;
   display_name: string;
+  leaf_department_name?: string | null;
   department_name?: string | null;
   external_login: string | null;
   avatar_config?: unknown;
@@ -28,22 +29,28 @@ function userSubtitle(row: UserRow): string {
 }
 
 const directoryUsers = `SELECT id, login, display_name, external_login, avatar_config, avatar_revision,
+       d.name AS leaf_department_name,
        CASE WHEN p.parent_id IS NOT NULL THEN left(p.name, 80) || ' / ' || left(d.name, 80)
             ELSE d.name END AS department_name
        FROM users LEFT JOIN directory_departments d USING (auth_realm, dept_id)
        LEFT JOIN directory_departments p ON p.auth_realm = d.auth_realm AND p.dept_id = d.parent_id
        WHERE status = 'active' AND users.auth_realm = $1`;
 
-function buildUserAvatarMetadata(row: UserRow): Record<string, unknown> | undefined {
+function buildUserAvatarMetadata(row: UserRow): Record<string, unknown> {
   const avatar = parseUserAvatarSpec(row.avatar_config);
   const avatarRevision =
     typeof row.avatar_revision === 'number' && Number.isFinite(row.avatar_revision)
       ? row.avatar_revision
       : undefined;
-  if (!avatar && (!avatarRevision || avatarRevision <= 0)) return undefined;
+  const fullPath = row.department_name?.trim() || null;
+  const rawLeaf = (row.leaf_department_name ?? fullPath)?.split(' / ').pop()?.trim() || null;
+  const username = (row.external_login || row.login).trim();
   return {
-    ...(avatar ? { avatar } : { avatar: null }),
+    ...(avatar ? { avatar } : avatarRevision && avatarRevision > 0 ? { avatar: null } : {}),
     ...(avatarRevision !== undefined ? { avatarRevision } : {}),
+    departmentName: rawLeaf,
+    departmentPath: fullPath,
+    username,
   };
 }
 

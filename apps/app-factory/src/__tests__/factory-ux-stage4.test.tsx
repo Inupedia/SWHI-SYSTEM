@@ -196,7 +196,7 @@ describe('Stage 4: sidebar count prop and detail loading skeleton', () => {
     // Featured scenario cards pass through overwrite confirmation guard
     expect(appSource).toContain('onClick={() => handleSelectScenario(scenario)}');
     expect(appSource).toContain('shouldConfirmDraftOverwrite');
-    expect(appSource).toContain('<AlertDialog');
+    expect(appSource).toContain('useConfirm');
     expect(appSource).toContain('确认覆盖');
 
     // Capability boundary collapsed into Popover disclosure so composer sits above the fold

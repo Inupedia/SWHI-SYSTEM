@@ -1,11 +1,27 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { BusinessResourceRef, FileRef } from '@swhi/system-contracts';
-import { Button } from '@swhi/system-ui';
+import { Button, Empty } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
-import type { ConversationMemberItem } from './api';
-import type { ActiveMessagePopover, AnchorBox } from './popover-types';
+import type { ActiveMessagePopover } from './popover-types';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import type { RightPaneState } from './RightDetailPanel';
+
+export function useIsWideSplitScreen(): boolean {
+  const [isWide, setIsWide] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1280px)').matches
+      : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(min-width: 1280px)');
+    const onChange = (e: MediaQueryListEvent) => setIsWide(e.matches);
+    setIsWide(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return isWide;
+}
 
 export function MessageBootScreen({
   bootState,
@@ -42,19 +58,17 @@ export function MessageBootScreen({
 
 export function MessageEmptyStage({ onCreateNew }: { onCreateNew: () => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-      <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-muted/80 text-muted-foreground">
-        <MessageSquare className="size-7" />
-      </div>
-      <h2 className="text-section-title font-semibold text-foreground">开始即时协作</h2>
-      <p className="mt-1.5 max-w-xs text-supporting text-muted-foreground">
-        从左侧选择已有会话，或发起新的私聊、项目群与部门群
-      </p>
-      <Button size="sm" className="mt-5" onClick={onCreateNew}>
-        <SquarePen className="mr-1.5 size-4" />
-        发起聊天
-      </Button>
-    </div>
+    <Empty
+      fill
+      title="开始即时协作"
+      detail="从左侧选择已有会话，或发起新的私聊、项目群与部门群"
+      action={
+        <Button size="sm" onClick={onCreateNew}>
+          <SquarePen className="mr-1.5 size-4" />
+          发起聊天
+        </Button>
+      }
+    />
   );
 }
 
@@ -137,35 +151,12 @@ export function useMessageOverlayDismissal(params: {
 
 export function inspectComposerResource(params: {
   resource: BusinessResourceRef;
-  anchor: AnchorBox;
-  activeMembers: readonly ConversationMemberItem[];
-  setActivePopover: (next: ActiveMessagePopover) => void;
   setRightPane: (next: RightPaneState) => void;
   openApp: (appId: string, route?: string) => void;
   previewFile: (ref: FileRef) => void;
 }) {
-  const {
-    resource: r,
-    anchor,
-    activeMembers,
-    setActivePopover,
-    setRightPane,
-    openApp,
-    previewFile,
-  } = params;
-  if (r.type === 'user') {
-    const member = activeMembers.find((m) => m.userId === r.id);
-    setActivePopover({
-      kind: 'contactCard',
-      anchor,
-      user: {
-        id: r.id,
-        label: member?.displayName || r.label || r.id,
-        subtitle: member?.subtitle,
-      },
-    });
-    return;
-  }
+  const { resource: r, setRightPane, openApp, previewFile } = params;
+  if (r.type === 'user') return;
   if (r.type === 'task') {
     if (r.provider === 'production.management') {
       openApp('production.management', r.route || '/projects');

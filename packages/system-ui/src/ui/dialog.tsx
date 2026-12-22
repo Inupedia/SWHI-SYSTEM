@@ -131,7 +131,7 @@ const DialogContent = React.forwardRef<
             ref={ref}
             data-slot="dialog-content"
             className={cn(
-              "fixed left-[50%] top-[50%] z-[var(--z-dialog)] flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-modal sm:rounded-3xl sm:p-6",
+              "fixed left-[50%] top-[50%] z-[var(--z-dialog)] flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-xl border border-border bg-card p-5 shadow-modal sm:p-6",
               className
             )}
             {...props}
@@ -171,7 +171,7 @@ const DialogContent = React.forwardRef<
           ref={ref}
           data-slot="dialog-content"
           className={cn(
-            "fixed left-[50%] top-[50%] z-[var(--z-dialog)] flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-2xl border border-border bg-card p-0 shadow-modal sm:rounded-3xl",
+            "fixed left-[50%] top-[50%] z-[var(--z-dialog)] flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-xl border border-border bg-card p-0 shadow-modal",
             className
           )}
           {...props}

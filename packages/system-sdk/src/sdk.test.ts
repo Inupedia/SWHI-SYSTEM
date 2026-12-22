@@ -331,19 +331,22 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         target: { id: 'room-1', type: 'room', label: '项目群 1' },
       },
     });
-    await new Promise((r) => setTimeout(r, 30));
-
-    expect(invocations).toHaveLength(1);
-    const resultCall = receivedRequests.find((r) => r.method === 'spotlight.commandResult');
-    expect(resultCall?.payload).toEqual({
-      invocationId: 'spot-inv-1',
-      status: 'draft_ready',
-      route: '/rooms/room-1',
-      targetId: 'room-1',
-      targetType: 'room',
-      targetLabel: '项目群 1',
-      message: '已生成草稿待确认',
-    });
+    await vi.waitFor(
+      () => {
+        expect(invocations).toHaveLength(1);
+        const resultCall = receivedRequests.find((r) => r.method === 'spotlight.commandResult');
+        expect(resultCall?.payload).toEqual({
+          invocationId: 'spot-inv-1',
+          status: 'draft_ready',
+          route: '/rooms/room-1',
+          targetId: 'room-1',
+          targetType: 'room',
+          targetLabel: '项目群 1',
+          message: '已生成草稿待确认',
+        });
+      },
+      { timeout: 1500 }
+    );
 
     // P2-4: Handler returning an object with a forged `invocationId` MUST NOT overwrite invocation.invocationId
     unsub();
@@ -366,17 +369,21 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         target: { id: 'room-1', type: 'room', label: '项目群 1' },
       },
     });
-    await new Promise((r) => setTimeout(r, 30));
-    const spoofCall = receivedRequests.find(
-      (r) =>
-        r.method === 'spotlight.commandResult' &&
-        (r.payload as { invocationId?: string })?.invocationId === 'spot-inv-spoof-guard'
+    await vi.waitFor(
+      () => {
+        const spoofCall = receivedRequests.find(
+          (r) =>
+            r.method === 'spotlight.commandResult' &&
+            (r.payload as { invocationId?: string })?.invocationId === 'spot-inv-spoof-guard'
+        );
+        expect(spoofCall?.payload).toMatchObject({
+          invocationId: 'spot-inv-spoof-guard',
+          status: 'draft_ready',
+          targetId: 'room-1',
+        });
+      },
+      { timeout: 1500 }
     );
-    expect(spoofCall?.payload).toMatchObject({
-      invocationId: 'spot-inv-spoof-guard',
-      status: 'draft_ready',
-      targetId: 'room-1',
-    });
     expect(
       receivedRequests.some(
         (r) => (r.payload as { invocationId?: string })?.invocationId === 'spoofed-other-invocation'
@@ -395,8 +402,12 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         reason: 'aborted',
       },
     });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(cancellations).toEqual([{ invocationId: 'spot-inv-cancel-1', reason: 'aborted' }]);
+    await vi.waitFor(
+      () => {
+        expect(cancellations).toEqual([{ invocationId: 'spot-inv-cancel-1', reason: 'aborted' }]);
+      },
+      { timeout: 1500 }
+    );
 
     // Rejects cleanly without leaking stack trace when handler throws
     const unsubThrow = client.spotlight.onExecuteCommand(() => {
@@ -414,18 +425,22 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         input: { text: '触发异常' },
       },
     });
-    await new Promise((r) => setTimeout(r, 30));
-    const errCall = receivedRequests.find(
-      (r) =>
-        r.method === 'spotlight.commandResult' &&
-        (r.payload as { invocationId?: string })?.invocationId === 'spot-inv-2'
+    await vi.waitFor(
+      () => {
+        const errCall = receivedRequests.find(
+          (r) =>
+            r.method === 'spotlight.commandResult' &&
+            (r.payload as { invocationId?: string })?.invocationId === 'spot-inv-2'
+        );
+        expect(errCall?.payload).toMatchObject({
+          invocationId: 'spot-inv-2',
+          status: 'rejected',
+          code: 'REJECTED',
+        });
+        expect(JSON.stringify(errCall?.payload)).not.toContain('internal secret stack');
+      },
+      { timeout: 1500 }
     );
-    expect(errCall?.payload).toMatchObject({
-      invocationId: 'spot-inv-2',
-      status: 'rejected',
-      code: 'REJECTED',
-    });
-    expect(JSON.stringify(errCall?.payload)).not.toContain('internal secret stack');
 
     unsubCancel();
     unsubThrow();

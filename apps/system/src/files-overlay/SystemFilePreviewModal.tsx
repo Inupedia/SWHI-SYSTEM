@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { FileAttachmentItem, FileRef } from '@swhi/system-contracts';
-import { Button, cn, IconButton, PreviewModal, Spinner, ToneBadge } from '@swhi/system-ui';
+import { Button, cn, IconButton, MiddleTruncate, PreviewModal, Spinner, ToneBadge } from '@swhi/system-ui';
 import {
   AlertCircle,
   Download,
@@ -188,15 +188,15 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
         if (!open) workspace.closeQuickFilePreview();
       }}
       ariaLabel={item?.name ? `预览 ${item.name}` : '文件快速预览'}
-      panelClassName="flex h-[min(86vh,820px)] w-[min(92vw,1080px)] flex-col overflow-hidden rounded-2xl border border-border bg-card p-0 shadow-float"
+      panelClassName="flex h-[min(86vh,820px)] w-[min(92vw,1080px)] flex-col overflow-hidden rounded-xl border border-border bg-card p-0 shadow-float"
     >
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
         <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
           <FileText className="size-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-control font-semibold text-foreground">
-            {item?.name || `文件 ${previewRef.resourceId.slice(0, 8)}`}
+          <h2 className="text-control font-semibold text-foreground">
+            <MiddleTruncate text={item?.name || `文件 ${previewRef.resourceId.slice(0, 8)}`} />
           </h2>
           <p className="truncate text-caption text-muted-foreground tabular">
             {[formatBytes(item?.sizeBytes), versionTag, ext ? ext.toUpperCase() : '']
@@ -219,6 +219,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
               size="xs"
               variant="ghost"
               aria-label="缩小"
+              tooltip="缩小"
               onClick={() => setZoom((z) => Math.max(0.25, Number((z - 0.25).toFixed(2))))}
             >
               <ZoomOut className="size-3.5" />
@@ -230,6 +231,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
               size="xs"
               variant="ghost"
               aria-label="放大"
+              tooltip="放大"
               onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
             >
               <ZoomIn className="size-3.5" />
@@ -264,6 +266,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           size="xs"
           variant="ghost"
           aria-label="关闭预览"
+          tooltip="关闭预览"
           onClick={() => workspace.closeQuickFilePreview()}
         >
           <X className="size-4" />

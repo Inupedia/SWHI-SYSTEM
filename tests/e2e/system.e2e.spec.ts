@@ -116,6 +116,10 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     const clockBox = await page.getByTestId('menubar-clock').boundingBox();
     const bellBox = await page.getByTestId('menubar-notifications').boundingBox();
     expect(clockBox && bellBox && Math.abs(clockBox.x - bellBox.x) > 8).toBeTruthy();
+    await page.getByTestId('menubar-clock').click();
+    await expect(page.getByTestId('notification-center-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('notification-center-panel')).toBeHidden();
     await expect(page.getByTestId('menubar-ai-entry')).toContainText('未开放');
 
     // T20: AI entry is in MenuBar only, opens "尚未开放" panel, NOT in Launchpad, ZERO external requests

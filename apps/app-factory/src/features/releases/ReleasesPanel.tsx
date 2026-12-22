@@ -6,14 +6,6 @@ import type {
 } from '@swhi/app-factory-contracts';
 import type { WorkspaceClient } from '@swhi/system-sdk';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Card,
   CardContent,
@@ -25,6 +17,7 @@ import {
   FeedbackModal,
   Separator,
   Spinner,
+  useConfirm,
 } from '@swhi/system-ui';
 import {
   CheckCircle2,
@@ -113,10 +106,9 @@ export function ReleasesPanel({
   client: WorkspaceClient | null;
   onRefresh: () => void;
 }) {
+  const confirm = useConfirm();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(creation.versions.length <= 4);
   const [selectedInspectVersionId, setSelectedInspectVersionId] = useState<string | null>(null);
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
@@ -230,16 +222,19 @@ export function ReleasesPanel({
   };
 
   const openConfirm = (action: ConfirmAction) => {
-    setConfirmAction(action);
-    setConfirmOpen(true);
-  };
-
-  const confirm = () => {
-    const current = confirmAction;
-    setConfirmOpen(false);
-    if (!current) return;
-    if (current.kind === 'uninstall') void runUninstall();
-    else void runRollback(current.version);
+    const isUninstall = action.kind === 'uninstall';
+    void confirm({
+      title: isUninstall ? '卸载这个应用？' : `回滚到 v${action.version.version}？`,
+      description: isUninstall
+        ? '卸载后将从启动台移除该应用，版本记录会保留，之后可重新安装或删除。'
+        : '回滚将切换回该历史版本，请确认与当前数据兼容。',
+      confirmLabel: isUninstall ? '确认卸载' : '确认回滚',
+      tone: isUninstall ? 'danger' : 'default',
+    }).then((ok) => {
+      if (!ok) return;
+      if (action.kind === 'uninstall') void runUninstall();
+      else void runRollback(action.version);
+    });
   };
 
   const orderedVersions = [...creation.versions].sort(
@@ -269,16 +264,6 @@ export function ReleasesPanel({
 
   const disabled = operationActive || busyKey !== null;
   const candidateBusy = Boolean(candidate && busyKey === `install:${candidate.id}`);
-  const confirmTitle =
-    confirmAction?.kind === 'uninstall'
-      ? '卸载这个应用？'
-      : confirmAction?.kind === 'rollback'
-        ? `回滚到 v${confirmAction.version.version}？`
-        : '确认操作';
-  const confirmDescription =
-    confirmAction?.kind === 'uninstall'
-      ? '卸载后将从启动台移除该应用，版本记录会保留，之后可重新安装或删除。'
-      : '回滚将切换回该历史版本，请确认与当前数据兼容。';
 
   return (
     <div className="space-y-4">
@@ -551,24 +536,6 @@ export function ReleasesPanel({
           </Collapsible>
         </Card>
       )}
-
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmDescription}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmOpen(false)}>取消</AlertDialogCancel>
-            <AlertDialogAction
-              variant={confirmAction?.kind === 'uninstall' ? 'destructive' : 'default'}
-              onClick={confirm}
-            >
-              {confirmAction?.kind === 'uninstall' ? '确认卸载' : '确认回滚'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

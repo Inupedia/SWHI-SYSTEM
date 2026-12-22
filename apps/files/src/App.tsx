@@ -478,17 +478,11 @@ export const App: React.FC = () => {
                             canWriteHere={ws.canWriteHere}
                             onQuickLook={(target) => ws.preview.openRemotePreview(target, 'quick')}
                             onOpen={(target) => ws.preview.openRemotePreview(target, 'document')}
-                            onInspect={(target) => {
-                              ws.setSelectedId(target.id);
-                              ws.setInspectorOpen(true);
-                            }}
+                            onInspect={(target) => { ws.setSelectedId(target.id); ws.setInspectorOpen(true); }}
                             onToggleFavorite={(target) => void ws.ops.handleToggleFavorite(target)}
                             onToggleShortcut={(target, enabled) => {
-                              void updateFolderShortcut(target.id, enabled)
-                                .then(ws.refreshLocations)
-                                .catch((error: unknown) =>
-                                  ws.showToast(error instanceof Error ? error.message : '无法更新快捷方式')
-                                );
+                              void updateFolderShortcut(target.id, enabled).then(ws.refreshLocations).catch((error: unknown) =>
+                                ws.showToast(error instanceof Error ? error.message : '无法更新快捷方式'));
                             }}
                             onCopyOrCut={ws.ops.rememberFiles}
                             onMoveDialog={ws.ops.setMoveTarget}
@@ -499,10 +493,8 @@ export const App: React.FC = () => {
                               if (ws.currentDestination) void ws.ops.transferFiles({ mode: 'copy', items }, ws.currentDestination, 'keepBoth');
                             }}
                             onCopyResourceRef={(target) => {
-                              void navigator.clipboard
-                                ?.writeText(JSON.stringify(target.resourceRef, null, 2))
-                                .then(() => ws.showToast('已复制资源引用'))
-                                .catch(() => {});
+                              void navigator.clipboard?.writeText(JSON.stringify(target.resourceRef, null, 2))
+                                .then(() => ws.showToast('已复制资源引用')).catch(() => {});
                             }}
                             onShare={ws.ops.setShareTarget}
                             onDownload={ws.ops.downloadFiles}
@@ -517,6 +509,8 @@ export const App: React.FC = () => {
                         thumbnail={ws.preview.getThumbnail}
                         onPreview={ws.preview.openRemotePreview}
                         onFavorite={(node) => void ws.ops.handleToggleFavorite(node)}
+                        onShare={ws.ops.setShareTarget}
+                        onInspect={(node) => { ws.setSelectedId(node.id); ws.setInspectorOpen(true); }}
                         onTrash={(node) => void ws.ops.removeFiles([node], false)}
                         onPurge={(node) => ws.ops.setPurgeTarget([node])}
                         onRestore={(node) => void ws.ops.handleRestore(node)}

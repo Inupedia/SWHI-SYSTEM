@@ -130,7 +130,7 @@ export function DestinationDialog({
                     type="button"
                     variant="ghost"
                     disabled={busy || blocked}
-                    title={blocked ? '不能移动到待移动文件夹自身或其子目录' : undefined}
+                    tooltip={blocked ? '不能移动到待移动文件夹自身或其子目录' : undefined}
                     className="flex w-full justify-start"
                     onClick={() => { setParentId(folder.id); setSubmitError(''); }}
                   >

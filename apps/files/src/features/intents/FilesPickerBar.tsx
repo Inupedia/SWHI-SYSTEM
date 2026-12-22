@@ -1,6 +1,6 @@
 import React from 'react';
 import { FILES_PICK_MAX_ITEMS, type FileNode } from '@swhi/system-contracts';
-import { Button, Checkbox, FeedbackModal, Spinner, ToneBadge } from '@swhi/system-ui';
+import { Button, Checkbox, FeedbackModal, MiddleTruncate, Spinner, ToneBadge } from '@swhi/system-ui';
 import { AlertCircle, Check, Lock, RefreshCw, X } from '@swhi/system-ui/icons';
 import type { PickerIntentRoute } from './files-intent';
 import type { PickerVersionConflict } from './useFilesPicker';
@@ -166,9 +166,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
               data-testid={`picker-chip-${node.id}`}
               className="inline-flex max-w-52 items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-0.5 text-caption text-foreground"
             >
-              <span className="truncate" title={node.name}>
-                {node.name}
-              </span>
+              <MiddleTruncate text={node.name} className="min-w-0" />
               <span
                 className="tabular shrink-0 text-muted-foreground"
                 data-testid={`picker-chip-version-${node.id}`}

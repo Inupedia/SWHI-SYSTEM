@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
+import { isOverlayOpen } from '@swhi/system-ui';
 import type { LocalEntry } from '../local-fs';
 import type { FileClipboard } from '../features/file-operations/useFileOperations';
 import type { FileDestination } from '../features/file-operations/DestinationDialog';
@@ -35,8 +36,6 @@ export interface UseFilesShortcutsOptions {
 
 const EDITABLE_SELECTOR =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
-const OPEN_OVERLAY_SELECTOR =
-  '[role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog[open]';
 const DIALOG_CONTAINER_SELECTOR = '[role="dialog"], [role="alertdialog"], dialog[open]';
 const INTERACTIVE_ACTIVATION_SELECTOR =
   'button, a, summary, [role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="combobox"], [role="checkbox"], [role="switch"], [role="slider"]';
@@ -85,7 +84,7 @@ export function handleFilesShortcutKeyDown(
   ) {
     return;
   }
-  if (typeof document !== 'undefined' && document.querySelector?.(OPEN_OVERLAY_SELECTOR)) {
+  if (isOverlayOpen()) {
     return;
   }
 

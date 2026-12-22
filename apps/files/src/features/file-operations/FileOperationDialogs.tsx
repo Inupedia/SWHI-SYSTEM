@@ -50,10 +50,6 @@ export interface FileOperationDialogsProps {
   conflicts: ConflictState | null;
   onCloseConflicts: () => void;
   onResolveConflictsKeepBoth: (clipboard: FileClipboard, destination: FileDestination) => void;
-  purgeTarget: FileNode[];
-  purgeBusy: boolean;
-  onClosePurge: () => void;
-  onConfirmPurge: (items: FileNode[]) => Promise<void>;
 }
 
 export function FileOperationDialogs({
@@ -90,10 +86,6 @@ export function FileOperationDialogs({
   conflicts,
   onCloseConflicts,
   onResolveConflictsKeepBoth,
-  purgeTarget,
-  purgeBusy,
-  onClosePurge,
-  onConfirmPurge,
 }: FileOperationDialogsProps) {
   const renameInputRef = useRef<HTMLInputElement>(null);
 
@@ -225,41 +217,6 @@ export function FileOperationDialogs({
           <DialogHeader>
             <DialogTitle>目标目录已有同名项目</DialogTitle>
             <DialogDescription>{conflicts?.clipboard.items.map((item) => item.name).join('、')}</DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={purgeTarget.length > 0} onOpenChange={(open) => { if (!open && !purgeBusy) onClosePurge(); }}>
-        <DialogContent
-          hideCloseButton
-          footer={
-            <DialogFooter>
-              <Button type="button" variant="outline" disabled={purgeBusy} onClick={onClosePurge}>取消</Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={purgeBusy}
-                onClick={() => {
-                  void onConfirmPurge(purgeTarget).finally(() => onClosePurge());
-                }}
-              >
-                {purgeBusy ? '正在删除…' : '彻底删除'}
-              </Button>
-            </DialogFooter>
-          }
-        >
-          <DialogHeader className="pr-0">
-            <DialogTitle>彻底删除 {purgeTarget.length} 项？</DialogTitle>
-            <DialogDescription>
-              彻底删除后无法从回收站恢复。
-              {purgeTarget.length > 0 && (
-                <>
-                  {' '}将删除：
-                  {purgeTarget.slice(0, 5).map((item) => item.name).join('、')}
-                  {purgeTarget.length > 5 ? ` 等 ${purgeTarget.length} 项` : ''}。
-                </>
-              )}
-            </DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>

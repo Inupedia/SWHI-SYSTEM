@@ -95,7 +95,12 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
     const candidates = useMemo(() => {
       const matchedMembers = members
         .filter((m) => m.userId !== currentUserId)
-        .filter((m) => matchesPinyinQuery(`${m.displayName} ${m.subtitle ?? ''}`, mentionQuery));
+        .filter((m) =>
+          matchesPinyinQuery(
+            `${m.displayName} ${m.subtitle ?? ''} ${m.departmentPath ?? ''} ${m.username ?? ''}`,
+            mentionQuery
+          )
+        );
       if (canMentionAll && matchesPinyinQuery('所有人 all 全体', mentionQuery)) {
         return [MENTION_ALL_CANDIDATE, ...matchedMembers];
       }
@@ -353,6 +358,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         <EditorPopovers
           activePopover={activePopover}
           candidates={candidates}
+          allMembers={members}
           pickIndex={pickIndex}
           onHoverIndex={setPickIndex}
           onChooseMember={chooseMember}

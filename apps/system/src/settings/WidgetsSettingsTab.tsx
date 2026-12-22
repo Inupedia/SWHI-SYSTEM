@@ -85,6 +85,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
               <SettingsRow
                 key={item.instanceId}
                 label={`${idx + 1}. ${customLabel}`}
+                htmlFor={`settings-switch-widget-${item.instanceId}`}
                 control={
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {allowedOrdered.length > 1 && (
@@ -127,6 +128,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                       </Button>
                     </div>
                     <Switch
+                      id={`settings-switch-widget-${item.instanceId}`}
                       aria-label={`启用小组件：${def.title}`}
                       data-testid={`settings-widget-toggle-${def.id}`}
                       checked
@@ -150,8 +152,10 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
             <SettingsRow
               key={def.id}
               label={def.title}
+              htmlFor={`settings-switch-widget-off-${def.id}`}
               control={
                 <Switch
+                  id={`settings-switch-widget-off-${def.id}`}
                   aria-label={`启用小组件：${def.title}`}
                   data-testid={`settings-widget-toggle-${def.id}`}
                   checked={false}

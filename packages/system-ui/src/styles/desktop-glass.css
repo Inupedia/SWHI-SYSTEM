@@ -59,23 +59,24 @@
   --swhi-traffic-inactive: rgba(142, 142, 147, 0.5);
   --swhi-traffic-glyph: #3d2914;
 
-  /* Paint order. Core window order stays in System Core; these values match the shell classes. */
+  /* Paint order. App-level --z-dialog/popover/tooltip/drag-overlay live in theme.css; shell layers live here. */
   --z-wallpaper: 0;
   --z-widgets: 10;
   --z-windows-base: 20;
   --z-menubar: 500;
+  --z-widget-drop: 510;
   --z-notice: 540;
   --z-settings: 560;
   --z-launchpad: 600;
+  --z-mission-control: 605;
   --z-dock-reveal: 610;
+  --z-mission-hud: 618;
   --z-dock: 620;
   --z-spotlight: 650;
   --z-widget-gallery: 660;
+  --z-switcher: 670;
   --z-panel: 680;
   --z-banner: 690;
-  --z-dialog: 860;
-  --z-popover: 880;
-  --z-tooltip: 890;
   --z-lock: 900;
 }
 

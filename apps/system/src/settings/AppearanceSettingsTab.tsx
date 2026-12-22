@@ -5,6 +5,9 @@ import {
   SettingsGroup,
   SettingsRow,
   ToneBadge,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   WALLPAPER_CATALOG,
   getWallpaperById,
   getWallpaperPreviewBackground,
@@ -72,7 +75,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
       {showCustomBanner && (
         <div
           data-testid="appearance-custom-state"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
         >
           <div className="min-w-0">
             <p className="text-control font-medium text-foreground">已自定义搭配</p>
@@ -118,7 +121,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                   onClick={() =>
                     onUpdatePreferences((current) => applyThemeBundle(current, pkg))
                   }
-                  className={`app-press overflow-hidden rounded-xl border text-left transition-[box-shadow,filter,transform] ${
+                  className={`app-press overflow-hidden rounded-md border text-left transition-[box-shadow,filter,transform] ${
                     active
                       ? 'border-primary ring-2 ring-primary'
                       : 'border-border hover:brightness-[1.03]'
@@ -233,39 +236,42 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
               {ACCENT_COLOR_PRESETS.map((opt) => {
                 const active = prefs.accentColor === opt.id;
                 return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    title={opt.name}
-                    aria-label={`强调色：${opt.name}`}
-                    aria-pressed={active}
-                    data-testid={`settings-accent-${opt.id}`}
-                    onClick={() =>
-                      onUpdatePreferences((p) => ({
-                        ...p,
-                        accentColor: opt.id as AccentColorId,
-                      }))
-                    }
-                    className={`inline-flex h-7 items-center justify-center rounded-full border transition-[background-color,box-shadow,color,transform] ${
-                      opt.swatch ? 'w-7' : 'gap-1 px-2.5 text-supporting font-medium'
-                    } ${
-                      active
-                        ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
-                        : opt.swatch
-                          ? 'border-border hover:scale-105'
-                          : 'border-border hover:bg-surface-secondary'
-                    }`}
-                    style={opt.swatch ? { backgroundColor: opt.swatch } : undefined}
-                  >
-                    {opt.swatch ? (
-                      active && <Check size={13} className="text-white" aria-hidden="true" />
-                    ) : (
-                      <>
-                        <Sparkles size={12} aria-hidden="true" />
-                        <span>{opt.name}</span>
-                      </>
-                    )}
-                  </button>
+                  <Tooltip key={opt.id}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`强调色：${opt.name}`}
+                        aria-pressed={active}
+                        data-testid={`settings-accent-${opt.id}`}
+                        onClick={() =>
+                          onUpdatePreferences((p) => ({
+                            ...p,
+                            accentColor: opt.id as AccentColorId,
+                          }))
+                        }
+                        className={`inline-flex h-7 items-center justify-center rounded-full border transition-[background-color,box-shadow,color,transform] ${
+                          opt.swatch ? 'w-7' : 'gap-1 px-2.5 text-supporting font-medium'
+                        } ${
+                          active
+                            ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
+                            : opt.swatch
+                              ? 'border-border hover:scale-105'
+                              : 'border-border hover:bg-surface-secondary'
+                        }`}
+                        style={opt.swatch ? { backgroundColor: opt.swatch } : undefined}
+                      >
+                        {opt.swatch ? (
+                          active && <Check size={13} className="text-white" aria-hidden="true" />
+                        ) : (
+                          <>
+                            <Sparkles size={12} aria-hidden="true" />
+                            <span>{opt.name}</span>
+                          </>
+                        )}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">{opt.name}</TooltipContent>
+                  </Tooltip>
                 );
               })}
               <label
@@ -439,7 +445,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                             wallpaperId: wp.id,
                           }))
                         }
-                        className={`app-press overflow-hidden rounded-xl border text-left transition-[box-shadow,filter,transform] ${
+                        className={`app-press overflow-hidden rounded-md border text-left transition-[box-shadow,filter,transform] ${
                           active
                             ? 'border-primary ring-2 ring-primary'
                             : 'border-border hover:brightness-[1.03]'

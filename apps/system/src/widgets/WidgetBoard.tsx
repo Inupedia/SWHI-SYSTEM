@@ -17,24 +17,18 @@ import {
   type WidgetSize,
 } from '@swhi/system-contracts';
 import {
-  CloseButton,
   ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuRadioGroup,
-  ContextMenuRadioItem,
-  ContextMenuSeparator,
   ContextMenuTrigger,
   REDUCED_OPACITY_TRANSITION,
   SPRING_REFLOW,
   WIDGET_SIZE_META,
   WIDGET_SIZE_ORDER,
   motionTransitions,
+  notify,
   pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
-import { Plus, RefreshCw, SlidersHorizontal, Trash2 } from '@swhi/system-ui/icons';
+import { Plus } from '@swhi/system-ui/icons';
 import { useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
@@ -55,6 +49,11 @@ import {
   type WidgetBoardGridConfig,
 } from './widget-board-layout';
 import { WidgetConfigDialog } from './WidgetConfigDialog';
+import {
+  WidgetCardContextMenu,
+  WidgetEditModeBanner,
+  WidgetEditRemoveBadge,
+} from './WidgetEditChrome';
 import { getWidgetDataStore } from './widget-data-store';
 import { resolveEffectiveWidgetCatalog } from './widget-registry';
 import {
@@ -75,7 +74,7 @@ interface ActiveWidgetDrag {
   phase: ActiveWidgetDragPhase;
 }
 
-const DRAG_THRESHOLD_PX = 5;
+const DRAG_THRESHOLD_PX = 6;
 const FLIGHT_FALLBACK_MS = 360;
 const DRAWER_PREVIEW_INSTANCE_ID = '__drawer-widget-preview__';
 const DEFAULT_BOARD_ORIGIN_X = 24;
@@ -88,16 +87,6 @@ function generateWidgetInstanceId(): string {
   return `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/**
- * Desktop Widget Host V2 (W01–W07):
- * - Unified macOS 3-size system: sm (1×1 · 164×164), md (2×1 · 344×164), lg (2×2 · 344×344), 16px gap
- * - Single-source 2D grid engine from @swhi/system-core for BOTH rendering & drag hit-testing
- * - Free blank-space placement + minimal-displacement collision pushing (untouched widgets stay pinned)
- * - Clean drag lifecycle: PointerUp commits; PointerCancel / Escape / Window Blur restore original layout
- * - Decoupled WidgetDataCacheStore: zero refetch / loading flicker during drag or size changes
- * - Right-click ContextMenu for size switching, instance configuration, refresh, and removal
- * - Multi-instance support with per-instance `config`
- */
 export const WidgetBoard: React.FC = () => {
   const workspace = useWorkspace();
 
@@ -120,6 +109,7 @@ export const WidgetBoard: React.FC = () => {
   const [activeDrag, setActiveDrag] = useState<ActiveWidgetDrag | null>(null);
   const [previewLayout, setPreviewLayout] = useState<PlacedWidgetLayout[] | null>(null);
   const [editingInstanceId, setEditingInstanceId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
   const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
     width: typeof window !== 'undefined' ? Math.max(360, window.innerWidth - 48) : 1200,
     height: typeof window !== 'undefined' ? Math.max(360, window.innerHeight - 136) : 720,
@@ -186,12 +176,25 @@ export const WidgetBoard: React.FC = () => {
     };
   }, []);
 
-  // Mutual exclusion: close Widget Gallery Drawer if a shell overlay opens
+  // Mutual exclusion: close Widget Gallery Drawer / Edit Mode if a shell overlay opens
   useEffect(() => {
-    if (activeOverlay !== 'none' && drawerOpen) {
-      setDrawerOpen(false);
+    if (activeOverlay !== 'none') {
+      if (drawerOpen) setDrawerOpen(false);
+      if (editMode) setEditMode(false);
     }
-  }, [activeOverlay, drawerOpen]);
+  }, [activeOverlay, drawerOpen, editMode]);
+
+  useEffect(() => {
+    if (!editMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setEditMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editMode]);
 
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
@@ -385,7 +388,14 @@ export const WidgetBoard: React.FC = () => {
 
   const removeWidget = useCallback(
     (instanceId: string) => {
+      let snapshotBefore: WidgetLayoutItem[] | null = null;
+      let removedTitle = '小组件';
       workspace.updatePreferences((prev) => {
+        snapshotBefore = prev.widgets.items;
+        const target = prev.widgets.items.find((i) => i.instanceId === instanceId);
+        if (target) {
+          removedTitle = catalogById.get(target.widgetId)?.title ?? removedTitle;
+        }
         const remaining = prev.widgets.items.filter((i) => i.instanceId !== instanceId);
         const visible = remaining.filter((i) => catalogById.has(i.widgetId));
         const hidden = remaining.filter((i) => !catalogById.has(i.widgetId));
@@ -404,6 +414,20 @@ export const WidgetBoard: React.FC = () => {
           },
         };
       });
+      if (snapshotBefore) {
+        const restoreItems = snapshotBefore;
+        notify.info(`已移除「${removedTitle}」`, {
+          action: {
+            label: '撤销',
+            onClick: () => {
+              workspace.updatePreferences((cur) => ({
+                ...cur,
+                widgets: { items: restoreItems },
+              }));
+            },
+          },
+        });
+      }
     },
     [catalogById, gridConfig, resolveEffectiveSize, workspace]
   );
@@ -517,9 +541,10 @@ export const WidgetBoard: React.FC = () => {
   ) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"]')) {
+    if (target?.closest('input, select, textarea, [role="menuitem"], [data-widget-remove-badge]')) {
       return;
     }
+    const pressedInteractive = target?.closest('button, a, [role="button"]') ?? null;
 
     const cardEl = cardRefs.current.get(slot.item.instanceId);
     if (!cardEl) return;
@@ -667,6 +692,19 @@ export const WidgetBoard: React.FC = () => {
     const onPointerUp = () => {
       cleanup();
       if (!dragStarted) return;
+      if (pressedInteractive) {
+        const suppressTrailingClick = (clickEvt: MouseEvent) => {
+          if (pressedInteractive.contains(clickEvt.target as Node)) {
+            clickEvt.preventDefault();
+            clickEvt.stopPropagation();
+          }
+        };
+        window.addEventListener('click', suppressTrailingClick, { capture: true, once: true });
+        window.setTimeout(
+          () => window.removeEventListener('click', suppressTrailingClick, { capture: true }),
+          0
+        );
+      }
 
       const committed = previewLayoutRef.current ?? originalSnapshot;
       const layoutChanged = committed.some((entry) => {
@@ -840,7 +878,7 @@ export const WidgetBoard: React.FC = () => {
                     data-testid={`widget-drop-slot-${item.widgetId}`}
                     data-drawer-preview={isDrawerPreview ? 'true' : undefined}
                     data-slot-size={size}
-                    className={`flex h-full w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-sm ${
+                    className={`flex h-full w-full items-center justify-center rounded-xl border border-dashed backdrop-blur-sm ${
                       isDrawerPreview
                         ? 'border-primary/70 bg-primary/12 text-supporting font-medium text-primary'
                         : 'border-foreground/25 bg-foreground/[0.06]'
@@ -849,102 +887,58 @@ export const WidgetBoard: React.FC = () => {
                     {isDrawerPreview ? `放置「${def.title}」` : null}
                   </div>
                 ) : (
-                  <ContextMenu>
-                    <ContextMenuTrigger asChild>
-                      <div
-                        data-testid={`widget-card-${item.widgetId}`}
-                        data-instance-id={item.instanceId}
-                        data-widget-size={size}
-                        data-interactive="true"
-                        onPointerDown={(e) => handleWidgetPointerDown(e, slot, def)}
-                        className="swhi-widget-glass group relative h-full w-full cursor-grab select-none rounded-[22px] p-[14px] text-foreground active:cursor-grabbing"
-                      >
-                        <CloseButton
-                          size="sm"
-                          tone="surface"
-                          aria-label={`移除 ${def.title}`}
-                          data-testid={`widget-remove-${item.widgetId}`}
-                          onClick={() => removeWidget(item.instanceId)}
-                          className="absolute right-2 top-2 z-20 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-                        />
-
-                        <ShellErrorBoundary areaLabel={`小组件「${def.title}」`}>
-                          {renderByDefinition(def, size, { config: item.config })}
-                        </ShellErrorBoundary>
-                      </div>
-                    </ContextMenuTrigger>
-
-                    <ContextMenuContent
-                      data-testid={`widget-context-menu-${item.instanceId}`}
-                      className="w-48"
-                    >
-                      <ContextMenuLabel className="truncate">{def.title}</ContextMenuLabel>
-
-                      {allowedOrdered.length > 1 && (
-                        <>
-                          <ContextMenuSeparator />
-                          <ContextMenuLabel className="text-caption font-normal text-muted-foreground">
-                            小组件尺寸
-                          </ContextMenuLabel>
-                          <ContextMenuRadioGroup
-                            value={size}
-                            onValueChange={(next) =>
-                              resizeWidget(item.instanceId, next as WidgetSize)
-                            }
-                          >
-                            {allowedOrdered.map((sz) => (
-                              <ContextMenuRadioItem
-                                key={sz}
-                                value={sz}
-                                data-testid={`widget-ctx-size-${item.instanceId}-${sz}`}
-                              >
-                                {WIDGET_SIZE_META[sz].label}
-                              </ContextMenuRadioItem>
-                            ))}
-                          </ContextMenuRadioGroup>
-                        </>
-                      )}
-
-                      {(canConfigure || def.dataProviderKey) && <ContextMenuSeparator />}
-
-                      {canConfigure && (
-                        <ContextMenuItem
-                          data-testid={`widget-ctx-config-${item.instanceId}`}
-                          onSelect={() => setEditingInstanceId(item.instanceId)}
+                  <div className="relative h-full w-full">
+                    <ContextMenu>
+                      <ContextMenuTrigger asChild>
+                        <div
+                          role="group"
+                          tabIndex={0}
+                          aria-label={`小组件：${def.title}`}
+                          data-testid={`widget-card-${item.widgetId}`}
+                          data-instance-id={item.instanceId}
+                          data-widget-size={size}
+                          data-widget-editing={editMode ? 'true' : undefined}
+                          data-interactive="true"
+                          onPointerDown={(e) => handleWidgetPointerDown(e, slot, def)}
+                          className={`swhi-widget-glass group relative h-full w-full cursor-grab select-none rounded-xl p-[14px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing ${
+                            editMode ? 'ring-2 ring-primary/50' : ''
+                          }`}
                         >
-                          <SlidersHorizontal className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-                          编辑配置…
-                        </ContextMenuItem>
-                      )}
+                          <ShellErrorBoundary areaLabel={`小组件「${def.title}」`}>
+                            {renderByDefinition(def, size, { config: item.config })}
+                          </ShellErrorBoundary>
+                        </div>
+                      </ContextMenuTrigger>
 
-                      {def.dataProviderKey && (
-                        <ContextMenuItem
-                          data-testid={`widget-ctx-refresh-${item.instanceId}`}
-                          onSelect={() =>
-                            getWidgetDataStore(workspace).refresh({
-                              sessionEpoch,
-                              definition: def,
-                              config: item.config,
-                            })
-                          }
-                        >
-                          <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-                          刷新数据
-                        </ContextMenuItem>
-                      )}
+                      <WidgetCardContextMenu
+                        instanceId={item.instanceId}
+                        definition={def}
+                        size={size}
+                        allowedOrdered={allowedOrdered}
+                        canConfigure={canConfigure}
+                        editMode={editMode}
+                        onToggleEditMode={() => setEditMode((prev) => !prev)}
+                        onResize={(next) => resizeWidget(item.instanceId, next)}
+                        onConfigure={() => setEditingInstanceId(item.instanceId)}
+                        onRefresh={() =>
+                          getWidgetDataStore(workspace).refresh({
+                            sessionEpoch,
+                            definition: def,
+                            config: item.config,
+                          })
+                        }
+                        onRemove={() => removeWidget(item.instanceId)}
+                      />
+                    </ContextMenu>
 
-                      <ContextMenuSeparator />
-
-                      <ContextMenuItem
-                        className="text-danger focus:bg-danger-soft focus:text-danger"
-                        data-testid={`widget-ctx-remove-${item.instanceId}`}
-                        onSelect={() => removeWidget(item.instanceId)}
-                      >
-                        <Trash2 className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-                        移除小组件
-                      </ContextMenuItem>
-                    </ContextMenuContent>
-                  </ContextMenu>
+                    {editMode && (
+                      <WidgetEditRemoveBadge
+                        widgetId={item.widgetId}
+                        title={def.title}
+                        onRemove={() => removeWidget(item.instanceId)}
+                      />
+                    )}
+                  </div>
                 )}
               </motion.div>
             );
@@ -968,11 +962,10 @@ export const WidgetBoard: React.FC = () => {
           <button
             type="button"
             aria-label="添加小组件"
-            title="打开小组件库"
             aria-expanded={drawerOpen}
             data-testid="widget-add-trigger"
             onClick={() => setDrawerOpen((o) => !o)}
-            className={`group flex h-full w-full flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed backdrop-blur-xl transition-[background-color,border-color,transform] duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`group flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed backdrop-blur-xl transition-[background-color,border-color,transform] duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               drawerDrag?.overDesktop
                 ? 'border-primary bg-primary/20 shadow-lg ring-2 ring-primary/40'
                 : 'border-white/40 bg-white/20 hover:bg-white/28 dark:border-white/18 dark:bg-white/[0.06] dark:hover:bg-white/[0.11]'
@@ -995,6 +988,13 @@ export const WidgetBoard: React.FC = () => {
         </m.div>
       </div>
 
+      {editMode && (
+        <WidgetEditModeBanner
+          onDone={() => setEditMode(false)}
+          onOpenGallery={() => setDrawerOpen(true)}
+        />
+      )}
+
       {/* Desktop Drop Zone Halo when dragging a widget from the Drawer */}
       <AnimatePresence>
         {drawerDrag && (
@@ -1011,7 +1011,7 @@ export const WidgetBoard: React.FC = () => {
               opacity: 0,
               transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.dismiss,
             }}
-            className={`pointer-events-none fixed bottom-24 left-6 right-[432px] top-12 z-[510] flex items-end justify-center rounded-3xl border-2 border-dashed pb-6 transition-colors ${
+            className={`pointer-events-none fixed bottom-24 left-6 right-[432px] top-12 z-[var(--z-widget-drop)] flex items-end justify-center rounded-2xl border-2 border-dashed pb-6 transition-colors ${
               drawerDrag.overDesktop
                 ? 'border-primary/80 bg-primary/[0.08]'
                 : 'border-white/35 bg-white/[0.03]'
@@ -1084,7 +1084,7 @@ export const WidgetBoard: React.FC = () => {
               scale: reduceMotion || activeDrag.phase !== 'dragging' ? 1 : 1.035,
             }}
             transition={pickTransition(reduceMotion, SPRING_REFLOW)}
-            className="swhi-widget-glass h-full w-full rounded-[22px] p-[14px] text-foreground"
+            className="swhi-widget-glass h-full w-full rounded-xl p-[14px] text-foreground"
             style={{
               boxShadow:
                 activeDrag.phase === 'dragging'

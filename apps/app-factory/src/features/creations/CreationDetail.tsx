@@ -1,13 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AppPage,
   Button,
   Card,
@@ -32,6 +24,7 @@ import {
   Spinner,
   ToolbarGroup,
   notify,
+  useConfirm,
 } from '@swhi/system-ui';
 import {
   Blocks,
@@ -115,12 +108,11 @@ export function CreationDetail({
   onRefineChange: () => void;
   onRecreate: (requirement: string) => void;
 }) {
+  const confirm = useConfirm();
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState(creation.title);
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
-
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const status = creationDisplayStatus(creation);
@@ -169,10 +161,16 @@ export function CreationDetail({
 
   const handleDelete = async () => {
     if (deleting) return;
+    const ok = await confirm({
+      title: `删除「${creation.title}」？`,
+      description: '将永久移除该应用的历史任务、版本与预览记录，此操作不可撤销。',
+      confirmLabel: '确认删除',
+      tone: 'danger',
+    });
+    if (!ok || deleting) return;
     setDeleting(true);
     try {
       await deleteCreation(creation.id);
-      setDeleteOpen(false);
       notify.success(`已删除「${creation.title}」`);
       onDeleted();
     } catch (caught) {
@@ -233,8 +231,9 @@ export function CreationDetail({
               <Button
                 type="button"
                 variant="ghost"
+                disabled={deleting}
                 className="text-muted-foreground hover:text-destructive"
-                onClick={() => setDeleteOpen(true)}
+                onClick={() => void handleDelete()}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 删除
@@ -450,26 +449,6 @@ export function CreationDetail({
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* Delete Confirmation */}
-      <AlertDialog open={deleteOpen} onOpenChange={(open) => !deleting && setDeleteOpen(open)}>
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除「{creation.title}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将永久移除该应用的历史任务、版本与预览记录，此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting} onClick={() => setDeleteOpen(false)}>
-              取消
-            </AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={deleting} onClick={() => void handleDelete()}>
-              {deleting ? '正在删除…' : '确认删除'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </AppPage>
   );
 }

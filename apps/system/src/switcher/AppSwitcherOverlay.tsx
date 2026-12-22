@@ -197,11 +197,11 @@ export const AppSwitcherOverlay: React.FC = () => {
             setOpen(false);
             setHoldAltMode(false);
           }}
-          className="fixed inset-0 z-[670] flex items-center justify-center px-4"
+          className="fixed inset-0 z-[var(--z-switcher)] flex items-center justify-center px-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-clear pointer-events-auto flex max-w-[90vw] flex-col items-center gap-3 rounded-3xl px-5 py-4 text-foreground"
+            className="swhi-glass-clear pointer-events-auto flex max-w-[90vw] flex-col items-center gap-3 rounded-2xl px-5 py-4 text-foreground"
           >
             <div className="flex items-center gap-2 overflow-x-auto py-1">
               {items.map((item, idx) => {

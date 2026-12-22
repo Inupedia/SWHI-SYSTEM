@@ -64,7 +64,7 @@ export function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep:
           variant="ghost"
           size="sm"
           aria-label="重置缩放为 100%"
-          title="点击重置缩放与旋转"
+          tooltip="点击重置缩放与旋转"
           onClick={() => { setZoom(1); setRotation(0); }}
           className="tabular min-w-14 font-mono text-supporting"
         >

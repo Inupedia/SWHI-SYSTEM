@@ -159,7 +159,7 @@ export const MissionControlOverlay: React.FC = () => {
             pointerEvents: 'none',
             transition: { duration: reduceMotion ? 0.01 : 0.22 },
           }}
-          className="pointer-events-none fixed inset-0 z-[605] flex flex-col justify-between overflow-hidden text-white outline-none"
+          className="pointer-events-none fixed inset-0 z-[var(--z-mission-control)] flex flex-col justify-between overflow-hidden text-white outline-none"
         >
           {/* Layer 1: Desktop overview backdrop (live WindowFrames float above at z-612..616) */}
           <motion.div
@@ -184,7 +184,7 @@ export const MissionControlOverlay: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
             transition={pickTransition(reduceMotion, MOTION_SPRINGS.missionControl)}
-            className="pointer-events-auto fixed left-0 right-0 top-0 z-[618] mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 pt-10"
+            className="pointer-events-auto fixed left-0 right-0 top-0 z-[var(--z-mission-hud)] mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 pt-10"
           >
             <div className="flex items-center gap-3">
               <div className="flex size-8 items-center justify-center rounded-xl bg-white/14">
@@ -268,7 +268,7 @@ export const MissionControlOverlay: React.FC = () => {
               exit={reduceMotion ? undefined : { opacity: 0, y: 14 }}
               transition={pickTransition(reduceMotion, MOTION_SPRINGS.missionControl)}
               data-testid="mission-control-minimized-tray"
-              className="pointer-events-auto fixed bottom-24 left-1/2 z-[618] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 overflow-x-auto rounded-2xl border border-white/18 bg-black/65 px-4 py-3 shadow-float backdrop-blur-xl"
+              className="pointer-events-auto fixed bottom-24 left-1/2 z-[var(--z-mission-hud)] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 overflow-x-auto rounded-xl border border-white/18 bg-black/65 px-4 py-3 shadow-float backdrop-blur-xl"
             >
               <span className="shrink-0 text-caption font-medium text-white/70">已最小化 / 挂起</span>
               <div className="h-6 w-px shrink-0 bg-white/15" aria-hidden="true" />
@@ -305,11 +305,12 @@ export const MissionControlOverlay: React.FC = () => {
                     variant="ghost"
                     size="icon-xs"
                     aria-label={`关闭窗口 ${item.title}`}
+                    tooltip={`关闭 ${item.title}`}
                     data-testid={`mission-control-close-${item.appId}`}
                     onClick={(e) => closeDegraded(e, item)}
-                    className="size-6 rounded-full text-white/70 hover:bg-destructive hover:text-destructive-foreground"
+                    className="ml-1 rounded-full text-white/75 hover:bg-destructive hover:text-destructive-foreground"
                   >
-                    <X className="size-3" aria-hidden="true" />
+                    <X className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               ))}

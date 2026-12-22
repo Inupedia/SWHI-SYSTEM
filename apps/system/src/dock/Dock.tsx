@@ -59,19 +59,14 @@ export const Dock: React.FC = () => {
   const handleDockAppClick = (appId: string, windowId: string | null, minimized: boolean) => {
     if (!windowId) {
       triggerBounce(appId);
+      core.launchApp(appId);
+      return;
     }
-    if (windowId && minimized) {
+    if (minimized) {
       core.restoreWindow(windowId);
       return;
     }
-    // Only toggle minimize if the app is truly frontmost with no overlay or Settings covering it
-    if (
-      windowId &&
-      focusedWindowId === windowId &&
-      activeOverlay === 'none' &&
-      !settingsFrontmost
-    ) {
-      core.minimizeWindow(windowId);
+    if (focusedWindowId === windowId && activeOverlay === 'none' && !settingsFrontmost) {
       return;
     }
     core.launchApp(appId);
@@ -106,10 +101,10 @@ export const Dock: React.FC = () => {
 
   const anchorPositionClass =
     dockPrefs.position === 'left'
-      ? 'fixed left-3 top-1/2 z-[620] -translate-y-1/2'
+      ? 'fixed left-3 top-1/2 z-[var(--z-dock)] -translate-y-1/2'
       : dockPrefs.position === 'right'
-        ? 'fixed right-3 top-1/2 z-[620] -translate-y-1/2'
-        : 'fixed bottom-2.5 left-1/2 z-[620] -translate-x-1/2';
+        ? 'fixed right-3 top-1/2 z-[var(--z-dock)] -translate-y-1/2'
+        : 'fixed bottom-2.5 left-1/2 z-[var(--z-dock)] -translate-x-1/2';
 
   const navFlexClass =
     dockPrefs.position === 'left'
@@ -139,10 +134,10 @@ export const Dock: React.FC = () => {
             }}
             className={
               dockPrefs.position === 'left'
-                ? 'fixed bottom-0 left-0 top-7 z-[610] w-4'
+                ? 'fixed bottom-0 left-0 top-7 z-[var(--z-dock-reveal)] w-4'
                 : dockPrefs.position === 'right'
-                  ? 'fixed bottom-0 right-0 top-7 z-[610] w-4'
-                  : 'fixed bottom-0 left-0 right-0 z-[610] h-4'
+                  ? 'fixed bottom-0 right-0 top-7 z-[var(--z-dock-reveal)] w-4'
+                  : 'fixed bottom-0 left-0 right-0 z-[var(--z-dock-reveal)] h-4'
             }
           />
         )}
@@ -184,7 +179,7 @@ export const Dock: React.FC = () => {
                 setFocusWithin(false);
               }
             }}
-            className={`relative flex overflow-visible rounded-[22px] ${navFlexClass} ${
+            className={`relative flex overflow-visible rounded-[var(--swhi-radius-dock,22px)] ${navFlexClass} ${
               hiddenByAutoHide ? 'pointer-events-none focus-within:pointer-events-auto' : 'pointer-events-auto'
             }`}
             style={{
@@ -342,7 +337,6 @@ export const Dock: React.FC = () => {
                               <ContextMenuItem
                                 className="gap-2 text-warning focus:bg-warning-soft focus:text-warning"
                                 data-testid={`dock-suspend-${entry.app.manifest.id}`}
-                                title="卸载后台 iframe 释放内存（再次点击图标将按当前路由恢复，页面内未提交草稿将被重置）"
                                 onSelect={() => core.unloadWindow(windowId)}
                               >
                                 <PauseCircle className="size-3.5" />
@@ -430,10 +424,8 @@ export const Dock: React.FC = () => {
                 if (!settingsOpen) {
                   triggerBounce('__settings');
                   core.setSettingsOpen(true);
-                } else if (settingsMinimized || !settingsFrontmost || activeOverlay !== 'none') {
-                  core.focusSettings();
                 } else {
-                  core.setSettingsMinimized(true);
+                  core.focusSettings();
                 }
               }}
               onMenuOpenChange={(open) =>
