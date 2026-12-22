@@ -26,7 +26,7 @@ function timingSafeMatch(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
-function requireProviderAuth(
+export function requireProviderAuth(
   request: FastifyRequest,
   reply: FastifyReply,
   config: MessageApiConfig

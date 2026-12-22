@@ -39,6 +39,13 @@ export interface PlatformAuthClient extends BasePlatformAuthClient {
     actor: VerifiedActorContext,
     input: CreateCollaborationTaskInput & { operationId?: string }
   ): Promise<CollaborationTask>;
+  deliverNotifications?(input: {
+    recipientUserIds: string[];
+    title: string;
+    body: string;
+    route?: string;
+    actionLabel?: string;
+  }): Promise<{ deliveredCount: number }>;
 }
 
 export function createHttpPlatformAuthClient(config: MessageApiConfig): PlatformAuthClient {
@@ -94,6 +101,23 @@ export function createHttpPlatformAuthClient(config: MessageApiConfig): Platform
         throw new Error(`Collaboration task creation failed (HTTP ${res.status})`);
       }
       return CollaborationTaskItemResponseSchema.parse(await res.json()).item;
+    },
+
+    async deliverNotifications(input) {
+      const res = await fetch(
+        `${config.platformApiInternalUrl}/api/v1/internal/notifications/deliver`,
+        {
+          method: 'POST',
+          headers: serviceHeaders,
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(5_000),
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`Notification delivery failed (HTTP ${res.status})`);
+      }
+      const data = (await res.json()) as { deliveredCount?: number };
+      return { deliveredCount: Number(data.deliveredCount ?? 0) };
     },
   };
 }

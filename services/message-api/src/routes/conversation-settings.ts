@@ -27,6 +27,7 @@ import {
   type ConversationRow,
   type MessageRow,
 } from './message-helpers.js';
+import { dispatchMessageNotifications } from './notification-dispatch.js';
 
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -437,6 +438,23 @@ export function registerConversationSettingsRoutes(
           conversationId: msg.conversationId,
           message: msg,
         });
+      }
+
+      const latestByConv = new Map<string, MessageItem>();
+      for (const msg of createdMessages) {
+        latestByConv.set(msg.conversationId, msg);
+      }
+      for (const [convId, lastMsg] of latestByConv) {
+        void dispatchMessageNotifications({
+          pool,
+          platformClient,
+          conversationId: convId,
+          messageId: lastMsg.id,
+          senderUserId: session.userId,
+          senderDisplayName: session.displayName,
+          previewText: lastMsg.body.slice(0, 120) || '[转发消息]',
+          mentions: lastMsg.mentions,
+        }).catch(() => {});
       }
 
       return reply.code(201).send({

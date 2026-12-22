@@ -38,8 +38,13 @@
 - **群主专属 `@所有人`**：复用统一资源引用协议 `{ v: 1, type: 'user', id: 'all', provider: 'system.message', label: '所有人' }`；后端强校验仅非单聊会话的 `owner` 可发送或编辑包含 `id = 'all'` 的提及，越权返回 `403 MENTION_ALL_OWNER_ONLY`；未读 `@我` 聚合查询自动包含非本人发送的 `@所有人`。
 - **纯 React 富文本与代码块渲染**：前端采用零 `dangerouslySetInnerHTML` 的纯 React 词法分段渲染器解析围栏代码块（` ```lang `）、行内代码、加粗与引用块，支持代码块一键复制，严守 XSS 纯文本安全红线。
 
-## 4. 后续分期演进路线
+## 4. 二期跨应用触达闭环
 
-- **二期（跨应用触达闭环）**：`message-api` 经平台内部服务凭证向私聊接收人及被 `@` 成员（按 `notify_level` 过滤）投递平台通知，并接入 Todo Provider（未读 `@我`）与桌面 Widget / Dock 未读角标。
+- **服务端免打扰过滤与平台通知投递**：`message-api` 在消息提交后按成员 `notify_level`（`none` 完全静默、`mentions` 仅 `@我`/`@所有人`、`all` 私聊 + `@我`/`@所有人`）经平台内部服务凭证调用 [`POST /api/v1/internal/notifications/deliver`](../../services/platform-api/src/notifications/internal-routes.ts)，仅向持有 `system.message` 有效授权的接收人投递带 `/conversations/:id?msg=:msgId` 深链的通知。
+- **Todo Provider 与桌面小组件聚合**：[`services/message-api/src/routes/providers.ts`](../../services/message-api/src/routes/providers.ts) 与 [`apps/message/app.manifest.json`](../../apps/message/app.manifest.json) 提供 `system.message.mentions` 待办数据源及 `system.message.unread`（未读指标）、`system.message.mentions`（提及与待回复列表）两款桌面小组件。
+- **桌面 Dock 未读角标联动**：桌面宿主 [`useDockAppBadges.ts`](../../apps/system/src/dock/useDockAppBadges.ts) 与 [`DockTile.tsx`](../../apps/system/src/dock/DockTile.tsx) 基于受控未读指标与平台未读通知在程序坞图标右上角实时呈现有效未读数（阅读后自动清零，免打扰会话零噪音）。
+
+## 5. 后续分期演进路线
+
 - **三期（实时链路多实例化）**：以 PostgreSQL `LISTEN/NOTIFY` + Outbox `Last-Event-ID` 增量补发替代单实例内存总线，SSE 事件携带会话摘要实现前端本地增量更新，补充输入中状态与群已读回执聚合。
 - **四期（全局检索与多端草稿）**：基于成员权限边界开放跨会话全文检索、文件/任务聚合视图与跨设备草稿同步。

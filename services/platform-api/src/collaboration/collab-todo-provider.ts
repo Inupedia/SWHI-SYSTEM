@@ -37,8 +37,9 @@ export function createCollaborationTaskTodoProvider(pool: Pool): BusinessTodoPro
         id: `collab-task:${row.id}`,
         providerId: 'system.message.collab-tasks',
         appId: 'system.message',
+        externalId: row.id,
         title: row.title,
-        subtitle: row.project_id ? `协作任务 · 项目 ${row.project_id}` : '来自即时通讯协作任务',
+        summary: row.project_id ? `协作任务 · 项目 ${row.project_id}` : '来自即时通讯协作任务',
         status:
           row.status === 'done'
             ? 'completed'
@@ -46,9 +47,10 @@ export function createCollaborationTaskTodoProvider(pool: Pool): BusinessTodoPro
               ? 'cancelled'
               : row.status === 'in_progress'
                 ? 'in_progress'
-                : 'open',
-        priority: row.priority === 'urgent' ? 'high' : row.priority,
-        ...(row.due_at ? { dueAt: toIso(row.due_at) } : {}),
+                : 'pending',
+        priority: row.priority,
+        dueAt: row.due_at ? toIso(row.due_at) : null,
+        sourceLabel: '消息协作任务',
         updatedAt: toIso(row.updated_at),
         deepLink: {
           appId: 'system.message',

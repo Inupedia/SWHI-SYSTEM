@@ -37,7 +37,8 @@ export type { ConversationDraft };
 
 export function useMessageWorkspace(
   onOpenNewDialog: () => void,
-  onOpenRouteTask?: (taskId: string) => void
+  onOpenRouteTask?: (taskId: string) => void,
+  onSelectFilterTab?: (tab: 'all' | 'unread' | 'mention' | 'project' | 'archived') => void
 ) {
   const nearBottomRef = useRef(true);
   const activeConvRef = useRef<string | null>(null);
@@ -105,6 +106,14 @@ export function useMessageWorkspace(
     onOpenRoute: (route) => {
       if (route === '/new') {
         onOpenNewDialog();
+        return;
+      }
+      if (route === '/unread') {
+        onSelectFilterTab?.('unread');
+        return;
+      }
+      if (route === '/mentions') {
+        onSelectFilterTab?.('mention');
         return;
       }
       const taskMatch = /^\/tasks\/([^/?#]+)/.exec(route);
@@ -427,6 +436,14 @@ export function useMessageWorkspace(
     [conversations, membersByConv, boot.hostUser]
   );
 
+  const syncWindowTitle = useCallback(
+    (unreadTotal: number) => {
+      const title = unreadTotal > 0 ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})` : '即时通讯';
+      void boot.sdkRef.current?.window.setTitle(title).catch(() => {});
+    },
+    [boot.sdkRef]
+  );
+
   return {
     bootState: boot.bootState,
     bootError: boot.bootError,
@@ -465,6 +482,7 @@ export function useMessageWorkspace(
     handleNearBottomChange,
     handleReachedBottom,
     toggleReaction,
+    syncWindowTitle,
     ...dispatch,
     ...convActions,
   };

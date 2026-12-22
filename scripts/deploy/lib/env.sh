@@ -3,80 +3,7 @@
 # Supports zero-FACTORY_* core/default deployments while preserving any existing
 # secrets on the remote host without silent rotation.
 
-read_env_file_var() {
-  local file="$1"
-  local target_key="$2"
-  local line key val found=""
-  [[ -f "$file" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
-    key="${line%%=*}"
-    key="${key#"${key%%[![:space:]]*}"}"
-    key="${key%"${key##*[![:space:]]}"}"
-    if [[ "$key" == "$target_key" ]]; then
-      val="${line#*=}"
-      if [[ ${#val} -ge 2 && ( ( "${val:0:1}" == '"' && "${val: -1}" == '"' ) || ( "${val:0:1}" == "'" && "${val: -1}" == "'" ) ) ]]; then
-        val="${val:1:${#val}-2}"
-      fi
-      found="$val"
-    fi
-  done < "$file"
-  printf '%s' "$found"
-}
-
-prepare_local_secret_transfers() {
-  local include_factory="${1:-0}"
-
-  if [[ "$include_factory" -eq 1 && -n "${DEEPSEEK_API_KEY:-}" ]]; then
-    FACTORY_KEY_TMP_LOCAL="$(mktemp "${TMPDIR:-/tmp}/swhi-factory-key.XXXXXX")"
-    chmod 600 "$FACTORY_KEY_TMP_LOCAL"
-    printf 'DEEPSEEK_API_KEY=%s\n' "${DEEPSEEK_API_KEY}" > "$FACTORY_KEY_TMP_LOCAL"
-  fi
-
-  local enterprise_allowed_keys=(
-    AUTH_PROVIDER
-    ENTERPRISE_BASE_URL
-    ENTERPRISE_APP_ID
-    ENTERPRISE_TENANT_ID
-    ENTERPRISE_PUBLIC_KEY
-    ENTERPRISE_CLIENT_ID
-    ENTERPRISE_PM_BASE_URL
-    ENTERPRISE_SYSTEM_BASE_URL
-    ENTERPRISE_RESOURCE_BASE_URL
-    ENTERPRISE_TIMEOUT_MS
-  )
-  local enterprise_local_file="${ROOT_DIR}/.env.enterprise.local"
-  local _ent_key _ent_val
-  for _ent_key in "${enterprise_allowed_keys[@]}"; do
-    _ent_val="${!_ent_key:-}"
-    if [[ -z "$_ent_val" && -f "$enterprise_local_file" ]]; then
-      _ent_val="$(read_env_file_var "$enterprise_local_file" "$_ent_key")"
-    fi
-    if [[ -n "$_ent_val" ]]; then
-      if [[ "$_ent_val" == *$'\n'* ]]; then
-        log_err "${_ent_key} must be single-line (base64 DER/SPKI or escaped) for .env.local-server sync."
-        exit 1
-      fi
-      if [[ -z "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
-        ENTERPRISE_ENV_TMP_LOCAL="$(mktemp "${TMPDIR:-/tmp}/swhi-enterprise-env.XXXXXX")"
-        chmod 600 "$ENTERPRISE_ENV_TMP_LOCAL"
-      fi
-      printf '%s=%s\n' "$_ent_key" "$_ent_val" >> "$ENTERPRISE_ENV_TMP_LOCAL"
-    fi
-  done
-}
-
-stream_secret_transfers_to_remote() {
-  if [[ -n "$FACTORY_KEY_TMP_LOCAL" ]]; then
-    FACTORY_KEY_TMP_REMOTE="${REMOTE_DIR}/.factory-deploy-env.tmp"
-    ssh "$SSH_HOST" "umask 077 && cat > '$FACTORY_KEY_TMP_REMOTE'" < "$FACTORY_KEY_TMP_LOCAL"
-  fi
-  if [[ -n "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
-    ENTERPRISE_ENV_TMP_REMOTE="${REMOTE_DIR}/.enterprise-deploy-env.tmp"
-    ssh "$SSH_HOST" "umask 077 && cat > '$ENTERPRISE_ENV_TMP_REMOTE'" < "$ENTERPRISE_ENV_TMP_LOCAL"
-  fi
-}
+source "${DEPLOY_LIB_DIR}/env-transfer.sh"
 
 sync_remote_env() {
   local with_production="${1:-1}"
@@ -286,6 +213,7 @@ if [[ "$WITH_MESSAGE" == "1" ]] || [[ -n "$(get_env_var MESSAGE_SERVICE_SECRET)"
   ensure_env_var "POSTGRES_MSG_APP_PASSWORD" "$(openssl rand -hex 20)"
   ensure_env_var "MESSAGE_HTTP_PORT" "${MESSAGE_PORT}"
   ensure_env_var "MESSAGE_SERVICE_SECRET" "$(openssl rand -hex 24)"
+  ensure_env_var "MESSAGE_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
   set_env_var "MESSAGE_PUBLIC_ORIGIN" "${MESSAGE_ORIGIN}"
 fi
 
@@ -491,8 +419,13 @@ fi
 
 if [[ "$HAS_MESSAGE" == "1" ]]; then
   MESSAGE_SECRET_VAL="$(get_env_var MESSAGE_SERVICE_SECRET)"
+  MESSAGE_TOKEN_VAL="$(get_env_var MESSAGE_PROVIDER_TOKEN)"
+  MESSAGE_TOKEN_VAL="${MESSAGE_TOKEN_VAL:-$MESSAGE_SECRET_VAL}"
   MESSAGE_SECRET_HASH="$(printf '%s' "$MESSAGE_SECRET_VAL" | sha256sum | awk '{print $1}')"
   CREDS_ITEMS+=("{\"id\":\"system.message\",\"appId\":\"system.message\",\"audienceOrigin\":\"${MESSAGE_ORIGIN}\",\"secretHash\":\"${MESSAGE_SECRET_HASH}\"}")
+  PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"system.message\",\"id\":\"system.message.unread\",\"endpoint\":\"http://message-api:3005/api/v1/internal/providers/widget-unread\",\"token\":\"${MESSAGE_TOKEN_VAL}\"}")
+  PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"system.message\",\"id\":\"system.message.mentions\",\"endpoint\":\"http://message-api:3005/api/v1/internal/providers/widget-mentions\",\"token\":\"${MESSAGE_TOKEN_VAL}\"}")
+  PROVIDERS_ITEMS+=("{\"kind\":\"todo\",\"appId\":\"system.message\",\"id\":\"system.message.mentions\",\"label\":\"即时通讯 @我\",\"endpoint\":\"http://message-api:3005/api/v1/internal/providers/todos\",\"token\":\"${MESSAGE_TOKEN_VAL}\"}")
 fi
 
 join_json_array() {

@@ -51,7 +51,8 @@ export function App() {
 
   const ws = useMessageWorkspace(
     () => setNewConvOpen(true),
-    (taskId) => setRightPane({ kind: 'task', taskId })
+    (taskId) => setRightPane({ kind: 'task', taskId }),
+    (tab) => setFilterTab(tab)
   );
   const activeConv = ws.activeConversation;
   const currentUserId = ws.authSession?.user.id ?? null;
@@ -80,7 +81,8 @@ export function App() {
   );
   useEffect(() => {
     document.title = effectiveUnreadTotal > 0 ? `(${effectiveUnreadTotal}) 即时通讯` : '即时通讯';
-  }, [effectiveUnreadTotal]);
+    ws.syncWindowTitle(effectiveUnreadTotal);
+  }, [effectiveUnreadTotal, ws]);
 
   const fileMetaByKey = useFileMetadataCache(
     ws.bootState === 'ready',

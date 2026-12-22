@@ -19,6 +19,7 @@ import { registerConversationSettingsRoutes } from './routes/conversation-settin
 import { registerInternalCollabRoutes } from './routes/internal-collab.js';
 import { registerMemberRoutes } from './routes/members.js';
 import { registerMessageRoutes } from './routes/messages.js';
+import { registerProviderRoutes } from './routes/providers.js';
 import { registerStreamRoute } from './routes/stream.js';
 
 export interface BuildMessageAppOptions {
@@ -85,6 +86,7 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   registerMemberRoutes(app, pool, config, platformClient, eventBus);
   registerCollaborationBffRoutes(app, pool, config, platformClient, eventBus);
   registerInternalCollabRoutes(app, pool, config, eventBus);
+  registerProviderRoutes(app, pool, config);
   await registerCollabActionRoutes(app, pool, config, platformClient, eventBus);
 
   return app;

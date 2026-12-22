@@ -22,6 +22,7 @@ import {
   type ConversationRow,
   type MessageRow,
 } from './message-helpers.js';
+import { dispatchMessageNotifications } from './notification-dispatch.js';
 
 export function registerMessageRoutes(
   app: FastifyInstance,
@@ -403,6 +404,17 @@ export function registerMessageRoutes(
         conversationId: request.params.id,
         message: outcome.message,
       });
+
+      void dispatchMessageNotifications({
+        pool,
+        platformClient,
+        conversationId: request.params.id,
+        messageId: outcome.message.id,
+        senderUserId: session.userId,
+        senderDisplayName: session.displayName,
+        previewText,
+        mentions: effectiveMentions,
+      }).catch(() => {});
 
       return reply.code(201).send({ item: outcome.message });
     }

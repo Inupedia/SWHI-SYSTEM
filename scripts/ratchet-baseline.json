@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "largeSourceFilesOver500": 104,
+  "largeSourceFilesOver500": 103,
   "megaSourceFilesOver1000": 21,
   "nonAdrMarkdownCount": 27,
   "gateExemptionCount": 10,
@@ -64,7 +64,6 @@
     "packages/system-ui/src/patterns/workspace.tsx": 550,
     "packages/system-ui/src/reui/gantt/gantt-lib.tsx": 695,
     "scripts/check-design-gates.mjs": 837,
-    "scripts/deploy/lib/env.sh": 559,
     "scripts/deploy/verify-deploy-regressions.sh": 553,
     "scripts/dev-web-proxy.mjs": 840,
     "services/app-factory/gateway/src/index.ts": 513,

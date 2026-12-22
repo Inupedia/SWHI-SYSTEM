@@ -314,6 +314,10 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
         );
         revision = updated.rows[0]!.revision;
         action = 'updated';
+        await client.query(
+          `UPDATE app_grants SET allowed_capabilities = $2::text[], updated_at = now() WHERE app_id = $1`,
+          [manifest.id, manifest.capabilities]
+        );
       } else if (enabled !== current.enabled) {
         await client.query('UPDATE apps SET enabled = $2, updated_at = now() WHERE id = $1', [
           manifest.id,

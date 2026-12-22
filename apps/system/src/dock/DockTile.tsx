@@ -43,6 +43,7 @@ interface DockTileProps {
   bouncing?: boolean;
   /** App window is still loading: keep bouncing (macOS style) until it is ready. */
   launching?: boolean;
+  badgeCount?: number;
   testId?: string;
   expanded?: boolean;
   controls?: string;
@@ -66,6 +67,7 @@ export const DockTile: React.FC<DockTileProps> = ({
   suspended,
   bouncing,
   launching,
+  badgeCount = 0,
   testId,
   expanded,
   controls,
@@ -160,6 +162,15 @@ export const DockTile: React.FC<DockTileProps> = ({
               className="swhi-focus-ring relative h-full w-full rounded-[22.5%] p-0"
             >
               <AppIcon icon={icon} name={label} size={size} fluid accentColor={accentColor} />
+              {badgeCount > 0 ? (
+                <span
+                  data-testid={testId ? `${testId}-badge` : undefined}
+                  aria-label={`${badgeCount} 条未读`}
+                  className="tabular pointer-events-none absolute -right-1.5 -top-1.5 z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-caption font-semibold leading-none text-destructive-foreground shadow-soft ring-2 ring-background/80"
+                >
+                  {badgeCount > 99 ? '99+' : badgeCount}
+                </span>
+              ) : null}
             </motion.button>
           </TooltipTrigger>
           <TooltipContent
@@ -168,7 +179,7 @@ export const DockTile: React.FC<DockTileProps> = ({
             data-testid={testId ? `${testId}-tooltip` : undefined}
             className="pointer-events-none whitespace-nowrap"
           >
-            {label}
+            {badgeCount > 0 ? `${label}（${badgeCount > 99 ? '99+' : badgeCount} 条未读）` : label}
           </TooltipContent>
         </Tooltip>
       </motion.div>

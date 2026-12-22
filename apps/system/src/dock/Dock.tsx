@@ -8,6 +8,7 @@ import {
   pickTransition,
 } from '@swhi/system-ui/motion';
 import { useDockBounce } from './useDockBounce';
+import { useDockAppBadges } from './useDockAppBadges';
 import { useDockEntries } from './useDockEntries';
 import {
   AppIcon,
@@ -40,6 +41,7 @@ export const Dock: React.FC = () => {
     windows, focusedWindowId, activeOverlay, settingsOpen, settingsMinimized,
     settingsFrontmost, dockEntries, pinnedEntryIds, dockEntryById,
   } = useDockEntries(dockPrefs.pinnedAppIds);
+  const appBadges = useDockAppBadges();
 
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
@@ -310,6 +312,7 @@ export const Dock: React.FC = () => {
                       suspended={appWindow?.runtimeState === 'unloaded'}
                       bouncing={bouncingIds.has(appId)}
                       launching={appWindow?.status === 'loading'}
+                      badgeCount={appBadges[appId] ?? 0}
                       testId={`dock-app-${appId}`}
                       onClick={() => handleDockAppClick(appId, windowId, entry.minimized)}
                       onMenuOpenChange={(open) =>

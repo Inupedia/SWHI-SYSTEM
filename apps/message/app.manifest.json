@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "system.message",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "即时通讯",
   "description": "面向水利工程协同设计的项目群聊、专业沟通、资源引用与消息转任务工作台",
   "aliases": ["Message", "消息", "IM"],
@@ -30,7 +30,9 @@
     "support": "full"
   },
   "capabilities": [
+    "window:title",
     "theme:read",
+    "notification:create",
     "session:summary",
     "navigation:receive",
     "navigation:open-app",
@@ -38,7 +40,40 @@
     "files:preview",
     "files:reveal"
   ],
-  "widgets": [],
+  "widgets": [
+    {
+      "id": "system.message.unread",
+      "title": "即时通讯未读",
+      "description": "实时展示有效未读消息数、@我提及数与待读会话（自动过滤免打扰会话）",
+      "rendererKind": "metric",
+      "allowedSizes": ["sm", "md", "lg"],
+      "defaultSize": "sm",
+      "dataProviderKey": "system.message.unread",
+      "refreshIntervalMs": 30000
+    },
+    {
+      "id": "system.message.mentions",
+      "title": "提及与待回复",
+      "description": "汇聚未读 @我 与 @所有人 消息，点击一键定位原会话上下文",
+      "rendererKind": "list",
+      "allowedSizes": ["sm", "md", "lg"],
+      "defaultSize": "md",
+      "dataProviderKey": "system.message.mentions",
+      "refreshIntervalMs": 30000,
+      "views": {
+        "sm": {
+          "renderer": "metric"
+        },
+        "md": {
+          "maxItems": 3
+        },
+        "lg": {
+          "maxItems": 6,
+          "showDetails": true
+        }
+      }
+    }
+  ],
   "sdkVersion": {
     "min": 1,
     "max": 1

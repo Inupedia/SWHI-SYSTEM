@@ -45,6 +45,7 @@ import {
 } from './middleware/security.js';
 import { resolveActiveSession } from './middleware/session.js';
 import { registerNotificationRoutes } from './notifications/routes.js';
+import { registerInternalNotificationRoutes } from './notifications/internal-routes.js';
 import { registerPreferencesRoutes } from './preferences/routes.js';
 import { ProviderRunner } from './providers/provider-runner.js';
 import { registerRemoteProviders } from './providers/remote-providers.js';
@@ -335,6 +336,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerPreferencesRoutes(scopedApp, pool, config);
     registerMeProfileRoutes(scopedApp, pool, config);
     registerNotificationRoutes(scopedApp, pool, config);
+    registerInternalNotificationRoutes(scopedApp, pool, config);
     registerUserAdminRoutes(scopedApp, pool, config);
     registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
