@@ -198,8 +198,14 @@ function makeMockPool() {
         return { rows: [] };
       }
       if (sql.includes('INSERT INTO msg_event_outbox')) {
-        outbox.push({ event_type: 'message.sent', conversation_id: params[0], project_id: params[2] });
-        return { rows: [] };
+        const seq = outbox.length + 1;
+        outbox.push({
+          seq,
+          event_type: params[0],
+          conversation_id: params[1],
+          project_id: params[3],
+        });
+        return { rows: [{ seq }] };
       }
       if (sql.includes('UPDATE msg_messages') && sql.includes('COALESCE(linked_task_id, $2)')) {
         const found = messages.find((m) => m.id === params[0]);
@@ -298,7 +304,7 @@ describe('@swhi/message-api', () => {
       });
       expect(msgRes.statusCode).toBe(201);
       expect(mentions).toHaveLength(1);
-      expect(outbox).toHaveLength(1);
+      expect(outbox.filter((e) => e.event_type === 'message.sent')).toHaveLength(1);
 
       // Same clientMessageId + different body -> 409 conflict
       const conflictRes = await app.inject({

@@ -26,6 +26,7 @@ export type ActiveMessagePopover =
   | { kind: 'emoji'; anchor: AnchorBox }
   | { kind: 'tokenMenu'; anchor: AnchorBox; el: HTMLElement; resource: BusinessResourceRef }
   | { kind: 'messageMenu'; anchor: AnchorBox; msgId: string }
+  | { kind: 'readReceipts'; anchor: AnchorBox; msgId: string }
   | {
       kind: 'contactCard';
       anchor: AnchorBox;

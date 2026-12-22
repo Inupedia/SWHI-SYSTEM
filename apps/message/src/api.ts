@@ -199,6 +199,18 @@ export async function markConversationRead(
   );
 }
 
+export async function sendTypingStatus(
+  conversationId: string,
+  isTyping: boolean
+): Promise<void> {
+  await mapHttpError(
+    httpClient.requestJson(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/typing`,
+      { method: 'POST', body: { isTyping } }
+    )
+  );
+}
+
 export async function createTaskFromMessageBff(
   messageId: string,
   input: { title: string; priority?: 'low' | 'normal' | 'high' | 'urgent'; operationId?: string }

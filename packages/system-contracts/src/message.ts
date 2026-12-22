@@ -228,3 +228,32 @@ export const AgentStatusEventSchema = z.object({
   detail: z.string().trim().max(160).optional(),
 });
 export type AgentStatusEvent = z.infer<typeof AgentStatusEventSchema>;
+
+export const ConversationPatchSummarySchema = z.object({
+  lastMessagePreview: z.string().max(240),
+  lastMessageSeq: z.number().int().nonnegative(),
+  lastMessageAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  senderUserId: z.string().uuid(),
+  mentionedUserIds: z.array(z.string().min(1).max(160)).max(30).optional(),
+  hasMentionAll: z.boolean().optional(),
+});
+export type ConversationPatchSummary = z.infer<typeof ConversationPatchSummarySchema>;
+
+export const TypingUpdatedEventSchema = z.object({
+  type: z.literal('typing.updated'),
+  conversationId: z.string().uuid(),
+  userId: z.string().uuid(),
+  displayName: z.string().trim().min(1).max(120),
+  isTyping: z.boolean(),
+});
+export type TypingUpdatedEvent = z.infer<typeof TypingUpdatedEventSchema>;
+
+export const ConversationReadEventSchema = z.object({
+  type: z.literal('conversation.read'),
+  conversationId: z.string().uuid(),
+  userId: z.string().uuid(),
+  lastReadSeq: z.number().int().nonnegative(),
+});
+export type ConversationReadEvent = z.infer<typeof ConversationReadEventSchema>;
+

@@ -220,6 +220,7 @@ export function App() {
             draftPreviewsByConv={ws.draftPreviewsByConv}
             collapsed={collapsed}
             onSelect={(id) => {
+              ws.stopComposerTyping(ws.activeConvId);
               setActivePopover(null);
               ws.setActiveConvId(id);
               setRightPane(null);
@@ -274,6 +275,8 @@ export function App() {
                   ref={timelineRef}
                   conversationId={activeConv.id}
                   conversationName={activeConv.title}
+                  conversationKind={activeConv.kind}
+                  members={ws.activeMembers}
                   currentUserId={currentUserId}
                   avatarByUserId={ws.avatarByUserId}
                   messages={ws.activeMessages}
@@ -339,6 +342,7 @@ export function App() {
                   currentUserId={currentUserId}
                   members={ws.activeMembers}
                   canMentionAll={isActiveOwner}
+                  typingUsers={ws.activeTypingUsers}
                   attachments={ws.activeDraft.attachments}
                   fileMetaByKey={fileMetaByKey}
                   replyTarget={replyTarget}
@@ -351,6 +355,7 @@ export function App() {
                   onSetPopover={setActivePopover}
                   onSegmentsChange={(segments) => {
                     ws.updateDraft(activeConv.id, (prev) => ({ ...prev, segments }));
+                    ws.notifyTypingActivity(activeConv.id, segments);
                   }}
                   onRemoveAttachment={ws.removeAttachment}
                   onPreviewAttachment={ws.previewFile}

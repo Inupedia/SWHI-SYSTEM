@@ -6,6 +6,7 @@ import {
   type SetStateAction,
 } from 'react';
 import type {
+  ConversationKind,
   ConversationSummary,
   MessageItem,
   MessageSegment,
@@ -13,9 +14,11 @@ import type {
   UpdateConversationMemberSettingsInput,
 } from '@swhi/system-contracts';
 import {
+  createConversation,
   editMessage,
   forwardMessages,
   recallMessage,
+  toggleMessageReaction,
   updateConversationInfo,
   updateConversationSettings,
 } from './api';
@@ -31,9 +34,12 @@ import { mergeMessagesById as mergeById } from './useMessageStream';
 export function useConversationActions(params: {
   activeConvId: string | null;
   activeDraft: ConversationDraft;
+  conversations: readonly ConversationSummary[];
+  setActiveConvId: Dispatch<SetStateAction<string | null>>;
   setConversations: Dispatch<SetStateAction<ConversationSummary[]>>;
   setMessagesByConv: Dispatch<SetStateAction<Record<string, MessageItem[]>>>;
   setDraftsByConv: Dispatch<SetStateAction<Record<string, ConversationDraft>>>;
+  setReactionsByMsg: Dispatch<SetStateAction<Record<string, Record<string, number>>>>;
   setEditorSyncNonce: Dispatch<SetStateAction<number>>;
   refreshConversations: () => Promise<void>;
   notifyStatus: (msg: string) => void;
@@ -41,9 +47,12 @@ export function useConversationActions(params: {
   const {
     activeConvId,
     activeDraft,
+    conversations,
+    setActiveConvId,
     setConversations,
     setMessagesByConv,
     setDraftsByConv,
+    setReactionsByMsg,
     setEditorSyncNonce,
     refreshConversations,
     notifyStatus,
@@ -302,6 +311,67 @@ export function useConversationActions(params: {
     [exitSelectionMode, forwardTargets, notifyStatus, refreshConversations, setMessagesByConv]
   );
 
+  const handleCreateConversation = useCallback(
+    async (input: {
+      kind: ConversationKind;
+      title: string;
+      projectId?: string;
+      memberUserIds: string[];
+    }): Promise<boolean> => {
+      try {
+        const conv = await createConversation(input);
+        setConversations((prev) =>
+          sortConversationsPinnedFirst([conv, ...prev.filter((c) => c.id !== conv.id)])
+        );
+        setActiveConvId(conv.id);
+        return true;
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '创建会话失败');
+        return false;
+      }
+    },
+    [notifyStatus, setActiveConvId, setConversations]
+  );
+
+  const handleDirectMessageUser = useCallback(
+    async (user: { id: string; label: string }) => {
+      const existing = conversations.find((c) => c.kind === 'direct' && c.peerUserId === user.id);
+      if (existing) {
+        setActiveConvId(existing.id);
+        return;
+      }
+      await handleCreateConversation({
+        kind: 'direct',
+        title: user.label,
+        memberUserIds: [user.id],
+      });
+    },
+    [conversations, handleCreateConversation, setActiveConvId]
+  );
+
+  const toggleReaction = useCallback(
+    (messageId: string, emoji: string) => {
+      setReactionsByMsg((prev) => {
+        const cur = prev[messageId] ?? {};
+        const next = { ...cur };
+        if (cur[emoji]) delete next[emoji];
+        else next[emoji] = 1;
+        return { ...prev, [messageId]: next };
+      });
+      if (!messageId.startsWith('pending:')) {
+        void toggleMessageReaction(messageId, emoji)
+          .then(({ message }) => {
+            setMessagesByConv((prev) => ({
+              ...prev,
+              [message.conversationId]: mergeById(prev[message.conversationId] ?? [], [message]),
+            }));
+          })
+          .catch(() => {});
+      }
+    },
+    [setMessagesByConv, setReactionsByMsg]
+  );
+
   return {
     editingMessage,
     startEditingMessage,
@@ -311,6 +381,9 @@ export function useConversationActions(params: {
     handleCopyMessage,
     handleUpdateConversationSettings,
     handleUpdateConversationInfo,
+    handleCreateConversation,
+    handleDirectMessageUser,
+    toggleReaction,
     selectionMode,
     selectedMessageIds,
     enterSelectionMode,

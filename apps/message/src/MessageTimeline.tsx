@@ -10,12 +10,14 @@ import React, {
 import type {
   AgentStatusEvent,
   BusinessResourceRef,
+  ConversationKind,
   FileRef,
   MessageItem,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
 import { Bot, History } from '@swhi/system-ui/icons';
+import type { ConversationMemberItem } from './api';
 import {
   formatDateDivider,
   isSameCalendarDay,
@@ -25,6 +27,7 @@ import { MessageBubbleRow } from './MessageBubbleRow';
 import type { ActiveMessagePopover, AnchorBox } from './popover-types';
 import { TimelinePopovers } from './TimelinePopovers';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { computeMessageReadReceipt } from './useRealtimePresence';
 
 export interface DisplayMessageItem extends MessageItem {
   sendState?: 'sending' | 'sent' | 'failed';
@@ -47,6 +50,8 @@ const AGENT_PHASE_LABEL: Record<AgentStatusEvent['phase'], string> = {
 export interface MessageTimelineProps {
   conversationId: string;
   conversationName: string;
+  conversationKind?: ConversationKind;
+  members?: readonly ConversationMemberItem[];
   currentUserId: string | null;
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   messages: DisplayMessageItem[];
@@ -86,6 +91,8 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
     {
       conversationId,
       conversationName,
+      conversationKind,
+      members = [],
       currentUserId,
       avatarByUserId,
       messages,
@@ -208,7 +215,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
 
     useEffect(() => {
       const kind = activePopoverRef.current?.kind;
-      if (kind === 'messageMenu' || kind === 'contactCard') {
+      if (kind === 'messageMenu' || kind === 'contactCard' || kind === 'readReceipts') {
         onSetPopoverRef.current(null);
       }
     }, [conversationId]);
@@ -217,7 +224,11 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
     const selectedSet = new Set(selectedMessageIds);
 
     const handleScroll = () => {
-      if (activePopover?.kind === 'messageMenu' || activePopover?.kind === 'contactCard') {
+      if (
+        activePopover?.kind === 'messageMenu' ||
+        activePopover?.kind === 'contactCard' ||
+        activePopover?.kind === 'readReceipts'
+      ) {
         onSetPopover(null);
       }
       const near = checkNearBottom();
@@ -282,6 +293,18 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
 
     const menuMsg =
       activePopover?.kind === 'messageMenu' ? (msgById.get(activePopover.msgId) ?? null) : null;
+    const receiptMsg =
+      activePopover?.kind === 'readReceipts' ? (msgById.get(activePopover.msgId) ?? null) : null;
+    const latestOwnConfirmedId =
+      [...messages]
+        .reverse()
+        .find(
+          (m) =>
+            Boolean(currentUserId && m.senderUserId === currentUserId) &&
+            (m.senderKind ?? 'user') === 'user' &&
+            !m.recalledAt &&
+            !m.sendState
+        )?.id ?? null;
 
     return (
       <div
@@ -317,9 +340,31 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
 
           {messages.map((msg, idx) => {
             const prev = idx > 0 ? messages[idx - 1] : null;
+            const next = idx < messages.length - 1 ? messages[idx + 1] : null;
             const showDate = !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
             const grouped = Boolean(prev && !showDate && shouldGroupWithPrevious(prev, msg));
+            const nextGrouped = Boolean(
+              next && isSameCalendarDay(msg.createdAt, next.createdAt) && shouldGroupWithPrevious(msg, next)
+            );
             const quoted = msg.replyToMessageId ? msgById.get(msg.replyToMessageId) : undefined;
+            const isOwnConfirmed =
+              Boolean(currentUserId && msg.senderUserId === currentUserId) &&
+              (msg.senderKind ?? 'user') === 'user' &&
+              !msg.recalledAt &&
+              !msg.sendState;
+            const readReceipt =
+              isOwnConfirmed && members.length > 0
+                ? computeMessageReadReceipt({
+                    messageSeq: msg.seq,
+                    senderUserId: msg.senderUserId,
+                    conversationKind,
+                    members,
+                  })
+                : null;
+            const readReceiptPersistent =
+              msg.id === latestOwnConfirmedId ||
+              !nextGrouped ||
+              (activePopover?.kind === 'readReceipts' && activePopover.msgId === msg.id);
             return (
               <React.Fragment key={msg.id}>
                 {showDate ? (
@@ -342,6 +387,15 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   onToggleSelect={onToggleSelectMessage}
                   fileMetaByKey={fileMetaByKey}
                   reactions={reactionsByMsg[msg.id]}
+                  readReceipt={readReceipt}
+                  readReceiptPersistent={readReceiptPersistent}
+                  onOpenReadReceipts={(msgId, anchor) => {
+                    if (activePopover?.kind === 'readReceipts' && activePopover.msgId === msgId) {
+                      onSetPopover(null);
+                    } else {
+                      onSetPopover({ kind: 'readReceipts', msgId, anchor });
+                    }
+                  }}
                   onToggleReaction={onToggleReaction}
                   onOpenMenu={(msgId, anchor) => {
                     if (activePopover?.kind === 'messageMenu' && activePopover.msgId === msgId) {
@@ -384,6 +438,9 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
         <TimelinePopovers
           activePopover={activePopover}
           menuMsg={menuMsg}
+          receiptMsg={receiptMsg}
+          conversationKind={conversationKind}
+          members={members}
           currentUserId={currentUserId}
           avatarByUserId={avatarByUserId}
           onSetPopover={onSetPopover}

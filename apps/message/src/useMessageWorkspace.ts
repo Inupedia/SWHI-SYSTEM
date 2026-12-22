@@ -1,22 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AgentStatusEvent,
-  ConversationKind,
+  ConversationPatchSummary,
   ConversationSummary,
   FileRef,
   MessageItem,
 } from '@swhi/system-contracts';
-import {
-  createConversation,
-  listMessages,
-  toggleMessageReaction,
-  type ConversationMemberItem,
-} from './api';
+import { listMessages, type ConversationMemberItem } from './api';
 import {
   buildAvatarByUserId,
   fileRefKey,
   segmentsToPlainText,
-  sortConversationsPinnedFirst,
 } from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { useConversationActions } from './useConversationActions';
@@ -29,9 +23,11 @@ import { useMessageSessionBootstrap } from './useMessageSessionBootstrap';
 import {
   applyMessageDelta,
   mergeMessagesById as mergeById,
+  patchConversationListOnMessage,
   useMessageStream,
 } from './useMessageStream';
 import { useMessageSync } from './useMessageSync';
+import { useRealtimePresence } from './useRealtimePresence';
 
 export type { ConversationDraft };
 
@@ -56,7 +52,9 @@ export function useMessageWorkspace(
   const [membersByConv, setMembersByConv] = useState<Record<string, ConversationMemberItem[]>>({});
   const [membersLoading, setMembersLoading] = useState(false);
   const [unseenBelowByConv, setUnseenBelowByConv] = useState<Record<string, number>>({});
-  const [agentStatusByConv, setAgentStatusByConv] = useState<Record<string, AgentStatusEvent | null>>({});
+  const [agentStatusByConv, setAgentStatusByConv] = useState<
+    Record<string, AgentStatusEvent | null>
+  >({});
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [editorSyncNonce, setEditorSyncNonce] = useState(0);
   const [reactionsByMsg, setReactionsByMsg] = useState<Record<string, Record<string, number>>>({});
@@ -140,6 +138,13 @@ export function useMessageWorkspace(
     onSessionReady: () => refreshConversationsRef.current(),
   });
 
+  const currentUserId = boot.authSession?.user.id ?? null;
+  const presence = useRealtimePresence({
+    currentUserId,
+    activeConvId,
+    setMembersByConv,
+  });
+
   const {
     canMarkReadNow,
     reportConversationRead,
@@ -170,6 +175,34 @@ export function useMessageWorkspace(
   refreshConversationsRef.current = refreshConversations;
   catchUpRef.current = catchUpConversation;
 
+  const applyLocalConversationPatch = useCallback(
+    (
+      eventType: 'message.created' | 'message.updated',
+      convId: string,
+      message: MessageItem,
+      summary?: ConversationPatchSummary
+    ) => {
+      let needsRefresh = false;
+      const isReading = convId === activeConvRef.current && canMarkReadNow();
+      setConversations((prev) => {
+        const res = patchConversationListOnMessage(prev, {
+          eventType,
+          conversationId: convId,
+          message,
+          summary,
+          currentUserId,
+          isActivelyReading: isReading,
+        });
+        if (!res.matched) needsRefresh = true;
+        return res.next;
+      });
+      if (needsRefresh) {
+        void refreshConversations();
+      }
+    },
+    [canMarkReadNow, currentUserId, refreshConversations]
+  );
+
   const updateDraft = useCallback(
     (convId: string, updater: (prev: ConversationDraft) => Omit<ConversationDraft, 'revision'>) => {
       setDraftsByConv((prev) => {
@@ -195,26 +228,35 @@ export function useMessageWorkspace(
 
   useMessageStream({
     enabled: boot.bootState === 'ready',
-    sessionKey: boot.authSession?.user.id ?? null,
-    currentUserId: boot.authSession?.user.id ?? null,
+    sessionKey: currentUserId,
+    currentUserId,
     activeConvRef,
     canMarkReadNow,
-    onMessageCreated: (convId, msg) => {
+    onMessageCreated: (convId, msg, summary) => {
+      presence.clearPeerTyping(convId, msg.senderUserId);
       setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
+      syncedSeqByConvRef.current[convId] = Math.max(
+        syncedSeqByConvRef.current[convId] ?? 0,
+        msg.seq
+      );
       if (msg.senderKind === 'agent') {
         setAgentStatusByConv((prev) => (prev[convId] ? { ...prev, [convId]: null } : prev));
       }
       if (convId === activeConvRef.current) {
-        if (!nearBottomRef.current && msg.senderUserId !== boot.authSession?.user.id) {
+        if (!nearBottomRef.current && msg.senderUserId !== currentUserId) {
           setUnseenBelowByConv((prev) => ({ ...prev, [convId]: (prev[convId] ?? 0) + 1 }));
         } else if (canMarkReadNow()) {
           reportConversationRead(convId, msg.seq);
         }
       }
+      applyLocalConversationPatch('message.created', convId, msg, summary);
     },
-    onMessageUpdated: (convId, msg) => {
+    onMessageUpdated: (convId, msg, summary) => {
       setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
+      applyLocalConversationPatch('message.updated', convId, msg, summary);
     },
+    onTypingUpdated: presence.handleTypingUpdated,
+    onConversationRead: presence.handleConversationRead,
     onMessageDelta: (delta) => {
       setMessagesByConv((prev) => ({
         ...prev,
@@ -234,7 +276,9 @@ export function useMessageWorkspace(
             ? {
                 ...c,
                 ...(payload.title !== undefined ? { title: payload.title } : {}),
-                ...(payload.announcement !== undefined ? { announcement: payload.announcement } : {}),
+                ...(payload.announcement !== undefined
+                  ? { announcement: payload.announcement }
+                  : {}),
                 ...(payload.announcementUpdatedAt !== undefined
                   ? { announcementUpdatedAt: payload.announcementUpdatedAt }
                   : {}),
@@ -280,7 +324,9 @@ export function useMessageWorkspace(
     );
     return [
       ...activeConfirmed,
-      ...activePending.filter((p) => !p.clientMessageId || !confirmedClientIds.has(p.clientMessageId)),
+      ...activePending.filter(
+        (p) => !p.clientMessageId || !confirmedClientIds.has(p.clientMessageId)
+      ),
     ];
   }, [activeConfirmed, activePending]);
 
@@ -302,7 +348,10 @@ export function useMessageWorkspace(
 
   const canSend = useMemo(() => {
     if (!activeConvId) return false;
-    return segmentsToPlainText(activeDraft.segments).trim().length > 0 || activeDraft.attachments.length > 0;
+    return (
+      segmentsToPlainText(activeDraft.segments).trim().length > 0 ||
+      activeDraft.attachments.length > 0
+    );
   }, [activeConvId, activeDraft]);
 
   const handleLoadOlder = async () => {
@@ -334,53 +383,25 @@ export function useMessageWorkspace(
     setEditorSyncNonce,
     updateDraft,
     refreshConversations,
+    onSentConfirmed: (cid, confirmed) =>
+      applyLocalConversationPatch('message.created', cid, confirmed),
+    onStopTyping: presence.stopComposerTyping,
     notifyStatus,
   });
 
   const convActions = useConversationActions({
     activeConvId,
     activeDraft,
+    conversations,
+    setActiveConvId,
     setConversations,
     setMessagesByConv,
     setDraftsByConv,
+    setReactionsByMsg,
     setEditorSyncNonce,
     refreshConversations,
     notifyStatus,
   });
-
-  const handleCreateConversation = useCallback(
-    async (input: {
-      kind: ConversationKind;
-      title: string;
-      projectId?: string;
-      memberUserIds: string[];
-    }): Promise<boolean> => {
-      try {
-        const conv = await createConversation(input);
-        setConversations((prev) =>
-          sortConversationsPinnedFirst([conv, ...prev.filter((c) => c.id !== conv.id)])
-        );
-        setActiveConvId(conv.id);
-        return true;
-      } catch (err) {
-        notifyStatus(err instanceof Error ? err.message : '创建会话失败');
-        return false;
-      }
-    },
-    [notifyStatus]
-  );
-
-  const handleDirectMessageUser = useCallback(
-    async (user: { id: string; label: string }) => {
-      const existing = conversations.find((c) => c.kind === 'direct' && c.peerUserId === user.id);
-      if (existing) {
-        setActiveConvId(existing.id);
-        return;
-      }
-      await handleCreateConversation({ kind: 'direct', title: user.label, memberUserIds: [user.id] });
-    },
-    [conversations, handleCreateConversation]
-  );
 
   const handleNearBottomChange = useCallback((near: boolean) => {
     nearBottomRef.current = near;
@@ -411,26 +432,6 @@ export function useMessageWorkspace(
     [activeConvId, updateDraft]
   );
 
-  const toggleReaction = useCallback((messageId: string, emoji: string) => {
-    setReactionsByMsg((prev) => {
-      const cur = prev[messageId] ?? {};
-      const next = { ...cur };
-      if (cur[emoji]) delete next[emoji];
-      else next[emoji] = 1;
-      return { ...prev, [messageId]: next };
-    });
-    if (!messageId.startsWith('pending:')) {
-      void toggleMessageReaction(messageId, emoji)
-        .then(({ message }) => {
-          setMessagesByConv((prev) => ({
-            ...prev,
-            [message.conversationId]: mergeById(prev[message.conversationId] ?? [], [message]),
-          }));
-        })
-        .catch(() => {});
-    }
-  }, []);
-
   const avatarByUserId = useMemo(
     () => buildAvatarByUserId(conversations, membersByConv, boot.hostUser),
     [conversations, membersByConv, boot.hostUser]
@@ -438,7 +439,10 @@ export function useMessageWorkspace(
 
   const syncWindowTitle = useCallback(
     (unreadTotal: number) => {
-      const title = unreadTotal > 0 ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})` : '即时通讯';
+      const title =
+        unreadTotal > 0
+          ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})`
+          : '即时通讯';
       void boot.sdkRef.current?.window.setTitle(title).catch(() => {});
     },
     [boot.sdkRef]
@@ -466,6 +470,9 @@ export function useMessageWorkspace(
     membersLoading,
     activeUnseenBelow,
     activeAgentStatus,
+    activeTypingUsers: presence.activeTypingUsers,
+    notifyTypingActivity: presence.notifyTypingActivity,
+    stopComposerTyping: presence.stopComposerTyping,
     draftPreviewsByConv,
     statusNotice,
     canSend,
@@ -477,11 +484,8 @@ export function useMessageWorkspace(
     updateDraft,
     removeAttachment,
     handleLoadOlder,
-    handleCreateConversation,
-    handleDirectMessageUser,
     handleNearBottomChange,
     handleReachedBottom,
-    toggleReaction,
     syncWindowTitle,
     ...dispatch,
     ...convActions,

@@ -14,6 +14,7 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import { insertOutboxStreamEvent } from '../events/outbox.js';
 
 const CreateTaskFromMessageBodySchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -212,12 +213,22 @@ export function registerCollaborationBffRoutes(
         );
       }
 
-      eventBus.publish({
-        type: 'message.task_linked',
+      const streamEvent = {
+        type: 'message.task_linked' as const,
         conversationId: msg.conversation_id,
         messageId: msg.id,
         linkedTaskId,
-      });
+      };
+      const outboxSeq = await insertOutboxStreamEvent(pool, {
+        eventType: 'message.task_linked',
+        conversationId: msg.conversation_id,
+        actorId: session.userId,
+        projectId: msg.project_id,
+        resource: { v: 1, type: 'message', id: msg.id, provider: 'system.message' },
+        payload: { linkedTaskId },
+        streamEvent,
+      }).catch(() => undefined);
+      eventBus.publish(streamEvent, outboxSeq);
 
       return reply.code(201).send({
         alreadyLinked: false,

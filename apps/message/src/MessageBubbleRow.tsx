@@ -26,9 +26,11 @@ import {
   getAvatarToneClass,
 } from './chat-format';
 import { MessageSegmentsRenderer } from './MessageMarkdownContent';
+import { MessageReadReceiptPill } from './MessageReadReceiptPill';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { toAnchorBox, type AnchorBox } from './popover-types';
 import type { FileCardMeta } from './useFileMetadataCache';
+import type { MessageReadReceiptSummary } from './useRealtimePresence';
 import { WorkflowCard } from './WorkflowCard';
 
 export interface MessageBubbleRowProps {
@@ -43,6 +45,9 @@ export interface MessageBubbleRowProps {
   onToggleSelect?: (messageId: string) => void;
   fileMetaByKey: Record<string, FileCardMeta>;
   reactions?: Record<string, number>;
+  readReceipt?: MessageReadReceiptSummary | null;
+  readReceiptPersistent?: boolean;
+  onOpenReadReceipts?: (msgId: string, anchor: AnchorBox) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onOpenMenu: (msgId: string, anchor: AnchorBox) => void;
   onOpenContact: (user: { id: string; label: string }, anchor: AnchorBox) => void;
@@ -71,6 +76,9 @@ export function MessageBubbleRow({
   onToggleSelect,
   fileMetaByKey,
   reactions,
+  readReceipt,
+  readReceiptPersistent = false,
+  onOpenReadReceipts,
   onToggleReaction,
   onOpenMenu,
   onOpenContact,
@@ -336,6 +344,15 @@ export function MessageBubbleRow({
               </button>
             ))}
           </div>
+        ) : null}
+
+        {isSelf && !isRecalled && !isStreaming && !msg.sendState && readReceipt ? (
+          <MessageReadReceiptPill
+            messageId={msg.id}
+            receipt={readReceipt}
+            persistent={readReceiptPersistent}
+            onOpenReadReceipts={onOpenReadReceipts}
+          />
         ) : null}
 
         {msg.sendState ? (

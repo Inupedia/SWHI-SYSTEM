@@ -42,7 +42,7 @@ web
 - **平台级主题引擎与适配器**：`@swhi/system-theme`（DTCG 规范、WCAG AA 校验、`ui/shell/status/domain` 权限分层）与 `@swhi/system-theme-adapters`（原生 CSS 变量、shadcn、Element Plus、Ant Design、GIS/ECharts 自定义适配），实现主题、壁纸、强调色、材质、字号与高对比度独立组合。
 - **纵向业务与企业上游适配**：生产项目管理（`apps/production-management` + `services/production-api` + `@swhi/api-client`），落地 ADR-023 企业上游 Token 受控桥接与白名单 BFF 代理；宿主模式强制走企业真实接口，离线 `!hosted` 演示模式保留供外协团队 UI 对照。
 - **统一文件资源底座**：`apps/files` + `services/file-api` + `packages/file-service-core` + `services/file-preview`（无网 Office 预览沙箱），支持企业 `wg_oss`、内网 S3/MinIO 与 POSIX 托管存储热切换、项目独立空间（`fs_project_spaces`）与提资保留锁、分片续传、备份恢复核验、企业 NAS/SMB/WebDAV 挂载，以及基于 `client.files.*` 的跨应用选文/预览/定位闭环（ADR-013 / ADR-025 / ADR-027）。
-- **即时通讯与协同底座**：`apps/message` + `services/message-api`，支持私聊、部门群与项目群会话（置顶、免打扰分级、归档、群公告）、结构化分段消息（`@成员`、群主 `@所有人`、代码块、任务引用、锁定版本文件附件）、消息编辑与跨会话转发、按免打扰过滤的跨应用通知投递、Todo/Widget 聚合与宿主 Dock 未读角标、SSE 实时流、消息转协同任务及智能体四层预留扩展位（ADR-028 / ADR-029 / ADR-030）。
+- **即时通讯与协同底座**：`apps/message` + `services/message-api`，支持私聊、部门群与项目群会话（置顶、免打扰分级、归档、群公告）、结构化分段消息（`@成员`、群主 `@所有人`、代码块、任务引用、锁定版本文件附件）、消息编辑与跨会话转发、按免打扰过滤的跨应用通知投递、Todo/Widget 聚合与宿主 Dock 未读角标、基于 Outbox + `LISTEN/NOTIFY` 与 `Last-Event-ID` 补发的多实例 SSE 实时流、正在输入指示与群聊/单聊实时已读回执、消息转协同任务及智能体四层预留扩展位（ADR-028 / ADR-029 / ADR-030）。
 - **App Factory V1**：`apps/app-factory` + `services/app-factory`（含隔离 Node 24 DSH SDK Runner 与只读多端口静态制品网关），覆盖 Design → Build → Ship 三阶段工作流、动态验收契约、Design 隔离原型预览、多模型配置、检查点恢复与显式安装/更新/回滚/卸载闭环（ADR-016 ~ ADR-020）。
 
 ### 强制工程与安全约束
