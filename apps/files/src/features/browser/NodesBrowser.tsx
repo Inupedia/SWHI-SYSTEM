@@ -19,6 +19,10 @@ import { Eye, RotateCcw, Star, Trash2 } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';
+import {
+  formatAccessTierLabel,
+  formatGrantSourceLabel,
+} from '../preview/permission-labels';
 import { FileGlyph } from './FileGlyph';
 import type { FileDropHandlers } from './useFileDrag';
 
@@ -343,7 +347,18 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           )}
                           {node.isFavorite && <Star className="size-3.5 shrink-0 fill-warning text-warning" />}
                           {node.status === 'missing' && <ToneBadge tone="danger">已缺失</ToneBadge>}
-                          {node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>}
+                          {node.grantSourceType ? (
+                            <ToneBadge tone="brand">
+                              {formatGrantSourceLabel(node.grantSourceType)}
+                              {node.sharedBy ? ` · ${node.sharedBy}` : ''}
+                            </ToneBadge>
+                          ) : (
+                            node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>
+                          )}
+                          {node.pinnedVersionId && <ToneBadge tone="neutral">固定版</ToneBadge>}
+                          {node.accessTier && node.accessTier !== 'full' && (
+                            <ToneBadge tone="warning">{formatAccessTierLabel(node.accessTier)}</ToneBadge>
+                          )}
                           {isDisabledInPicker && <ToneBadge tone="neutral">不可选</ToneBadge>}
                         </div>
                       </TableCell>

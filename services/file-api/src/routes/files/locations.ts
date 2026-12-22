@@ -98,12 +98,21 @@ export function registerLocationRoutes(
                 )::text AS used_bytes
          FROM fs_locations l
          WHERE l.enabled = true
+           AND l.category <> 'chat'
            AND (
-             l.category = 'personal'
+             l.category IN ('personal', 'knowledge')
              OR EXISTS (
                SELECT 1 FROM fs_space_memberships m
                WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true
              )
+             OR (l.category = 'department' AND EXISTS (
+               SELECT 1 FROM fs_principal_members pm
+               WHERE pm.user_id = $1::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
+             ))
+             OR (l.category = 'project' AND EXISTS (
+               SELECT 1 FROM fs_principal_members pm
+               WHERE pm.user_id = $1::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
+             ))
            )
          ORDER BY l.sort_order ASC, l.name ASC`,
         [session.user.id, session.user.login]

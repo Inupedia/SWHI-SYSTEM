@@ -22,7 +22,10 @@ import type {
   RenewFileLockInput,
   RenewFileLockResult,
   ResolveReferenceResponse,
+  ResourceAccessExplanation,
   ResourceLink,
+  UpdateNodePolicyBody,
+  UpdateNodePolicyResponse,
   UpstreamImpactReport,
 } from './types';
 
@@ -281,6 +284,36 @@ export async function updateNodeAcl(id: string, body: PutNodeAclBody): Promise<N
       body,
     }),
     '更新目录权限失败'
+  );
+}
+
+export async function updateNodeSecurityPolicy(
+  id: string,
+  body: UpdateNodePolicyBody
+): Promise<UpdateNodePolicyResponse> {
+  return unwrapFileResult(
+    await fileApiClient.PUT('/api/v1/nodes/{id}/policy', {
+      params: { path: { id } },
+      body,
+    }),
+    '更新安全约束策略失败'
+  );
+}
+
+export async function fetchResourceAccessExplanation(
+  id: string,
+  versionId?: string,
+  signal?: AbortSignal
+): Promise<ResourceAccessExplanation> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/resources/{id}/access-explain', {
+      params: {
+        path: { id },
+        ...(versionId ? { query: { versionId } } : {}),
+      },
+      signal,
+    }),
+    '读取权限来源诊断失败'
   );
 }
 

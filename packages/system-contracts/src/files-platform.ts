@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  FileAccessTierSchema,
+  FileGrantSourceTypeSchema,
+} from './file-permissions.js';
+import {
   FileRefSchema,
   FilesPickPurposeSchema,
   type FileRef,
@@ -97,6 +101,10 @@ export const FileAttachmentItemSchema = z.object({
   createdByName: z.string().optional(),
   updatedAt: z.string().optional(),
   actions: z.array(FileAttachmentActionSchema).optional(),
+  accessTier: FileAccessTierSchema.optional(),
+  watermark: z.boolean().optional(),
+  watermarkText: z.string().max(240).optional(),
+  grantSourceType: FileGrantSourceTypeSchema.optional(),
 });
 export type FileAttachmentItem = z.infer<typeof FileAttachmentItemSchema>;
 

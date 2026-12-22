@@ -31,7 +31,7 @@ InupediaOS 确立**单一权威来源（Single Source of Truth）**原则：
 
 | 能力 | 交互方式 | 权限权威 |
 | --- | --- | --- |
-| `Files` 管理与 Quick Look | 独立 Origin 应用 `apps/files`（`swhi-web :3083`）+ `services/file-api`（`:3003`）+ `services/file-preview` | `file-api` 逐请求核验平台会话（ADR-011）与空间/节点 ACL |
+| `Files` 管理与 Quick Look | 独立 Origin 应用 `apps/files`（`swhi-web :3083`）+ `services/file-api`（`:3003`）+ `services/file-preview` | `file-api` 逐请求核验平台会话（ADR-011）与统一鉴权引擎 `authorize()`（ReBAC 主体 + `fs_grants` + MAC 约束与服务端水印，见 [ADR-032](../adr/ADR-032-files-rebac-and-unified-grants.md)） |
 | 跨应用选文/提资/预览 | `@swhi/system-sdk` `client.files.*` 经 Host 路由至 `files.workspace` | Host 校验能力授权交集，`file-api` 校验当前用户对目标 `ResourceRef` 的读/锁定权限 |
 | `Spotlight` 发现与 `Widget` 概览 | 通过 ADR-012 Remote Provider 返回用户维度文件统计与快捷入口 | 服务端 Bearer Token + `userId/userLogin/userRoles` 严格隔离 |
 | `Print` 输出 | 浏览器 `window.print()`；后续独立打印服务消费 `ResourceRef` | 打印服务独立于 `file-api` |

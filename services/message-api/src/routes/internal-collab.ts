@@ -13,6 +13,11 @@ import { sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import {
+  authorizeAndGrantMessageAttachments,
+  resolveNextJoinVisibleSeq,
+  syncConversationMembersToFileApi,
+} from './message-grants.js';
+import {
   mapMessageRow,
   runInTransaction,
   type ConversationRow,
@@ -122,19 +127,32 @@ export function registerInternalCollabRoutes(
           conv = inserted.rows[0]!;
           created = true;
         }
+        const joinVisibleSeq = created ? 0 : await resolveNextJoinVisibleSeq(db, conv.id);
         const addedUsers: string[] = [];
         for (const uid of allMembers) {
           const ins = await db.query(
-            `INSERT INTO msg_conversation_members (conversation_id, user_id, role)
-             VALUES ($1, $2, $3)
+            `INSERT INTO msg_conversation_members (conversation_id, user_id, role, last_read_seq, visible_from_seq)
+             VALUES ($1, $2, $3, GREATEST($4 - 1, 0), $4)
              ON CONFLICT (conversation_id, user_id) DO NOTHING
              RETURNING user_id`,
-            [conv.id, uid, uid === actorUserId && created ? 'owner' : 'member']
+            [conv.id, uid, uid === actorUserId && created ? 'owner' : 'member', joinVisibleSeq]
           );
           if (ins.rows.length > 0) addedUsers.push(uid);
         }
-        return { conversationId: conv.id, created, addedUsers };
+        return { conversationId: conv.id, created, addedUsers, joinVisibleSeq };
       });
+
+      if (result.addedUsers.length > 0) {
+        await syncConversationMembersToFileApi(
+          config,
+          result.conversationId,
+          result.addedUsers.map((userId) => ({
+            userId,
+            visibleFromSeq: result.joinVisibleSeq,
+            active: true,
+          }))
+        );
+      }
 
       for (const uid of result.addedUsers) {
         eventBus.publish({ type: 'member.added', conversationId: result.conversationId, userId: uid });
@@ -156,23 +174,37 @@ export function registerInternalCollabRoutes(
       const preview = b.body.trim().slice(0, 120) || `[${b.card.title}]`;
 
       const outcome = await runInTransaction(pool, async (db) => {
-        const convRes = await db.query<{ id: string }>(
-          `SELECT id FROM msg_conversations WHERE id = $1 FOR UPDATE`,
+        const convRes = await db.query<{ id: string; project_id: string | null }>(
+          `SELECT id, project_id FROM msg_conversations WHERE id = $1 FOR UPDATE`,
           [b.conversationId]
         );
         if (convRes.rows.length === 0) return { found: false as const };
+        const convProjectId = convRes.rows[0]!.project_id;
 
         const existing = await db.query<MessageRow>(
           `SELECT * FROM msg_messages WHERE conversation_id = $1 AND card_key = $2`,
           [b.conversationId, b.cardKey]
         );
         if (existing.rows[0]) {
-          const mergedAttachments =
+          let mergedAttachments =
             b.attachments.length > 0
               ? b.attachments
               : Array.isArray(existing.rows[0].attachments)
                 ? existing.rows[0].attachments
                 : [];
+          if (b.attachments.length > 0 && config.fileApi) {
+            const granted = await authorizeAndGrantMessageAttachments({
+              db,
+              config,
+              actor: { userId: b.senderUserId, login: b.senderDisplayName },
+              conversationId: b.conversationId,
+              projectId: convProjectId,
+              messageId: existing.rows[0].id,
+              messageSeq: Number(existing.rows[0].seq),
+              attachments: b.attachments,
+            });
+            if (granted.ok) mergedAttachments = granted.pinnedAttachments;
+          }
           const upd = await db.query<MessageRow>(
             `UPDATE msg_messages
              SET body = $2, card = $3::jsonb, attachments = $4::jsonb
@@ -204,6 +236,18 @@ export function registerInternalCollabRoutes(
           ]
         );
         const msg = ins.rows[0]!;
+        if (b.attachments.length > 0 && config.fileApi) {
+          await authorizeAndGrantMessageAttachments({
+            db,
+            config,
+            actor: { userId: b.senderUserId, login: b.senderDisplayName },
+            conversationId: b.conversationId,
+            projectId: convProjectId,
+            messageId: msg.id,
+            messageSeq: Number(msg.seq),
+            attachments: b.attachments,
+          });
+        }
         for (const m of b.mentions) {
           await db.query(
             `INSERT INTO msg_message_mentions
@@ -304,7 +348,9 @@ export function registerInternalCollabRoutes(
            FROM msg_messages m
            INNER JOIN msg_conversations c ON c.id = m.conversation_id
            INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $1
-           WHERE m.recalled_at IS NULL AND m.body ILIKE $2 ESCAPE '\\'
+           WHERE m.recalled_at IS NULL
+             AND m.seq >= COALESCE(cm.visible_from_seq, 0)
+             AND m.body ILIKE $2 ESCAPE '\\'
            ORDER BY m.created_at DESC
            LIMIT $3`,
           msgParams
@@ -378,7 +424,9 @@ export function registerInternalCollabRoutes(
           `SELECT m.id, m.conversation_id, m.body, m.sender_display_name
            FROM msg_messages m
            INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $1
-           WHERE m.id::text = ANY($2::text[])`,
+           WHERE m.id::text = ANY($2::text[])
+             AND m.recalled_at IS NULL
+             AND m.seq >= COALESCE(cm.visible_from_seq, 0)`,
           [actor.userId, msgIds]
         );
         for (const m of res.rows) {

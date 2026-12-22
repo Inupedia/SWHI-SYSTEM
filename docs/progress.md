@@ -1,7 +1,7 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
 > **最后更新**：2026-12-22  
-> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-031）。
+> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-032）。
 
 ## 1. 现役子系统状态矩阵
 
@@ -12,14 +12,15 @@
 | **桌面小组件体系 V2** | `packages/system-core/src/widgets`、`packages/system-sdk/src/widgets.ts`、`packages/system-ui/src/widgets` | **现役稳定** | [SDK 接入指南](sdk/integration-guide.md)、[ADR-012](adr/ADR-012-widget-registry-and-todo-provider-boundary.md)、[ADR-024](adr/ADR-024-desktop-widget-system-v2.md) |
 | **平台认证、权限与核心 API** | `services/platform-api`、`packages/system-contracts`、`packages/service-kit` | **现役稳定** | [威胁模型](security/threat-model.md)、[ADR-005](adr/ADR-005-auth-session-and-lock.md)、[ADR-011](adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](adr/ADR-022-enterprise-login.md) |
 | **生产项目管理与上游 BFF** | `apps/production-management`、`services/production-api`、`packages/production-domain`、`packages/api-client` | **现役演进**（宿主企业模式 + 统一 Files/OSS 双桥接 + P06–P21 离线对照） | [PM 产品规格](../apps/production-management/PRODUCT.md)、[PM 架构](app-design/production-management-architecture.md)、[Legacy OpenAPI 同步](guides/legacy-openapi-sdk-sync.md)、[ADR-023](adr/ADR-023-enterprise-upstream-bff-bridge.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md) |
-| **统一文件中心与工程协同** | `apps/files`、`services/file-api`、`services/file-preview`、`packages/file-service-core` | **现役稳定**（平台化基础设施） | [资源架构](architecture/resource-architecture.md)、[存储架构](architecture/storage-architecture.md)、[备份与回滚](ops/files-backup-and-rollback.md)、[ADR-013](adr/ADR-013-resource-and-vfs-architecture.md)、[ADR-025](adr/ADR-025-files-engineering-collaboration-lifecycle.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md) |
-| **即时通讯与协作消息（Message）** | `apps/message`、`services/message-api` | **现役演进**（成熟 IM 会话/消息能力 + 跨应用通知/Todo/Widget/Dock 触达闭环 + 智能体四层预留槽位） | [ADR-028](adr/ADR-028-collaboration-foundation-and-consistency.md)、[ADR-029](adr/ADR-029-message-collaboration-and-external-tools.md)、[ADR-030](adr/ADR-030-message-maturity-and-agent-slots.md) |
+| **统一文件中心与工程协同** | `apps/files`、`services/file-api`、`services/file-preview`、`packages/file-service-core` | **现役稳定**（平台化基础设施 + ReBAC/统一授权/服务端水印） | [资源架构](architecture/resource-architecture.md)、[存储架构](architecture/storage-architecture.md)、[备份与回滚](ops/files-backup-and-rollback.md)、[ADR-013](adr/ADR-013-resource-and-vfs-architecture.md)、[ADR-025](adr/ADR-025-files-engineering-collaboration-lifecycle.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md)、[ADR-032](adr/ADR-032-files-rebac-and-unified-grants.md) |
+| **即时通讯与协作消息（Message）** | `apps/message`、`services/message-api` | **现役演进**（成熟 IM 会话/消息能力 + 入群历史消息/附件双截断 + 跨应用通知/Todo/Widget/Dock 触达闭环 + 智能体四层预留槽位） | [ADR-028](adr/ADR-028-collaboration-foundation-and-consistency.md)、[ADR-029](adr/ADR-029-message-collaboration-and-external-tools.md)、[ADR-030](adr/ADR-030-message-maturity-and-agent-slots.md)、[ADR-032](adr/ADR-032-files-rebac-and-unified-grants.md) |
 | **App Factory V1** | `apps/app-factory`、`services/app-factory`（含 Node 24 `runner/` 与 `gateway/`） | **现役稳定（V1）** | [Factory 架构](app-factory/architecture.md)、[工程工作流](app-factory/engineering.md)、[安全边界](app-factory/security.md)、[验收规格](app-factory/acceptance.md)、[ADR-016](adr/ADR-016-app-factory-runtime-and-release.md)~[ADR-020](adr/ADR-020-factory-consistency-and-prototype-preview.md) |
 | **网关与联调诊断控制面** | `apps/dev-diagnostics`、`services/platform-api/src/diagnostics`、`services/production-api/src/ext` | **现役按需开启**（`DIAGNOSTICS_ENABLED`） | [ADR-026](adr/ADR-026-dev-diagnostics-app.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 | **部署网关与工程治理门禁** | `infra/`、`scripts/deploy/`、`scripts/check-*.mjs`、`.githooks/` | **现役稳定** | [AGENTS.md](../AGENTS.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 
 ## 2. 近期关键里程碑（Rolling Highlights）
 
+- **2026-12-22 · 水利水电协同文件权限架构、统一授权表与服务端水印（ADR-032）**：落地物理对象内容寻址收后去重、ReBAC 多维权限主体（部门、上级部门负责人向下只读穿透、项目专业角色跨专业只读与本专业写隔离、会话 `visible_from_seq` 入群历史消息与附件双截断）、统一授权表 `fs_grants`（取代并移除旧 `fs_shares` 与 `fs_resource_links.authorized_*`，支持版本锁定、授权人失权不击穿收件人与所有者兜底撤销）、实时强制约束（MAC 密级/禁外发/归档冻结）及四档访问权限 + PDF/PNG/DXF/文本服务端字节级水印与 `/access-explain` 可解释诊断。
 - **2026-12-22 · Theme System v2 完整视觉语言体系（ADR-031）**：将主题系统从单纯换色重构为五套差异鲜明的完整视觉语言（经纬 / 宣纸 / 石墨 / 青山 / 指挥舱），扩展 `--swhi-*` 至圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、三档控件密度（28/32/36 · 32/36/40 · 36/40/44px）与动效物理；新增 7 类白名单签名组件 CSS 配方、5 套浅/深双版专属 WebP 壁纸与 3 套矢量备选壁纸、农历/公历自动节日氛围叠加层，并拆分 `builtin.ts`（1100→33 行）与 `ThemeEffects.tsx`（638→415 行）压低棘轮基线。
 - **2026-12-22 · Message 即时通讯成熟化、跨应用触达闭环与智能体四层预留槽位（ADR-030）**：落地会话置顶、免打扰分级、归档与群公告管理，支持 24 小时内消息编辑、单条/多条跨会话转发、群主 `@所有人` 与纯 React 安全 Markdown/代码块渲染；新增平台内部服务凭证通知投递、`system.message` 未读/提及桌面小组件、未读 `@我` Todo Provider 与宿主 Dock 实时未读角标；在数据、契约、SSE 事件与界面四层冻结智能体扩展插槽（保持零模型接入与灰显「即将开放」边界），并拆分 `useMessageWorkspace.ts` 与 `scripts/deploy/lib/env.sh` 下调 >500 行大文件棘轮基线。
 - **2026-12-22 · 全栈架构治本加固与工程治理闭环**：沉淀 `@swhi/service-kit` 统一 5 个后端服务的 HMAC-SHA256 CSRF、会话/Origin 校验、PG 连接池与咨询锁迁移器（消除 `message-api` 硬编码 CSRF 与无锁迁移风险）；收敛 `platform-api` 协作 Provider 配置注入与降级透传；拆分 `HostRpcBridge`、`apps/files/src/api.ts` 及 4 个 >1000 行后端路由/发布模块（>1000 行巨石由 29 降至 21）；下沉标准表单目录至 `@swhi/production-domain` 并在全部官方前端接入构建期 Rollup 隔离门禁（零 Mock/演示数据进入生产产物）；统一 PM 工具链至全仓 TypeScript 5.8 / Vitest 3 / ESLint；升级 `check:ratchet` 逐文件锁定 >500 行阈值及 `check:docs` 目录完整性校验。
@@ -37,4 +38,4 @@
 - **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md) · [`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md) · [`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与备份恢复**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md) · [`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-031）
+- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-032）

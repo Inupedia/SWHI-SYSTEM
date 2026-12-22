@@ -1,5 +1,6 @@
 import {
   EditMessageInputSchema,
+  type FileRef,
   ForwardMessagesInputSchema,
   MENTION_ALL_USER_ID,
   UpdateConversationInfoInputSchema,
@@ -28,6 +29,7 @@ import {
   type MessageRow,
 } from './message-helpers.js';
 import { dispatchMessageNotifications } from './notification-dispatch.js';
+import { insertForwardedMessageWithGrants } from './message-grants.js';
 
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -328,6 +330,7 @@ export function registerConversationSettingsRoutes(
          INNER JOIN msg_conversations c ON c.id = m.conversation_id
          INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $1
          WHERE m.id = ANY($2::uuid[])
+           AND m.seq >= COALESCE(cm.visible_from_seq, 0)
          ORDER BY m.created_at ASC, m.seq ASC`,
         [session.userId, uniqueMsgIds]
       );
@@ -350,6 +353,7 @@ export function registerConversationSettingsRoutes(
       }
 
       const createdMessages: MessageItem[] = [];
+      let forwardGrantError: { statusCode: number; code: string; message: string } | null = null;
       await runInTransaction(pool, async (db) => {
         for (const target of targetRes.rows) {
           let lastPreview = '';
@@ -367,25 +371,30 @@ export function registerConversationSettingsRoutes(
             const safeMentions = (Array.isArray(src.mentions) ? src.mentions : []).filter(
               (m) => !(m.type === 'user' && m.id === MENTION_ALL_USER_ID)
             );
-            const attachments = Array.isArray(src.attachments) ? src.attachments : [];
-            const ins = await db.query<MessageRow>(
-              `INSERT INTO msg_messages
-                 (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, card, forwarded_from, sender_kind, status)
-               VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, 'user', 'complete')
-               RETURNING *`,
-              [
-                target.conversation_id,
-                session.userId,
-                session.displayName,
-                src.body,
-                safeSegments ? JSON.stringify(safeSegments) : null,
-                JSON.stringify(safeMentions),
-                JSON.stringify(attachments),
-                src.card ? JSON.stringify(src.card) : null,
-                JSON.stringify(origin),
-              ]
-            );
-            const mapped = mapMessageRow(ins.rows[0]!);
+            const attachments = (Array.isArray(src.attachments) ? src.attachments : []) as FileRef[];
+            const insRes = await insertForwardedMessageWithGrants({
+              db,
+              config,
+              actor: {
+                userId: session.userId,
+                login: session.login,
+                displayName: session.displayName,
+                roles: session.roles,
+              },
+              targetConversationId: target.conversation_id,
+              targetProjectId: target.project_id,
+              body: src.body,
+              safeSegments,
+              safeMentions,
+              attachments,
+              card: src.card,
+              origin,
+            });
+            if (!insRes.ok) {
+              forwardGrantError = insRes;
+              throw new Error('FORWARD_GRANT_DENIED');
+            }
+            const mapped = mapMessageRow(insRes.row);
             createdMessages.push(mapped);
             lastSeq = mapped.seq;
             lastPreview =
@@ -430,7 +439,14 @@ export function registerConversationSettingsRoutes(
             );
           }
         }
+      }).catch((err: unknown) => {
+        if (!forwardGrantError) throw err;
       });
+
+      if (forwardGrantError) {
+        const gErr: { statusCode: number; code: string; message: string } = forwardGrantError;
+        return sendError(reply, gErr.statusCode, gErr.code, gErr.message, request.id);
+      }
 
       for (const msg of createdMessages) {
         eventBus.publish({

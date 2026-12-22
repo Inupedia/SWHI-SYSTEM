@@ -165,7 +165,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stream a converted preview representation (office PDF, drawing DXF, or worksheet JSON) */
+        /** Stream a controlled preview representation (office PDF, drawing DXF, worksheet JSON, native PDF, image, text) */
         get: operations["getFilePreview"];
         put?: never;
         post?: never;
@@ -199,7 +199,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stream a converted preview representation for a specific immutable file versionId */
+        /** Stream a controlled preview representation for a specific immutable file versionId */
         get: operations["getFileVersionPreview"];
         put?: never;
         post?: never;
@@ -556,6 +556,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure resource security policy (sensitivity level, external share lock, max access tier) */
+        put: operations["updateNodeSecurityPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}/relocate": {
         parameters: {
             query?: never;
@@ -597,10 +614,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search share recipients and list existing read share grants for a node */
+        /** Search share subjects and list unified grants (share, message, submission) on a node */
         get: operations["getNodeShares"];
         put?: never;
-        /** Grant read-only share access on a node to a verified Files user */
+        /** Create a unified grant on a file (supports ReBAC subjects, version pinning, and access tiers) */
         post: operations["grantNodeShare"];
         delete?: never;
         options?: never;
@@ -618,7 +635,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke a read share grant on a node */
+        /** Revoke a grant on a node (owners/managers can revoke any grant; sharers can revoke their own) */
         delete: operations["revokeNodeShare"];
         options?: never;
         head?: never;
@@ -755,6 +772,23 @@ export interface paths {
         put?: never;
         /** Resolve a FileRef against live user permissions (retains authorized read access to formal submissions even if trashed, never silently downgrades missing versions) */
         post: operations["resolveFileReference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{id}/access-explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Explain effective permission paths (ownership, container ACL, grants) and active MAC constraints */
+        get: operations["explainResourceAccess"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2377,7 +2411,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                representation: "office" | "drawing" | "worksheet";
+                representation: "office" | "drawing" | "worksheet" | "pdf" | "image" | "text";
             };
             cookie?: never;
         };
@@ -2840,7 +2874,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                representation: "office" | "drawing" | "worksheet";
+                representation: "office" | "drawing" | "worksheet" | "pdf" | "image" | "text";
                 versionId: string;
             };
             cookie?: never;
@@ -3531,6 +3565,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         node: {
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             canBrowseLocation: boolean;
                             capabilities: ("open" | "preview" | "download" | "favorite" | "copy" | "rename" | "move" | "relocate" | "createChild" | "trash" | "restore" | "purge" | "share" | "tag" | "version" | "checkout" | "submit" | "archive" | "manageAcl")[];
                             /** Format: date-time */
@@ -3555,15 +3591,22 @@ export interface operations {
                             } | null;
                             etag: string | null;
                             extension: string;
+                            grantSourceId?: string;
+                            /** @enum {string} */
+                            grantSourceType?: "share" | "message" | "submission" | "review" | "delivery";
                             id: string;
                             isFavorite: boolean;
                             /** @enum {string} */
                             kind: "file" | "folder";
                             locationId: string;
+                            /** @enum {string} */
+                            maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             mimeType: string;
                             name: string;
+                            noExternalShare?: boolean;
                             ownerLogin: string;
                             parentId: string | null;
+                            pinnedVersionId?: string | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -3578,6 +3621,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 version?: number;
                             };
+                            /** @enum {string} */
+                            sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
                             /** @enum {string} */
@@ -3596,6 +3641,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             virtualPath: string;
+                            watermark?: boolean;
+                            watermarkText?: string;
                         };
                     };
                 };
@@ -4106,6 +4153,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         node: {
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             canBrowseLocation: boolean;
                             capabilities: ("open" | "preview" | "download" | "favorite" | "copy" | "rename" | "move" | "relocate" | "createChild" | "trash" | "restore" | "purge" | "share" | "tag" | "version" | "checkout" | "submit" | "archive" | "manageAcl")[];
                             /** Format: date-time */
@@ -4130,15 +4179,22 @@ export interface operations {
                             } | null;
                             etag: string | null;
                             extension: string;
+                            grantSourceId?: string;
+                            /** @enum {string} */
+                            grantSourceType?: "share" | "message" | "submission" | "review" | "delivery";
                             id: string;
                             isFavorite: boolean;
                             /** @enum {string} */
                             kind: "file" | "folder";
                             locationId: string;
+                            /** @enum {string} */
+                            maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             mimeType: string;
                             name: string;
+                            noExternalShare?: boolean;
                             ownerLogin: string;
                             parentId: string | null;
+                            pinnedVersionId?: string | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -4153,6 +4209,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 version?: number;
                             };
+                            /** @enum {string} */
+                            sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
                             /** @enum {string} */
@@ -4171,6 +4229,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             virtualPath: string;
+                            watermark?: boolean;
+                            watermarkText?: string;
                         };
                     };
                 };
@@ -4183,6 +4243,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         node: {
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             canBrowseLocation: boolean;
                             capabilities: ("open" | "preview" | "download" | "favorite" | "copy" | "rename" | "move" | "relocate" | "createChild" | "trash" | "restore" | "purge" | "share" | "tag" | "version" | "checkout" | "submit" | "archive" | "manageAcl")[];
                             /** Format: date-time */
@@ -4207,15 +4269,22 @@ export interface operations {
                             } | null;
                             etag: string | null;
                             extension: string;
+                            grantSourceId?: string;
+                            /** @enum {string} */
+                            grantSourceType?: "share" | "message" | "submission" | "review" | "delivery";
                             id: string;
                             isFavorite: boolean;
                             /** @enum {string} */
                             kind: "file" | "folder";
                             locationId: string;
+                            /** @enum {string} */
+                            maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             mimeType: string;
                             name: string;
+                            noExternalShare?: boolean;
                             ownerLogin: string;
                             parentId: string | null;
+                            pinnedVersionId?: string | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -4230,6 +4299,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 version?: number;
                             };
+                            /** @enum {string} */
+                            sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
                             /** @enum {string} */
@@ -4248,6 +4319,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             virtualPath: string;
+                            watermark?: boolean;
+                            watermarkText?: string;
                         };
                     };
                 };
@@ -5156,6 +5229,7 @@ export interface operations {
                 parentId?: string;
                 search?: string;
                 sort?: "name" | "updated" | "size" | "relevance";
+                sourceType?: "share" | "message" | "submission" | "review" | "delivery";
                 tag?: string;
                 view?: "browse" | "search" | "recent" | "favorites" | "shared" | "trash";
             };
@@ -5179,6 +5253,8 @@ export interface operations {
                         }[];
                         canCreate: boolean;
                         items: {
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             canBrowseLocation: boolean;
                             capabilities: ("open" | "preview" | "download" | "favorite" | "copy" | "rename" | "move" | "relocate" | "createChild" | "trash" | "restore" | "purge" | "share" | "tag" | "version" | "checkout" | "submit" | "archive" | "manageAcl")[];
                             /** Format: date-time */
@@ -5203,15 +5279,22 @@ export interface operations {
                             } | null;
                             etag: string | null;
                             extension: string;
+                            grantSourceId?: string;
+                            /** @enum {string} */
+                            grantSourceType?: "share" | "message" | "submission" | "review" | "delivery";
                             id: string;
                             isFavorite: boolean;
                             /** @enum {string} */
                             kind: "file" | "folder";
                             locationId: string;
+                            /** @enum {string} */
+                            maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             mimeType: string;
                             name: string;
+                            noExternalShare?: boolean;
                             ownerLogin: string;
                             parentId: string | null;
+                            pinnedVersionId?: string | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -5226,6 +5309,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 version?: number;
                             };
+                            /** @enum {string} */
+                            sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
                             /** @enum {string} */
@@ -5244,6 +5329,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             virtualPath: string;
+                            watermark?: boolean;
+                            watermarkText?: string;
                         }[];
                         nextCursor?: string | null;
                         page: number;
@@ -5387,6 +5474,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         node: {
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             canBrowseLocation: boolean;
                             capabilities: ("open" | "preview" | "download" | "favorite" | "copy" | "rename" | "move" | "relocate" | "createChild" | "trash" | "restore" | "purge" | "share" | "tag" | "version" | "checkout" | "submit" | "archive" | "manageAcl")[];
                             /** Format: date-time */
@@ -5411,15 +5500,22 @@ export interface operations {
                             } | null;
                             etag: string | null;
                             extension: string;
+                            grantSourceId?: string;
+                            /** @enum {string} */
+                            grantSourceType?: "share" | "message" | "submission" | "review" | "delivery";
                             id: string;
                             isFavorite: boolean;
                             /** @enum {string} */
                             kind: "file" | "folder";
                             locationId: string;
+                            /** @enum {string} */
+                            maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             mimeType: string;
                             name: string;
+                            noExternalShare?: boolean;
                             ownerLogin: string;
                             parentId: string | null;
+                            pinnedVersionId?: string | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -5434,6 +5530,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 version?: number;
                             };
+                            /** @enum {string} */
+                            sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
                             /** @enum {string} */
@@ -5452,6 +5550,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             virtualPath: string;
+                            watermark?: boolean;
+                            watermarkText?: string;
                         };
                     };
                 };
@@ -5771,6 +5871,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         node: {
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             canBrowseLocation: boolean;
                             capabilities: ("open" | "preview" | "download" | "favorite" | "copy" | "rename" | "move" | "relocate" | "createChild" | "trash" | "restore" | "purge" | "share" | "tag" | "version" | "checkout" | "submit" | "archive" | "manageAcl")[];
                             /** Format: date-time */
@@ -5795,15 +5897,22 @@ export interface operations {
                             } | null;
                             etag: string | null;
                             extension: string;
+                            grantSourceId?: string;
+                            /** @enum {string} */
+                            grantSourceType?: "share" | "message" | "submission" | "review" | "delivery";
                             id: string;
                             isFavorite: boolean;
                             /** @enum {string} */
                             kind: "file" | "folder";
                             locationId: string;
+                            /** @enum {string} */
+                            maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             mimeType: string;
                             name: string;
+                            noExternalShare?: boolean;
                             ownerLogin: string;
                             parentId: string | null;
+                            pinnedVersionId?: string | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -5818,6 +5927,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 version?: number;
                             };
+                            /** @enum {string} */
+                            sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
                             /** @enum {string} */
@@ -5836,6 +5947,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             virtualPath: string;
+                            watermark?: boolean;
+                            watermarkText?: string;
                         };
                     };
                 };
@@ -6011,12 +6124,26 @@ export interface operations {
                             nodeId: string;
                             principalId: string;
                             /** @enum {string} */
-                            principalType: "user" | "role";
+                            principalType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role";
                             /** Format: date-time */
                             updatedAt: string;
                         }[];
                         /** Format: uuid */
                         nodeId: string;
+                        policy?: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            maxAccessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            /** @default false */
+                            noExternalShare: boolean;
+                            /**
+                             * @default internal
+                             * @enum {string}
+                             */
+                            sensitivityLevel: "public" | "internal" | "controlled";
+                        };
                     };
                 };
             };
@@ -6157,7 +6284,7 @@ export interface operations {
                         inherit?: boolean;
                         principalId: string;
                         /** @enum {string} */
-                        principalType: "user" | "role";
+                        principalType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role";
                     }[];
                 };
             };
@@ -6188,12 +6315,26 @@ export interface operations {
                             nodeId: string;
                             principalId: string;
                             /** @enum {string} */
-                            principalType: "user" | "role";
+                            principalType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role";
                             /** Format: date-time */
                             updatedAt: string;
                         }[];
                         /** Format: uuid */
                         nodeId: string;
+                        policy?: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            maxAccessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            /** @default false */
+                            noExternalShare: boolean;
+                            /**
+                             * @default internal
+                             * @enum {string}
+                             */
+                            sensitivityLevel: "public" | "internal" | "controlled";
+                        };
                     };
                 };
             };
@@ -6332,6 +6473,8 @@ export interface operations {
                     conflict?: "fail" | "keepBoth";
                     locationId: string;
                     parentId: string | null;
+                    /** Format: uuid */
+                    versionId?: string;
                 };
             };
         };
@@ -7960,6 +8103,169 @@ export interface operations {
             };
         };
     };
+    updateNodeSecurityPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    maxAccessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                    noExternalShare?: boolean;
+                    /** @enum {string} */
+                    sensitivityLevel?: "public" | "internal" | "controlled";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        nodeId: string;
+                        policy: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            maxAccessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            /** @default false */
+                            noExternalShare: boolean;
+                            /**
+                             * @default internal
+                             * @enum {string}
+                             */
+                            sensitivityLevel: "public" | "internal" | "controlled";
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     relocateNode: {
         parameters: {
             query?: never;
@@ -8311,14 +8617,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        grants: {
+                        /** @default [] */
+                        allGrants: {
+                            /** @enum {string} */
+                            accessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            actions: ("browse" | "preview" | "download" | "upload" | "edit" | "delete" | "share" | "submit" | "archive" | "manage")[];
                             active: boolean;
+                            expiresAt: string | null;
+                            /** Format: date-time */
+                            grantedAt: string;
+                            grantedByLogin: string;
+                            /** Format: uuid */
+                            grantedByUserId: string;
+                            /** Format: uuid */
+                            id: string;
+                            projectId?: string | null;
+                            /** Format: uuid */
+                            resourceId: string;
+                            revokedAt: string | null;
+                            sourceId: string;
+                            sourceSeq?: number | null;
+                            /** @enum {string} */
+                            sourceType: "share" | "message" | "submission" | "review" | "delivery";
+                            subjectId: string;
+                            subjectLabel?: string;
+                            /** @enum {string} */
+                            subjectType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role" | "conversation";
+                            versionId: string | null;
+                            versionNumber?: number | null;
+                            watermark: boolean;
+                        }[];
+                        /** @default false */
+                        canManageAllGrants: boolean;
+                        grants: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            accessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            active: boolean;
+                            /** @default true */
+                            canRevoke: boolean;
                             /** Format: date-time */
                             createdAt: string;
+                            expiresAt?: string | null;
                             /** Format: uuid */
                             id: string;
                             login: string;
                             sharedBy: string;
+                            sourceId?: string;
+                            /**
+                             * @default share
+                             * @enum {string}
+                             */
+                            sourceType: "share" | "message" | "submission" | "review" | "delivery";
+                            subjectId?: string;
+                            /**
+                             * @default user
+                             * @enum {string}
+                             */
+                            subjectType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role" | "conversation";
+                            versionId?: string | null;
+                            /** @default false */
+                            watermark: boolean;
+                        }[];
+                        policy?: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            maxAccessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            /** @default false */
+                            noExternalShare: boolean;
+                            /**
+                             * @default internal
+                             * @enum {string}
+                             */
+                            sensitivityLevel: "public" | "internal" | "controlled";
+                        };
+                        /** @default [] */
+                        principals: {
+                            label: string;
+                            subjectId: string;
+                            /** @enum {string} */
+                            subjectType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role" | "conversation";
                         }[];
                         recipients: {
                             displayName: string;
@@ -8457,12 +8839,25 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
+                     * @default full
+                     * @enum {string}
+                     */
+                    accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                    /** @default false */
+                    allowReshare?: boolean;
+                    expiresAt?: string | null;
+                    /**
                      * @default read
                      * @enum {string}
                      */
                     permission?: "read";
+                    /** @default false */
+                    pinCurrentVersion?: boolean;
                     /** Format: uuid */
-                    recipientId: string;
+                    recipientId?: string;
+                    subjectId?: string;
+                    /** @enum {string} */
+                    subjectType?: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role" | "conversation";
                 };
             };
         };
@@ -9911,6 +10306,8 @@ export interface operations {
                         actions: ("open" | "preview" | "download" | "reveal" | "versions" | "copy" | "share")[];
                         metadata: {
                             accessibleViaRetention?: boolean;
+                            /** @enum {string} */
+                            accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
                             contentUrl: string;
                             /** Format: date-time */
                             createdAt: string;
@@ -9921,7 +10318,7 @@ export interface operations {
                             locationId: string;
                             mimeType: string;
                             name: string;
-                            previewRepresentation: ("office" | "drawing" | "worksheet") | null;
+                            previewRepresentation: ("office" | "drawing" | "worksheet" | "pdf" | "image" | "text") | null;
                             previewUrl: string | null;
                             retentionState: ("standard" | "pending_submission" | "pinned_submission" | "archived") | null;
                             sha256: string | null;
@@ -9932,6 +10329,8 @@ export interface operations {
                             updatedAt: string;
                             version: number;
                             versionId: string | null;
+                            watermark?: boolean;
+                            watermarkText?: string | null;
                         };
                         ref: {
                             /** Format: uuid */
@@ -10024,6 +10423,166 @@ export interface operations {
             };
             /** @description Default Response */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    explainResourceAccess: {
+        parameters: {
+            query?: {
+                versionId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        actorClearance: "public" | "internal" | "controlled";
+                        allowed: boolean;
+                        deniedBy: {
+                            /** @enum {string} */
+                            constraint: "clearance" | "project_archived" | "external_share_blocked" | "access_tier" | "no_grant_or_acl" | "chat_space_non_browsable" | "trashed";
+                            reason: string;
+                        } | null;
+                        effectiveActions: ("browse" | "preview" | "download" | "upload" | "edit" | "delete" | "share" | "submit" | "archive" | "manage")[];
+                        /** @enum {string} */
+                        effectiveTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                        policy: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            maxAccessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            /** @default false */
+                            noExternalShare: boolean;
+                            /**
+                             * @default internal
+                             * @enum {string}
+                             */
+                            sensitivityLevel: "public" | "internal" | "controlled";
+                        };
+                        /** Format: uuid */
+                        resourceId: string;
+                        versionId: string | null;
+                        via: {
+                            actions: ("browse" | "preview" | "download" | "upload" | "edit" | "delete" | "share" | "submit" | "archive" | "manage")[];
+                            /** @enum {string} */
+                            path: "ownership" | "container" | "grant" | "retention";
+                            principal?: string;
+                            sourceId?: string;
+                            /** @enum {string} */
+                            sourceType?: "share" | "message" | "submission" | "review" | "delivery";
+                            summary: string;
+                        }[];
+                        watermark: boolean;
+                        watermarkLabel: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

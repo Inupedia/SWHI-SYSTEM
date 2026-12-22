@@ -26,6 +26,18 @@ export type DownloadStatus =
 export type FileSharing =
   FileApiOperations['getNodeShares']['responses'][200]['content']['application/json'];
 
+export type GrantNodeShareBody =
+  FileApiOperations['grantNodeShare']['requestBody']['content']['application/json'];
+
+export type UpdateNodePolicyBody =
+  FileApiOperations['updateNodeSecurityPolicy']['requestBody']['content']['application/json'];
+
+export type UpdateNodePolicyResponse =
+  FileApiOperations['updateNodeSecurityPolicy']['responses'][200]['content']['application/json'];
+
+export type ResourceAccessExplanation =
+  FileApiOperations['explainResourceAccess']['responses'][200]['content']['application/json'];
+
 export type FileVersion =
   FileApiOperations['listNodeVersions']['responses'][200]['content']['application/json']['versions'][number];
 
@@ -110,6 +122,7 @@ export type FileSearchFilters = Pick<
 
 export interface ListNodesParams extends FileSearchFilters {
   view: NonNullable<ListNodesQuery['view']>;
+  sourceType?: ListNodesQuery['sourceType'];
   locationId?: string;
   parentId?: string | null;
   focusId?: string;

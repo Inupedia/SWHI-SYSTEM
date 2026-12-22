@@ -1,5 +1,6 @@
 import type {
   BusinessResourceRef,
+  FilePrincipalSyncRecord,
   FileRef,
   MessageCard,
   ProjectFileSpace,
@@ -82,6 +83,22 @@ export async function publishWorkflowCard(
     '/api/v1/internal/messages/card',
     input
   );
+}
+
+export async function syncProjectPrincipalsToFileApi(
+  config: ProductionApiConfig,
+  memberships: readonly FilePrincipalSyncRecord[]
+): Promise<boolean> {
+  if (!config.fileApi || memberships.length === 0) return false;
+  const res = await callFileApiJson<{ ok: boolean }>(
+    config.fileApi,
+    '/api/v1/internal/principals/sync',
+    {
+      method: 'POST',
+      body: { memberships },
+    }
+  ).catch(() => null);
+  return Boolean(res?.ok);
 }
 
 export async function ensureProjectWorkspaceLinks(params: {

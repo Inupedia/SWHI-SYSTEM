@@ -148,13 +148,21 @@ export function FileContextMenu({
           管理共享…
         </ContextMenuItem>
       )}
-      {(node.capabilities.includes('download') || (node.kind === 'folder' && node.capabilities.includes('open'))) && (
+      {(node.capabilities.includes('download') ||
+        (node.kind === 'folder' &&
+          node.capabilities.includes('open') &&
+          node.accessTier !== 'preview_only' &&
+          node.accessTier !== 'preview_only_timed')) && (
         <ContextMenuItem className="gap-2" onSelect={() => onDownload(selection)}>
           <Download className="size-4" />
           下载到本地
         </ContextMenuItem>
       )}
-      {node.capabilities.includes('open') && currentDestination && canWriteHere && (
+      {node.capabilities.includes('open') &&
+        node.accessTier !== 'preview_only' &&
+        node.accessTier !== 'preview_only_timed' &&
+        currentDestination &&
+        canWriteHere && (
         <>
           <ContextMenuItem onSelect={() => onCompress(selection)}>压缩为 ZIP…</ContextMenuItem>
           {node.kind === 'file' && node.extension === 'zip' && (

@@ -230,7 +230,8 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
                 },
                 object,
                 request.id,
-                outboxRows
+                outboxRows,
+                adapter
               );
               if (!publishedNodeId) return null;
               await db.query('UPDATE fs_resumable_uploads SET completed_node_id = $2 WHERE id = $1', [

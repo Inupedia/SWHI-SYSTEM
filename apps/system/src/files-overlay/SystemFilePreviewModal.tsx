@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { FileAttachmentItem, FileRef } from '@swhi/system-contracts';
-import { Button, cn, IconButton, PreviewModal, Spinner } from '@swhi/system-ui';
+import { Button, cn, IconButton, PreviewModal, Spinner, ToneBadge } from '@swhi/system-ui';
 import {
   AlertCircle,
   Download,
@@ -205,6 +205,14 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           </p>
         </div>
 
+        {item?.watermark && (
+          <ToneBadge tone="warning">
+            {item.accessTier === 'preview_only' || item.accessTier === 'preview_only_timed'
+              ? '仅预览 · 带水印'
+              : '受控留痕'}
+          </ToneBadge>
+        )}
+
         {!error && item?.actions?.includes('preview') && (isImage || isPdf || isOfficePdf) ? (
           <div className="flex items-center gap-1 rounded-lg border border-border px-1 py-0.5">
             <IconButton
@@ -263,6 +271,21 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col bg-canvas">
+        {item?.watermark && item.watermarkText && !isPdf && !isOfficePdf && !isImage && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 grid select-none grid-cols-2 place-items-center gap-12 overflow-hidden p-8 sm:grid-cols-3"
+          >
+            {Array.from({ length: 9 }, (_, idx) => (
+              <span
+                key={idx}
+                className="-rotate-24 whitespace-nowrap font-mono text-caption font-medium text-foreground/15"
+              >
+                {item.watermarkText}
+              </span>
+            ))}
+          </div>
+        )}
         {loading ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
             <Spinner />
@@ -354,11 +377,23 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           </pre>
         ) : isAudio ? (
           <div className="flex flex-1 items-center justify-center p-8">
-            <audio controls onError={() => setError('无法播放此格式，请下载原文件')} src={buildContentUrl(previewRef)} className="w-full max-w-md" />
+            <audio
+              controls
+              controlsList={!item?.actions?.includes('download') ? 'nodownload' : undefined}
+              onError={() => setError('无法播放此格式，请下载原文件')}
+              src={buildContentUrl(previewRef)}
+              className="w-full max-w-md"
+            />
           </div>
         ) : isVideo ? (
           <div className="flex flex-1 items-center justify-center bg-black p-4">
-            <video controls onError={() => setError('无法播放此格式，请下载原文件')} src={buildContentUrl(previewRef)} className="max-h-full max-w-full" />
+            <video
+              controls
+              controlsList={!item?.actions?.includes('download') ? 'nodownload' : undefined}
+              onError={() => setError('无法播放此格式，请下载原文件')}
+              src={buildContentUrl(previewRef)}
+              className="max-h-full max-w-full"
+            />
           </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">

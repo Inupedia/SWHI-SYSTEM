@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformAuthClient } from '../../auth/platform-client.js';
+import { authorize } from '../../auth/authorize.js';
 import { checkNodeAccess, resolveLocationPermission } from '../../auth/scope.js';
 import {
   createFileSessionGuard,
@@ -33,11 +34,15 @@ import { safeInlineMime, sanitizeNodeName } from '../../storage/mime.js';
 import { publishManagedUpload } from '../../storage/publish-upload.js';
 import { resolveAdapter, type FileRouteAdapters } from '../../storage/registry.js';
 import type { RemoteStorageService } from '../../storage/remote/remote-service.js';
-import { RemoteAuthError } from '../../storage/remote/types.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
+import {
+  recordContentAccessAudit,
+  sendWatermarkedContentBuffer,
+} from '../../storage/watermarked-delivery.js';
 import type { FileRevision } from '../../storage/versions.js';
 import type { TrackDownload } from '../downloads.js';
+import { serveRemoteLocationFileContent } from './remote-content.js';
 import {
   encodeContentDisposition,
   mapFileNode,
@@ -99,10 +104,10 @@ export function registerFileContentRoutes(
       if (!location) {
         return sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
       }
-      if (location.readOnly) {
-        return sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot upload files to a read-only mount', request.id);
+      if (location.readOnly || location.category === 'chat') {
+        return sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot upload files directly to this space', request.id);
       }
-      if (permission !== 'write' && permission !== 'admin') {
+      if (permission === 'none' || (!parentId && permission !== 'write' && permission !== 'admin')) {
         return sendError(reply, 403, 'FORBIDDEN', 'Write permission required to upload', request.id);
       }
 
@@ -183,7 +188,8 @@ export function registerFileContentRoutes(
             },
             stored,
             request.id,
-            outboxRows
+            outboxRows,
+            adapters.managed
           );
           if (!nodeId) return null;
           const created = await db.query<RawNodeRow>(
@@ -278,64 +284,21 @@ export function registerFileContentRoutes(
       }
       const tracked = trackDownload(transfer, session.id, { kind: 'file', id, version }, request, reply);
       if (!tracked) return;
-      const required = version === undefined ? (download === '1' ? 'download' : 'read') : 'write';
-      const access = await checkNodeAccess(pool, session.user, id, required);
+      const required = version === undefined ? (download === '1' ? 'download' : 'preview') : 'write';
+      const access = await authorize(pool, session.user, required, { resourceId: id });
       if (!access.allowed || !access.node) {
         if (access.reason === 'NOT_FOUND' && version === undefined && remoteStorage) {
-          try {
-            const remoteInfo = await remoteStorage.statById(id, session);
-            if (!remoteInfo) {
-              return sendError(reply, 404, 'NOT_FOUND', 'File not found', request.id);
-            }
-            const ifRange = request.headers['if-range'];
-            const etag = remoteInfo.record.etag;
-            const rangeHeader =
-              !ifRange || (etag && !etag.startsWith('W/') && ifRange === etag) ? request.headers.range : undefined;
-            const parsedRange = parseHttpRangeHeader(rangeHeader, remoteInfo.sizeBytes);
-            if (parsedRange === 'invalid') {
-              reply.header('Content-Range', `bytes */${remoteInfo.sizeBytes}`);
-              return sendError(reply, 416, 'INVALID_RANGE', 'Requested range not satisfiable', request.id);
-            }
-
-            const { record, result: readRes } = await remoteStorage.openReadStreamById(
-              id,
-              session,
-              parsedRange ?? undefined
-            );
-            const inlineMime = download === '1' ? null : safeInlineMime(record.name, record.mime_type);
-            const disposition = inlineMime ? 'inline' : 'attachment';
-            reply.header('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'");
-            reply.header('Content-Type', inlineMime ?? 'application/octet-stream');
-            reply.header('Accept-Ranges', 'bytes');
-            reply.header('X-Content-Type-Options', 'nosniff');
-            reply.header('Content-Disposition', encodeContentDisposition(disposition, record.name));
-            if (etag) reply.header('ETag', etag);
-
-            const streamReply: FastifyReply = reply;
-            if (readRes.isPartial) {
-              const chunkLen = readRes.end - readRes.start + 1;
-              streamReply.code(206);
-              streamReply.header('Content-Range', `bytes ${readRes.start}-${readRes.end}/${readRes.totalSize}`);
-              streamReply.header('Content-Length', String(chunkLen));
-            } else {
-              streamReply.code(200);
-              streamReply.header('Content-Length', String(readRes.totalSize));
-            }
-
-            watchFileStream(readRes.stream, streamReply, pool, platformClient, session, async () => {
-              const found = await remoteStorage.findNodeById(id, session);
-              return Boolean(found);
-            });
-            return streamReply.send(tracked.stream(readRes.stream, readRes.totalSize, readRes.start));
-          } catch (err) {
-            if (err instanceof RemoteAuthError) {
-              return sendError(reply, err.statusCode, err.code, err.message, request.id);
-            }
-            if (err instanceof StorageError) {
-              return sendError(reply, err.statusCode, err.code, err.message, request.id);
-            }
-            throw err;
-          }
+          return serveRemoteLocationFileContent({
+            id,
+            download,
+            request,
+            reply,
+            pool,
+            platformClient,
+            session,
+            remoteStorage,
+            tracked,
+          });
         }
         return sendError(
           reply,
@@ -388,6 +351,43 @@ export function registerFileContentRoutes(
           );
         }
 
+        if (access.watermark && access.watermarkText) {
+          recordContentAccessAudit(pool, {
+            actorUserId: session.user.id,
+            actorLogin: session.user.login,
+            action: download === '1' ? 'files.file.download' : 'files.file.preview',
+            resourceId: node.id,
+            versionId: node.current_version_id ?? null,
+            requestId: request.id,
+            accessTier: access.effectiveTier,
+            watermark: true,
+            watermarkText: access.watermarkText,
+            via: access.via,
+          });
+          return sendWatermarkedContentBuffer({
+            reply,
+            requestId: request.id,
+            openFullStream: async () => {
+              const full = await adapter.openReadStream(
+                key,
+                undefined,
+                node.external_fingerprint
+                  ? { fingerprint: node.external_fingerprint, identity: node.external_identity }
+                  : undefined
+              );
+              return full.stream;
+            },
+            fileName: node.name,
+            extension: node.extension,
+            mimeType: revision?.mime_type ?? node.mime_type,
+            sizeBytes: st.sizeBytes,
+            wantsDownload: download === '1',
+            canDownload: access.effectiveActions.has('download'),
+            accessTier: access.effectiveTier,
+            watermarkText: access.watermarkText,
+          });
+        }
+
         const ifRange = request.headers['if-range'];
         const rangeHeader =
           !ifRange || (etag && !etag.startsWith('W/') && ifRange === etag) ? request.headers.range : undefined;
@@ -404,6 +404,21 @@ export function registerFileContentRoutes(
             ? { fingerprint: node.external_fingerprint, identity: node.external_identity }
             : undefined
         );
+
+        if (!readRes.isPartial || readRes.start === 0) {
+          recordContentAccessAudit(pool, {
+            actorUserId: session.user.id,
+            actorLogin: session.user.login,
+            action: download === '1' ? 'files.file.download' : 'files.file.preview',
+            resourceId: node.id,
+            versionId: node.current_version_id ?? null,
+            requestId: request.id,
+            accessTier: access.effectiveTier,
+            watermark: false,
+            watermarkText: null,
+            via: access.via,
+          });
+        }
 
         if (recordRecent !== '0') {
           void pool

@@ -19,39 +19,11 @@ import type { PreviewTarget } from './types';
 import type { PreviewFrame } from './preview-frame';
 import { EngineeringViewer } from './EngineeringViewer';
 import { ImageViewer, type ImageStep } from './ImageViewer';
+import { formatAccessTierLabel, parseCsvRows } from './permission-labels';
+import { PreviewWatermarkOverlay } from './PreviewWatermarkOverlay';
 
 const PdfViewer = lazy(() => import('./PdfDocumentViewer').then((module) => ({ default: module.PdfDocumentViewer })));
 const WorksheetViewer = lazy(() => import('./WorksheetViewer').then((module) => ({ default: module.WorksheetViewer })));
-
-function parseCsvRows(text: string): string[][] {
-  const lines = text
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .filter((l) => l.trim().length > 0);
-  return lines.slice(0, 500).map((line) => {
-    const cols: string[] = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i += 1) {
-      const ch = line[i]!;
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          cur += '"';
-          i += 1;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch === ',' && !inQuotes) {
-        cols.push(cur);
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-    cols.push(cur);
-    return cols;
-  });
-}
 
 function WorkbookViewer({ url, pdf }: { url: string; pdf: PreviewTarget }) {
   const [printLayout, setPrintLayout] = useState(false);
@@ -92,6 +64,15 @@ function TextViewer({ target, renderer }: { target: PreviewTarget; renderer: 'cs
         const response = await fetch(target.contentUrl, {
           signal: controller.signal, credentials: 'include', headers: { Range: `bytes=${bytes}-${end - 1}` },
         });
+        if (response.status === 200) {
+          const fullText = await response.text();
+          if (!controller.signal.aborted) {
+            setText(fullText);
+            setBytes(target.sizeBytes);
+            setLoading(false);
+          }
+          return;
+        }
         if (response.status !== 206) {
           await response.body?.cancel();
           throw new Error('文件服务未返回预览范围');
@@ -121,7 +102,7 @@ function TextViewer({ target, renderer }: { target: PreviewTarget; renderer: 'cs
     }
   }, [renderer, text]);
 
-  const csvRows = useMemo(() => (renderer === 'csv' && text ? parseCsvRows(text) : []), [renderer, text]);
+  const csvRows = useMemo(() => (renderer === 'csv' && text ? parseCsvRows(text, 500) : []), [renderer, text]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -220,29 +201,52 @@ export function DocumentViewer({ target, onClose, onImageStep, onDownload, onFra
           <div className="flex flex-wrap items-center justify-between gap-2 pe-10">
             <div className="min-w-0">
               <DialogTitle className="truncate">{target.name}</DialogTitle>
-              <DialogDescription>{target.sourceLabel} · {formatBytes(target.sizeBytes)}</DialogDescription>
+              <DialogDescription>
+                {target.sourceLabel} · {formatBytes(target.sizeBytes)}
+                {target.watermark ? ` · ${formatAccessTierLabel(target.accessTier)}` : ''}
+              </DialogDescription>
             </div>
             {target.allowDownload && (
               <Button type="button" variant="outline" size="sm" onClick={onDownload}>下载原文件</Button>
             )}
           </div>
         </DialogHeader>
-        {renderer === 'cad' || renderer === 'bim' ? (
-          <EngineeringViewer kind={renderer} target={target} onFrame={onFrame} />
-        ) : renderer === 'worksheet' && target.worksheetPreviewUrl ? (
-          <WorkbookViewer key={target.id} url={target.worksheetPreviewUrl} pdf={pdfTarget} />
-        ) : renderer === 'pdf' || (renderer === 'office' && target.officePreviewUrl) ? (
-          <Suspense fallback={<p role="status" className="flex flex-1 items-center justify-center p-5 text-control text-muted-foreground">正在加载 PDF 查看器…</p>}>
-            <PdfViewer key={target.id} target={pdfTarget} />
-          </Suspense>
-        ) : renderer === 'image' ? <ImageViewer key={target.id} target={target} onStep={onImageStep} />
-          : renderer === 'audio' ? <audio className="m-auto max-w-full" src={target.contentUrl} controls />
-            : renderer === 'video' ? <video className="min-h-0 flex-1 bg-black" src={target.contentUrl} controls />
-              : renderer === 'csv' || renderer === 'json' || renderer === 'text' || renderer === 'markdown'
-                ? <TextViewer key={target.id} target={target} renderer={renderer} />
-                : <div className="m-auto space-y-3 p-4 text-center text-body">
-                  <p>{handler?.note ?? '当前格式没有可用的查看器。'}</p>
-                </div>}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {target.watermark && renderer !== 'pdf' && renderer !== 'image' && (
+            <PreviewWatermarkOverlay text={target.watermarkText} />
+          )}
+          {renderer === 'cad' || renderer === 'bim' ? (
+            <EngineeringViewer kind={renderer} target={target} onFrame={onFrame} />
+          ) : renderer === 'worksheet' && target.worksheetPreviewUrl ? (
+            <WorkbookViewer key={target.id} url={target.worksheetPreviewUrl} pdf={pdfTarget} />
+          ) : renderer === 'pdf' || (renderer === 'office' && target.officePreviewUrl) ? (
+            <Suspense fallback={<p role="status" className="flex flex-1 items-center justify-center p-5 text-control text-muted-foreground">正在加载 PDF 查看器…</p>}>
+              <PdfViewer key={target.id} target={pdfTarget} />
+            </Suspense>
+          ) : renderer === 'image' ? (
+            <ImageViewer key={target.id} target={target} onStep={onImageStep} />
+          ) : renderer === 'audio' ? (
+            <audio
+              className="m-auto max-w-full"
+              src={target.contentUrl}
+              controls
+              controlsList={target.allowDownload === false ? 'nodownload' : undefined}
+            />
+          ) : renderer === 'video' ? (
+            <video
+              className="min-h-0 flex-1 bg-black"
+              src={target.contentUrl}
+              controls
+              controlsList={target.allowDownload === false ? 'nodownload' : undefined}
+            />
+          ) : renderer === 'csv' || renderer === 'json' || renderer === 'text' || renderer === 'markdown' ? (
+            <TextViewer key={target.id} target={target} renderer={renderer} />
+          ) : (
+            <div className="m-auto space-y-3 p-4 text-center text-body">
+              <p>{handler?.note ?? '当前格式没有可用的查看器。'}</p>
+            </div>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

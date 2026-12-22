@@ -199,7 +199,14 @@ export function useFileOperations({
   }, [notify, refreshLocations, refreshNodes, removeFromSelection]);
 
   const downloadFiles = useCallback((items: FileNode[]) => {
-    const eligible = items.filter((node) => node.capabilities.includes('download') || (node.kind === 'folder' && node.capabilities.includes('open')));
+    const eligible = items.filter(
+      (node) =>
+        node.capabilities.includes('download') ||
+        (node.kind === 'folder' &&
+          node.capabilities.includes('open') &&
+          node.accessTier !== 'preview_only' &&
+          node.accessTier !== 'preview_only_timed')
+    );
     if (!eligible.length) return;
     if (eligible.length > 100) {
       notify('每个下载归档可选择最多 100 个文件或文件夹。');

@@ -87,7 +87,10 @@ export const FilesSelectionActions: React.FC<FilesSelectionActionsProps> = ({
       selectedNodes.some(
         (node) =>
           node.capabilities.includes('download') ||
-          (node.kind === 'folder' && node.capabilities.includes('open'))
+          (node.kind === 'folder' &&
+            node.capabilities.includes('open') &&
+            node.accessTier !== 'preview_only' &&
+            node.accessTier !== 'preview_only_timed')
       ) && (
         <Button type="button" variant="outline" onClick={() => onDownload(selectedNodes)}>
           下载所选项目

@@ -36,6 +36,7 @@ import { createCollaborationTaskTodoProvider } from './collaboration/collab-todo
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
 import { registerDiagnosticsRoutes } from './diagnostics/routes.js';
+import { registerDirectoryPrincipalSyncRoutes } from './files/directory-principal-sync.js';
 import { registerSystemFilesRoutes } from './files/system-files-routes.js';
 import { getDiagnosticsCookieName } from './diagnostics/session.js';
 import {
@@ -341,6 +342,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
     registerSystemFilesRoutes(scopedApp, config);
+    registerDirectoryPrincipalSyncRoutes(scopedApp, pool, config);
 
     // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox)
     registerCollaborationRoutes(scopedApp, pool, config);

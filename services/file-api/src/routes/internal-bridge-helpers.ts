@@ -18,6 +18,15 @@ import type { VersionRetentionState } from '../storage/retention.js';
 import { extractWgOssId } from '../storage/wg-oss-adapter.js';
 import { resolveProviderActor, toFileActor } from './providers.js';
 
+export const ProjectMemberRoleAssignmentSchema = z.object({
+  userId: z.string().uuid(),
+  roles: z
+    .array(z.enum(['member', 'lead', 'design_chief', 'checker', 'reviewer', 'approver']))
+    .max(8)
+    .optional(),
+  disciplines: z.array(z.string().trim().min(1).max(64)).max(12).optional(),
+});
+
 export const EnsureProjectSpaceBodySchema = z.object({
   actorUserId: z.string().uuid(),
   actorLogin: z.string().trim().min(1).max(120),
@@ -27,6 +36,7 @@ export const EnsureProjectSpaceBodySchema = z.object({
   projectCode: z.string().trim().max(128).nullable().optional(),
   status: ProjectFileSpaceStatusSchema.optional(),
   memberUserIds: z.array(z.string().uuid()).max(200).optional(),
+  memberRoles: z.array(ProjectMemberRoleAssignmentSchema).max(200).optional(),
   isolateMembers: z.boolean().optional(),
   category: ProjectFileCategorySchema.optional(),
 });
@@ -182,6 +192,7 @@ export async function resolveSingleRefForActor(
     if (canBrowse) actions.push('reveal');
     if (!accessibleViaRetention) actions.push('versions');
     const wgOssId = extractWgOssId(ver.storage_key);
+    const grantSource = versionAccess.via.find((v) => v.path === 'grant')?.sourceType;
     return {
       key,
       ref,
@@ -197,6 +208,10 @@ export async function resolveSingleRefForActor(
       status: 'available',
       updatedAt: ver.created_at.toISOString(),
       actions,
+      accessTier: versionAccess.effectiveTier,
+      watermark: versionAccess.watermark,
+      ...(versionAccess.watermarkText ? { watermarkText: versionAccess.watermarkText } : {}),
+      ...(grantSource ? { grantSourceType: grantSource } : {}),
     };
   }
 
@@ -275,5 +290,8 @@ export async function resolveSingleRefForActor(
     status: 'available',
     updatedAt: node.updated_at.toISOString(),
     actions,
+    accessTier: access.effectiveTier ?? 'full',
+    watermark: Boolean(access.watermark),
+    ...(access.watermarkText ? { watermarkText: access.watermarkText } : {}),
   };
 }

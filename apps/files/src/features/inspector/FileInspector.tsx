@@ -11,22 +11,26 @@ import {
   Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
-import { ArrowUpRight, Download, Eye, GitBranch, Link2, Lock, LockOpen, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
+import { Download, Eye, Lock, LockOpen, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
 import {
   checkinFile,
   checkoutFile,
   fetchFileVersions,
-  fetchNodeChangeImpact,
-  fetchReferenceLinks,
   releaseFileLock,
   restoreFileVersion,
   updateFileTags,
   type FileVersion,
   type ResourceLink,
-  type UpstreamImpactReport,
 } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { FileGlyph } from '../browser/FileGlyph';
+import {
+  formatAccessTierLabel,
+  formatGrantSourceLabel,
+  formatSensitivityLabel,
+} from '../preview/permission-labels';
+import { FileInspectorCollabSections } from './FileInspectorCollabSections';
+import { NodePermissionsDialog } from './NodePermissionsDialog';
 
 export const TAG_COLORS: Record<FileTag['color'], { label: string; swatch: string }> = {
   gray: { label: '灰色', swatch: 'var(--neutral)' },
@@ -82,16 +86,7 @@ export function FileInspector({
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
-
-  const [links, setLinks] = useState<ResourceLink[]>([]);
-  const [linksLoading, setLinksLoading] = useState(false);
-  const [linksError, setLinksError] = useState<string | null>(null);
-  const [linksOpen, setLinksOpen] = useState(false);
-
-  const [impact, setImpact] = useState<UpstreamImpactReport | null>(null);
-  const [impactLoading, setImpactLoading] = useState(false);
-  const [impactError, setImpactError] = useState<string | null>(null);
-  const [impactOpen, setImpactOpen] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
 
   const [activeLockToken, setActiveLockToken] = useState<string | null>(null);
 
@@ -100,26 +95,6 @@ export function FileInspector({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const versionPicker = useRef<HTMLInputElement>(null);
-
-  const loadImpact = useCallback(
-    (signal: AbortSignal) => {
-      setImpactLoading(true);
-      setImpactError(null);
-      void fetchNodeChangeImpact(node.id, undefined, signal)
-        .then((report) => {
-          if (!signal.aborted) setImpact(report);
-        })
-        .catch((err: unknown) => {
-          if (!signal.aborted) {
-            setImpactError(err instanceof Error ? err.message : '无法加载版本依赖与影响分析');
-          }
-        })
-        .finally(() => {
-          if (!signal.aborted) setImpactLoading(false);
-        });
-    },
-    [node.id]
-  );
 
   const loadVersions = useCallback(
     (signal: AbortSignal) => {
@@ -141,33 +116,9 @@ export function FileInspector({
     [node.id]
   );
 
-  const loadLinks = useCallback(
-    (signal: AbortSignal) => {
-      setLinksLoading(true);
-      setLinksError(null);
-      void fetchReferenceLinks(node.id, signal)
-        .then((rows) => {
-          if (!signal.aborted) setLinks(rows);
-        })
-        .catch((err: unknown) => {
-          if (!signal.aborted) {
-            setLinksError(err instanceof Error ? err.message : '无法加载关联引用');
-          }
-        })
-        .finally(() => {
-          if (!signal.aborted) setLinksLoading(false);
-        });
-    },
-    [node.id]
-  );
-
   useEffect(() => {
     setVersions([]);
     setVersionsError(null);
-    setLinks([]);
-    setLinksError(null);
-    setImpact(null);
-    setImpactError(null);
     setActiveLockToken(null);
     setMessage('');
   }, [node.id]);
@@ -178,20 +129,6 @@ export function FileInspector({
     loadVersions(controller.signal);
     return () => controller.abort();
   }, [canViewVersions, loadVersions, node.version, versionsOpen]);
-
-  useEffect(() => {
-    if (!canViewLinks || !linksOpen) return;
-    const controller = new AbortController();
-    loadLinks(controller.signal);
-    return () => controller.abort();
-  }, [canViewLinks, linksOpen, loadLinks]);
-
-  useEffect(() => {
-    if (!canViewVersions || !impactOpen) return;
-    const controller = new AbortController();
-    loadImpact(controller.signal);
-    return () => controller.abort();
-  }, [canViewVersions, impactOpen, loadImpact, node.version]);
 
   const commit = async (action: () => Promise<void>) => {
     setMessage('');
@@ -632,211 +569,55 @@ export function FileInspector({
         </section>
       )}
 
-      {canViewLinks && (
+      {node.status === 'active' && (
         <section
-          data-testid="inspector-links-section"
+          data-testid="inspector-permissions-section"
           className="mt-4 space-y-2 border-t border-border pt-3"
         >
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="inspector-links-toggle"
-              aria-expanded={linksOpen}
-              onClick={() => setLinksOpen((open) => !open)}
-            >
-              <Link2 className="size-3.5" aria-hidden="true" />
-              关联引用
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-caption font-medium text-muted-foreground">安全与访问权限</span>
+            <div className="flex flex-wrap items-center gap-1">
+              <ToneBadge tone={node.sensitivityLevel === 'controlled' ? 'warning' : 'neutral'}>
+                {formatSensitivityLabel(node.sensitivityLevel)}
+              </ToneBadge>
+              {node.noExternalShare && <ToneBadge tone="danger">禁外发</ToneBadge>}
+              {(node.watermark || (node.accessTier && node.accessTier !== 'full')) && (
+                <ToneBadge tone="warning">{formatAccessTierLabel(node.accessTier)}</ToneBadge>
+              )}
+              {node.grantSourceType && (
+                <ToneBadge tone="brand">{formatGrantSourceLabel(node.grantSourceType)}</ToneBadge>
+              )}
+            </div>
           </div>
-          <AnimatedDisclosure open={linksOpen}>
-            {linksLoading ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="正在加载关联引用"
-                className="space-y-2 py-1"
-              >
-                <span className="sr-only">正在加载关联引用</span>
-                <Skeleton className="h-3.5 w-36 rounded" />
-                <Skeleton className="h-3 w-28 rounded" />
-              </div>
-            ) : linksError ? (
-              <div className="flex items-center justify-between gap-2 py-1 text-caption text-muted-foreground">
-                <span>关联引用暂不可用</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => loadLinks(new AbortController().signal)}
-                >
-                  <RefreshCw className="size-3" />
-                  重试
-                </Button>
-                <FeedbackModal
-                  open
-                  tone="error"
-                  title="无法加载关联引用"
-                  message={linksError}
-                  onRetry={() => loadLinks(new AbortController().signal)}
-                />
-              </div>
-            ) : links.length === 0 ? (
-              <p className="text-caption text-muted-foreground" data-testid="inspector-links-empty">
-                暂无业务关联引用
-              </p>
-            ) : (
-              <ScrollArea className="max-h-52">
-                <ul className="divide-y" data-testid="inspector-links-list">
-                  {links.map((link) => (
-                    <li key={link.id} className="space-y-1 py-2 text-caption">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <ToneBadge tone={link.purpose === 'submission' ? 'brand' : 'neutral'}>
-                          {link.purpose === 'submission' ? '正式提资' : '普通引用'}
-                        </ToneBadge>
-                        <span className="font-medium text-foreground break-all">
-                          {link.targetType} · {link.targetId}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                        <span>{link.versionId ? `锁定版本 (${link.versionId.slice(0, 8)})` : '跟随最新版'}</span>
-                        {link.projectId && <span>· 项目 {link.projectId}</span>}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <time className="block tabular text-muted-foreground">
-                          {new Date(link.createdAt).toLocaleString('zh-CN')}
-                        </time>
-                        {onOpenBusinessLink && link.targetType.startsWith('pm.') && link.projectId && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => onOpenBusinessLink(link)}
-                          >
-                            <ArrowUpRight className="size-3" />
-                            前往生产管理
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </ScrollArea>
-            )}
-          </AnimatedDisclosure>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full justify-center"
+            onClick={() => setPermissionsOpen(true)}
+          >
+            <Lock className="size-3.5" />
+            {node.capabilities.includes('manageAcl')
+              ? '权限规则、安全策略与诊断…'
+              : '查看权限来源诊断…'}
+          </Button>
+          {permissionsOpen && (
+            <NodePermissionsDialog
+              node={node}
+              onClose={() => setPermissionsOpen(false)}
+              onChange={onChange}
+            />
+          )}
         </section>
       )}
 
-      {canViewVersions && (
-        <section
-          data-testid="inspector-impact-section"
-          className="mt-4 space-y-2 border-t border-border pt-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="inspector-impact-toggle"
-              aria-expanded={impactOpen}
-              onClick={() => setImpactOpen((open) => !open)}
-            >
-              <GitBranch className="size-3.5" aria-hidden="true" />
-              工程版本依赖与影响
-            </Button>
-            {impact && impact.reviewNeededCount > 0 && (
-              <ToneBadge tone="warning" data-testid="inspector-impact-review-badge">
-                待复核 {impact.reviewNeededCount}
-              </ToneBadge>
-            )}
-          </div>
-          <AnimatedDisclosure open={impactOpen}>
-            {impactLoading ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="正在分析版本影响"
-                className="space-y-2 py-1"
-              >
-                <span className="sr-only">正在分析版本影响</span>
-                <Skeleton className="h-3.5 w-36 rounded" />
-                <Skeleton className="h-3 w-28 rounded" />
-              </div>
-            ) : impactError ? (
-              <div className="flex items-center justify-between gap-2 py-1 text-caption text-muted-foreground">
-                <span>版本影响分析暂不可用</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => loadImpact(new AbortController().signal)}
-                >
-                  <RefreshCw className="size-3" />
-                  重试
-                </Button>
-                <FeedbackModal
-                  open
-                  tone="error"
-                  title="无法分析版本影响"
-                  message={impactError}
-                  onRetry={() => loadImpact(new AbortController().signal)}
-                />
-              </div>
-            ) : !impact || impact.items.length === 0 ? (
-              <p className="text-caption text-muted-foreground" data-testid="inspector-impact-empty">
-                暂无下游工程成果依赖此文件版本
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {impact.impactedCount > 0 && (
-                  <p className="text-caption text-warning" data-testid="inspector-impact-summary">
-                    最新版本 V{impact.latestVersion} 发布后，有 {impact.impactedCount} 项下游成果仍基于旧版
-                    {impact.impactedDisciplines.length > 0
-                      ? `（涉及：${impact.impactedDisciplines.join('、')}）`
-                      : ''}
-                  </p>
-                )}
-                <ScrollArea className="max-h-48">
-                  <ul className="divide-y" data-testid="inspector-impact-list">
-                    {impact.items.map((item) => (
-                      <li key={item.dependencyId} className="space-y-1 py-2 text-caption">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <ToneBadge
-                            tone={
-                              item.reviewStatus === 'review_needed'
-                                ? 'warning'
-                                : item.reviewStatus === 'verified_valid'
-                                  ? 'success'
-                                  : 'neutral'
-                            }
-                          >
-                            {item.reviewStatus === 'review_needed'
-                              ? '需复核'
-                              : item.reviewStatus === 'verified_valid'
-                                ? '原版仍有效'
-                                : item.reviewStatus === 'updated'
-                                  ? '已更新'
-                                  : '同步中'}
-                          </ToneBadge>
-                          <span className="font-medium text-foreground break-all">
-                            {item.downstreamName}
-                          </span>
-                        </div>
-                        <div className="text-muted-foreground">
-                          依据 V{item.pinnedUpstreamVersion}
-                          {item.downstreamDiscipline ? ` · ${item.downstreamDiscipline}` : ''} · 负责人{' '}
-                          {item.ownerLogin}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </ScrollArea>
-              </div>
-            )}
-          </AnimatedDisclosure>
-        </section>
-      )}
+      <FileInspectorCollabSections
+        nodeId={node.id}
+        nodeVersion={node.version}
+        canViewLinks={canViewLinks}
+        canViewVersions={canViewVersions}
+        onOpenBusinessLink={onOpenBusinessLink}
+      />
 
       <FeedbackModal
         open={Boolean(message)}

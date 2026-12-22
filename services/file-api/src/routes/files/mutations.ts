@@ -118,11 +118,11 @@ export function registerNodeMutationRoutes(
               sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
               return null;
             }
-            if (location.readOnly) {
-              sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot create folder in a read-only mount', request.id);
+            if (location.readOnly || location.category === 'chat') {
+              sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot create folder in this space', request.id);
               return null;
             }
-            if (permission !== 'write' && permission !== 'admin') {
+            if (permission === 'none' || (!body.parentId && permission !== 'write' && permission !== 'admin')) {
               sendError(reply, 403, 'FORBIDDEN', 'Write permission required', request.id);
               return null;
             }

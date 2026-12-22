@@ -9,6 +9,10 @@ import {
 import { parseHttpRangeHeader, StorageError } from '../../storage/adapter.js';
 import { safeInlineMime } from '../../storage/mime.js';
 import { resolveAdapter } from '../../storage/registry.js';
+import {
+  recordContentAccessAudit,
+  sendWatermarkedContentBuffer,
+} from '../../storage/watermarked-delivery.js';
 import { encodeContentDisposition } from '../files/shared.js';
 import type { ReferenceRouteContext } from './shared.js';
 
@@ -100,6 +104,34 @@ export function registerVersionContentRoute(ctx: ReferenceRouteContext): void {
           );
         }
 
+        if (versionAccess.watermark && versionAccess.watermarkText) {
+          recordContentAccessAudit(pool, {
+            actorUserId: session.user.id,
+            actorLogin: session.user.login,
+            action: download === '1' ? 'files.file.download' : 'files.file.preview',
+            resourceId: node.id,
+            versionId: revision.id,
+            requestId: request.id,
+            accessTier: versionAccess.effectiveTier,
+            watermark: true,
+            watermarkText: versionAccess.watermarkText,
+            via: versionAccess.via,
+          });
+          return sendWatermarkedContentBuffer({
+            reply,
+            requestId: request.id,
+            openFullStream: async () => (await adapter.openReadStream(revision.storage_key)).stream,
+            fileName: node.name,
+            extension: node.extension,
+            mimeType: revision.mime_type,
+            sizeBytes: st.sizeBytes,
+            wantsDownload: download === '1',
+            canDownload,
+            accessTier: versionAccess.effectiveTier,
+            watermarkText: versionAccess.watermarkText,
+          });
+        }
+
         const etag = revision.etag;
         const ifRange = request.headers['if-range'];
         const rangeHeader =
@@ -111,6 +143,20 @@ export function registerVersionContentRoute(ctx: ReferenceRouteContext): void {
         }
 
         const readRes = await adapter.openReadStream(revision.storage_key, parsedRange ?? undefined);
+        if (!readRes.isPartial || readRes.start === 0) {
+          recordContentAccessAudit(pool, {
+            actorUserId: session.user.id,
+            actorLogin: session.user.login,
+            action: download === '1' ? 'files.file.download' : 'files.file.preview',
+            resourceId: node.id,
+            versionId: revision.id,
+            requestId: request.id,
+            accessTier: versionAccess.effectiveTier,
+            watermark: false,
+            watermarkText: null,
+            via: versionAccess.via,
+          });
+        }
 
         if (recordRecent !== '0' && node.status === 'active') {
           void pool

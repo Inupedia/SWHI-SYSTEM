@@ -66,6 +66,7 @@ export function registerProviderRoutes(
          WHERE mmn.resource_type = 'user'
            AND (mmn.resource_id = $1::text OR (mmn.resource_id = 'all' AND m.sender_user_id <> $1))
            AND m.recalled_at IS NULL
+           AND m.seq >= COALESCE(cm.visible_from_seq, 0)
            AND cm.archived_at IS NULL
            AND COALESCE(cm.notify_level, 'all') <> 'none'
            ${unreadClause}
@@ -115,14 +116,15 @@ export function registerProviderRoutes(
       }>(
         `SELECT
            (SELECT count(*) FROM msg_messages mm
-            WHERE mm.conversation_id = c.id AND mm.recalled_at IS NULL AND mm.seq > cm.last_read_seq) AS unread_count,
+            WHERE mm.conversation_id = c.id AND mm.recalled_at IS NULL AND mm.seq > cm.last_read_seq AND mm.seq >= COALESCE(cm.visible_from_seq, 0)) AS unread_count,
            (SELECT count(DISTINCT mm.id) FROM msg_message_mentions mmn
             INNER JOIN msg_messages mm ON mm.id = mmn.message_id
             WHERE mmn.conversation_id = c.id
               AND mmn.resource_type = 'user'
               AND (mmn.resource_id = $1::text OR (mmn.resource_id = 'all' AND mm.sender_user_id <> $1))
               AND mm.recalled_at IS NULL
-              AND mm.seq > cm.last_read_seq) AS mention_count,
+              AND mm.seq > cm.last_read_seq
+              AND mm.seq >= COALESCE(cm.visible_from_seq, 0)) AS mention_count,
            cm.notify_level
          FROM msg_conversations c
          INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
@@ -201,6 +203,7 @@ export function registerProviderRoutes(
          WHERE mmn.resource_type = 'user'
            AND (mmn.resource_id = $1::text OR (mmn.resource_id = 'all' AND m.sender_user_id <> $1))
            AND m.recalled_at IS NULL
+           AND m.seq >= COALESCE(cm.visible_from_seq, 0)
            AND cm.archived_at IS NULL
            AND COALESCE(cm.notify_level, 'all') <> 'none'
            AND m.seq > cm.last_read_seq

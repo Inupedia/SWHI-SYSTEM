@@ -7,6 +7,10 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import {
+  resolveNextJoinVisibleSeq,
+  syncConversationMembersToFileApi,
+} from './message-grants.js';
 
 export function registerMemberRoutes(
   app: FastifyInstance,
@@ -172,14 +176,15 @@ export function registerMemberRoutes(
         return sendError(reply, 400, 'DIRECT_CHAT_IMMUTABLE', 'Cannot invite members into a direct chat', request.id);
       }
 
+      const joinVisibleSeq = await resolveNextJoinVisibleSeq(pool, request.params.id);
       const added: string[] = [];
       for (const uid of new Set(request.body.userIds)) {
         const ins = await pool.query(
-          `INSERT INTO msg_conversation_members (conversation_id, user_id, role)
-           VALUES ($1, $2, 'member')
+          `INSERT INTO msg_conversation_members (conversation_id, user_id, role, last_read_seq, visible_from_seq)
+           VALUES ($1, $2, 'member', GREATEST($3 - 1, 0), $3)
            ON CONFLICT (conversation_id, user_id) DO NOTHING
            RETURNING user_id`,
-          [request.params.id, uid]
+          [request.params.id, uid, joinVisibleSeq]
         );
         if (ins.rows.length > 0) {
           added.push(uid);
@@ -190,7 +195,14 @@ export function registerMemberRoutes(
           });
         }
       }
-      return reply.code(200).send({ addedUserIds: added });
+      if (added.length > 0) {
+        await syncConversationMembersToFileApi(
+          config,
+          request.params.id,
+          added.map((userId) => ({ userId, visibleFromSeq: joinVisibleSeq, active: true }))
+        );
+      }
+      return reply.code(200).send({ addedUserIds: added, visibleFromSeq: joinVisibleSeq });
     }
   );
 
@@ -238,6 +250,10 @@ export function registerMemberRoutes(
           [request.params.id]
         );
       }
+
+      await syncConversationMembersToFileApi(config, request.params.id, [
+        { userId: request.params.userId, visibleFromSeq: 0, active: false },
+      ]);
 
       eventBus.publish({
         type: 'member.removed',
