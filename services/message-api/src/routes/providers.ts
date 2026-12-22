@@ -115,20 +115,12 @@ export function registerProviderRoutes(
         notify_level: 'all' | 'mentions' | 'none' | null;
       }>(
         `SELECT
-           (SELECT count(*) FROM msg_messages mm
-            WHERE mm.conversation_id = c.id AND mm.recalled_at IS NULL AND mm.seq > cm.last_read_seq AND mm.seq >= COALESCE(cm.visible_from_seq, 0)) AS unread_count,
-           (SELECT count(DISTINCT mm.id) FROM msg_message_mentions mmn
-            INNER JOIN msg_messages mm ON mm.id = mmn.message_id
-            WHERE mmn.conversation_id = c.id
-              AND mmn.resource_type = 'user'
-              AND (mmn.resource_id = $1::text OR (mmn.resource_id = 'all' AND mm.sender_user_id <> $1))
-              AND mm.recalled_at IS NULL
-              AND mm.seq > cm.last_read_seq
-              AND mm.seq >= COALESCE(cm.visible_from_seq, 0)) AS mention_count,
+           COALESCE(cm.unread_count, 0) AS unread_count,
+           COALESCE(cm.unread_mention_count, 0) AS mention_count,
            cm.notify_level
-         FROM msg_conversations c
-         INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
-         WHERE cm.archived_at IS NULL`,
+         FROM msg_conversation_members cm
+         WHERE cm.user_id = $1
+           AND cm.archived_at IS NULL`,
         [userId]
       );
 

@@ -37,6 +37,7 @@ import {
 } from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { formatTypingSummary, type TypingPeer } from './useRealtimePresence';
 
 const QUICK_EMOJIS = [
   '👍', '👌', '👏', '🙌', '🤝', '🙏',
@@ -51,6 +52,7 @@ export interface MessageComposerProps {
   currentUserId: string | null;
   members: ConversationMemberItem[];
   canMentionAll?: boolean;
+  typingUsers?: readonly Pick<TypingPeer, 'userId' | 'displayName'>[];
   attachments: FileRef[];
   fileMetaByKey: Record<string, FileCardMeta>;
   replyTarget: MessageItem | null;
@@ -83,6 +85,7 @@ export function MessageComposer({
   currentUserId,
   members,
   canMentionAll = false,
+  typingUsers = [],
   attachments,
   fileMetaByKey,
   replyTarget,
@@ -148,6 +151,21 @@ export function MessageComposer({
           <ArrowDown className="mr-1.5 size-3.5" />
           <span>{unseenBelowCount > 0 ? `${unseenBelowCount} 条新消息` : '回到最新'}</span>
         </Button>
+      ) : null}
+
+      {typingUsers.length > 0 ? (
+        <div
+          data-testid="typing-indicator"
+          aria-live="polite"
+          className="mb-1.5 flex items-center gap-1.5 px-1 text-caption text-muted-foreground"
+        >
+          <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+            <span className="size-1 animate-pulse rounded-full bg-primary" />
+            <span className="size-1 animate-pulse rounded-full bg-primary/70" />
+            <span className="size-1 animate-pulse rounded-full bg-primary/40" />
+          </span>
+          <span className="truncate">{formatTypingSummary(typingUsers)}</span>
+        </div>
       ) : null}
 
       <div

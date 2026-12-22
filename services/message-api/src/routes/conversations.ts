@@ -10,7 +10,8 @@ import { z } from 'zod';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
-import type { MessageEventBus } from '../events/bus.js';
+import type { MessageEventBus, MessageStreamEnvelope } from '../events/bus.js';
+import { insertOutboxStreamEvent, markMemberReadAndSyncCounters } from '../events/outbox.js';
 import { syncConversationMembersToFileApi } from './message-grants.js';
 import {
   buildDirectPairKey,
@@ -43,36 +44,15 @@ export function registerConversationRoutes(
               ) ELSE NULL END AS peer_user_id,
               CASE
                 WHEN COALESCE(c.last_message_seq, 0) < COALESCE(cm.visible_from_seq, 0) THEN NULL
-                ELSE COALESCE(
-                  (SELECT CASE
-                     WHEN mm.recalled_at IS NOT NULL THEN '此消息已撤回'
-                     ELSE COALESCE(NULLIF(left(mm.body, 120), ''), '[文件]')
-                   END
-                   FROM msg_messages mm
-                   WHERE mm.conversation_id = c.id AND mm.seq >= COALESCE(cm.visible_from_seq, 0)
-                   ORDER BY mm.seq DESC LIMIT 1),
-                  c.last_message_preview
-                )
+                ELSE c.last_message_preview
               END AS last_message_preview,
               CASE
                 WHEN COALESCE(c.last_message_seq, 0) < COALESCE(cm.visible_from_seq, 0) THEN NULL
-                ELSE COALESCE(
-                  (SELECT mm.created_at FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq >= COALESCE(cm.visible_from_seq, 0) ORDER BY mm.seq DESC LIMIT 1),
-                  c.last_message_at
-                )
+                ELSE c.last_message_at
               END AS last_message_at,
               (SELECT count(*) FROM msg_conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count,
-              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.recalled_at IS NULL AND mm.seq > cm.last_read_seq AND mm.seq >= COALESCE(cm.visible_from_seq, 0)) AS unread_count,
-              EXISTS (
-                SELECT 1 FROM msg_message_mentions mmn
-                INNER JOIN msg_messages mm ON mm.id = mmn.message_id
-                WHERE mmn.conversation_id = c.id
-                  AND mmn.resource_type = 'user'
-                  AND (mmn.resource_id = $1::text OR (mmn.resource_id = 'all' AND mm.sender_user_id <> $1))
-                  AND mm.recalled_at IS NULL
-                  AND mm.seq > cm.last_read_seq
-                  AND mm.seq >= COALESCE(cm.visible_from_seq, 0)
-              ) AS has_unread_mention_me
+              COALESCE(cm.unread_count, 0) AS unread_count,
+              (COALESCE(cm.unread_mention_count, 0) > 0) AS has_unread_mention_me
        FROM msg_conversations c
        INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
        ORDER BY cm.pinned_at DESC NULLS LAST, c.updated_at DESC
@@ -137,14 +117,14 @@ export function registerConversationRoutes(
       }
 
       const memberIds = [session.userId, ...peers];
-      const { conv, created } = await runInTransaction(pool, async (db) => {
+      const { conv, created, memberEvents } = await runInTransaction(pool, async (db) => {
         if (directPairKey) {
           const existing = await db.query<ConversationRow>(
             `SELECT * FROM msg_conversations WHERE direct_pair_key = $1`,
             [directPairKey]
           );
           if (existing.rows[0]) {
-            return { conv: existing.rows[0], created: false };
+            return { conv: existing.rows[0], created: false, memberEvents: [] as MessageStreamEnvelope[] };
           }
         }
 
@@ -165,7 +145,23 @@ export function registerConversationRoutes(
             [inserted.id, uid, uid === session.userId ? 'owner' : 'member']
           );
         }
-        return { conv: inserted, created: true };
+
+        const envelopes: MessageStreamEnvelope[] = [];
+        for (const uid of peers) {
+          const ev = { type: 'member.added' as const, conversationId: inserted.id, userId: uid };
+          const seq = await insertOutboxStreamEvent(db, {
+            eventType: 'member.added',
+            conversationId: inserted.id,
+            actorId: session.userId,
+            projectId: inserted.project_id,
+            resource: { v: 1, type: 'conversation', id: inserted.id, provider: 'system.message' },
+            payload: { userId: uid },
+            streamEvent: ev,
+          });
+          envelopes.push({ event: ev, outboxSeq: seq });
+        }
+
+        return { conv: inserted, created: true, memberEvents: envelopes };
       });
 
       if (created) {
@@ -174,8 +170,8 @@ export function registerConversationRoutes(
           conv.id,
           memberIds.map((userId) => ({ userId, visibleFromSeq: 0, active: true }))
         );
-        for (const uid of peers) {
-          eventBus.publish({ type: 'member.added', conversationId: conv.id, userId: uid });
+        for (const env of memberEvents) {
+          eventBus.publish(env.event, env.outboxSeq);
         }
       }
 
@@ -197,17 +193,54 @@ export function registerConversationRoutes(
       const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
       if (!session) return;
 
-      const updated = await pool.query(
-        `UPDATE msg_conversation_members
-         SET last_read_seq = GREATEST(last_read_seq, $3)
-         WHERE conversation_id = $1 AND user_id = $2
-         RETURNING last_read_seq`,
-        [request.params.id, session.userId, request.body.lastReadSeq]
-      );
-      if (updated.rows.length === 0) {
+      const result = await markMemberReadAndSyncCounters(pool, {
+        conversationId: request.params.id,
+        userId: session.userId,
+        targetSeq: request.body.lastReadSeq,
+      });
+      if (!result.found) {
         return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
       }
-      return reply.code(200).send({ ok: true, lastReadSeq: Number(updated.rows[0]!.last_read_seq) });
+      if (result.advanced) {
+        eventBus.publishEphemeral({
+          type: 'conversation.read',
+          conversationId: request.params.id,
+          userId: session.userId,
+          lastReadSeq: result.lastReadSeq,
+        });
+      }
+      return reply.code(200).send({ ok: true, lastReadSeq: result.lastReadSeq });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/conversations/:id/typing',
+    {
+      schema: {
+        params: z.object({ id: z.string().uuid() }),
+        body: z.object({ isTyping: z.boolean() }),
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
+      if (!session) return;
+
+      const check = await pool.query(
+        `SELECT 1 FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, session.userId]
+      );
+      if (check.rows.length === 0) {
+        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+
+      eventBus.publishEphemeral({
+        type: 'typing.updated',
+        conversationId: request.params.id,
+        userId: session.userId,
+        displayName: session.displayName,
+        isTyping: request.body.isTyping,
+      });
+      return reply.code(200).send({ ok: true });
     }
   );
 }

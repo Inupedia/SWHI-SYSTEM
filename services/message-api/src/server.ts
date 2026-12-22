@@ -8,7 +8,7 @@ async function main() {
     max: 15,
     applicationName: '@swhi/message-api',
   });
-  const app = await buildApp({ pool, config });
+  const app = await buildApp({ pool, config, enablePgListen: true });
 
   const shutdown = async () => {
     await app.close();

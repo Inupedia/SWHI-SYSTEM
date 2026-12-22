@@ -7,6 +7,7 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import { insertOutboxStreamEvent } from '../events/outbox.js';
 import {
   resolveNextJoinVisibleSeq,
   syncConversationMembersToFileApi,
@@ -207,11 +208,20 @@ export function registerMemberRoutes(
         );
         if (ins.rows.length > 0) {
           added.push(uid);
-          eventBus.publish({
-            type: 'member.added',
+          const streamEvent = {
+            type: 'member.added' as const,
             conversationId: request.params.id,
             userId: uid,
-          });
+          };
+          const outboxSeq = await insertOutboxStreamEvent(pool, {
+            eventType: 'member.added',
+            conversationId: request.params.id,
+            actorId: session.userId,
+            resource: { v: 1, type: 'conversation', id: request.params.id, provider: 'system.message' },
+            payload: { userId: uid },
+            streamEvent,
+          }).catch(() => undefined);
+          eventBus.publish(streamEvent, outboxSeq);
         }
       }
       if (added.length > 0) {
@@ -274,11 +284,20 @@ export function registerMemberRoutes(
         { userId: request.params.userId, visibleFromSeq: 0, active: false },
       ]);
 
-      eventBus.publish({
-        type: 'member.removed',
+      const streamEvent = {
+        type: 'member.removed' as const,
         conversationId: request.params.id,
         userId: request.params.userId,
-      });
+      };
+      const outboxSeq = await insertOutboxStreamEvent(pool, {
+        eventType: 'member.removed',
+        conversationId: request.params.id,
+        actorId: session.userId,
+        resource: { v: 1, type: 'conversation', id: request.params.id, provider: 'system.message' },
+        payload: { userId: request.params.userId },
+        streamEvent,
+      }).catch(() => undefined);
+      eventBus.publish(streamEvent, outboxSeq);
       return reply.code(200).send({ ok: true });
     }
   );

@@ -8,6 +8,7 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import { insertOutboxStreamEvent, syncUnreadCountersAfterRecall } from '../events/outbox.js';
 import {
   loadReactionsByMessageIds,
   mapMessageRow,
@@ -61,11 +62,20 @@ export async function registerCollabActionRoutes(
       const reactionsMap = await loadReactionsByMessageIds(pool, [msg.id]);
       const reactions = reactionsMap.get(msg.id) ?? {};
       const mapped = mapMessageRow(msg, reactions);
-      eventBus.publish({
-        type: 'message.updated',
+      const streamEvent = {
+        type: 'message.updated' as const,
         conversationId: msg.conversation_id,
         message: mapped,
-      });
+      };
+      const outboxSeq = await insertOutboxStreamEvent(pool, {
+        eventType: 'message.reaction_toggled',
+        conversationId: msg.conversation_id,
+        actorId: session.userId,
+        resource: { v: 1, type: 'message', id: msg.id, provider: 'system.message' },
+        payload: { emoji: request.body.emoji },
+        streamEvent,
+      }).catch(() => undefined);
+      eventBus.publish(streamEvent, outboxSeq);
       return reply.code(200).send({ message: mapped, reactions });
     }
   );
@@ -89,20 +99,46 @@ export async function registerCollabActionRoutes(
       if (!row) return sendError(reply, 404, 'NOT_FOUND', 'Message not found or not sender', request.id);
 
       await revokeMessageAttachmentGrants(config, session.userId, row.id);
-      await pool.query(
+      const convUpd = await pool.query<{ last_message_seq?: string | number }>(
         `UPDATE msg_conversations
          SET last_message_preview = CASE WHEN last_message_seq = $2 THEN '此消息已撤回' ELSE last_message_preview END,
              updated_at = now()
-         WHERE id = $1`,
+         WHERE id = $1
+         RETURNING last_message_seq`,
         [row.conversation_id, row.seq]
       );
+      await syncUnreadCountersAfterRecall(pool, {
+        conversationId: row.conversation_id,
+        recalledSeq: Number(row.seq),
+      });
 
       const mapped = mapMessageRow(row);
-      eventBus.publish({
-        type: 'message.updated',
+      const wasLatest = Number(convUpd.rows[0]?.last_message_seq ?? 0) === mapped.seq;
+      const streamEvent = {
+        type: 'message.updated' as const,
         conversationId: row.conversation_id,
         message: mapped,
-      });
+        ...(wasLatest
+          ? {
+              summary: {
+                lastMessagePreview: '此消息已撤回',
+                lastMessageSeq: mapped.seq,
+                lastMessageAt: mapped.createdAt,
+                updatedAt: mapped.recalledAt ?? mapped.createdAt,
+                senderUserId: mapped.senderUserId,
+              },
+            }
+          : {}),
+      };
+      const outboxSeq = await insertOutboxStreamEvent(pool, {
+        eventType: 'message.recalled',
+        conversationId: row.conversation_id,
+        actorId: session.userId,
+        resource: { v: 1, type: 'message', id: row.id, provider: 'system.message' },
+        payload: { messageId: row.id },
+        streamEvent,
+      }).catch(() => undefined);
+      eventBus.publish(streamEvent, outboxSeq);
       return reply.code(200).send({ message: mapped });
     }
   );

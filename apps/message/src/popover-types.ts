@@ -34,7 +34,7 @@ export interface FloatingCoords {
 
 /**
  * Computes viewport-clamped fixed coordinates with automatic vertical flipping so
- * contact cards, menus, and pickers never clip at window edges.
+ * editor mention / token popovers never clip at window edges.
  */
 export function computeFloatingCoords(
   anchor: AnchorBox,

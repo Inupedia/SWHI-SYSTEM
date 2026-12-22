@@ -68,6 +68,9 @@ export function useMessageDispatch(params: {
     updater: (prev: ConversationDraft) => Omit<ConversationDraft, 'revision'>
   ) => void;
   refreshConversations: () => Promise<void>;
+  onSentConfirmed?: (convId: string, confirmed: MessageItem) => void;
+  onStopTyping?: (convId: string) => void;
+  onDraftCleared?: (convId: string) => void;
   notifyStatus: (msg: string) => void;
 }) {
   const {
@@ -84,6 +87,9 @@ export function useMessageDispatch(params: {
     setEditorSyncNonce,
     updateDraft,
     refreshConversations,
+    onSentConfirmed,
+    onStopTyping,
+    onDraftCleared,
     notifyStatus,
   } = params;
 
@@ -176,7 +182,11 @@ export function useMessageDispatch(params: {
           syncedSeqByConvRef.current[convId] ?? 0,
           confirmed.seq
         );
-        void refreshConversations();
+        if (onSentConfirmed) {
+          onSentConfirmed(convId, confirmed);
+        } else {
+          void refreshConversations();
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : '发送失败';
         const isValidation4xx =
@@ -225,6 +235,7 @@ export function useMessageDispatch(params: {
     },
     [
       notifyStatus,
+      onSentConfirmed,
       refreshConversations,
       setDraftsByConv,
       setEditorSyncNonce,
@@ -279,6 +290,8 @@ export function useMessageDispatch(params: {
       if (current && current.revision !== sentRevision) return prev;
       return { ...prev, [targetConvId]: { ...EMPTY_DRAFT, revision: sentRevision + 1 } };
     });
+    onStopTyping?.(targetConvId);
+    onDraftCleared?.(targetConvId);
     void dispatchMessage(targetConvId, optimistic);
     return true;
   }, [
@@ -288,6 +301,8 @@ export function useMessageDispatch(params: {
     canSend,
     dispatchMessage,
     notifyStatus,
+    onDraftCleared,
+    onStopTyping,
     setDraftsByConv,
     setPendingByConv,
   ]);

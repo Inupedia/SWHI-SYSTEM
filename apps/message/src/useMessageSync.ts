@@ -232,11 +232,49 @@ export function useMessageSync(params: {
     syncedSeqByConvRef,
   ]);
 
+  const loadOlderMessages = useCallback(
+    async (convId: string, beforeSeq: number) => {
+      try {
+        const res = await listMessages(convId, { beforeSeq });
+        setMessagesByConv((prev) => ({
+          ...prev,
+          [convId]: mergeById(res.items, prev[convId] ?? []),
+        }));
+        setHasMoreByConv((prev) => ({ ...prev, [convId]: res.hasMore }));
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '加载历史消息失败');
+      }
+    },
+    [notifyStatus, setHasMoreByConv, setMessagesByConv]
+  );
+
+  const jumpToConversationMessage = useCallback(
+    async (convId: string, _messageId: string, seq?: number) => {
+      setActiveConvId(convId);
+      if (seq !== undefined && seq > 0) {
+        try {
+          const res = await listMessages(convId, { beforeSeq: seq + 15, limit: 40 });
+          if (res.items.length > 0) {
+            setMessagesByConv((prev) => ({
+              ...prev,
+              [convId]: mergeById(prev[convId] ?? [], res.items),
+            }));
+          }
+        } catch {
+          // Best-effort historical slice hydration; regular conversation fetch still runs
+        }
+      }
+    },
+    [setActiveConvId, setMessagesByConv]
+  );
+
   return {
     canMarkReadNow,
     reportConversationRead,
     loadMembersForConversation,
     refreshConversations,
     catchUpConversation,
+    loadOlderMessages,
+    jumpToConversationMessage,
   };
 }

@@ -228,3 +228,106 @@ export const AgentStatusEventSchema = z.object({
   detail: z.string().trim().max(160).optional(),
 });
 export type AgentStatusEvent = z.infer<typeof AgentStatusEventSchema>;
+
+export const ConversationPatchSummarySchema = z.object({
+  lastMessagePreview: z.string().max(240),
+  lastMessageSeq: z.number().int().nonnegative(),
+  lastMessageAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  senderUserId: z.string().uuid(),
+  mentionedUserIds: z.array(z.string().min(1).max(160)).max(30).optional(),
+  hasMentionAll: z.boolean().optional(),
+});
+export type ConversationPatchSummary = z.infer<typeof ConversationPatchSummarySchema>;
+
+export const TypingUpdatedEventSchema = z.object({
+  type: z.literal('typing.updated'),
+  conversationId: z.string().uuid(),
+  userId: z.string().uuid(),
+  displayName: z.string().trim().min(1).max(120),
+  isTyping: z.boolean(),
+});
+export type TypingUpdatedEvent = z.infer<typeof TypingUpdatedEventSchema>;
+
+export const ConversationReadEventSchema = z.object({
+  type: z.literal('conversation.read'),
+  conversationId: z.string().uuid(),
+  userId: z.string().uuid(),
+  lastReadSeq: z.number().int().nonnegative(),
+});
+export type ConversationReadEvent = z.infer<typeof ConversationReadEventSchema>;
+
+export const GlobalMessageSearchHitSchema = z.object({
+  messageId: z.string().uuid(),
+  seq: z.number().int().nonnegative(),
+  conversationId: z.string().uuid(),
+  conversationTitle: z.string().max(160),
+  conversationKind: ConversationKindSchema,
+  senderUserId: z.string().uuid(),
+  senderDisplayName: z.string().max(120),
+  body: z.string().max(8000),
+  hasAttachments: z.boolean(),
+  linkedTaskId: z.string().uuid().nullable().optional(),
+  createdAt: z.string().datetime(),
+});
+export type GlobalMessageSearchHit = z.infer<typeof GlobalMessageSearchHitSchema>;
+
+export const ConversationAssetKindSchema = z.enum(['files', 'links', 'tasks']);
+export type ConversationAssetKind = z.infer<typeof ConversationAssetKindSchema>;
+
+const AggregatedAssetBaseSchema = z.object({
+  id: z.string().min(1).max(240),
+  messageId: z.string().uuid(),
+  seq: z.number().int().nonnegative(),
+  conversationId: z.string().uuid(),
+  conversationTitle: z.string().max(160),
+  senderDisplayName: z.string().max(120),
+  createdAt: z.string().datetime(),
+});
+
+export const AggregatedAssetItemSchema = z.discriminatedUnion('kind', [
+  AggregatedAssetBaseSchema.extend({
+    kind: z.literal('file'),
+    file: FileRefSchema,
+  }),
+  AggregatedAssetBaseSchema.extend({
+    kind: z.literal('link'),
+    url: z.string().url().max(2048),
+    host: z.string().max(255),
+    snippet: z.string().max(240),
+  }),
+  AggregatedAssetBaseSchema.extend({
+    kind: z.literal('task'),
+    taskId: z.string().min(1).max(160),
+    provider: z.string().min(1).max(64),
+    title: z.string().max(200),
+    snippet: z.string().max(240),
+    route: z.string().max(512).optional(),
+  }),
+]);
+export type AggregatedAssetItem = z.infer<typeof AggregatedAssetItemSchema>;
+
+export const ServerConversationDraftSchema = z.object({
+  conversationId: z.string().uuid(),
+  segments: z.array(MessageSegmentSchema).max(100),
+  attachments: z.array(FileRefSchema).max(20),
+  replyToMessageId: z.string().uuid().nullable(),
+  updatedAt: z.string().datetime(),
+});
+export type ServerConversationDraft = z.infer<typeof ServerConversationDraftSchema>;
+
+export const UpsertConversationDraftInputSchema = z.object({
+  segments: z.array(MessageSegmentSchema).max(100).default([]),
+  attachments: z.array(FileRefSchema).max(20).default([]),
+  replyToMessageId: z.string().uuid().nullable().optional(),
+});
+export type UpsertConversationDraftInput = z.infer<typeof UpsertConversationDraftInputSchema>;
+
+export const DraftUpdatedEventSchema = z.object({
+  type: z.literal('draft.updated'),
+  conversationId: z.string().uuid(),
+  userId: z.string().uuid(),
+  draft: ServerConversationDraftSchema.nullable(),
+});
+export type DraftUpdatedEvent = z.infer<typeof DraftUpdatedEventSchema>;
+

@@ -23,9 +23,11 @@ import {
   getAvatarToneClass,
 } from './chat-format';
 import { MessageSegmentsRenderer } from './MessageMarkdownContent';
+import { MessageReadReceiptPill } from './MessageReadReceiptPill';
 import { MessageRowActions } from './MessageRowActions';
 import type { DisplayMessageItem } from './MessageTimeline';
 import type { FileCardMeta } from './useFileMetadataCache';
+import type { MessageReadReceiptSummary } from './useRealtimePresence';
 import { UserProfileHoverCard } from './UserProfileHoverCard';
 import type { UserProfileLookupItem } from './user-profile-meta';
 import { WorkflowCard } from './WorkflowCard';
@@ -43,6 +45,9 @@ export interface MessageBubbleRowProps {
   onToggleSelect?: (messageId: string) => void;
   fileMetaByKey: Record<string, FileCardMeta>;
   reactions?: Record<string, number>;
+  readReceipt?: MessageReadReceiptSummary | null;
+  readReceiptPersistent?: boolean;
+  avatarByUserId?: Record<string, UserAvatarSpec | null>;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onJumpToMessage: (messageId: string) => void;
   onResourceClick: (ref: BusinessResourceRef) => void;
@@ -77,6 +82,9 @@ export function MessageBubbleRow({
   onToggleSelect,
   fileMetaByKey,
   reactions,
+  readReceipt,
+  readReceiptPersistent = false,
+  avatarByUserId,
   onToggleReaction,
   onJumpToMessage,
   onResourceClick,
@@ -392,6 +400,14 @@ export function MessageBubbleRow({
               </button>
             ))}
           </div>
+        ) : null}
+
+        {isSelf && !isRecalled && !isStreaming && !msg.sendState && readReceipt ? (
+          <MessageReadReceiptPill
+            receipt={readReceipt}
+            persistent={readReceiptPersistent}
+            avatarByUserId={avatarByUserId}
+          />
         ) : null}
 
         {msg.sendState ? (

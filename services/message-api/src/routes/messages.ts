@@ -8,6 +8,11 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import {
+  buildConversationPatchSummary,
+  incrementMemberUnreadCounters,
+  insertOutboxStreamEvent,
+} from '../events/outbox.js';
 import { registerConversationRoutes } from './conversations.js';
 import {
   authorizeAndGrantMessageAttachments,
@@ -296,36 +301,51 @@ export function registerMessageRoutes(
            WHERE id = $1`,
           [request.params.id, previewText, message.seq]
         );
-        await db.query(
-          `UPDATE msg_conversation_members SET last_read_seq = GREATEST(last_read_seq, $3)
-           WHERE conversation_id = $1 AND user_id = $2`,
-          [request.params.id, session.userId, message.seq]
-        );
+        await incrementMemberUnreadCounters(db, {
+          conversationId: request.params.id,
+          senderUserId: session.userId,
+          messageSeq: message.seq,
+          mentions: effectiveMentions,
+        });
+
+        const summary = buildConversationPatchSummary({
+          message,
+          previewText,
+          mentions: effectiveMentions,
+        });
+        const streamEvent = {
+          type: 'message.created' as const,
+          conversationId: request.params.id,
+          message,
+          summary,
+        };
+        const outboxSeq = await insertOutboxStreamEvent(db, {
+          eventType: 'message.sent',
+          conversationId: request.params.id,
+          actorId: session.userId,
+          projectId,
+          resource: {
+            v: 1,
+            type: 'message',
+            id: message.id,
+            provider: 'system.message',
+            ...(projectId ? { projectId } : {}),
+            label: previewText.slice(0, 80),
+          },
+          payload: {
+            conversationId: request.params.id,
+            mentionsCount: effectiveMentions.length,
+            attachmentsCount: effectiveAttachments.length,
+          },
+          streamEvent,
+        });
 
         await db.query(
-          `INSERT INTO msg_event_outbox (event_type, conversation_id, actor_id, project_id, resource, payload)
-           VALUES ('message.sent', $1, $2, $3, $4::jsonb, $5::jsonb)`,
-          [
-            request.params.id,
-            session.userId,
-            projectId,
-            JSON.stringify({
-              v: 1,
-              type: 'message',
-              id: message.id,
-              provider: 'system.message',
-              ...(projectId ? { projectId } : {}),
-              label: previewText.slice(0, 80),
-            }),
-            JSON.stringify({
-              conversationId: request.params.id,
-              mentionsCount: effectiveMentions.length,
-              attachmentsCount: effectiveAttachments.length,
-            }),
-          ]
+          `DELETE FROM msg_conversation_drafts WHERE conversation_id = $1 AND user_id = $2`,
+          [request.params.id, session.userId]
         );
 
-        return { status: 'created' as const, message };
+        return { status: 'created' as const, message, summary, outboxSeq };
       });
 
       if (outcome.status === 'forbidden') {
@@ -359,10 +379,20 @@ export function registerMessageRoutes(
         return reply.code(200).send({ item: outcome.message });
       }
 
-      eventBus.publish({
-        type: 'message.created',
+      eventBus.publish(
+        {
+          type: 'message.created',
+          conversationId: request.params.id,
+          message: outcome.message,
+          summary: outcome.summary,
+        },
+        outcome.outboxSeq
+      );
+      eventBus.publishEphemeral({
+        type: 'draft.updated',
         conversationId: request.params.id,
-        message: outcome.message,
+        userId: session.userId,
+        draft: null,
       });
 
       void dispatchMessageNotifications({
@@ -407,12 +437,21 @@ export function registerMessageRoutes(
         return sendError(reply, 404, 'NOT_FOUND', 'Message not found or access denied', request.id);
       }
       const message = mapMessageRow(rows[0]!);
-      eventBus.publish({
-        type: 'message.task_linked',
+      const streamEvent = {
+        type: 'message.task_linked' as const,
         conversationId: message.conversationId,
         messageId: message.id,
         linkedTaskId: request.body.taskId,
-      });
+      };
+      const outboxSeq = await insertOutboxStreamEvent(pool, {
+        eventType: 'message.task_linked',
+        conversationId: message.conversationId,
+        actorId: session.userId,
+        resource: { v: 1, type: 'message', id: message.id, provider: 'system.message' },
+        payload: { linkedTaskId: request.body.taskId },
+        streamEvent,
+      }).catch(() => undefined);
+      eventBus.publish(streamEvent, outboxSeq);
       return reply.code(200).send({ item: message });
     }
   );

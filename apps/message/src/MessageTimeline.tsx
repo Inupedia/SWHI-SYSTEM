@@ -9,6 +9,7 @@ import React, {
 import type {
   AgentStatusEvent,
   BusinessResourceRef,
+  ConversationKind,
   FileRef,
   MessageItem,
   UserAvatarSpec,
@@ -23,6 +24,7 @@ import {
 } from './chat-format';
 import { MessageBubbleRow } from './MessageBubbleRow';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { computeMessageReadReceipt } from './useRealtimePresence';
 import { buildMemberLookupMap } from './user-profile-meta';
 
 export interface DisplayMessageItem extends MessageItem {
@@ -46,8 +48,9 @@ const AGENT_PHASE_LABEL: Record<AgentStatusEvent['phase'], string> = {
 export interface MessageTimelineProps {
   conversationId: string;
   conversationName: string;
-  currentUserId: string | null;
+  conversationKind?: ConversationKind;
   members?: readonly ConversationMemberItem[];
+  currentUserId: string | null;
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   messages: DisplayMessageItem[];
   hasMore: boolean;
@@ -84,8 +87,9 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
     {
       conversationId,
       conversationName,
-      currentUserId,
+      conversationKind,
       members = [],
+      currentUserId,
       avatarByUserId,
       messages,
       hasMore,
@@ -259,6 +263,17 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       }
     };
 
+    const latestOwnConfirmedId =
+      [...messages]
+        .reverse()
+        .find(
+          (m) =>
+            Boolean(currentUserId && m.senderUserId === currentUserId) &&
+            (m.senderKind ?? 'user') === 'user' &&
+            !m.recalledAt &&
+            !m.sendState
+        )?.id ?? null;
+
     return (
       <div
         ref={scrollerRef}
@@ -293,9 +308,28 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
 
           {messages.map((msg, idx) => {
             const prev = idx > 0 ? messages[idx - 1] : null;
+            const next = idx < messages.length - 1 ? messages[idx + 1] : null;
             const showDate = !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
             const grouped = Boolean(prev && !showDate && shouldGroupWithPrevious(prev, msg));
+            const nextGrouped = Boolean(
+              next && isSameCalendarDay(msg.createdAt, next.createdAt) && shouldGroupWithPrevious(msg, next)
+            );
             const quoted = msg.replyToMessageId ? msgById.get(msg.replyToMessageId) : undefined;
+            const isOwnConfirmed =
+              Boolean(currentUserId && msg.senderUserId === currentUserId) &&
+              (msg.senderKind ?? 'user') === 'user' &&
+              !msg.recalledAt &&
+              !msg.sendState;
+            const readReceipt =
+              isOwnConfirmed && members.length > 0
+                ? computeMessageReadReceipt({
+                    messageSeq: msg.seq,
+                    senderUserId: msg.senderUserId,
+                    conversationKind,
+                    members,
+                  })
+                : null;
+            const readReceiptPersistent = msg.id === latestOwnConfirmedId || !nextGrouped;
             return (
               <React.Fragment key={msg.id}>
                 {showDate ? (
@@ -319,6 +353,9 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   onToggleSelect={onToggleSelectMessage}
                   fileMetaByKey={fileMetaByKey}
                   reactions={reactionsByMsg[msg.id]}
+                  readReceipt={readReceipt}
+                  readReceiptPersistent={readReceiptPersistent}
+                  avatarByUserId={avatarByUserId}
                   onToggleReaction={onToggleReaction}
                   onJumpToMessage={scrollToMessage}
                   onResourceClick={(r) => handleResourceClick(r, msg.id)}

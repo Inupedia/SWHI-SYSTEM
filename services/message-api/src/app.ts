@@ -16,10 +16,13 @@ import { MessageEventBus } from './events/bus.js';
 import { registerCollabActionRoutes } from './routes/collab-actions.js';
 import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
 import { registerConversationSettingsRoutes } from './routes/conversation-settings.js';
+import { registerDraftRoutes } from './routes/drafts.js';
 import { registerInternalCollabRoutes } from './routes/internal-collab.js';
 import { registerMemberRoutes } from './routes/members.js';
+import { registerMessageForwardingRoutes } from './routes/message-forwarding.js';
 import { registerMessageRoutes } from './routes/messages.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerSearchAndAssetRoutes } from './routes/search-and-assets.js';
 import { registerStreamRoute } from './routes/stream.js';
 
 export interface BuildMessageAppOptions {
@@ -27,6 +30,7 @@ export interface BuildMessageAppOptions {
   config: MessageApiConfig;
   platformClient?: PlatformAuthClient;
   logger?: FastifyServerOptions['logger'];
+  enablePgListen?: boolean;
 }
 
 export async function buildApp(options: BuildMessageAppOptions): Promise<FastifyInstance> {
@@ -78,10 +82,22 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
     }
   });
 
-  const eventBus = new MessageEventBus();
+  const eventBus = new MessageEventBus(pool);
+  if (options.enablePgListen) {
+    await eventBus.startPgBridge(config.databaseUrl, (err) => {
+      app.log.warn({ err }, 'MessageEventBus PG LISTEN bridge warning');
+    });
+  }
+  app.addHook('onClose', async () => {
+    await eventBus.close();
+  });
+
   registerAuthRoutes(app, pool, config, platformClient);
   registerMessageRoutes(app, pool, config, platformClient, eventBus);
   registerConversationSettingsRoutes(app, pool, config, platformClient, eventBus);
+  registerMessageForwardingRoutes(app, pool, config, platformClient, eventBus);
+  registerSearchAndAssetRoutes(app, pool, config, platformClient);
+  registerDraftRoutes(app, pool, config, platformClient, eventBus);
   registerStreamRoute(app, pool, config, platformClient, eventBus);
   registerMemberRoutes(app, pool, config, platformClient, eventBus);
   registerCollaborationBffRoutes(app, pool, config, platformClient, eventBus);

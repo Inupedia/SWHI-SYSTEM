@@ -209,7 +209,7 @@ shared_package: "@swhi/system-ui"
    - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，所有主题与自定义强调色均经自动化测试强校验 WCAG AA ≥ 4.5:1；`sanitizeThemeTokens()` 阻断 `url()` 等 CSS 注入；无障碍开关（高对比度、降低透明度、减弱动态）优先级恒高于主题。
 3. **跨框架适配与专属壁纸（`@swhi/system-theme-adapters` + `WallpaperLayer`）**：
    - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度；
-   - 壁纸包含 5 套主题专属浅/深双版自托管 WebP 与 3 套不同构图算法的轻量矢量备选壁纸，顶缘亮度自动校准透明菜单栏对比度。
+   - 壁纸包含 5 套自托管 WebP（指挥舱仅深色，其余提供浅深双版）与 3 套轻量矢量备选。4K 壁纸在控制中心和设置页使用 640 × 360 预览图，桌面使用完整分辨率。透明菜单栏按壁纸顶缘亮度切换文字颜色。
 
 ---
 
