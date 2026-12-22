@@ -4,6 +4,7 @@
  * Ensures structural debt metrics can ONLY stay equal or decrease across iterations:
  *  - largeSourceFilesOver500: non-test, non-generated code files > 500 lines
  *  - megaSourceFilesOver1000: non-test, non-generated code files > 1000 lines
+ *  - largeFileCeilings: per-file line ceiling for existing 501-1000 line files (blocks new >500L files & growth)
  *  - megaFileCeilings: per-file line ceiling for existing >1000-line monoliths (no net growth)
  *  - nonAdrMarkdownCount: living Markdown file count (excluding docs/adr/ADR-*.md & runtime engineering prompts)
  *  - gateExemptionCount: total exemption entries across boundary & doc gate allowlists
@@ -52,6 +53,7 @@ export function computeRatchetMetrics(
   let largeSourceFilesOver500 = 0;
   let megaSourceFilesOver1000 = 0;
   let nonAdrMarkdownCount = 0;
+  const largeEntries = [];
   const megaEntries = [];
 
   for (const { fullPath, relPosix } of files) {
@@ -64,23 +66,26 @@ export function computeRatchetMetrics(
 
     if (!isMeasuredSourceFile(relPosix)) continue;
     const lines = countLines(fs.readFileSync(fullPath, 'utf8'));
-    if (lines > 500) {
-      largeSourceFilesOver500 += 1;
-    }
     if (lines > 1000) {
+      largeSourceFilesOver500 += 1;
       megaSourceFilesOver1000 += 1;
       megaEntries.push([relPosix, lines]);
+    } else if (lines > 500) {
+      largeSourceFilesOver500 += 1;
+      largeEntries.push([relPosix, lines]);
     }
   }
 
+  largeEntries.sort(([a], [b]) => a.localeCompare(b));
   megaEntries.sort(([a], [b]) => a.localeCompare(b));
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     largeSourceFilesOver500,
     megaSourceFilesOver1000,
     nonAdrMarkdownCount,
     gateExemptionCount,
+    largeFileCeilings: Object.fromEntries(largeEntries),
     megaFileCeilings: Object.fromEntries(megaEntries),
   };
 }
@@ -133,13 +138,13 @@ export function runRatchetCheck(
     }
   }
 
-  const baseCeilings = baseline.megaFileCeilings ?? {};
+  const baseMegaCeilings = baseline.megaFileCeilings ?? {};
   for (const [file, lines] of Object.entries(current.megaFileCeilings)) {
-    const ceiling = baseCeilings[file];
+    const ceiling = baseMegaCeilings[file];
     if (ceiling === undefined) {
       violations.push({
         rule: 'ratchet-new-mega-file',
-        message: `New >1000-line monolith "${file}" (${lines} lines); split into focused modules (< 500 lines)`,
+        message: `New >1000-line monolith "${file}" (${lines} lines); split into focused modules (<= 500 lines)`,
       });
     } else if (lines > ceiling) {
       violations.push({
@@ -151,9 +156,35 @@ export function runRatchetCheck(
     }
   }
 
-  for (const file of Object.keys(baseCeilings)) {
+  for (const file of Object.keys(baseMegaCeilings)) {
     if (!(file in current.megaFileCeilings)) {
       improvements.push(`${file}: dropped below 1000 lines`);
+    }
+  }
+
+  if (baseline.largeFileCeilings && typeof baseline.largeFileCeilings === 'object') {
+    const baseLargeCeilings = baseline.largeFileCeilings;
+    for (const [file, lines] of Object.entries(current.largeFileCeilings)) {
+      const ceiling = baseLargeCeilings[file] ?? baseMegaCeilings[file];
+      if (ceiling === undefined) {
+        violations.push({
+          rule: 'ratchet-new-large-file',
+          message: `New >500-line source file "${file}" (${lines} lines); keep new modules <= 500 lines`,
+        });
+      } else if (lines > ceiling) {
+        violations.push({
+          rule: 'ratchet-large-file-growth',
+          message: `Large file "${file}" grew from ${ceiling} to ${lines} lines; split instead of expanding >500-line files`,
+        });
+      } else if (lines < ceiling && file in baseLargeCeilings) {
+        improvements.push(`${file}: ${ceiling} -> ${lines} lines`);
+      }
+    }
+
+    for (const file of Object.keys(baseLargeCeilings)) {
+      if (!(file in current.largeFileCeilings) && !(file in current.megaFileCeilings)) {
+        improvements.push(`${file}: dropped to <= 500 lines`);
+      }
     }
   }
 

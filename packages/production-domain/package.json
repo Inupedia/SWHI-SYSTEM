@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./standard-forms": {
+      "types": "./dist/standard-forms/index.d.ts",
+      "import": "./dist/standard-forms/index.js"
     }
   },
   "scripts": {

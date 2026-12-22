@@ -1,10 +1,24 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  deriveCsrfToken,
+  generateOpaqueToken,
+  requireBusinessSession,
+  resolveCsrfSecret,
+  sendApiError,
+  sha256Hex,
+  timingSafeEqualString,
+  verifyCsrfHeader,
+  verifyTrustedOrigin as verifyOriginShared,
+} from '@swhi/service-kit';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Readable } from 'node:stream';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
 import type { FileQueries } from './scope.js';
 import type { PlatformAuthClient } from './platform-client.js';
+
+export { generateOpaqueToken, sha256Hex, timingSafeEqualString };
+
+const FILE_CSRF_DOMAIN = 'swhi-files-csrf-v1';
 
 export interface AuthenticatedFileSession {
   id: string;
@@ -24,21 +38,6 @@ declare module 'fastify' {
   interface FastifyRequest {
     fileSession: AuthenticatedFileSession | null;
   }
-}
-
-export function generateOpaqueToken(bytes = 32): string {
-  return randomBytes(bytes).toString('base64url');
-}
-
-export function sha256Hex(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
-export function timingSafeEqualString(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
 }
 
 export function defaultErrorRetryable(statusCode: number, code: string): boolean {
@@ -72,14 +71,9 @@ export function sendError(
   options?: { retryable?: boolean }
 ): void {
   const retryable = options?.retryable ?? defaultErrorRetryable(statusCode, code);
-  void reply.code(statusCode).send({
-    error: {
-      code,
-      message,
-      requestId,
-      retryable,
-      ...(fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
-    },
+  sendApiError(reply, statusCode, code, message, requestId, {
+    fieldErrors,
+    retryable,
   });
 }
 
@@ -88,16 +82,32 @@ export function verifyTrustedOrigin(
   reply: FastifyReply,
   config: FileApiConfig
 ): boolean {
-  const origin = request.headers.origin;
-  if (!origin || !config.trustedOrigins.includes(origin)) {
-    sendError(reply, 403, 'FORBIDDEN_ORIGIN', 'Untrusted request origin', request.id);
-    return false;
-  }
-  return true;
+  return verifyOriginShared(request, reply, config.trustedOrigins, {
+    errorCode: 'FORBIDDEN_ORIGIN',
+    retryable: false,
+  });
 }
 
-export function fileCsrfToken(sessionToken: string): string {
-  return sha256Hex(`swhi-files-csrf:${sessionToken}`);
+export function resolveFileCsrfSecret(
+  config: Pick<FileApiConfig, 'csrfSecret' | 'serviceSecret' | 'databaseUrl' | 'nodeEnv'>
+): string {
+  return resolveCsrfSecret({
+    explicitSecret: config.csrfSecret,
+    fallbackMaterial: `${config.serviceSecret}:${config.databaseUrl}`,
+    domain: FILE_CSRF_DOMAIN,
+    isProduction: config.nodeEnv === 'production',
+  });
+}
+
+export function fileCsrfToken(
+  sessionToken: string,
+  configOrSecret:
+    | string
+    | Pick<FileApiConfig, 'csrfSecret' | 'serviceSecret' | 'databaseUrl' | 'nodeEnv'>
+): string {
+  const secret =
+    typeof configOrSecret === 'string' ? configOrSecret : resolveFileCsrfSecret(configOrSecret);
+  return deriveCsrfToken(sessionToken, secret, FILE_CSRF_DOMAIN);
 }
 
 export function verifyFileCsrf(
@@ -105,10 +115,11 @@ export function verifyFileCsrf(
   reply: FastifyReply,
   expected: string
 ): boolean {
-  const provided = request.headers['x-csrf-token'];
-  if (typeof provided === 'string' && timingSafeEqualString(provided, expected)) return true;
-  sendError(reply, 403, 'INVALID_CSRF', 'Files session CSRF token required', request.id);
-  return false;
+  return verifyCsrfHeader(request, reply, expected, {
+    errorCode: 'INVALID_CSRF',
+    errorMessage: 'Files session CSRF token required',
+    retryable: false,
+  });
 }
 
 export async function requireFileSession(
@@ -118,68 +129,30 @@ export async function requireFileSession(
   config: FileApiConfig,
   platformClient: PlatformAuthClient
 ): Promise<AuthenticatedFileSession | null> {
-  const rawToken = request.cookies[config.sessionCookieName];
-  if (!rawToken || rawToken.length < 32) {
-    sendError(reply, 401, 'UNAUTHORIZED', 'Files business session required', request.id);
-    return null;
-  }
-
-  const { rows: [row] } = await db.query<{
-    id: string;
-    platform_business_session_id: string;
-    user_id: string;
-    user_login: string;
-    user_display_name: string;
-    user_roles: string[];
-    granted_capabilities: string[];
-    expires_at: Date;
-  }>(
-    `SELECT id, platform_business_session_id, user_id, user_login, user_display_name,
-            user_roles, granted_capabilities, expires_at
-     FROM fs_business_sessions
-     WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
-    [sha256Hex(rawToken)]
-  );
-
-  if (!row) {
-    sendError(reply, 401, 'UNAUTHORIZED', 'Invalid or expired Files business session', request.id);
-    return null;
-  }
-
-  const csrfToken = fileCsrfToken(rawToken);
-  if (request.method !== 'GET' && request.method !== 'HEAD' && !verifyFileCsrf(request, reply, csrfToken)) {
-    return null;
-  }
-
-  const status = await platformClient.checkBusinessSessionStatus(row.platform_business_session_id)
-    .catch(() => null);
-  if (!status) {
-    sendError(reply, 503, 'SESSION_STATUS_UNAVAILABLE', 'Could not verify platform session', request.id);
-    return null;
-  }
-  if (status.status === 'locked') {
-    sendError(reply, 423, 'SESSION_LOCKED', 'Platform session is locked', request.id);
-    return null;
-  }
-  if (status.status !== 'active') {
-    await db.query('UPDATE fs_business_sessions SET revoked_at = now() WHERE id = $1', [row.id]);
-    sendError(reply, 401, 'SESSION_REVOKED', 'Platform session is no longer active', request.id);
-    return null;
-  }
-
-  return {
-    id: row.id,
-    platformBusinessSessionId: row.platform_business_session_id,
-    user: {
-      id: row.user_id,
-      login: row.user_login,
-      displayName: row.user_display_name,
-      roles: Array.isArray(row.user_roles) ? row.user_roles : [],
+  return requireBusinessSession(request, reply, db, platformClient, {
+    tableName: 'fs_business_sessions',
+    hasGrantedCapabilities: true,
+    hasLastVerifiedAt: false,
+    cookieName: config.sessionCookieName,
+    csrfDomain: FILE_CSRF_DOMAIN,
+    csrfSecret: resolveFileCsrfSecret(config),
+    trustedOrigins: config.trustedOrigins,
+    statusRevalidateMs: 0,
+    includeRetryable: true,
+    errorCodes: {
+      unauthorized: 'UNAUTHORIZED',
+      unauthorizedMessage: 'Files business session required',
+      expiredMessage: 'Invalid or expired Files business session',
+      originForbidden: 'FORBIDDEN_ORIGIN',
+      csrfInvalid: 'INVALID_CSRF',
+      csrfMessage: 'Files session CSRF token required',
+      sessionLockedMessage: 'Platform session is locked',
+      sessionRevoked: 'SESSION_REVOKED',
+      sessionRevokedMessage: 'Platform session is no longer active',
+      platformUnavailable: 'SESSION_STATUS_UNAVAILABLE',
+      platformUnavailableMessage: 'Could not verify platform session',
     },
-    grantedCapabilities: Array.isArray(row.granted_capabilities) ? row.granted_capabilities : [],
-    expiresAt: row.expires_at.toISOString(),
-    csrfToken,
-  };
+  });
 }
 
 export function createFileSessionGuard(
@@ -217,7 +190,10 @@ export function watchFileStream(
     if (stream.destroyed || stream.readableEnded) return;
     try {
       const [local, platform, allowed] = await Promise.all([
-        pool.query('SELECT 1 FROM fs_business_sessions WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()', [session.id]),
+        pool.query(
+          'SELECT 1 FROM fs_business_sessions WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()',
+          [session.id]
+        ),
         platformClient.checkBusinessSessionStatus(session.platformBusinessSessionId),
         authorize(),
       ]);

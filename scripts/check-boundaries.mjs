@@ -33,17 +33,19 @@ const ALLOWED_WORKSPACE_DEPS = {
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
-  '@swhi/platform-api': ['@swhi/system-contracts'],
+  '@swhi/platform-api': ['@swhi/system-contracts', '@swhi/service-kit'],
   '@swhi/sdk-test-app': ['@swhi/system-sdk', '@swhi/system-theme-adapters'],
+  '@swhi/service-kit': ['@swhi/system-contracts'],
   '@swhi/production-domain': [],
-  '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain'],
+  '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain', '@swhi/service-kit'],
   '@swhi/production-management': [
     '@swhi/api-client',
+    '@swhi/production-domain',
     '@swhi/system-sdk',
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
-  '@swhi/file-api': ['@swhi/system-contracts', '@swhi/file-service-core'],
+  '@swhi/file-api': ['@swhi/system-contracts', '@swhi/file-service-core', '@swhi/service-kit'],
   '@swhi/files': [
     '@swhi/api-client',
     '@swhi/system-contracts',
@@ -53,7 +55,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   ],
   '@swhi/file-service-core': [],
   '@swhi/app-factory-contracts': ['@swhi/system-contracts'],
-  '@swhi/app-factory-service': ['@swhi/system-contracts', '@swhi/app-factory-contracts'],
+  '@swhi/app-factory-service': ['@swhi/system-contracts', '@swhi/app-factory-contracts', '@swhi/service-kit'],
   '@swhi/app-factory-gateway': [],
   '@swhi/app-factory': [
     '@swhi/api-client',
@@ -68,7 +70,7 @@ const ALLOWED_WORKSPACE_DEPS = {
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
-  '@swhi/message-api': ['@swhi/system-contracts'],
+  '@swhi/message-api': ['@swhi/system-contracts', '@swhi/service-kit'],
   '@swhi/message': [
     '@swhi/system-contracts',
     '@swhi/system-sdk',
@@ -178,7 +180,10 @@ for (const [name, { json }] of packages.entries()) {
     name === '@swhi/production-domain' ||
     name === '@swhi/production-api' ||
     name === '@swhi/file-api' ||
-    name === '@swhi/file-service-core'
+    name === '@swhi/file-service-core' ||
+    name === '@swhi/service-kit' ||
+    name === '@swhi/message-api' ||
+    name === '@swhi/app-factory-service'
   ) {
     for (const forbidden of ['react', 'react-dom', 'react-router-dom']) {
       if (allDeps[forbidden]) {
@@ -267,7 +272,8 @@ for (const [name, { dir }] of packages.entries()) {
         name === '@swhi/system-contracts' ||
         name === '@swhi/system-theme' ||
         name === '@swhi/production-domain' ||
-        name === '@swhi/file-service-core') &&
+        name === '@swhi/file-service-core' ||
+        name === '@swhi/service-kit') &&
       !/\.test\.ts$/.test(file)
     ) {
       const stripped = content

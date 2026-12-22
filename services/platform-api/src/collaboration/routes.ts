@@ -17,6 +17,7 @@ import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import {
+  createDefaultCollaborationRegistry,
   resolveUnifiedResources,
   searchUnifiedResourcesWithStatus,
 } from './resource-aggregator.js';
@@ -78,6 +79,8 @@ export function registerCollaborationRoutes(
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const fileService = getFileApiConfig(config) ?? undefined;
+  const remoteServices = config.collaborationServices;
+  const registry = createDefaultCollaborationRegistry(config);
   const authRealm = config.enterprise?.realm ?? 'local';
 
   typedApp.post(
@@ -108,7 +111,9 @@ export function registerCollaborationRoutes(
           roles: session.user.roles,
         },
         {
+          registry,
           fileService,
+          remoteServices,
           onProviderError: (providerId, op, err) => {
             request.log.warn({ providerId, op, err }, 'Collaboration resource provider failed');
           },
@@ -142,12 +147,24 @@ export function registerCollaborationRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, false);
       if (!session) return;
-      const items = await resolveUnifiedResources(pool, request.body.refs, {
-        userId: session.user.id,
-        login: session.user.enterpriseLogin ?? session.user.login,
-        authRealm,
-        roles: session.user.roles,
-      }, { fileService });
+      const items = await resolveUnifiedResources(
+        pool,
+        request.body.refs,
+        {
+          userId: session.user.id,
+          login: session.user.enterpriseLogin ?? session.user.login,
+          authRealm,
+          roles: session.user.roles,
+        },
+        {
+          registry,
+          fileService,
+          remoteServices,
+          onProviderError: (providerId, op, err) => {
+            request.log.warn({ providerId, op, err }, 'Collaboration resource resolve failed');
+          },
+        }
+      );
       return reply.code(200).send({ items });
     }
   );

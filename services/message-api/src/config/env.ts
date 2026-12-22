@@ -1,3 +1,5 @@
+import { resolveCsrfSecret } from '@swhi/service-kit';
+
 export interface FileApiInternalConfig {
   internalUrl: string;
   providerToken: string;
@@ -15,6 +17,7 @@ export interface MessageApiConfig {
   appId: string;
   audienceOrigin: string;
   sessionCookieName: string;
+  csrfSecret?: string;
   trustedOrigins: string[];
   statusRevalidateMs: number;
   fileApi?: FileApiInternalConfig | null;
@@ -55,13 +58,21 @@ export function loadMessageApiConfig(): MessageApiConfig {
       ? { internalUrl: fileApiInternalUrl, providerToken: fileApiToken }
       : null;
 
+  const databaseUrl =
+    process.env.DATABASE_URL ??
+    'postgresql://swhi_msg_app:dev_only@127.0.0.1:5432/swhi_message';
+  const csrfSecret = resolveCsrfSecret({
+    explicitSecret: process.env.SESSION_CSRF_SECRET,
+    fallbackMaterial: `${serviceSecret}:${databaseUrl}`,
+    domain: 'swhi-message-csrf-v1',
+    isProduction: nodeEnv === 'production',
+  });
+
   return {
     nodeEnv,
     host: process.env.MESSAGE_API_HOST ?? '127.0.0.1',
     port: Number(process.env.MESSAGE_API_PORT ?? 3005),
-    databaseUrl:
-      process.env.DATABASE_URL ??
-      'postgresql://swhi_msg_app:dev_only@127.0.0.1:5432/swhi_message',
+    databaseUrl,
     platformApiInternalUrl: process.env.PLATFORM_API_INTERNAL_URL ?? 'http://127.0.0.1:3001',
     serviceId: process.env.SWHI_SERVICE_ID ?? 'system.message',
     serviceSecret,
@@ -69,6 +80,7 @@ export function loadMessageApiConfig(): MessageApiConfig {
     appId: process.env.SWHI_APP_ID ?? 'system.message',
     audienceOrigin,
     sessionCookieName: process.env.SESSION_COOKIE_NAME ?? 'swhi_message_session',
+    csrfSecret,
     trustedOrigins,
     statusRevalidateMs: Number(process.env.STATUS_REVALIDATE_MS ?? 60_000),
     fileApi,

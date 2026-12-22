@@ -1,8 +1,6 @@
 import {
   BusinessResourceSearchResultSchema,
-  BusinessSessionStatusResponseSchema,
   CollaborationTaskItemResponseSchema,
-  RedeemLaunchTicketResponseSchema,
   ResolveBusinessResourcesResponseSchema,
   type BusinessResourceRef,
   type BusinessResourceSearchQuery,
@@ -13,6 +11,11 @@ import {
   type RedeemLaunchTicketResponse,
   type ResolvedBusinessResource,
 } from '@swhi/system-contracts';
+import {
+  createBasePlatformAuthClient,
+  createServiceAuthHeaders,
+  type BasePlatformAuthClient,
+} from '@swhi/service-kit';
 import type { MessageApiConfig } from '../config/env.js';
 
 export interface VerifiedActorContext {
@@ -21,7 +24,7 @@ export interface VerifiedActorContext {
   roles: string[];
 }
 
-export interface PlatformAuthClient {
+export interface PlatformAuthClient extends BasePlatformAuthClient {
   redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null>;
   checkBusinessSessionStatus(businessSessionId: string): Promise<BusinessSessionStatusResponse>;
   searchCollaborationResources?(
@@ -39,51 +42,11 @@ export interface PlatformAuthClient {
 }
 
 export function createHttpPlatformAuthClient(config: MessageApiConfig): PlatformAuthClient {
-  const serviceHeaders = {
-    'content-type': 'application/json',
-    'x-swhi-service-id': config.serviceId,
-    'x-swhi-service-secret': config.serviceSecret,
-  };
+  const baseClient = createBasePlatformAuthClient(config);
+  const serviceHeaders = createServiceAuthHeaders(config.serviceId, config.serviceSecret);
 
   return {
-    async redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null> {
-      const res = await fetch(
-        `${config.platformApiInternalUrl}/api/v1/internal/launch-tickets/redeem`,
-        {
-          method: 'POST',
-          headers: serviceHeaders,
-          body: JSON.stringify({
-            ticket,
-            appId: config.appId,
-            audienceOrigin: config.audienceOrigin,
-          }),
-          signal: AbortSignal.timeout(5_000),
-        }
-      );
-      if (!res.ok) return null;
-      const parsed = RedeemLaunchTicketResponseSchema.safeParse(await res.json());
-      return parsed.success ? parsed.data : null;
-    },
-
-    async checkBusinessSessionStatus(
-      businessSessionId: string
-    ): Promise<BusinessSessionStatusResponse> {
-      const res = await fetch(
-        `${config.platformApiInternalUrl}/api/v1/internal/business-sessions/status`,
-        {
-          method: 'POST',
-          headers: serviceHeaders,
-          body: JSON.stringify({ businessSessionId }),
-          signal: AbortSignal.timeout(5_000),
-        }
-      );
-      if (!res.ok) {
-        throw new Error(`Platform session verification failed (${res.status})`);
-      }
-      const parsed = BusinessSessionStatusResponseSchema.safeParse(await res.json());
-      if (!parsed.success) throw new Error('Invalid platform session status');
-      return parsed.data;
-    },
+    ...baseClient,
 
     async searchCollaborationResources(actor, query) {
       const res = await fetch(

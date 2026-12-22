@@ -36,7 +36,9 @@ const ProjectMap = lazy(() => import('./features/Spatial').then((module) => ({ d
 const SystemAdministration = lazy(() => import('./features/Administration').then((module) => ({ default: module.SystemAdministration })))
 const StandardForms = lazy(() => import('./features/StandardForms').then((module) => ({ default: module.StandardForms })))
 const StandardFormDetail = lazy(() => import('./features/StandardForms').then((module) => ({ default: module.StandardFormDetail })))
-const ComponentShowcase = lazy(() => import('./features/ComponentShowcase').then((module) => ({ default: module.ComponentShowcase })))
+const ComponentShowcase = import.meta.env.DEV
+  ? lazy(() => import('./features/ComponentShowcase').then((module) => ({ default: module.ComponentShowcase })))
+  : null
 const HostedCollabProjectsIndex = lazy(() => import('./features/HostedCollabProjectsIndex').then((module) => ({ default: module.HostedCollabProjectsIndex })))
 const HostedCollabWorkflow = lazy(() => import('./features/HostedCollabWorkflow').then((module) => ({ default: module.HostedCollabWorkflow })))
 
@@ -154,7 +156,7 @@ function App() {
         <Routes>
           <Route index element={<Navigate to="/workbench" replace />} />
           <Route element={<Shell />}>
-            {import.meta.env.DEV && <Route path="_design-system" element={<ComponentShowcase />} />}
+            {import.meta.env.DEV && ComponentShowcase && <Route path="_design-system" element={<ComponentShowcase />} />}
             <Route path="workbench" element={<DomainGate domains={PLANNING_ONLY}><Workbench /></DomainGate>} />
             <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
             <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />

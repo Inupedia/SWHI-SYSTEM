@@ -16,8 +16,6 @@ export default tseslint.config(
       'infra/app-factory/ms-playwright/**',
       // Auto-generated OpenAPI TypeScript definitions
       'packages/api-client/src/generated/**',
-      // Independent-origin Production Management app maintains its own oxlint + TypeScript 7 toolchain
-      'apps/production-management/**',
       // Repo-external App Factory runtime state, tool caches and generated apps
       '.factory-dev/**',
       '.factory-runtime/**',
@@ -195,6 +193,8 @@ export default tseslint.config(
     files: [
       'apps/system/src/**/*.{ts,tsx}',
       'apps/files/src/**/*.{ts,tsx}',
+      'apps/message/src/**/*.{ts,tsx}',
+      'apps/production-management/src/**/*.{ts,tsx}',
       'apps/app-factory/src/**/*.{ts,tsx}',
       'apps/dev-diagnostics/src/**/*.{ts,tsx}',
       'examples/sdk-test-app/src/**/*.{ts,tsx}',
@@ -268,6 +268,8 @@ export default tseslint.config(
   {
     files: [
       'apps/files/src/**/*.{ts,tsx}',
+      'apps/message/src/**/*.{ts,tsx}',
+      'apps/production-management/src/**/*.{ts,tsx}',
       'apps/app-factory/src/**/*.{ts,tsx}',
       'apps/dev-diagnostics/src/**/*.{ts,tsx}',
     ],

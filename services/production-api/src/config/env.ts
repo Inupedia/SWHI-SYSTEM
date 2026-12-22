@@ -1,4 +1,5 @@
 import { AppIdSchema, SafeOriginSchema } from '@swhi/system-contracts';
+import { resolveCsrfSecret } from '@swhi/service-kit';
 
 export const DEFAULT_ENTERPRISE_REQUEST_TIMEOUT_MS = 30_000;
 export const DEFAULT_ENTERPRISE_STREAM_TIMEOUT_MS = 300_000;
@@ -41,6 +42,7 @@ export interface ProductionApiConfig {
   audienceOrigin: string;
   providerToken: string;
   sessionCookieName: string;
+  csrfSecret?: string;
   trustedOrigins: string[];
   statusRevalidateMs: number;
   diagnosticsEnabled?: boolean;
@@ -231,6 +233,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
         }
       : null;
 
+  const csrfSecret = resolveCsrfSecret({
+    explicitSecret: env.SESSION_CSRF_SECRET,
+    fallbackMaterial: `${serviceSecret}:${databaseUrl}`,
+    domain: 'swhi-production-csrf-v1',
+    isProduction: isProd,
+  });
+
   return {
     nodeEnv,
     host: env.PRODUCTION_API_HOST?.trim() || '0.0.0.0',
@@ -243,6 +252,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     audienceOrigin,
     providerToken,
     sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || 'swhi_production_session',
+    csrfSecret,
     trustedOrigins,
     statusRevalidateMs: Math.max(2_000, Number(env.STATUS_REVALIDATE_MS || 15_000)),
     diagnosticsEnabled,

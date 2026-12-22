@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveCsrfSecret } from '@swhi/service-kit';
 import { z } from 'zod';
 import type { S3StorageConfig } from '../storage/s3-adapter.js';
 
@@ -56,6 +57,7 @@ export interface FileApiConfig {
   audienceOrigin: string;
   providerToken: string;
   sessionCookieName: string;
+  csrfSecret?: string;
   trustedOrigins: string[];
   managedStorageRoot: string;
   managedBackend?: 'posix' | 's3' | 'wg_oss';
@@ -157,19 +159,29 @@ export function loadFileApiConfig(): FileApiConfig {
     throw new Error(`Invalid MAX_UPLOAD_BYTES: ${maxUploadBytesRaw}`);
   }
 
+  const databaseUrl = requiredEnv('DATABASE_URL');
+  const serviceSecret = requiredEnv('SWHI_SERVICE_SECRET');
+  const csrfSecret = resolveCsrfSecret({
+    explicitSecret: process.env.SESSION_CSRF_SECRET,
+    fallbackMaterial: `${serviceSecret}:${databaseUrl}`,
+    domain: 'swhi-files-csrf-v1',
+    isProduction: nodeEnv === 'production',
+  });
+
   return {
     nodeEnv,
     host: process.env.FILE_API_HOST?.trim() || '0.0.0.0',
     port: Number(process.env.FILE_API_PORT || 3003),
-    databaseUrl: requiredEnv('DATABASE_URL'),
+    databaseUrl,
     platformApiInternalUrl: requiredEnv('PLATFORM_API_INTERNAL_URL').replace(/\/+$/, ''),
     serviceId: process.env.SWHI_SERVICE_ID?.trim() || 'files.workspace',
-    serviceSecret: requiredEnv('SWHI_SERVICE_SECRET'),
+    serviceSecret,
     nasCredentialsSecret: process.env.NAS_CREDENTIALS_SECRET?.trim() || undefined,
     appId: process.env.SWHI_APP_ID?.trim() || 'files.workspace',
     audienceOrigin,
     providerToken: requiredEnv('PROVIDER_TOKEN'),
     sessionCookieName: process.env.SESSION_COOKIE_NAME?.trim() || 'swhi_files_session',
+    csrfSecret,
     trustedOrigins,
     managedStorageRoot: path.resolve(
       process.env.FILE_MANAGED_ROOT?.trim() || path.join(dataBase, 'SWHI-Managed')

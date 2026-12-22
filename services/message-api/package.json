@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
+    "@swhi/service-kit": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
     "fastify": "^5.3.3",
     "fastify-type-provider-zod": "^6.1.0",

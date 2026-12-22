@@ -25,6 +25,14 @@ export {
   type RpcTransport,
 } from './transport/port-transport.js';
 export {
+  BusinessSessionHttpError,
+  createBusinessSessionHttpClient,
+  type BusinessSessionHttpClient,
+  type BusinessSessionHttpClientOptions,
+  type BusinessSessionHttpErrorInit,
+  type SessionWithCsrf,
+} from './transport/http-session-transport.js';
+export {
   createFilesBridgeClient,
   type FilesBridgeClient,
   type FilesDownloadInput,

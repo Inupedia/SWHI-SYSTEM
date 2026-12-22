@@ -40,7 +40,7 @@
     "dev:enterprise": "pnpm --parallel --filter @swhi/platform-api --filter @swhi/system run dev:enterprise",
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
-    "lint": "eslint . && pnpm --filter @swhi/production-management lint",
+    "lint": "eslint .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:scripts": "vitest run scripts/dev-web.test.mjs scripts/dev-web-proxy.test.mjs scripts/sync-legacy-openapi.test.mjs scripts/check-docs.test.mjs scripts/check-unused.test.mjs scripts/check-ratchet.test.mjs",

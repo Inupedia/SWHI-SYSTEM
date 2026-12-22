@@ -83,8 +83,44 @@ describe('check-ratchet', () => {
     expect(res.ok).toBe(false);
     const rules = new Set(res.violations.map((v) => v.rule));
     expect(rules.has('ratchet-largeSourceFilesOver500')).toBe(true);
+    expect(rules.has('ratchet-new-large-file')).toBe(true);
     expect(rules.has('ratchet-mega-file-growth')).toBe(true);
     expect(rules.has('ratchet-nonAdrMarkdownCount')).toBe(true);
     expect(rules.has('ratchet-gateExemptionCount')).toBe(true);
+  });
+
+  it('blocks new >500L files and >500L file growth even when total count stays flat, while allowing mega files to shrink into 501-1000L', () => {
+    const root = createFixture({
+      'README.md': '# Repo\n',
+      'apps/web/src/legacy-a.ts': makeLines(550),
+      'apps/web/src/legacy-b.ts': makeLines(600),
+      'apps/web/src/mega.ts': makeLines(1050),
+    });
+
+    const baseline = computeRatchetMetrics(root);
+    fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'scripts/ratchet-baseline.json'),
+      JSON.stringify(baseline, null, 2),
+      'utf8'
+    );
+
+    // Shrinking a mega file into 501-1000L must pass as an improvement, not a new large file
+    fs.writeFileSync(path.join(root, 'apps/web/src/mega.ts'), makeLines(920), 'utf8');
+    const shrinkRes = runRatchetCheck(root);
+    expect(shrinkRes.ok).toBe(true);
+    expect(shrinkRes.improvements).toContain('apps/web/src/mega.ts: dropped below 1000 lines');
+
+    // Delete legacy-a and add a brand-new 510L file + grow legacy-b (scalar count stays equal!)
+    fs.unlinkSync(path.join(root, 'apps/web/src/legacy-a.ts'));
+    fs.writeFileSync(path.join(root, 'apps/web/src/brand-new.ts'), makeLines(510), 'utf8');
+    fs.writeFileSync(path.join(root, 'apps/web/src/legacy-b.ts'), makeLines(620), 'utf8');
+
+    const failRes = runRatchetCheck(root);
+    expect(failRes.ok).toBe(false);
+    const rules = new Set(failRes.violations.map((v) => v.rule));
+    expect(rules.has('ratchet-largeSourceFilesOver500')).toBe(false);
+    expect(rules.has('ratchet-new-large-file')).toBe(true);
+    expect(rules.has('ratchet-large-file-growth')).toBe(true);
   });
 });

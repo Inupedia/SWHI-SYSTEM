@@ -6,16 +6,16 @@ import { productionCsrfToken, sha256Hex } from './auth/session.js';
 import type { ProductionApiConfig } from './config/env.js';
 import { reconcilePendingAttachmentLinks } from './files-bridge/commit-links.js';
 
+const ORIGIN = 'http://127.0.0.1:5177';
 const SESSION_TOKEN = 'pm-files-bridge-session-token-0123456789abcdef';
 const SESSION_HASH = sha256Hex(SESSION_TOKEN);
-const CSRF_TOKEN = productionCsrfToken(SESSION_TOKEN);
+const CSRF_TOKEN = productionCsrfToken(SESSION_TOKEN, makeConfig());
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const PLATFORM_BIZ_SESSION_ID = '22222222-2222-4222-8222-222222222222';
 const RES_ID = '33333333-3333-4333-8333-333333333333';
 const VER_ID = '44444444-4444-4444-8444-444444444444';
 const LINK_ID = '55555555-5555-4555-8555-555555555555';
 const HOLD_ID = '66666666-6666-4666-8666-666666666666';
-const ORIGIN = 'http://127.0.0.1:5177';
 
 function makeConfig(withFileApi = true): ProductionApiConfig {
   return {

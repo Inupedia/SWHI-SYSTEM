@@ -2,9 +2,14 @@ import {
   buildBusinessResourceKey,
   type BusinessResourceRef,
   type BusinessResourceSearchQuery,
+  type BusinessResourceType,
   type ResolvedBusinessResource,
 } from '@swhi/system-contracts';
-import type { CollaborationResourceProvider, ProviderContext } from '../provider-registry.js';
+import type {
+  CollaborationResourceProvider,
+  ProviderContext,
+  RemoteCollaborationService,
+} from '../provider-registry.js';
 
 interface RelationTargetRow {
   target_type: string;
@@ -20,34 +25,62 @@ function escapeLike(input: string): string {
   return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+type RemoteFetchOutcome =
+  | { status: 'unconfigured' }
+  | { status: 'ok'; items: ResolvedBusinessResource[] }
+  | { status: 'error'; error: Error };
+
+function resolveEndpoint(
+  ctx: ProviderContext,
+  providerId: string,
+  legacyService?: RemoteCollaborationService
+): RemoteCollaborationService | null {
+  const configured = ctx.remoteServices?.[providerId] ?? legacyService;
+  if (!configured?.baseUrl?.trim()) return null;
+  return {
+    baseUrl: configured.baseUrl.trim().replace(/\/+$/, ''),
+    token: configured.token?.trim() || undefined,
+    timeoutMs: configured.timeoutMs ?? 2_500,
+  };
+}
+
 async function fetchRemoteProviderItems(
-  envUrlKey: string,
-  envTokenKeys: string | readonly string[],
+  endpoint: RemoteCollaborationService | null,
   path: string,
-  payload: unknown,
-  service?: ProviderContext['fileService']
-): Promise<ResolvedBusinessResource[] | null> {
-  const baseUrl = service?.baseUrl ?? process.env[envUrlKey]?.trim().replace(/\/+$/, '');
-  if (!baseUrl) return null;
-  const keyList = Array.isArray(envTokenKeys) ? envTokenKeys : [envTokenKeys];
-  const token = service?.token ?? keyList.map((k) => process.env[k]?.trim()).find(Boolean);
+  payload: unknown
+): Promise<RemoteFetchOutcome> {
+  if (!endpoint) return { status: 'unconfigured' };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), service ? 5000 : 1500);
+  const timer = setTimeout(() => controller.abort(), endpoint.timeoutMs ?? 2_500);
   try {
-    const res = await fetch(`${baseUrl}${path}`, {
+    const res = await fetch(`${endpoint.baseUrl}${path}`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(endpoint.token ? { Authorization: `Bearer ${endpoint.token}` } : {}),
       },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return {
+        status: 'error',
+        error: new Error(`Remote collaboration provider HTTP ${res.status}`),
+      };
+    }
     const data = (await res.json()) as { items?: ResolvedBusinessResource[] };
-    return Array.isArray(data.items) ? data.items : null;
-  } catch {
-    return null;
+    if (!Array.isArray(data.items)) {
+      return {
+        status: 'error',
+        error: new Error('Remote collaboration provider returned non-array items'),
+      };
+    }
+    return { status: 'ok', items: data.items };
+  } catch (err) {
+    return {
+      status: 'error',
+      error: err instanceof Error ? err : new Error(String(err)),
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -73,7 +106,9 @@ function relationRowToResolved(
     subtitle: `${row.target_provider}${row.project_id ? ` · 项目 ${row.project_id}` : ''}`,
     status: 'available',
     icon,
-    updatedAt: (row.created_at instanceof Date ? row.created_at : new Date(row.created_at)).toISOString(),
+    updatedAt: (
+      row.created_at instanceof Date ? row.created_at : new Date(row.created_at)
+    ).toISOString(),
     actions: [{ id: 'open', label: actionLabel, kind: 'open' }],
   };
 }
@@ -162,18 +197,106 @@ async function resolveRelationsByRefs(
   return map;
 }
 
-export const projectResourceProvider: CollaborationResourceProvider = {
+export interface RemoteCollaborationProviderDescriptor {
+  id: string;
+  supportedTypes: readonly BusinessResourceType[];
+  icon: string;
+  actionLabel: string;
+  legacyFileServiceFallback?: boolean;
+  /** When true, return empty remote results immediately without local fallback. */
+  authoritativeRemoteSearch?: boolean;
+  buildSearchPayload?: (
+    ctx: ProviderContext,
+    query: BusinessResourceSearchQuery,
+    limit: number
+  ) => Record<string, unknown>;
+  fallbackSearch?: (
+    ctx: ProviderContext,
+    query: BusinessResourceSearchQuery,
+    limit: number
+  ) => Promise<ResolvedBusinessResource[]>;
+}
+
+/**
+ * Config-driven factory for domain collaboration providers.
+ * Endpoints are injected via `ctx.remoteServices[id]` (validated in `config/env.ts`)
+ * instead of reading `process.env` ad hoc, and upstream failures always report
+ * degradation so callers receive `partial: true` + `failedProviders`.
+ */
+export function createRemoteCollaborationProvider(
+  descriptor: RemoteCollaborationProviderDescriptor
+): CollaborationResourceProvider {
+  return {
+    id: descriptor.id,
+    supportedTypes: descriptor.supportedTypes,
+    async search(ctx, query, limit) {
+      const legacy = descriptor.legacyFileServiceFallback && ctx.fileService
+        ? { ...ctx.fileService, timeoutMs: 5_000 }
+        : undefined;
+      const endpoint = resolveEndpoint(ctx, descriptor.id, legacy);
+      const payload = descriptor.buildSearchPayload
+        ? descriptor.buildSearchPayload(ctx, query, limit)
+        : { actor: ctx.actor, query: query.query, projectId: query.projectId, limit };
+
+      const remote = await fetchRemoteProviderItems(
+        endpoint,
+        '/api/v1/internal/collaboration/search',
+        payload
+      );
+      if (remote.status === 'ok') {
+        if (descriptor.authoritativeRemoteSearch || remote.items.length > 0) {
+          return remote.items.slice(0, limit);
+        }
+      } else if (remote.status === 'error') {
+        ctx.reportDegraded?.(descriptor.id, 'search', remote.error);
+      }
+
+      if (descriptor.fallbackSearch) {
+        return descriptor.fallbackSearch(ctx, query, limit);
+      }
+      return searchRelationsByTypes(
+        ctx,
+        descriptor.supportedTypes,
+        query,
+        limit,
+        descriptor.icon,
+        descriptor.actionLabel
+      );
+    },
+
+    async resolve(ctx, refs) {
+      const legacy = descriptor.legacyFileServiceFallback && ctx.fileService
+        ? { ...ctx.fileService, timeoutMs: 5_000 }
+        : undefined;
+      const endpoint = resolveEndpoint(ctx, descriptor.id, legacy);
+      const remote = await fetchRemoteProviderItems(
+        endpoint,
+        '/api/v1/internal/collaboration/resolve',
+        { actor: ctx.actor, refs }
+      );
+      if (remote.status === 'ok') {
+        return new Map(remote.items.map((item) => [buildBusinessResourceKey(item.ref), item]));
+      }
+      if (remote.status === 'error') {
+        ctx.reportDegraded?.(descriptor.id, 'resolve', remote.error);
+      }
+      return resolveRelationsByRefs(ctx, refs, descriptor.icon, descriptor.actionLabel);
+    },
+  };
+}
+
+export const projectResourceProvider = createRemoteCollaborationProvider({
   id: 'production.management.projects',
   supportedTypes: ['project'],
-  async search(ctx, query, limit) {
-    const remote = await fetchRemoteProviderItems(
-      'PRODUCTION_API_INTERNAL_URL',
-      'PRODUCTION_PROVIDER_TOKEN',
-      '/api/v1/internal/collaboration/search',
-      { actor: ctx.actor, query: query.query, types: query.types ?? ['project'], limit }
-    );
-    if (remote && remote.length > 0) return remote.slice(0, limit);
-
+  icon: 'icon:folder',
+  actionLabel: '打开项目',
+  buildSearchPayload: (ctx, query, limit) => ({
+    actor: ctx.actor,
+    query: query.query,
+    types: query.types ?? ['project'],
+    limit,
+  }),
+  async fallbackSearch(ctx, query, limit) {
     const q = query.query.trim();
     const likePattern = q ? `%${escapeLike(q)}%` : '%';
     const params: unknown[] = [likePattern];
@@ -217,84 +340,20 @@ export const projectResourceProvider: CollaborationResourceProvider = {
     );
     return [...projects, ...linked].slice(0, limit);
   },
-  async resolve(ctx, refs) {
-    const remote = await fetchRemoteProviderItems(
-      'PRODUCTION_API_INTERNAL_URL',
-      'PRODUCTION_PROVIDER_TOKEN',
-      '/api/v1/internal/collaboration/resolve',
-      { actor: ctx.actor, refs }
-    );
-    if (remote) {
-      return new Map(remote.map((item) => [buildBusinessResourceKey(item.ref), item]));
-    }
-    return resolveRelationsByRefs(ctx, refs, 'icon:folder', '打开项目');
-  },
-};
+});
 
-export const fileResourceProvider: CollaborationResourceProvider = {
+export const fileResourceProvider = createRemoteCollaborationProvider({
   id: 'files.workspace.resources',
   supportedTypes: ['file', 'drawing', 'submission'],
-  async search(ctx, query, limit) {
-    const remote = await fetchRemoteProviderItems(
-      'FILE_API_INTERNAL_URL',
-      ['FILE_API_PROVIDER_TOKEN', 'FILES_PROVIDER_TOKEN'],
-      '/api/v1/internal/collaboration/search',
-      { actor: ctx.actor, query: query.query, projectId: query.projectId, limit }, ctx.fileService
-    );
-    if (remote) return remote.slice(0, limit);
-    return searchRelationsByTypes(
-      ctx,
-      ['file', 'drawing', 'submission'],
-      query,
-      limit,
-      'icon:file',
-      '预览文件'
-    );
-  },
-  async resolve(ctx, refs) {
-    const remote = await fetchRemoteProviderItems(
-      'FILE_API_INTERNAL_URL',
-      ['FILE_API_PROVIDER_TOKEN', 'FILES_PROVIDER_TOKEN'],
-      '/api/v1/internal/collaboration/resolve',
-      { actor: ctx.actor, refs }, ctx.fileService
-    );
-    if (remote) {
-      return new Map(remote.map((item) => [buildBusinessResourceKey(item.ref), item]));
-    }
-    return resolveRelationsByRefs(ctx, refs, 'icon:file', '预览文件');
-  },
-};
+  icon: 'icon:file',
+  actionLabel: '预览文件',
+  legacyFileServiceFallback: true,
+  authoritativeRemoteSearch: true,
+});
 
-export const messageResourceProvider: CollaborationResourceProvider = {
+export const messageResourceProvider = createRemoteCollaborationProvider({
   id: 'system.message.resources',
   supportedTypes: ['message', 'conversation'],
-  async search(ctx, query, limit) {
-    const remote = await fetchRemoteProviderItems(
-      'MESSAGE_API_INTERNAL_URL',
-      'MESSAGE_PROVIDER_TOKEN',
-      '/api/v1/internal/collaboration/search',
-      { actor: ctx.actor, query: query.query, projectId: query.projectId, limit }
-    );
-    if (remote && remote.length > 0) return remote.slice(0, limit);
-    return searchRelationsByTypes(
-      ctx,
-      ['message', 'conversation'],
-      query,
-      limit,
-      'icon:message',
-      '定位消息'
-    );
-  },
-  async resolve(ctx, refs) {
-    const remote = await fetchRemoteProviderItems(
-      'MESSAGE_API_INTERNAL_URL',
-      'MESSAGE_PROVIDER_TOKEN',
-      '/api/v1/internal/collaboration/resolve',
-      { actor: ctx.actor, refs }
-    );
-    if (remote) {
-      return new Map(remote.map((item) => [buildBusinessResourceKey(item.ref), item]));
-    }
-    return resolveRelationsByRefs(ctx, refs, 'icon:message', '定位消息');
-  },
-};
+  icon: 'icon:message',
+  actionLabel: '定位消息',
+});

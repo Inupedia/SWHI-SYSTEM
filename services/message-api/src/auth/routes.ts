@@ -81,7 +81,7 @@ export function registerAuthRoutes(
       return reply.code(200).send({
         authenticated: true,
         user: redeemed.user,
-        csrfToken: messageCsrfToken(rawToken),
+        csrfToken: messageCsrfToken(rawToken, config),
         expiresAt: expiresAt.toISOString(),
       });
     }

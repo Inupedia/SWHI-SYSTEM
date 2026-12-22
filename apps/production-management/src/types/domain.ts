@@ -871,7 +871,7 @@ export interface ActualHourEntry {
   createdAt: string
   updatedAt: string
 }
-export interface HourEntrySnapshot extends Omit<ActualHourEntry, 'batchId'> {}
+export type HourEntrySnapshot = Omit<ActualHourEntry, 'batchId'>
 export interface HourBatchRevision {
   revision: number
   reason: string

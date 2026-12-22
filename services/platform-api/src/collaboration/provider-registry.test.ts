@@ -157,4 +157,52 @@ describe('CollaborationProviderRegistry (R02 / C01 / C02)', () => {
       expect(sql).not.toContain('target_ref');
     }
   });
+
+  it('surfaces partial=true and failedProviders when a configured remote provider fails instead of silently swallowing errors', async () => {
+    const errors: Array<{ providerId: string; op: string }> = [];
+    const mockPool = {
+      query: vi.fn(async () => ({
+        rows: [
+          {
+            target_type: 'file',
+            target_id: 'fallback-node',
+            target_provider: 'files.workspace',
+            target_version_id: null,
+            target_label: '本地降级文件.pdf',
+            project_id: 'PROJ-01',
+            created_at: new Date('2026-12-20T10:00:00.000Z'),
+          },
+        ],
+      })),
+    } as unknown as ProviderContext['pool'];
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('service unavailable', { status: 503 }));
+    try {
+      const registry = new CollaborationProviderRegistry().register(fileResourceProvider);
+      const outcome = await registry.searchWithStatus(
+        {
+          pool: mockPool,
+          actor: dummyActor,
+          isAdmin: false,
+          remoteServices: {
+            'files.workspace.resources': {
+              baseUrl: 'http://file-api.internal:3003',
+              token: 'provider-token-0123456789abcdef',
+            },
+          },
+          onProviderError: (providerId, op) => errors.push({ providerId, op }),
+        },
+        { query: '降级', types: ['file'], limit: 10 }
+      );
+      expect(outcome.partial).toBe(true);
+      expect(outcome.failedProviders).toEqual(['files.workspace.resources']);
+      expect(errors).toEqual([{ providerId: 'files.workspace.resources', op: 'search' }]);
+      expect(outcome.items).toHaveLength(1);
+      expect(outcome.items[0]?.title).toBe('本地降级文件.pdf');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

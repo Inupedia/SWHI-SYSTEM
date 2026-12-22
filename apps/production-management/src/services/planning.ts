@@ -193,7 +193,6 @@ function validateTree(nodes: PlanNode[]) {
   for (const node of nodes) {
     const seen = new Set<string>([node.id])
     let parentId = node.parentId
-    let level = 1
     while (parentId) {
       if (seen.has(parentId)) {
         errors.push(`「${node.name}」的上级关系形成循环。`)
@@ -202,7 +201,6 @@ function validateTree(nodes: PlanNode[]) {
       seen.add(parentId)
       const parent = byId.get(parentId)
       if (!parent) break
-      level += 1
       parentId = parent.parentId
     }
   }

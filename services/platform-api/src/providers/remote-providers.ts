@@ -1,4 +1,4 @@
-import { AppIdSchema, TodoProviderDescriptorSchema } from '@swhi/system-contracts';
+import { AppIdSchema, BusinessResourceTypeSchema, TodoProviderDescriptorSchema } from '@swhi/system-contracts';
 import { z } from 'zod';
 import type { TodoAggregatorService } from '../todos/todo-routes.js';
 import type { ServerWidgetProviderRegistry } from '../widgets/widget-routes.js';
@@ -12,8 +12,14 @@ const RemoteProviderCommonSchema = z.object({
 const RemoteProviderListSchema = z.array(z.discriminatedUnion('kind', [
   RemoteProviderCommonSchema.extend({ kind: z.literal('widget') }).strict(),
   RemoteProviderCommonSchema.extend({ kind: z.literal('todo'), label: TodoProviderDescriptorSchema.shape.label }).strict(),
+  RemoteProviderCommonSchema.extend({
+    kind: z.literal('collaboration'),
+    supportedTypes: z.array(BusinessResourceTypeSchema).min(1),
+    icon: z.string().max(64).optional(),
+    actionLabel: z.string().max(64).optional(),
+  }).strict(),
 ]));
-type RemoteProvider = z.infer<typeof RemoteProviderListSchema>[number];
+export type RemoteProvider = z.infer<typeof RemoteProviderListSchema>[number];
 
 export function loadRemoteProviders(raw: string, production: boolean): RemoteProvider[] {
   let parsed: ReturnType<typeof RemoteProviderListSchema.safeParse>;
@@ -57,7 +63,7 @@ export function registerRemoteProviders(
           signal
         )
       );
-    } else {
+    } else if (entry.kind === 'todo') {
       todos.registerProvider({
         id: entry.id,
         appId: entry.appId,

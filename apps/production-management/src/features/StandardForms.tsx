@@ -48,7 +48,7 @@ import {
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useProduction } from '@/stores/production'
 import { useStandardForms } from '@/stores/standard-forms'
-import type { StandardFormDefinition } from '@/mocks/standard-forms'
+import type { StandardFormDefinition } from '@swhi/production-domain/standard-forms'
 import type { StandardFormDraft } from '@/types/domain'
 import { buildStandardFormPrintLayout } from '@/utils/standard-form-layout'
 
@@ -64,7 +64,7 @@ function useDefinitions() {
   const [definitions, setDefinitions] = useState<StandardFormDefinition[]>([])
   useEffect(() => {
     let current = true
-    void import('@/mocks/standard-forms').then(({ standardFormDefinitions }) => {
+    void import('@swhi/production-domain/standard-forms').then(({ standardFormDefinitions }) => {
       if (current) setDefinitions(standardFormDefinitions)
     })
     return () => {
@@ -1075,7 +1075,7 @@ function FormPrintPreview({
                 <br />
                 其它较大意见：{field('09')}
                 <br />
-                收件时间：________　第一次收件产品质量等级：________　签名：________　出手日期：________
+                收件时间：________ 第一次收件产品质量等级：________ 签名：________ 出手日期：________
                 <br />
                 {field('10') || '签署区待核实；请依据有效签署证据填写。'}
               </td>
@@ -1085,7 +1085,7 @@ function FormPrintPreview({
               <td colSpan={3}>
                 {field('11')}
                 <br />
-                收件时间：________　质量评定：________　签名：________　出手日期：________
+                收件时间：________ 质量评定：________ 签名：________ 出手日期：________
               </td>
             </tr>
             <tr>
@@ -1093,7 +1093,7 @@ function FormPrintPreview({
               <td colSpan={3}>
                 {field('12') || '不适用原因待质量归口确认'}
                 <br />
-                收件时间：________　质量评定：________　签名：________　出手日期：________
+                收件时间：________ 质量评定：________ 签名：________ 出手日期：________
               </td>
             </tr>
             <tr>
@@ -1101,7 +1101,7 @@ function FormPrintPreview({
               <td colSpan={3}>
                 {field('13') || '不适用原因待质量归口确认'}
                 <br />
-                签名：____________________　出手日期：________
+                签名：____________________ 出手日期：________
               </td>
             </tr>
           </tbody>

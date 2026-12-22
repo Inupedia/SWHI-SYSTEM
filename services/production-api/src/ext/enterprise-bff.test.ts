@@ -205,6 +205,7 @@ describe('ADR-023: UpstreamTokenCache & production-api enterprise env config', (
       loadConfig({
         ...baseEnv,
         NODE_ENV: 'production',
+        SESSION_CSRF_SECRET: 'production-csrf-secret-0123456789abcdef',
         ENTERPRISE_BASE_URL: 'http://enterprise.example.internal',
       })
     ).toThrow(/HTTPS required in production/);

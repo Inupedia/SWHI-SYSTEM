@@ -4,10 +4,12 @@ import type {
   ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
+import type { PlatformApiConfig } from '../config/env.js';
 import {
   CollaborationProviderRegistry,
-  type ProviderSearchOutcome,
   type ProviderContext,
+  type ProviderSearchOutcome,
+  type RemoteCollaborationService,
   type ResourceSearchActor,
 } from './provider-registry.js';
 import {
@@ -18,19 +20,22 @@ import {
   taskResourceProvider,
   userResourceProvider,
 } from './providers/core-providers.js';
-
+import { createRemoteCollaborationProvider } from './providers/domain-providers.js';
 import { departmentResourceProvider } from './providers/departments.js';
 
 export type {
   CollaborationResourceProvider,
   ProviderContext,
   ProviderSearchOutcome,
+  RemoteCollaborationService,
   ResourceSearchActor,
 } from './provider-registry.js';
 export { CollaborationProviderRegistry } from './provider-registry.js';
 
-export function createDefaultCollaborationRegistry(): CollaborationProviderRegistry {
-  return new CollaborationProviderRegistry()
+export function createDefaultCollaborationRegistry(
+  config?: Pick<PlatformApiConfig, 'remoteProviders'>
+): CollaborationProviderRegistry {
+  const registry = new CollaborationProviderRegistry()
     .register(userResourceProvider)
     .register(appResourceProvider)
     .register(taskResourceProvider)
@@ -38,6 +43,20 @@ export function createDefaultCollaborationRegistry(): CollaborationProviderRegis
     .register(projectResourceProvider)
     .register(fileResourceProvider)
     .register(messageResourceProvider);
+
+  for (const entry of config?.remoteProviders ?? []) {
+    if (entry.kind === 'collaboration') {
+      registry.register(
+        createRemoteCollaborationProvider({
+          id: entry.id,
+          supportedTypes: entry.supportedTypes,
+          icon: entry.icon ?? 'icon:link',
+          actionLabel: entry.actionLabel ?? '打开',
+        })
+      );
+    }
+  }
+  return registry;
 }
 
 export const defaultCollaborationRegistry = createDefaultCollaborationRegistry();
@@ -49,6 +68,7 @@ export async function searchUnifiedResourcesWithStatus(
   options?: {
     registry?: CollaborationProviderRegistry;
     fileService?: ProviderContext['fileService'];
+    remoteServices?: Readonly<Record<string, RemoteCollaborationService>>;
     onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
   }
 ): Promise<ProviderSearchOutcome> {
@@ -60,20 +80,10 @@ export async function searchUnifiedResourcesWithStatus(
       isAdmin: actor.roles.includes('platform_admin'),
       onProviderError: options?.onProviderError,
       fileService: options?.fileService,
+      remoteServices: options?.remoteServices,
     },
     query
   );
-}
-
-export async function searchUnifiedResources(
-  pool: Pool,
-  query: BusinessResourceSearchQuery,
-  actor: ResourceSearchActor,
-  registry: CollaborationProviderRegistry = defaultCollaborationRegistry,
-  fileService?: ProviderContext['fileService']
-): Promise<ResolvedBusinessResource[]> {
-  const outcome = await searchUnifiedResourcesWithStatus(pool, query, actor, { registry, fileService });
-  return outcome.items;
 }
 
 export async function resolveUnifiedResources(
@@ -83,6 +93,7 @@ export async function resolveUnifiedResources(
   options?: {
     registry?: CollaborationProviderRegistry;
     fileService?: ProviderContext['fileService'];
+    remoteServices?: Readonly<Record<string, RemoteCollaborationService>>;
     onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
   }
 ): Promise<ResolvedBusinessResource[]> {
@@ -94,6 +105,7 @@ export async function resolveUnifiedResources(
       isAdmin: actor.roles.includes('platform_admin'),
       onProviderError: options?.onProviderError,
       fileService: options?.fileService,
+      remoteServices: options?.remoteServices,
     },
     refs
   );

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDatabase } from '../mocks/database'
-import { standardFormDefinitions } from '../mocks/standard-forms'
+import { standardFormDefinitions } from '@swhi/production-domain/standard-forms'
 import { mockDatabase } from './production'
 import { standardFormsService } from './standard-forms'
 import { buildStandardFormPrintLayout } from '../utils/standard-form-layout'

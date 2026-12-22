@@ -78,7 +78,7 @@ function authHeaders(user: typeof GEO_USER, extra: Record<string, string> = {}) 
   return {
     origin: ORIGIN,
     cookie: `${SESSION_COOKIE_NAME}=${user.token}`,
-    'x-csrf-token': fileCsrfToken(user.token),
+    'x-csrf-token': fileCsrfToken(user.token, makeConfig('/tmp')),
     ...extra,
   };
 }

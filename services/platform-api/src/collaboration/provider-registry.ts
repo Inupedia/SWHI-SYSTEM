@@ -14,12 +14,21 @@ export interface ResourceSearchActor {
   roles: readonly string[];
 }
 
+export interface RemoteCollaborationService {
+  baseUrl: string;
+  token?: string;
+  timeoutMs?: number;
+}
+
 export interface ProviderContext {
   pool: Pool;
   fileService?: { baseUrl: string; token: string };
+  remoteServices?: Readonly<Record<string, RemoteCollaborationService>>;
   actor: ResourceSearchActor;
   isAdmin: boolean;
   onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
+  /** Called by a provider when its remote upstream fails and it falls back to local relations. */
+  reportDegraded?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
 }
 
 export interface ProviderSearchOutcome {
@@ -69,18 +78,30 @@ export class CollaborationProviderRegistry {
       !requestedTypes || p.supportedTypes.some((t) => requestedTypes.has(t))
     );
 
-    const failedProviders: string[] = [];
+    const failedSet = new Set<string>();
+    const markFailed = (providerId: string, err: unknown) => {
+      if (!failedSet.has(providerId)) {
+        failedSet.add(providerId);
+        ctx.onProviderError?.(providerId, 'search', err);
+      }
+    };
+    const searchCtx: ProviderContext = {
+      ...ctx,
+      reportDegraded: (providerId, _op, err) => {
+        markFailed(providerId, err);
+      },
+    };
     const perProviderResults = await Promise.all(
       matching.map(async (provider) => {
         try {
-          return await provider.search(ctx, query, limit);
+          return await provider.search(searchCtx, query, limit);
         } catch (err) {
-          failedProviders.push(provider.id);
-          ctx.onProviderError?.(provider.id, 'search', err);
+          markFailed(provider.id, err);
           return [] as ResolvedBusinessResource[];
         }
       })
     );
+    const failedProviders = Array.from(failedSet);
 
     const seen = new Set<string>();
     const merged: ResolvedBusinessResource[] = [];
@@ -130,10 +151,16 @@ export class CollaborationProviderRegistry {
     }
 
     const resolvedMap = new Map<string, ResolvedBusinessResource>();
+    const resolveCtx: ProviderContext = {
+      ...ctx,
+      reportDegraded: (providerId, _op, err) => {
+        ctx.onProviderError?.(providerId, 'resolve', err);
+      },
+    };
     await Promise.all(
       Array.from(byProvider.entries()).map(async ([provider, providerRefs]) => {
         try {
-          const map = await provider.resolve(ctx, providerRefs);
+          const map = await provider.resolve(resolveCtx, providerRefs);
           for (const [k, v] of map.entries()) {
             resolvedMap.set(k, v);
           }

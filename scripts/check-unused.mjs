@@ -23,6 +23,7 @@ function isTestOrConfigFile(relPosix) {
     /\.(?:test|spec)\.(?:ts|tsx|js|mjs|cjs)$/.test(relPosix) ||
     relPosix.includes('/__tests__/') ||
     relPosix.includes('/test-utils/') ||
+    relPosix.includes('/mocks/') ||
     relPosix.startsWith('tests/') ||
     /^(?:vite|vitest|playwright.*|eslint)\.config\.(?:ts|js|mjs|cjs)$/.test(base)
   );

@@ -8,7 +8,22 @@ import type { MessageApiConfig } from './config/env.js';
 const ORIGIN = 'http://127.0.0.1:5179';
 const SESSION_TOKEN = 'message-api-session-token-0123456789abcdef';
 const TOKEN_HASH = sha256Hex(SESSION_TOKEN);
-const CSRF_TOKEN = messageCsrfToken(SESSION_TOKEN);
+const TEST_CONFIG: MessageApiConfig = {
+  nodeEnv: 'test',
+  host: '127.0.0.1',
+  port: 3005,
+  databaseUrl: 'postgresql://test:test@127.0.0.1:5432/test',
+  platformApiInternalUrl: 'http://platform-api:3001',
+  serviceId: 'system.message',
+  serviceSecret: 'dev-message-service-secret',
+  providerToken: 'dev-message-service-secret',
+  appId: 'system.message',
+  audienceOrigin: ORIGIN,
+  sessionCookieName: 'swhi_message_session',
+  trustedOrigins: [ORIGIN],
+  statusRevalidateMs: 60_000,
+};
+const CSRF_TOKEN = messageCsrfToken(SESSION_TOKEN, TEST_CONFIG);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const PEER_ID = '22222222-2222-4222-8222-222222222222';
 const CONV_ID = '33333333-3333-4333-8333-333333333333';
@@ -18,20 +33,7 @@ const TASK_ID = '55555555-5555-4555-8555-555555555555';
 const FILE_ID = '66666666-6666-4666-8666-666666666666';
 
 function makeConfig(): MessageApiConfig {
-  return {
-    nodeEnv: 'test',
-    host: '127.0.0.1',
-    port: 3005,
-    databaseUrl: 'postgresql://test:test@127.0.0.1:5432/test',
-    platformApiInternalUrl: 'http://platform-api:3001',
-    serviceId: 'system.message',
-    serviceSecret: 'dev-message-service-secret',
-    appId: 'system.message',
-    audienceOrigin: ORIGIN,
-    sessionCookieName: 'swhi_message_session',
-    trustedOrigins: [ORIGIN],
-    statusRevalidateMs: 60_000,
-  };
+  return { ...TEST_CONFIG };
 }
 
 function makeMockPlatformClient(): PlatformAuthClient {

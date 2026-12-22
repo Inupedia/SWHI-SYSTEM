@@ -8,6 +8,7 @@ flowchart TB
     Web --> Shell[apps/system · System Shell :3080]
     Web --> PM[apps/production-management :3082]
     Web --> FilesApp[apps/files :3083]
+    Web --> MsgApp[apps/message :3087]
     Web --> FactoryApp[apps/app-factory :3085]
     Web --> DiagApp[apps/dev-diagnostics :3086]
 
@@ -18,7 +19,7 @@ flowchart TB
     Host --> Contracts[packages/system-contracts · Zod Schemas]
     Shell --> Runtime[packages/system-runtime · Web Adapter]
 
-    PM & FilesApp & FactoryApp & DiagApp --> SDK[packages/system-sdk + system-theme-adapters]
+    PM & FilesApp & MsgApp & FactoryApp & DiagApp --> SDK[packages/system-sdk + system-theme-adapters]
     SDK --> Contracts
     SDK -. "MessageChannel / MessagePort" .-> Host
 
@@ -26,11 +27,13 @@ flowchart TB
     PM --> ProdAPI[services/production-api :3002]
     FilesApp --> FileAPI[services/file-api :3003]
     FileAPI --> Preview[services/file-preview · 无网 Office 预览沙箱]
+    MsgApp --> MessageAPI[services/message-api :3005]
     FactoryApp --> FactoryAPI[services/app-factory :3004]
     FactoryAPI --> Runner[services/app-factory/runner · 隔离 Node 24]
     FactoryAPI --> Gateway[services/app-factory/gateway · 只读制品网关]
 
-    PlatformAPI & ProdAPI & FileAPI & FactoryAPI --> DB[(PostgreSQL 16 · 分库隔离)]
+    PlatformAPI & ProdAPI & FileAPI & MessageAPI & FactoryAPI --> ServiceKit[packages/service-kit · 会话/CSRF/PG 基础设施]
+    PlatformAPI & ProdAPI & FileAPI & MessageAPI & FactoryAPI --> DB[(PostgreSQL 16 · 分库隔离)]
     ProdAPI -. "ADR-023 白名单 BFF" .-> Enterprise[企业上游系统]
     FileAPI --> Storage[POSIX / S3 托管 + 企业 NAS/SMB/WebDAV]
 ```

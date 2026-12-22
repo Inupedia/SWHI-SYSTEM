@@ -1,17 +1,24 @@
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from 'vite'
+import { createProdMockGuardPlugin } from '../../scripts/lib/vite-prod-guard.mjs'
 
 const apiTarget =
   process.env.API_PROXY_TARGET ?? process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:3002'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: '/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), createProdMockGuardPlugin()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@pm-preview-db': fileURLToPath(
+        new URL(
+          mode === 'production' ? './src/services/empty-database.ts' : './src/mocks/database.ts',
+          import.meta.url,
+        ),
+      ),
     },
   },
   server: {
@@ -31,7 +38,4 @@ export default defineConfig({
       },
     },
   },
-  test: {
-    exclude: ['**/node_modules/**', '**/dist/**', '**/dist-server/**', '**/.git/**'],
-  },
-})
+}))

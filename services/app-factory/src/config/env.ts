@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveCsrfSecret } from '@swhi/service-kit';
 import { z } from 'zod';
 import { parseAllowedModelOrigins } from '../models/url-policy.js';
 
@@ -151,13 +152,12 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
     audienceOrigin,
     sessionCookieName: parsed.SESSION_COOKIE_NAME,
     trustedOrigins,
-    csrfSecret:
-      parsed.SESSION_CSRF_SECRET ??
-      (isProd
-        ? (() => {
-            throw new Error('SESSION_CSRF_SECRET is required in production');
-          })()
-        : 'factory-development-csrf-secret-0123456789'),
+    csrfSecret: resolveCsrfSecret({
+      explicitSecret: parsed.SESSION_CSRF_SECRET,
+      fallbackMaterial: `${parsed.SWHI_SERVICE_SECRET}:${parsed.DATABASE_URL}`,
+      domain: 'swhi-app-factory-csrf-v1',
+      isProduction: isProd,
+    }),
     enabled: parsed.FACTORY_ENABLED === 'true',
     publicOrigin: normalizeOrigin(parsed.FACTORY_PUBLIC_ORIGIN),
     publicHost: parsed.FACTORY_PUBLIC_HOST,

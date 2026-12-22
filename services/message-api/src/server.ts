@@ -1,10 +1,13 @@
-import { Pool } from 'pg';
+import { createPgPool } from '@swhi/service-kit';
 import { buildApp } from './app.js';
 import { loadMessageApiConfig } from './config/env.js';
 
 async function main() {
   const config = loadMessageApiConfig();
-  const pool = new Pool({ connectionString: config.databaseUrl });
+  const pool = createPgPool(config.databaseUrl, {
+    max: 15,
+    applicationName: '@swhi/message-api',
+  });
   const app = await buildApp({ pool, config });
 
   const shutdown = async () => {

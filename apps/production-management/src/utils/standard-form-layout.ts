@@ -1,4 +1,7 @@
-import type { StandardFormDefinition, StandardFormFieldDefinition } from '../mocks/standard-forms'
+import type {
+  StandardFormDefinition,
+  StandardFormFieldDefinition,
+} from '@swhi/production-domain/standard-forms'
 
 export interface StandardFormPrintEntry {
   id: string
@@ -169,7 +172,7 @@ export function buildStandardFormPrintLayout(
     const rowKey = `${anchor.tableIndex}:${anchor.rowIndex}`
     const row = tables[anchor.tableIndex]?.rows[anchor.rowIndex] ?? []
     const nextEmptyColumn = row.findIndex((cell, index) => index > anchor.cellIndex && !cell.source.trim() && !occupiedTargets.has(`${anchor.tableIndex}:${anchor.rowIndex}:${index}`))
-    let target = { ...anchor }
+    const target = { ...anchor }
     let showLabel = true
     if (nextEmptyColumn >= 0) {
       target.cellIndex = nextEmptyColumn

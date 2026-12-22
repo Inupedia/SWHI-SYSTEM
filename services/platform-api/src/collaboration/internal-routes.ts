@@ -11,7 +11,11 @@ import { z } from 'zod';
 import { authenticateService } from '../auth/service-credentials.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
-import { resolveUnifiedResources, searchUnifiedResources } from './resource-aggregator.js';
+import {
+  createDefaultCollaborationRegistry,
+  resolveUnifiedResources,
+  searchUnifiedResourcesWithStatus,
+} from './resource-aggregator.js';
 import { createCollaborationTaskIdempotent } from './task-routes.js';
 
 const InternalActorSchema = z.object({
@@ -27,6 +31,8 @@ export function registerInternalCollaborationRoutes(
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const fileService = getFileApiConfig(config) ?? undefined;
+  const remoteServices = config.collaborationServices;
+  const registry = createDefaultCollaborationRegistry(config);
   const authRealm = config.enterprise?.realm ?? 'local';
 
   typedApp.post(
@@ -45,13 +51,34 @@ export function registerInternalCollaborationRoutes(
       if (!svc) {
         return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
       }
-      const items = await searchUnifiedResources(pool, request.body.query, {
-        userId: request.body.actor.userId,
-        login: request.body.actor.login,
-        authRealm,
-        roles: request.body.actor.roles,
-      }, undefined, fileService);
-      return reply.code(200).send({ items, total: items.length });
+      const outcome = await searchUnifiedResourcesWithStatus(
+        pool,
+        request.body.query,
+        {
+          userId: request.body.actor.userId,
+          login: request.body.actor.login,
+          authRealm,
+          roles: request.body.actor.roles,
+        },
+        {
+          registry,
+          fileService,
+          remoteServices,
+          onProviderError: (providerId, op, err) => {
+            request.log.warn(
+              { providerId, op, err },
+              'Internal collaboration resource provider failed'
+            );
+          },
+        }
+      );
+      return reply.code(200).send({
+        items: outcome.items,
+        total: outcome.items.length,
+        ...(outcome.partial
+          ? { partial: true, failedProviders: outcome.failedProviders }
+          : {}),
+      });
     }
   );
 
@@ -71,12 +98,27 @@ export function registerInternalCollaborationRoutes(
       if (!svc) {
         return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
       }
-      const items = await resolveUnifiedResources(pool, request.body.refs, {
-        userId: request.body.actor.userId,
-        login: request.body.actor.login,
-        authRealm,
-        roles: request.body.actor.roles,
-      }, { fileService });
+      const items = await resolveUnifiedResources(
+        pool,
+        request.body.refs,
+        {
+          userId: request.body.actor.userId,
+          login: request.body.actor.login,
+          authRealm,
+          roles: request.body.actor.roles,
+        },
+        {
+          registry,
+          fileService,
+          remoteServices,
+          onProviderError: (providerId, op, err) => {
+            request.log.warn(
+              { providerId, op, err },
+              'Internal collaboration resource resolve failed'
+            );
+          },
+        }
+      );
       return reply.code(200).send({ items });
     }
   );

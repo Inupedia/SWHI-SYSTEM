@@ -1,4 +1,4 @@
-import { createDatabase } from '../mocks/database'
+import { createDatabase } from '@pm-preview-db'
 import { CURRENT_PERSON, type Database, type PageResult, type ProjectQuery, type Scenario } from '../types/domain'
 export type ServiceErrorCode =
   'FORBIDDEN' | 'NOT_FOUND' | 'SERVICE_ERROR' | 'VALIDATION' | 'CONFLICT'
@@ -14,9 +14,15 @@ export interface ProductionService {
   queryProjects(query: ProjectQuery, scenario: Scenario, actorId?: string): Promise<PageResult>
   exportProjects(query: ProjectQuery, scenario: Scenario, actorId?: string): Promise<Database['projects']>
 }
-// Existing domain services read this shared snapshot. Only standalone previews use the fixture.
+// Production builds resolve `@pm-preview-db` to `createEmptyDatabase()` (zero demo fixtures).
+// Only local dev/test previews populate standalone fixture records.
 export let mockDatabase = createDatabase()
 let enterpriseActor: string | undefined
+
+/** Read-only accessor for the active read-model snapshot (UI hint only; backend enforces authz). */
+export function getProductionSnapshot(): Readonly<Database> {
+  return mockDatabase
+}
 
 export function installEnterpriseSnapshot(data: Database, actorId: string) {
   enterpriseActor = actorId

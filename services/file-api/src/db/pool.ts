@@ -1,10 +1,11 @@
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
+import { createPgPool } from '@swhi/service-kit';
 
 export function createPool(databaseUrl: string): Pool {
-  return new Pool({
-    connectionString: databaseUrl,
+  return createPgPool(databaseUrl, {
     max: 15,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    applicationName: '@swhi/file-api',
   });
 }

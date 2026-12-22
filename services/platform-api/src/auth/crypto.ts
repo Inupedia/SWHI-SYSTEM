@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
+import {
+  generateOpaqueToken,
+  sha256Hex,
+  timingSafeEqualString,
+} from '@swhi/service-kit';
+
+export { generateOpaqueToken, sha256Hex };
 
 // OWASP minimum Argon2id recommendation (plan.md §9.4)
 const ARGON2_OPTIONS: argon2.Options = {
@@ -31,19 +38,8 @@ export async function verifyDummyPassword(password: string): Promise<void> {
   await verifyPassword(dummyHash, password);
 }
 
-export function generateOpaqueToken(bytes = 32): string {
-  return crypto.randomBytes(bytes).toString('base64url');
-}
-
-export function sha256Hex(input: string): string {
-  return crypto.createHash('sha256').update(input, 'utf8').digest('hex');
-}
-
 export function timingSafeEqualHex(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+  return timingSafeEqualString(a, b);
 }
 
 const UPSTREAM_TOKEN_ENVELOPE_VERSION = 'v1';

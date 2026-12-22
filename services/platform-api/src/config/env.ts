@@ -31,8 +31,17 @@ const EnvSchema = z.object({
   PRODUCTION_API_INTERNAL_URL: z.string().max(512).optional(),
   PRODUCTION_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
   FILE_API_INTERNAL_URL: z.string().max(512).optional(),
+  FILE_API_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
   FILES_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
+  MESSAGE_API_INTERNAL_URL: z.string().max(512).optional(),
+  MESSAGE_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
 });
+
+export interface CollaborationRemoteServiceConfig {
+  baseUrl: string;
+  token?: string;
+  timeoutMs?: number;
+}
 
 export interface PlatformApiConfig {
   enterprise?: ReturnType<typeof loadEnterpriseConfig>;
@@ -71,6 +80,8 @@ export interface PlatformApiConfig {
   fileApiInternalUrl?: string | null;
   /** Bearer provider token sent to `file-api` internal storage overview route. */
   fileApiProviderToken?: string | null;
+  /** Validated remote endpoints for collaboration resource providers (replaces ad-hoc process.env reads). */
+  collaborationServices?: Record<string, CollaborationRemoteServiceConfig>;
 }
 
 function parseInternalUrl(raw: string | undefined, envName: string): string | null {
@@ -174,7 +185,46 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     parseInternalUrl(parsed.FILE_API_INTERNAL_URL, 'FILE_API_INTERNAL_URL') ??
     (filesProvider ? new URL(filesProvider.endpoint).origin : null);
   const fileApiProviderToken =
-    parsed.FILES_PROVIDER_TOKEN ?? filesProvider?.token ?? null;
+    parsed.FILE_API_PROVIDER_TOKEN ?? parsed.FILES_PROVIDER_TOKEN ?? filesProvider?.token ?? null;
+
+  const messageProvider = remoteProviders.find((entry) => entry.appId === 'system.message');
+  const messageApiInternalUrl =
+    parseInternalUrl(parsed.MESSAGE_API_INTERNAL_URL, 'MESSAGE_API_INTERNAL_URL') ??
+    (messageProvider ? new URL(messageProvider.endpoint).origin : null);
+  const messageApiProviderToken =
+    parsed.MESSAGE_PROVIDER_TOKEN ?? messageProvider?.token ?? null;
+
+  const collaborationServices: Record<string, CollaborationRemoteServiceConfig> = {};
+  if (productionDiagnosticsUrl) {
+    collaborationServices['production.management.projects'] = {
+      baseUrl: productionDiagnosticsUrl,
+      ...(productionDiagnosticsToken ? { token: productionDiagnosticsToken } : {}),
+      timeoutMs: 2_500,
+    };
+  }
+  if (fileApiInternalUrl) {
+    collaborationServices['files.workspace.resources'] = {
+      baseUrl: fileApiInternalUrl,
+      ...(fileApiProviderToken ? { token: fileApiProviderToken } : {}),
+      timeoutMs: 5_000,
+    };
+  }
+  if (messageApiInternalUrl) {
+    collaborationServices['system.message.resources'] = {
+      baseUrl: messageApiInternalUrl,
+      ...(messageApiProviderToken ? { token: messageApiProviderToken } : {}),
+      timeoutMs: 2_500,
+    };
+  }
+  for (const entry of remoteProviders) {
+    if (entry.kind === 'collaboration') {
+      collaborationServices[entry.id] = {
+        baseUrl: entry.endpoint.replace(/\/+$/, ''),
+        token: entry.token,
+        timeoutMs: 3_000,
+      };
+    }
+  }
 
   return {
     enterprise: loadEnterpriseConfig(env, isProd),
@@ -208,5 +258,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     productionDiagnosticsToken,
     fileApiInternalUrl,
     fileApiProviderToken,
+    collaborationServices,
   };
 }

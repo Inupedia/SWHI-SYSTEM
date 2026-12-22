@@ -1,249 +1,58 @@
 import {
-  BootInfoSchema,
-  FilesIntentCancelPayloadSchema,
-  FilesIntentResolvePayloadSchema,
-  FilesOpenPayloadSchema,
-  FilesPickInputSchema,
-  FilesPreviewPayloadSchema,
-  FilesRevealPayloadSchema,
   RPC_DEFAULT_TIMEOUT_MS,
-  RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
   RPC_VERSION,
-  RpcHandshakeAckSchema,
   RpcPongMessageSchema,
-  RpcRequestEnvelopeSchema,
-  SafeRelativeRouteSchema,
-  SdkNotificationPayloadSchema,
-  SetDirtyPayloadSchema,
-  SetSpotlightCommandsPayloadSchema,
-  SetTitlePayloadSchema,
-  SpotlightCommandResultPayloadSchema,
-  SpotlightExecuteCommandEventSchema,
-  WorkspaceContextRefSchema,
   type AppCapability,
-  type BootInfo,
-  type FilesIntentCancelPayload,
-  type FilesIntentResolvePayload,
-  type FilesOpenPayload,
-  type FilesPickInput,
-  type FilesPickResult,
-  type FilesPreviewPayload,
-  type FilesRevealPayload,
-  type GrantedApp,
-  type NavigationOpenAppPayload,
   type RpcErrorCode,
   type RpcEventName,
-  type RpcMethod,
-  type SdkLaunchTicket,
-  type SdkThemeState,
-  type SdkUserSummary,
   type SpotlightCommandResultPayload,
   type SpotlightExecuteCommandEvent,
-  type SpotlightExecutionErrorCode,
-  type SpotlightRegisteredCommandItem,
-  type WorkspaceContextRef,
 } from '@swhi/system-contracts';
-import { FILES_WORKSPACE_APP_ID, FilesIntentError } from './files-intent-router';
+import { FILES_WORKSPACE_APP_ID } from './files-intent-router';
 import {
-  dispatchFactoryOpenPreview,
-  dispatchFactoryRefreshCatalog,
-  dispatchNavigationOpenApp,
-} from './host-rpc-navigation';
+  closeChannelPort,
+  consumeRpcRateWindow,
+  generateNonce,
+  resolveOutboundEventDecision,
+  validateHandshakeAckFrame,
+  validateRpcRequestFrame,
+} from './host-rpc-frame';
+import { LivenessProbeController, type LivenessProbeHostAdapter } from './host-rpc-liveness';
+import {
+  defaultHostRpcRegistry,
+  type HostRpcDispatchContext,
+  type HostRpcMethodRegistry,
+} from './host-rpc-registry';
+import { SpotlightInvocationTracker } from './host-rpc-spotlight';
+import type {
+  HostBridgeConnectionState,
+  HostRpcBridgeOptions,
+  InvokeSpotlightCommandOptions,
+} from './host-rpc-types';
 
-const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
-  'window.setTitle': 'window:title',
-  'window.requestClose': 'window:control',
-  'window.minimize': 'window:control',
-  'window.focus': 'window:control',
-  'window.setDirty': 'window:control',
-  'theme.get': 'theme:read',
-  'notification.create': 'notification:create',
-  'context.publish': 'context:write',
-  'session.getUserSummary': 'session:summary',
-  'session.getLaunchTicket': 'session:summary',
-  'session.getPermissions': 'session:summary',
-  'spotlight.setCommands': 'navigation:receive',
-  'spotlight.commandResult': 'navigation:receive',
-  'navigation.openApp': 'navigation:open-app',
-  'files.pick': 'files:pick',
-  'files.open': 'files:open',
-  'files.preview': 'files:preview',
-  'files.reveal': 'files:reveal',
-};
-
-export interface HostBridgeHandlers {
-  getTheme(): SdkThemeState;
-  getUserSummary(): SdkUserSummary | null;
-  getLaunchTicket?(): Promise<SdkLaunchTicket>;
-  getCurrentRoute(): string;
-  onReady(): void;
-  onHandshakeFailed(code: RpcErrorCode, message: string): void;
-  onSetTitle(title: string): void;
-  onRequestClose(): void;
-  onMinimize(): void;
-  onFocus(): void;
-  onSetDirty(dirty: boolean): void;
-  onCreateNotification(input: {
-    title: string;
-    body: string;
-    route?: string;
-  }): Promise<{ id: string }>;
-  onPublishContext(context: WorkspaceContextRef): void;
-  onSetSpotlightCommands?(commands: SpotlightRegisteredCommandItem[]): void;
-  onOpenSpotlight?(): void;
-  onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
-  /** Called whenever the explicit bridge connection lifecycle state changes. */
-  onConnectionStateChange?(state: HostBridgeConnectionState): void;
-  /** Called when a liveness probe (initial or secondary confirmation) proves the document is alive. */
-  onLivenessRecovered?(): void;
-  /** Called when liveness confirmation fails or a second load confirms the bridge disconnected. */
-  onConfirmedDisconnected?(): void;
-  /** Reserved for `factory.workspace`; re-gated in the dispatcher below. */
-  onFactoryRefreshCatalog?(): Promise<void>;
-  onFactoryOpenPreview?(input: { previewId: string }): Promise<void>;
-  /** Cross-app file intent actions routed via Host `FilesIntentRouter` to `files.workspace`. */
-  onFilesPick?(input: FilesPickInput): Promise<FilesPickResult>;
-  onFilesOpen?(input: FilesOpenPayload): Promise<void> | void;
-  onFilesPreview?(input: FilesPreviewPayload): Promise<void> | void;
-  onFilesReveal?(input: FilesRevealPayload): Promise<void> | void;
-  /** Reserved exclusively for `files.workspace`; re-gated in the dispatcher below. */
-  onFilesIntentResolve?(input: FilesIntentResolvePayload): Promise<void> | void;
-  onFilesIntentCancel?(input: FilesIntentCancelPayload): Promise<void> | void;
-}
+export {
+  DEFAULT_CONFIRM_PROBE_TIMEOUT_MS,
+  DEFAULT_INITIAL_PROBE_TIMEOUT_MS,
+  resolveHandshakeReadyAction,
+  resolveIframeLoadTransition,
+  type HandshakeReadyAction,
+  type HostBridgeConnectionState,
+  type HostBridgeHandlers,
+  type HostRpcBridgeOptions,
+  type IframeLoadTransition,
+  type InvokeSpotlightCommandOptions,
+} from './host-rpc-types';
 
 const FACTORY_WORKSPACE_APP_ID = 'factory.workspace';
 
-export type HostBridgeConnectionState =
-  | 'STARTING'
-  | 'READY'
-  | 'PROBING'
-  | 'UNRESPONSIVE'
-  | 'UNVERIFIED'
-  | 'DISCONNECTED'
-  | 'DISPOSED';
-
-export const DEFAULT_INITIAL_PROBE_TIMEOUT_MS = 400;
-export const DEFAULT_CONFIRM_PROBE_TIMEOUT_MS = 900;
-
-export interface HostRpcBridgeOptions {
-  grantedApp: GrantedApp;
-  instanceId: string;
-  windowId: string;
-  generation?: number;
-  sessionEpoch?: number;
-  /** Initial lifecycle state: `'STARTING'` for cold start / fresh handshake, `'DISCONNECTED'` after confirmed lost document. */
-  initialState?: 'STARTING' | 'DISCONNECTED';
-  handlers: HostBridgeHandlers;
-  handshakeTimeoutMs?: number;
-  maxRequestsPer10s?: number;
-}
-
 let bridgeTokenSeq = 0;
 
-function generateNonce(): string {
-  const bytes = new Uint8Array(24);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-export interface InvokeSpotlightCommandOptions {
-  timeoutMs?: number;
-  signal?: AbortSignal;
-}
-
-export type IframeLoadTransition =
-  | 'mark_disconnected'
-  | 'probe_liveness'
-  | 'mark_unverified'
-  | 'arm_timeout';
-
-/**
- * Pure transition rule for `iframe.onLoad` against the active bridge generation:
- * - Already saw this bridge's document `load`, or bridge is in `DISPOSED` / `DISCONNECTED` /
- *   `PROBING` / `UNRESPONSIVE` / `UNVERIFIED` -> `'mark_disconnected'` immediately.
- * - First `onLoad` while `STARTING` (Order A: load before handshake completes) -> `'arm_timeout'`.
- * - First `onLoad` while `READY` with an SDK supporting liveness ping -> `'probe_liveness'`
- *   (two-phase bounded probe: `PROBING` ~400ms -> `UNRESPONSIVE` + secondary ~900ms -> `DISCONNECTED`).
- * - First `onLoad` while `READY` with a legacy SDK (no liveness ping) -> `'mark_unverified'`
- *   (keeps port & dynamic commands alive while avoiding silent false-success navigation).
- */
-export function resolveIframeLoadTransition(input: {
-  loadSeenForCurrentBridge: boolean;
-  connectionState: HostBridgeConnectionState;
-  supportsLivenessPing?: boolean;
-}): IframeLoadTransition {
-  if (
-    input.loadSeenForCurrentBridge ||
-    input.connectionState === 'DISPOSED' ||
-    input.connectionState === 'DISCONNECTED' ||
-    input.connectionState === 'PROBING' ||
-    input.connectionState === 'UNRESPONSIVE' ||
-    input.connectionState === 'UNVERIFIED'
-  ) {
-    return 'mark_disconnected';
-  }
-  if (input.connectionState === 'STARTING') {
-    return 'arm_timeout';
-  }
-  return input.supportsLivenessPing ? 'probe_liveness' : 'mark_unverified';
-}
-
-export type HandshakeReadyAction = 'ignore_duplicate' | 'use_current' | 'rotate_bridge';
-
-/**
- * Pure decision rule when `handshake:ready` arrives from an iframe window:
- * - Disposed, disconnected, or already-handshaked bridge -> `'rotate_bridge'` (document reloaded / recovered).
- * - In-flight bridge (init sent, ACK pending): ignore ONLY when both the current in-flight
- *   bridge and the incoming `handshake:ready` carry the exact same non-empty `clientConnectionId`;
- *   otherwise treat as a new document/connection and `'rotate_bridge'` so Doc 2 is never dropped.
- * - Fresh `STARTING` bridge (init not yet sent) -> `'use_current'`.
- */
-export function resolveHandshakeReadyAction(input: {
-  bridgeDisposed: boolean;
-  handshakeComplete: boolean;
-  handshakeInitiated: boolean;
-  connectionState?: HostBridgeConnectionState;
-  currentConnectionId?: string;
-  incomingConnectionId?: string;
-}): HandshakeReadyAction {
-  if (
-    input.bridgeDisposed ||
-    input.handshakeComplete ||
-    input.connectionState === 'DISCONNECTED' ||
-    input.connectionState === 'DISPOSED'
-  ) {
-    return 'rotate_bridge';
-  }
-  if (input.handshakeInitiated) {
-    if (
-      input.currentConnectionId &&
-      input.incomingConnectionId &&
-      input.currentConnectionId === input.incomingConnectionId
-    ) {
-      return 'ignore_duplicate';
-    }
-    return 'rotate_bridge';
-  }
-  return 'use_current';
-}
-
-function estimateBytes(value: unknown): number {
-  try {
-    return new TextEncoder().encode(JSON.stringify(value)).length;
-  } catch {
-    return Infinity;
-  }
-}
-
-/**
- * Security-enforcing Host RPC bridge for one mounted iframe window instance (ADR-004, ADR-006).
- *  - Per-mount CSPRNG nonce + dedicated MessageChannel
- *  - Exact targetOrigin postMessage (never '*')
- *  - Single handshake per mount; rejects wrong nonce/version/duplicate handshakes
- *  - Capability intersection enforcement + 64 KiB cap + rate limiting
- *  - Permanent port revocation upon close, navigation reset, or logout
- */
+  /**
+   * Security-enforcing Host RPC transport (ADR-004, ADR-006): nonce + MessageChannel,
+   * exact targetOrigin, single handshake, capability intersection, 64 KiB cap & rate limit.
+   * Domain handlers live in `HostRpcMethodRegistry`.
+   */
 export class HostRpcBridge {
   readonly nonce: string;
   /** Globally unique, non-reusable connection identity for this bridge mount/document generation. */
@@ -253,29 +62,19 @@ export class HostRpcBridge {
   readonly sessionEpoch: number;
 
   private readonly opts: HostRpcBridgeOptions;
+  private readonly registry: HostRpcMethodRegistry;
   private readonly grantedCaps: Set<AppCapability>;
   private readonly maxReqPer10s: number;
   private readonly requestTimestamps: number[] = [];
   private readonly queuedRoutes: string[] = [];
-  private readonly pendingSpotlightInvocations = new Map<
-    string,
-    {
-      resolve: (result: SpotlightCommandResultPayload) => void;
-      timer: ReturnType<typeof setTimeout>;
-      cleanupAbort?: () => void;
-    }
-  >();
-  private readonly pendingLivenessProbeIds = new Set<string>();
+  private readonly spotlightTracker = new SpotlightInvocationTracker();
+  private readonly livenessController = new LivenessProbeController();
+  private readonly livenessHostAdapter: LivenessProbeHostAdapter;
 
   private channel: MessageChannel | null = null;
   private connectionState: HostBridgeConnectionState;
   private clientConnectionId: string | undefined;
   private livenessPingSupported = false;
-  private activeInitialProbePromise: Promise<HostBridgeConnectionState> | null = null;
-  private resolveInitialProbe: ((state: HostBridgeConnectionState) => void) | null = null;
-  private initialProbeTimer: ReturnType<typeof setTimeout> | null = null;
-  private confirmProbeTimer: ReturnType<typeof setTimeout> | null = null;
-  private probeSeq = 0;
   private handshakeInitiated = false;
   private handshakeCompleted = false;
   private readyReceived = false;
@@ -283,8 +82,12 @@ export class HostRpcBridge {
   private disposed = false;
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(options: HostRpcBridgeOptions) {
+  constructor(
+    options: HostRpcBridgeOptions,
+    registry: HostRpcMethodRegistry = defaultHostRpcRegistry
+  ) {
     this.opts = options;
+    this.registry = registry;
     this.nonce = generateNonce();
     bridgeTokenSeq += 1;
     this.bridgeToken = `bridge-${bridgeTokenSeq}-${this.nonce.slice(0, 8)}`;
@@ -294,6 +97,24 @@ export class HostRpcBridge {
     this.connectionState = options.initialState ?? 'STARTING';
     this.grantedCaps = new Set(options.grantedApp.grantedCapabilities);
     this.maxReqPer10s = options.maxRequestsPer10s ?? 30;
+    this.livenessHostAdapter = {
+      generation: this.generation,
+      isDisposed: () => this.disposed,
+      isHandshakeCompleted: () => this.handshakeCompleted && Boolean(this.channel),
+      getConnectionState: () => this.connectionState,
+      setConnectionState: (next) => this.setConnectionState(next),
+      postPingMessage: (msg) => {
+        if (this.disposed || !this.channel) return false;
+        try {
+          this.channel.port1.postMessage(msg);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      markDisconnected: () => this.markDisconnected(),
+      onLivenessRecovered: () => this.opts.handlers.onLivenessRecovered?.(),
+    };
   }
 
   private setConnectionState(next: HostBridgeConnectionState): void {
@@ -302,36 +123,29 @@ export class HostRpcBridge {
     this.opts.handlers.onConnectionStateChange?.(next);
   }
 
-  getConnectionState(): HostBridgeConnectionState {
-    return this.connectionState;
-  }
+  getConnectionState(): HostBridgeConnectionState { return this.connectionState; }
+  isFrozen(): boolean { return this.frozen; }
+  hasInitiatedHandshake(): boolean { return this.handshakeInitiated; }
+  getClientConnectionId(): string | undefined { return this.clientConnectionId; }
+  supportsLivenessPing(): boolean { return this.livenessPingSupported; }
+  isProbingLiveness(): boolean { return this.connectionState === 'PROBING'; }
+  isHandshakeComplete(): boolean { return this.handshakeCompleted && !this.disposed; }
+  isDisposed(): boolean { return this.disposed; }
 
   /**
    * Freezes/unfreezes the bridge when the desktop session is locked/unlocked (P0-04).
-   * While frozen, incoming RPC requests immediately return UNAUTHORIZED without invoking
-   * handlers, and outgoing host events are suppressed.
-   * Note: settling pending Spotlight invocations only stops Host waiting; Host never assumes
-   * an already-delivered message was rolled back inside the App.
    */
   setFrozen(frozen: boolean): void {
     if (this.disposed) return;
     this.frozen = frozen;
     if (frozen) {
-      this.settlePendingSpotlightInvocations(
+      this.spotlightTracker.settleAll(
         'SESSION_LOCKED',
         '会话已锁屏，命令等待已中止（如应用已收到请求，请以应用内待确认状态为准）'
       );
     }
   }
 
-  isFrozen(): boolean {
-    return this.frozen;
-  }
-
-  /**
-   * Factory host actions are not capability-mapped: only the first-party
-   * `factory.workspace` app may invoke them, and never while locked/disposed.
-   */
   private canInvokeFactoryHandler(): boolean {
     return (
       !this.disposed &&
@@ -340,10 +154,6 @@ export class HostRpcBridge {
     );
   }
 
-  /**
-   * Files intent settlement/cancellation is exclusively reserved for the first-party
-   * `files.workspace` broker app, and never while locked/disposed.
-   */
   private canInvokeFilesBrokerHandler(): boolean {
     return (
       !this.disposed &&
@@ -352,10 +162,6 @@ export class HostRpcBridge {
     );
   }
 
-  /**
-   * Starts the handshake timeout timer immediately upon iframe mount so apps that
-   * never load or never signal handshake:ready still fail cleanly (T19).
-   */
   armHandshakeTimeout(): void {
     if (this.disposed || this.handshakeCompleted || this.handshakeTimer !== null) return;
     const timeoutMs = this.opts.handshakeTimeoutMs ?? RPC_DEFAULT_TIMEOUT_MS;
@@ -370,200 +176,37 @@ export class HostRpcBridge {
     }, timeoutMs);
   }
 
-  hasInitiatedHandshake(): boolean {
-    return this.handshakeInitiated;
-  }
-
-  getClientConnectionId(): string | undefined {
-    return this.clientConnectionId;
-  }
-
-  supportsLivenessPing(): boolean {
-    return this.livenessPingSupported;
-  }
-
-  isProbingLiveness(): boolean {
-    return this.connectionState === 'PROBING';
-  }
-
-  private clearProbeTimersAndState(): void {
-    if (this.initialProbeTimer !== null) {
-      clearTimeout(this.initialProbeTimer);
-      this.initialProbeTimer = null;
-    }
-    if (this.confirmProbeTimer !== null) {
-      clearTimeout(this.confirmProbeTimer);
-      this.confirmProbeTimer = null;
-    }
-    this.pendingLivenessProbeIds.clear();
-  }
-
-  private settleInitialProbeWaiters(state: HostBridgeConnectionState): void {
-    const resolve = this.resolveInitialProbe;
-    this.resolveInitialProbe = null;
-    this.activeInitialProbePromise = null;
-    resolve?.(state);
-  }
-
-  private sendLivenessPing(): string | null {
-    if (this.disposed || !this.channel) return null;
-    this.probeSeq += 1;
-    const probeId = `probe-${this.generation}-${this.probeSeq}`;
-    this.pendingLivenessProbeIds.add(probeId);
-    try {
-      this.channel.port1.postMessage({
-        protocol: RPC_PROTOCOL,
-        version: RPC_VERSION,
-        kind: 'ping',
-        probeId,
-      });
-      return probeId;
-    } catch {
-      this.pendingLivenessProbeIds.delete(probeId);
-      return null;
-    }
-  }
-
-  /**
-   * Starts a two-phase bounded transport-level liveness probe after an unknown first `load`:
-   * - Phase 1 (`PROBING`, default 400ms): sends ping #1 without destroying the port or clearing commands.
-   *   If pong arrives, recovers `PROBING -> READY`.
-   * - Phase 2 (`UNRESPONSIVE`, default +900ms, total ~1.3s): pauses delivery, keeps the existing port
-   *   and pending ping #1 open for late same-generation `pong`, and sends secondary confirmation ping #2.
-   *   If either late pong #1 or pong #2 arrives, recovers `UNRESPONSIVE -> READY` with zero data/command loss.
-   * - If Phase 2 also expires with no pong, transitions `UNRESPONSIVE -> DISCONNECTED`, tears down the
-   *   dead port, and notifies `onConfirmedDisconnected`.
-   */
   startLivenessProbe(options?: {
     initialTimeoutMs?: number;
     confirmTimeoutMs?: number;
   }): Promise<HostBridgeConnectionState> {
-    if (
-      this.disposed ||
-      !this.handshakeCompleted ||
-      !this.channel ||
-      this.connectionState === 'DISCONNECTED'
-    ) {
-      return Promise.resolve(this.connectionState);
-    }
-    if (this.activeInitialProbePromise) {
-      return this.activeInitialProbePromise;
-    }
-    if (this.connectionState !== 'READY') {
-      return Promise.resolve(this.connectionState);
-    }
-
-    const initialTimeoutMs = options?.initialTimeoutMs ?? DEFAULT_INITIAL_PROBE_TIMEOUT_MS;
-    const confirmTimeoutMs = options?.confirmTimeoutMs ?? DEFAULT_CONFIRM_PROBE_TIMEOUT_MS;
-
-    this.setConnectionState('PROBING');
-
-    const promise = new Promise<HostBridgeConnectionState>((resolve) => {
-      this.resolveInitialProbe = resolve;
-    });
-    this.activeInitialProbePromise = promise;
-
-    const firstProbeId = this.sendLivenessPing();
-    if (!firstProbeId) {
-      this.markDisconnected();
-      return promise;
-    }
-
-    this.initialProbeTimer = setTimeout(() => {
-      this.initialProbeTimer = null;
-      if (this.disposed || this.connectionState !== 'PROBING') return;
-
-      // Phase 1 expired -> enter UNRESPONSIVE (keep old port & ping #1 alive for late same-gen pong!)
-      this.setConnectionState('UNRESPONSIVE');
-      this.settleInitialProbeWaiters('UNRESPONSIVE');
-
-      // Send bounded secondary confirmation ping #2
-      const secondProbeId = this.sendLivenessPing();
-      if (!secondProbeId) {
-        this.markDisconnected();
-        return;
-      }
-
-      this.confirmProbeTimer = setTimeout(() => {
-        this.confirmProbeTimer = null;
-        if (this.disposed || this.connectionState !== 'UNRESPONSIVE') return;
-        this.markDisconnected();
-      }, confirmTimeoutMs);
-    }, initialTimeoutMs);
-
-    return promise;
+    return this.livenessController.start(this.livenessHostAdapter, options);
   }
 
-  /**
-   * Awaits settlement of an active Phase-1 `PROBING` window (max ~400ms), honoring AbortSignal.
-   * Resolves immediately with the current state when not in `PROBING`.
-   */
   waitForProbeSettlement(options?: { signal?: AbortSignal }): Promise<HostBridgeConnectionState> {
-    if (this.connectionState !== 'PROBING' || !this.activeInitialProbePromise) {
-      return Promise.resolve(this.connectionState);
-    }
-    const signal = options?.signal;
-    if (signal?.aborted) {
-      return Promise.resolve(this.connectionState);
-    }
-    if (!signal) {
-      return this.activeInitialProbePromise.then(() => this.connectionState);
-    }
-    return new Promise<HostBridgeConnectionState>((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        signal.removeEventListener('abort', onAbort);
-        resolve(this.connectionState);
-      };
-      const onAbort = () => {
-        finish();
-      };
-      signal.addEventListener('abort', onAbort, { once: true });
-      void this.activeInitialProbePromise!.then(finish);
-    });
+    return this.livenessController.waitForSettlement(this.livenessHostAdapter, options);
   }
 
-  /**
-   * Marks a legacy SDK bridge (`!supportsLivenessPing`) as `UNVERIFIED` after an unknown first `load`:
-   * preserves the existing port and dynamic commands without silently assuming delivery succeeded.
-   * Any subsequent valid RPC over the port promotes `UNVERIFIED -> READY`.
-   */
   markUnverified(): void {
     if (this.disposed || this.connectionState !== 'READY') return;
     this.setConnectionState('UNVERIFIED');
   }
 
-  /**
-   * Confirms that this bridge's document/channel is dead: closes the MessagePort, clears queued routes,
-   * settles pending invocations, transitions to `DISCONNECTED`, and notifies `onConfirmedDisconnected`.
-   */
   markDisconnected(): void {
     if (this.disposed || this.connectionState === 'DISCONNECTED') return;
-    this.clearProbeTimersAndState();
-    this.settlePendingSpotlightInvocations(
+    this.livenessController.clear();
+    this.spotlightTracker.settleAll(
       'INSTANCE_CLOSED',
       '应用页面已重新加载或连接已断开，命令等待已中止'
     );
     this.queuedRoutes.length = 0;
-    if (this.channel) {
-      this.channel.port1.onmessage = null;
-      try {
-        this.channel.port1.close();
-      } catch {
-        // Ignore
-      }
-      this.channel = null;
-    }
+    closeChannelPort(this.channel);
+    this.channel = null;
     this.setConnectionState('DISCONNECTED');
-    this.settleInitialProbeWaiters('DISCONNECTED');
+    this.livenessController.settleWaiters('DISCONNECTED');
     this.opts.handlers.onConfirmedDisconnected?.();
   }
 
-  /**
-   * Starts handshake with the mounted iframe Window using exact targetOrigin.
-   */
   initiateHandshake(
     targetWindow: {
       postMessage(message: unknown, targetOrigin: string, transfer?: Transferable[]): void;
@@ -576,7 +219,6 @@ export class HostRpcBridge {
     if (this.channel) {
       throw new Error('Handshake already initiated for this mount');
     }
-
     if (!this.opts.grantedApp.manifest.allowedOrigins.includes(this.targetOrigin)) {
       throw new Error(`Target origin "${this.targetOrigin}" is not in manifest.allowedOrigins`);
     }
@@ -608,9 +250,6 @@ export class HostRpcBridge {
     return channel.port2;
   }
 
-  /**
-   * Direct attachment helper for pure unit/adversarial tests (Node MessageChannel without iframe).
-   */
   attachPortForTesting(port1: MessagePort): void {
     this.channel = { port1, port2: port1 } as unknown as MessageChannel;
     port1.onmessage = (event: MessageEvent) => {
@@ -619,10 +258,6 @@ export class HostRpcBridge {
     port1.start?.();
   }
 
-  /**
-   * Validates any stray window-level postMessage from iframe:
-   * Host rejects all non-handshake or forged origin/source window messages (T14).
-   */
   validateWindowMessageSource(
     eventSource: unknown,
     expectedSource: unknown,
@@ -639,43 +274,25 @@ export class HostRpcBridge {
     options?: { allowUnverified?: boolean }
   ): boolean {
     if (this.disposed || this.frozen) return false;
-    if (event === 'navigation.openRoute') {
-      const route = (payload as { route?: string })?.route;
-      if (!route || !SafeRelativeRouteSchema.safeParse(route).success) return false;
-      if (this.connectionState === 'STARTING') {
-        // Queue deep-link routes during cold start (even before MessageChannel handshake completes)
-        // so late-initializing SDKs receive the latest target route on app.ready without remounting.
-        if (this.queuedRoutes[this.queuedRoutes.length - 1] !== route) {
-          if (this.queuedRoutes.length >= 5) this.queuedRoutes.shift();
-          this.queuedRoutes.push(route);
-        }
-        return true;
+    const decision = resolveOutboundEventDecision({
+      event,
+      payload,
+      connectionState: this.connectionState,
+      handshakeCompleted: this.handshakeCompleted,
+      readyReceived: this.readyReceived,
+      hasChannel: Boolean(this.channel),
+      allowUnverified: options?.allowUnverified,
+    });
+    if (decision.action === 'drop') return false;
+    if (decision.action === 'queue_route') {
+      if (this.queuedRoutes[this.queuedRoutes.length - 1] !== decision.route) {
+        if (this.queuedRoutes.length >= 5) this.queuedRoutes.shift();
+        this.queuedRoutes.push(decision.route);
       }
-      if (this.connectionState === 'UNVERIFIED') {
-        if (!options?.allowUnverified || !this.channel || !this.handshakeCompleted) {
-          return false;
-        }
-      } else if (this.connectionState !== 'READY') {
-        return false;
-      }
-      if (!this.readyReceived) {
-        if (this.queuedRoutes[this.queuedRoutes.length - 1] !== route) {
-          if (this.queuedRoutes.length >= 5) this.queuedRoutes.shift();
-          this.queuedRoutes.push(route);
-        }
-        return true;
-      }
-    } else if (
-      this.connectionState === 'DISCONNECTED' ||
-      this.connectionState === 'DISPOSED' ||
-      this.connectionState === 'STARTING'
-    ) {
-      return false;
+      return true;
     }
-
-    if (!this.handshakeCompleted || !this.channel) return false;
     try {
-      this.channel.port1.postMessage({
+      this.channel!.port1.postMessage({
         protocol: RPC_PROTOCOL,
         version: RPC_VERSION,
         kind: 'event',
@@ -684,162 +301,28 @@ export class HostRpcBridge {
       });
       return true;
     } catch {
-      // Ignore posting to closed port
       return false;
     }
   }
 
-  /**
-   * Synchronously validates bridge readiness and delivers a dynamic Spotlight command over the
-   * authenticated MessagePort, then awaits its structured confirmation receipt.
-   *
-   * IMPORTANT: This method NEVER awaits a liveness probe or retries asynchronously before posting.
-   * All async connection confirmation MUST occur in `command-dispatcher.ts` BEFORE final Core
-   * validation so live command revocation / target / permission checks run synchronously right
-   * before `postMessage`.
-   */
   invokeSpotlightCommand(
     invocation: SpotlightExecuteCommandEvent,
     timeoutOrOptions: number | InvokeSpotlightCommandOptions = 5_000
   ): Promise<SpotlightCommandResultPayload> {
-    const timeoutMs =
-      typeof timeoutOrOptions === 'number' ? timeoutOrOptions : (timeoutOrOptions.timeoutMs ?? 5_000);
-    const signal = typeof timeoutOrOptions === 'number' ? undefined : timeoutOrOptions.signal;
-
-    const parsed = SpotlightExecuteCommandEventSchema.safeParse(invocation);
-    if (!parsed.success) {
-      return Promise.resolve({
-        invocationId: invocation.invocationId,
-        status: 'rejected',
-        code: 'INVALID_INPUT',
-        message: '命令调用载荷无效，已阻止执行',
-      });
-    }
-    if (signal?.aborted) {
-      return Promise.resolve({
-        invocationId: parsed.data.invocationId,
-        status: 'rejected',
-        code: 'REJECTED',
-        message: '命令调用已取消',
-      });
-    }
-    if (
-      this.disposed ||
-      this.connectionState === 'DISPOSED' ||
-      this.connectionState === 'DISCONNECTED'
-    ) {
-      return Promise.resolve({
-        invocationId: parsed.data.invocationId,
-        status: 'rejected',
-        code: 'INSTANCE_CLOSED',
-        message: '应用连接已关闭，动态命令已失效',
-      });
-    }
-    if (this.frozen) {
-      return Promise.resolve({
-        invocationId: parsed.data.invocationId,
-        status: 'rejected',
-        code: 'SESSION_LOCKED',
-        message: '会话已锁定，无法执行应用命令',
-      });
-    }
-    if (this.connectionState !== 'READY') {
-      return Promise.resolve({
-        invocationId: parsed.data.invocationId,
-        status: 'rejected',
-        code: 'INSTANCE_UNAVAILABLE',
-        message:
-          this.connectionState === 'UNRESPONSIVE' || this.connectionState === 'PROBING'
-            ? '应用连接正在核验或响应缓慢，请稍后重试'
-            : '应用尚未就绪或连接待核实，无法接收 Spotlight 命令',
-      });
-    }
-    if (!this.handshakeCompleted || !this.readyReceived || !this.channel) {
-      return Promise.resolve({
-        invocationId: parsed.data.invocationId,
-        status: 'rejected',
-        code: 'INSTANCE_UNAVAILABLE',
-        message: '应用尚未就绪，无法接收 Spotlight 命令',
-      });
-    }
-    if (!this.grantedCaps.has('navigation:receive')) {
-      return Promise.resolve({
-        invocationId: parsed.data.invocationId,
-        status: 'rejected',
-        code: 'CAPABILITY_DENIED',
-        message: '应用缺少 Spotlight 命令执行权限',
-      });
-    }
-
-    const { invocationId } = parsed.data;
-    return new Promise<SpotlightCommandResultPayload>((resolve) => {
-      const cleanup = () => {
-        const entry = this.pendingSpotlightInvocations.get(invocationId);
-        if (!entry) return null;
-        clearTimeout(entry.timer);
-        entry.cleanupAbort?.();
-        this.pendingSpotlightInvocations.delete(invocationId);
-        return entry;
-      };
-
-      const onAbort = () => {
-        const entry = cleanup();
-        if (!entry) return;
-        this.sendEvent('spotlight.cancelCommand', { invocationId, reason: 'aborted' });
-        entry.resolve({
-          invocationId,
-          status: 'rejected',
-          code: 'REJECTED',
-          message: '命令等待已取消（如应用已收到请求，请以应用内待确认状态为准）',
-        });
-      };
-
-      let cleanupAbort: (() => void) | undefined;
-      if (signal) {
-        signal.addEventListener('abort', onAbort, { once: true });
-        cleanupAbort = () => signal.removeEventListener('abort', onAbort);
-      }
-
-      const timer = setTimeout(() => {
-        const entry = cleanup();
-        if (!entry) return;
-        this.sendEvent('spotlight.cancelCommand', { invocationId, reason: 'timeout' });
-        entry.resolve({
-          invocationId,
-          status: 'rejected',
-          code: 'TIMEOUT',
-          message: '应用未及时响应 Spotlight 命令确认，已停止等待（请以应用内待确认状态为准）',
-        });
-      }, timeoutMs);
-
-      this.pendingSpotlightInvocations.set(invocationId, { resolve, timer, cleanupAbort });
-      this.sendEvent('spotlight.executeCommand', parsed.data);
-    });
-  }
-
-  private settlePendingSpotlightInvocations(
-    code: SpotlightExecutionErrorCode,
-    message: string
-  ): void {
-    for (const [invocationId, entry] of this.pendingSpotlightInvocations.entries()) {
-      clearTimeout(entry.timer);
-      entry.cleanupAbort?.();
-      entry.resolve({
-        invocationId,
-        status: 'rejected',
-        code,
-        message,
-      });
-    }
-    this.pendingSpotlightInvocations.clear();
-  }
-
-  isHandshakeComplete(): boolean {
-    return this.handshakeCompleted && !this.disposed;
-  }
-
-  isDisposed(): boolean {
-    return this.disposed;
+    return this.spotlightTracker.invoke(
+      {
+        disposed: this.disposed,
+        frozen: this.frozen,
+        connectionState: this.connectionState,
+        handshakeCompleted: this.handshakeCompleted,
+        readyReceived: this.readyReceived,
+        hasChannel: Boolean(this.channel),
+        hasCapability: (cap) => this.grantedCaps.has(cap),
+        sendEvent: (event, payload) => this.sendEvent(event, payload),
+      },
+      invocation,
+      timeoutOrOptions
+    );
   }
 
   dispose(): void {
@@ -849,24 +332,17 @@ export class HostRpcBridge {
       clearTimeout(this.handshakeTimer);
       this.handshakeTimer = null;
     }
-    this.clearProbeTimersAndState();
-    this.settlePendingSpotlightInvocations(
+    this.livenessController.clear();
+    this.spotlightTracker.settleAll(
       'INSTANCE_CLOSED',
       '应用连接已关闭，命令等待已中止（如应用已收到请求，请以应用内状态为准）'
     );
     this.queuedRoutes.length = 0;
-    if (this.channel) {
-      this.channel.port1.onmessage = null;
-      try {
-        this.channel.port1.close();
-      } catch {
-        // Ignore
-      }
-      this.channel = null;
-    }
+    closeChannelPort(this.channel);
+    this.channel = null;
     const prevState = this.connectionState;
     this.connectionState = 'DISPOSED';
-    this.settleInitialProbeWaiters('DISPOSED');
+    this.livenessController.settleWaiters('DISPOSED');
     if (prevState !== 'DISPOSED') {
       this.opts.handlers.onConnectionStateChange?.('DISPOSED');
     }
@@ -897,16 +373,29 @@ export class HostRpcBridge {
   }
 
   private checkRateLimit(): boolean {
-    const now = Date.now();
-    const cutoff = now - 10_000;
-    while (this.requestTimestamps.length > 0 && this.requestTimestamps[0]! < cutoff) {
-      this.requestTimestamps.shift();
-    }
-    if (this.requestTimestamps.length >= this.maxReqPer10s) {
-      return false;
-    }
-    this.requestTimestamps.push(now);
-    return true;
+    return consumeRpcRateWindow(this.requestTimestamps, this.maxReqPer10s);
+  }
+
+  private buildDispatchContext(): HostRpcDispatchContext {
+    return {
+      grantedApp: this.opts.grantedApp,
+      instanceId: this.opts.instanceId,
+      grantedCaps: this.grantedCaps,
+      handlers: this.opts.handlers,
+      isInactive: () => this.disposed || this.frozen,
+      markAppReady: () => {
+        this.readyReceived = true;
+        while (this.queuedRoutes.length > 0 && !this.disposed) {
+          const nextRoute = this.queuedRoutes.shift()!;
+          this.sendEvent('navigation.openRoute', { route: nextRoute });
+        }
+      },
+      canInvokeFactoryHandler: () => this.canInvokeFactoryHandler(),
+      canInvokeFilesBrokerHandler: () => this.canInvokeFilesBrokerHandler(),
+      completeSpotlightInvocation: (result) => this.spotlightTracker.completeFromApp(result),
+      replyOk: (id, result) => this.replyOk(id, result),
+      replyError: (id, code, message) => this.replyError(id, code, message),
+    };
   }
 
   private async handlePortMessage(raw: unknown): Promise<void> {
@@ -921,26 +410,15 @@ export class HostRpcBridge {
 
     // 1. Handshake acknowledgment phase
     if (rawObj.kind === 'handshake:ack') {
-      if (this.handshakeCompleted) {
-        // Reject duplicate handshakes silently & revoke compromised channel
-        return;
-      }
-      const ackParsed = RpcHandshakeAckSchema.safeParse(raw);
-      if (!ackParsed.success || ackParsed.data.nonce !== this.nonce) {
+      if (this.handshakeCompleted) return;
+      const ack = validateHandshakeAckFrame(raw, this.nonce);
+      if (!ack.ok) {
         this.dispose();
-        this.opts.handlers.onHandshakeFailed('UNAUTHORIZED', '无效的握手凭证（nonce/协议不匹配）');
-        return;
-      }
-      if (!ackParsed.data.ok) {
-        this.dispose();
-        this.opts.handlers.onHandshakeFailed(
-          ackParsed.data.error?.code ?? 'UNSUPPORTED_VERSION',
-          ackParsed.data.error?.message ?? 'SDK 握手被应用拒绝'
-        );
+        this.opts.handlers.onHandshakeFailed(ack.code, ack.message);
         return;
       }
       this.handshakeCompleted = true;
-      this.livenessPingSupported = ackParsed.data.supportsLivenessPing === true;
+      this.livenessPingSupported = ack.supportsLivenessPing;
       if (this.handshakeTimer !== null) {
         clearTimeout(this.handshakeTimer);
         this.handshakeTimer = null;
@@ -949,486 +427,49 @@ export class HostRpcBridge {
       return;
     }
 
-    // 1b. Transport-level liveness pong (only resolves same-generation Host-initiated probeIds; zero business side effects)
+    // 1b. Transport-level liveness pong
     if (rawObj.kind === 'pong') {
       const pongParsed = RpcPongMessageSchema.safeParse(raw);
-      if (
-        pongParsed.success &&
-        this.pendingLivenessProbeIds.has(pongParsed.data.probeId) &&
-        (this.connectionState === 'PROBING' || this.connectionState === 'UNRESPONSIVE')
-      ) {
-        this.clearProbeTimersAndState();
-        this.setConnectionState('READY');
-        this.settleInitialProbeWaiters('READY');
-        this.opts.handlers.onLivenessRecovered?.();
+      if (pongParsed.success) {
+        this.livenessController.handlePong(this.livenessHostAdapter, pongParsed.data.probeId);
       }
       return;
     }
 
-    // 2. Reject any request arriving while session is locked (P0-04)
-    if (this.frozen) {
-      if (typeof rawObj.requestId === 'string') {
-        this.replyError(rawObj.requestId, 'UNAUTHORIZED', 'Session is locked; RPC is temporarily frozen');
+    // 2..7. Validate frozen state, handshake, payload size, version, schema, rate limit & capabilities
+    const frame = validateRpcRequestFrame({
+      raw,
+      rawRequestId: typeof rawObj.requestId === 'string' ? rawObj.requestId : undefined,
+      rawProtocol: rawObj.protocol,
+      rawVersion: rawObj.version,
+      frozen: this.frozen,
+      handshakeCompleted: this.handshakeCompleted,
+      appId: this.opts.grantedApp.manifest.id,
+      grantedCaps: this.grantedCaps,
+      checkRateLimit: () => {
+        if (this.connectionState === 'UNVERIFIED') {
+          this.setConnectionState('READY');
+        }
+        return this.checkRateLimit();
+      },
+    });
+    if (!frame.ok) {
+      if (frame.requestId) {
+        this.replyError(frame.requestId, frame.code, frame.message);
       }
       return;
     }
 
-    // 2b. Reject any request arriving before valid handshake completes
-    if (!this.handshakeCompleted) {
-      if (typeof rawObj.requestId === 'string') {
-        this.replyError(rawObj.requestId, 'UNAUTHORIZED', 'RPC handshake not completed');
-      }
-      return;
-    }
-
-    // 3. Enforce max message size (64 KiB)
-    if (estimateBytes(raw) > RPC_MAX_MESSAGE_BYTES) {
-      if (typeof rawObj.requestId === 'string') {
-        this.replyError(
-          rawObj.requestId,
-          'PAYLOAD_TOO_LARGE',
-          `RPC payload exceeds ${RPC_MAX_MESSAGE_BYTES} bytes`
-        );
-      }
-      return;
-    }
-
-    // 4. Reject unsupported protocol version explicitly
-    if (rawObj.protocol === RPC_PROTOCOL && rawObj.version !== RPC_VERSION) {
-      if (typeof rawObj.requestId === 'string') {
-        this.replyError(
-          rawObj.requestId,
-          'UNSUPPORTED_VERSION',
-          `Protocol version ${String(rawObj.version)} is not supported`
-        );
-      }
-      return;
-    }
-
-    // 5. Strict request envelope validation
-    const reqParsed = RpcRequestEnvelopeSchema.safeParse(raw);
-    if (!reqParsed.success) {
-      if (typeof rawObj.requestId === 'string') {
-        this.replyError(rawObj.requestId, 'INVALID_ARGUMENT', 'Malformed RPC request envelope');
-      }
-      return;
-    }
-
-    const { requestId, method, payload } = reqParsed.data;
-
-    // Any valid authenticated RPC over the live port from a legacy UNVERIFIED bridge
-    // proves the original document is still alive -> promote UNVERIFIED -> READY.
-    if (this.connectionState === 'UNVERIFIED') {
-      this.setConnectionState('READY');
-    }
-
-    // 6. Rate limiting
-    if (!this.checkRateLimit()) {
-      this.replyError(requestId, 'RATE_LIMITED', 'Too many RPC requests from app window');
-      return;
-    }
-
-    // 7. Capability check (default deny)
-    const requiredCap = METHOD_REQUIRED_CAPABILITY[method];
-    if (requiredCap && !this.grantedCaps.has(requiredCap)) {
-      this.replyError(
-        requestId,
-        'CAPABILITY_DENIED',
-        `Capability "${requiredCap}" is not granted to app "${this.opts.grantedApp.manifest.id}"`
-      );
-      return;
-    }
-
-    // 8. Dispatch strictly bound to this bridge's own window/instance (never accepts client-chosen windowId/userId)
+    // 8. Dispatch via method registry strictly bound to this window/instance
     try {
-      switch (method) {
-        case 'app.ready': {
-          this.readyReceived = true;
-          this.opts.handlers.onReady();
-          this.replyOk(requestId, { ok: true });
-          // Flush any queued deep-link routes
-          while (this.queuedRoutes.length > 0 && !this.disposed) {
-            const nextRoute = this.queuedRoutes.shift()!;
-            this.sendEvent('navigation.openRoute', { route: nextRoute });
-          }
-          return;
-        }
-
-        case 'app.getBootInfo': {
-          const theme = this.opts.handlers.getTheme();
-          const boot: BootInfo = BootInfoSchema.parse({
-            appId: this.opts.grantedApp.manifest.id,
-            instanceId: this.opts.instanceId,
-            sdkProtocolVersion: RPC_VERSION,
-            capabilities: Array.from(this.grantedCaps),
-            initialRoute: this.opts.handlers.getCurrentRoute(),
-            theme: theme.resolvedTheme,
-            reducedMotion: theme.reducedMotion,
-            locale: 'zh-CN',
-          });
-          this.replyOk(requestId, boot);
-          return;
-        }
-
-        case 'window.setTitle': {
-          const parsed = SetTitlePayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid window title');
-            return;
-          }
-          this.opts.handlers.onSetTitle(parsed.data.title);
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'window.requestClose': {
-          this.opts.handlers.onRequestClose();
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'window.minimize': {
-          this.opts.handlers.onMinimize();
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'window.focus': {
-          this.opts.handlers.onFocus();
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'window.setDirty': {
-          const parsed = SetDirtyPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid dirty state payload');
-            return;
-          }
-          this.opts.handlers.onSetDirty(parsed.data.dirty);
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'theme.get': {
-          this.replyOk(requestId, this.opts.handlers.getTheme());
-          return;
-        }
-
-        case 'notification.create': {
-          const parsed = SdkNotificationPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid notification payload');
-            return;
-          }
-          const created = await this.opts.handlers.onCreateNotification(parsed.data);
-          // Guard against stale async completion after dispose/reload/lock/logout (P0-04)
-          if (this.disposed || this.frozen) return;
-          this.replyOk(requestId, created);
-          return;
-        }
-
-        case 'context.publish': {
-          const parsed = WorkspaceContextRefSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid context payload');
-            return;
-          }
-          this.opts.handlers.onPublishContext(parsed.data);
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'session.getUserSummary': {
-          const user = this.opts.handlers.getUserSummary();
-          if (!user) {
-            this.replyError(requestId, 'UNAUTHORIZED', 'No active session');
-            return;
-          }
-          this.replyOk(requestId, user);
-          return;
-        }
-
-        case 'session.getLaunchTicket': {
-          if (!this.opts.handlers.getLaunchTicket) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Launch ticket exchange is not configured');
-            return;
-          }
-          const ticket = await this.opts.handlers.getLaunchTicket();
-          if (this.disposed || this.frozen) return;
-          this.replyOk(requestId, ticket);
-          return;
-        }
-
-        case 'session.getPermissions': {
-          this.replyOk(requestId, this.opts.grantedApp.grantedPermissions ?? []);
-          return;
-        }
-
-        case 'spotlight.setCommands': {
-          const parsed = SetSpotlightCommandsPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid spotlight commands payload');
-            return;
-          }
-          this.opts.handlers.onSetSpotlightCommands?.(parsed.data.commands);
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'spotlight.open': {
-          this.opts.handlers.onOpenSpotlight?.();
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'navigation.openApp': {
-          await dispatchNavigationOpenApp(
-            {
-              isInactive: () => this.disposed || this.frozen,
-              replyOk: (id, r) => this.replyOk(id, r),
-              replyError: (id, c, m) => this.replyError(id, c, m),
-            },
-            requestId,
-            payload,
-            this.opts.handlers.onOpenApp
-          );
-          return;
-        }
-
-        case 'spotlight.commandResult': {
-          const parsed = SpotlightCommandResultPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid spotlight command result payload');
-            return;
-          }
-          const pending = this.pendingSpotlightInvocations.get(parsed.data.invocationId);
-          if (!pending) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Unknown or expired spotlight invocation');
-            return;
-          }
-          clearTimeout(pending.timer);
-          pending.cleanupAbort?.();
-          this.pendingSpotlightInvocations.delete(parsed.data.invocationId);
-          pending.resolve(parsed.data);
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'factory.refreshCatalog': {
-          await dispatchFactoryRefreshCatalog(
-            {
-              isInactive: () => this.disposed || this.frozen,
-              replyOk: (id, r) => this.replyOk(id, r),
-              replyError: (id, c, m) => this.replyError(id, c, m),
-            },
-            requestId,
-            this.canInvokeFactoryHandler(),
-            this.opts.handlers.onFactoryRefreshCatalog
-          );
-          return;
-        }
-
-        case 'factory.openPreview': {
-          await dispatchFactoryOpenPreview(
-            {
-              isInactive: () => this.disposed || this.frozen,
-              replyOk: (id, r) => this.replyOk(id, r),
-              replyError: (id, c, m) => this.replyError(id, c, m),
-            },
-            requestId,
-            payload,
-            this.canInvokeFactoryHandler(),
-            this.opts.handlers.onFactoryOpenPreview
-          );
-          return;
-        }
-
-        case 'files.pick': {
-          if (!this.opts.handlers.onFilesPick) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Files picker routing is not configured on this Host');
-            return;
-          }
-          const parsed = FilesPickInputSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(
-              requestId,
-              'INVALID_ARGUMENT',
-              parsed.error.issues[0]?.message ?? 'Invalid files.pick payload'
-            );
-            return;
-          }
-          try {
-            const result = await this.opts.handlers.onFilesPick(parsed.data);
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, result);
-          } catch (err) {
-            if (this.disposed || this.frozen) return;
-            if (err instanceof FilesIntentError) {
-              this.replyError(requestId, err.code, err.message);
-            } else {
-              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.pick request');
-            }
-          }
-          return;
-        }
-
-        case 'files.open': {
-          if (!this.opts.handlers.onFilesOpen) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Files open routing is not configured on this Host');
-            return;
-          }
-          const parsed = FilesOpenPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid files.open payload');
-            return;
-          }
-          try {
-            await this.opts.handlers.onFilesOpen(parsed.data);
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } catch (err) {
-            if (this.disposed || this.frozen) return;
-            if (err instanceof FilesIntentError) {
-              this.replyError(requestId, err.code, err.message);
-            } else {
-              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.open request');
-            }
-          }
-          return;
-        }
-
-        case 'files.preview': {
-          if (!this.opts.handlers.onFilesPreview) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Files preview routing is not configured on this Host');
-            return;
-          }
-          const parsed = FilesPreviewPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid files.preview payload');
-            return;
-          }
-          try {
-            await this.opts.handlers.onFilesPreview(parsed.data);
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } catch (err) {
-            if (this.disposed || this.frozen) return;
-            if (err instanceof FilesIntentError) {
-              this.replyError(requestId, err.code, err.message);
-            } else {
-              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.preview request');
-            }
-          }
-          return;
-        }
-
-        case 'files.reveal': {
-          if (!this.opts.handlers.onFilesReveal) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Files reveal routing is not configured on this Host');
-            return;
-          }
-          const parsed = FilesRevealPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid files.reveal payload');
-            return;
-          }
-          try {
-            await this.opts.handlers.onFilesReveal(parsed.data);
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } catch (err) {
-            if (this.disposed || this.frozen) return;
-            if (err instanceof FilesIntentError) {
-              this.replyError(requestId, err.code, err.message);
-            } else {
-              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.reveal request');
-            }
-          }
-          return;
-        }
-
-        case 'files.intent.resolve': {
-          if (!this.canInvokeFilesBrokerHandler()) {
-            this.replyError(
-              requestId,
-              'UNAUTHORIZED',
-              `Files intent resolution is reserved for "${FILES_WORKSPACE_APP_ID}"`
-            );
-            return;
-          }
-          if (!this.opts.handlers.onFilesIntentResolve) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Files intent resolution is not configured on this Host');
-            return;
-          }
-          const parsed = FilesIntentResolvePayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(
-              requestId,
-              'INVALID_ARGUMENT',
-              parsed.error.issues[0]?.message ?? 'Invalid files.intent.resolve payload'
-            );
-            return;
-          }
-          try {
-            await this.opts.handlers.onFilesIntentResolve(parsed.data);
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } catch (err) {
-            if (this.disposed || this.frozen) return;
-            if (err instanceof FilesIntentError) {
-              this.replyError(requestId, err.code, err.message);
-            } else {
-              this.replyError(requestId, 'INTERNAL', 'Host failed to resolve file pick intent');
-            }
-          }
-          return;
-        }
-
-        case 'files.intent.cancel': {
-          if (!this.canInvokeFilesBrokerHandler()) {
-            this.replyError(
-              requestId,
-              'UNAUTHORIZED',
-              `Files intent cancellation is reserved for "${FILES_WORKSPACE_APP_ID}"`
-            );
-            return;
-          }
-          if (!this.opts.handlers.onFilesIntentCancel) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Files intent cancellation is not configured on this Host');
-            return;
-          }
-          const parsed = FilesIntentCancelPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(
-              requestId,
-              'INVALID_ARGUMENT',
-              parsed.error.issues[0]?.message ?? 'Invalid files.intent.cancel payload'
-            );
-            return;
-          }
-          try {
-            await this.opts.handlers.onFilesIntentCancel(parsed.data);
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } catch (err) {
-            if (this.disposed || this.frozen) return;
-            if (err instanceof FilesIntentError) {
-              this.replyError(requestId, err.code, err.message);
-            } else {
-              this.replyError(requestId, 'INTERNAL', 'Host failed to cancel file pick intent');
-            }
-          }
-          return;
-        }
-
-        default: {
-          this.replyError(requestId, 'NOT_SUPPORTED', `Method "${String(method)}" is not supported`);
-        }
-      }
+      await this.registry.dispatch(
+        this.buildDispatchContext(),
+        frame.method,
+        frame.requestId,
+        frame.payload
+      );
     } catch {
-      // Never leak internal error stack traces or tokens to iframe app
-      this.replyError(requestId, 'INTERNAL', 'Host failed to process RPC request');
+      this.replyError(frame.requestId, 'INTERNAL', 'Host failed to process RPC request');
     }
   }
 }

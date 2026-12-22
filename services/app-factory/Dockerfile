@@ -19,6 +19,7 @@ RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
 COPY packages/system-contracts/package.json ./packages/system-contracts/
 COPY packages/app-factory-contracts/package.json ./packages/app-factory-contracts/
+COPY packages/service-kit/package.json ./packages/service-kit/
 COPY services/app-factory/package.json ./services/app-factory/
 RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
@@ -29,11 +30,14 @@ COPY packages/system-contracts/tsconfig.json ./packages/system-contracts/
 COPY packages/system-contracts/src ./packages/system-contracts/src
 COPY packages/app-factory-contracts/tsconfig.json ./packages/app-factory-contracts/
 COPY packages/app-factory-contracts/src ./packages/app-factory-contracts/src
+COPY packages/service-kit/tsconfig.json ./packages/service-kit/
+COPY packages/service-kit/src ./packages/service-kit/src
 COPY services/app-factory/tsconfig.json services/app-factory/tsconfig.build.json ./services/app-factory/
 COPY services/app-factory/src ./services/app-factory/src
 COPY services/app-factory/migrations ./services/app-factory/migrations
 RUN pnpm --filter @swhi/system-contracts build && \
     pnpm --filter @swhi/app-factory-contracts build && \
+    pnpm --filter @swhi/service-kit build && \
     pnpm --filter @swhi/app-factory-service build
 
 FROM node:22-bookworm-slim AS runner
@@ -60,6 +64,9 @@ COPY --from=builder /app/packages/system-contracts/node_modules ./packages/syste
 COPY --from=builder /app/packages/app-factory-contracts/package.json ./packages/app-factory-contracts/
 COPY --from=builder /app/packages/app-factory-contracts/dist ./packages/app-factory-contracts/dist
 COPY --from=builder /app/packages/app-factory-contracts/node_modules ./packages/app-factory-contracts/node_modules
+COPY --from=builder /app/packages/service-kit/package.json ./packages/service-kit/
+COPY --from=builder /app/packages/service-kit/dist ./packages/service-kit/dist
+COPY --from=builder /app/packages/service-kit/node_modules ./packages/service-kit/node_modules
 COPY --from=builder /app/services/app-factory/package.json ./services/app-factory/
 COPY --from=builder /app/services/app-factory/dist ./services/app-factory/dist
 COPY --from=builder /app/services/app-factory/migrations ./services/app-factory/migrations

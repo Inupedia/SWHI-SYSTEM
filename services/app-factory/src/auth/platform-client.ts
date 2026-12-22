@@ -1,9 +1,12 @@
-import {
-  BusinessSessionStatusResponseSchema,
-  RedeemLaunchTicketResponseSchema,
-  type BusinessSessionStatusResponse,
-  type RedeemLaunchTicketResponse,
+import type {
+  BusinessSessionStatusResponse,
+  RedeemLaunchTicketResponse,
 } from '@swhi/system-contracts';
+import {
+  createBasePlatformAuthClient,
+  createServiceAuthHeaders,
+  type BasePlatformAuthClient,
+} from '@swhi/service-kit';
 import type { AppFactoryConfig } from '../config/env.js';
 
 export interface PublishAppInput {
@@ -43,7 +46,7 @@ export interface PublishOperationLookup {
   } | null;
 }
 
-export interface PlatformAuthClient {
+export interface PlatformAuthClient extends BasePlatformAuthClient {
   redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null>;
   checkBusinessSessionStatus(businessSessionId: string): Promise<BusinessSessionStatusResponse>;
   publishApp(input: PublishAppInput): Promise<PublishAppResult>;
@@ -52,61 +55,17 @@ export interface PlatformAuthClient {
 }
 
 export function createHttpPlatformClient(config: AppFactoryConfig): PlatformAuthClient {
-  const serviceHeaders = {
-    'content-type': 'application/json',
-    'x-swhi-service-id': config.serviceId,
-    'x-swhi-service-secret': config.serviceSecret,
-  };
-  const publisherHeaders = {
-    'content-type': 'application/json',
-    'x-swhi-service-id': config.publisherServiceId,
-    'x-swhi-service-secret': config.publisherSecret,
-  };
-
-  async function parseJson<T>(
-    response: Response,
-    schema: { safeParse: (input: unknown) => { success: true; data: T } | { success: false } }
-  ): Promise<T | null> {
-    if (!response.ok) return null;
-    const body = await response.json().catch(() => null);
-    const parsed = schema.safeParse(body);
-    return parsed.success ? parsed.data : null;
-  }
+  const baseClient = createBasePlatformAuthClient({
+    ...config,
+    timeoutMs: 8_000,
+  });
+  const publisherHeaders = createServiceAuthHeaders(
+    config.publisherServiceId,
+    config.publisherSecret
+  );
 
   return {
-    async redeemLaunchTicket(ticket: string) {
-      const res = await fetch(
-        `${config.platformApiInternalUrl}/api/v1/internal/launch-tickets/redeem`,
-        {
-          method: 'POST',
-          headers: serviceHeaders,
-          body: JSON.stringify({
-            ticket,
-            appId: config.appId,
-            audienceOrigin: config.audienceOrigin,
-          }),
-          signal: AbortSignal.timeout(8_000),
-        }
-      );
-      return parseJson(res, RedeemLaunchTicketResponseSchema);
-    },
-
-    async checkBusinessSessionStatus(businessSessionId: string) {
-      const res = await fetch(
-        `${config.platformApiInternalUrl}/api/v1/internal/business-sessions/status`,
-        {
-          method: 'POST',
-          headers: serviceHeaders,
-          body: JSON.stringify({ businessSessionId }),
-          signal: AbortSignal.timeout(8_000),
-        }
-      );
-      if (!res.ok) throw new Error(`Platform session verification failed (${res.status})`);
-      const body = await res.json();
-      const parsed = BusinessSessionStatusResponseSchema.safeParse(body);
-      if (!parsed.success) throw new Error('Invalid platform session status');
-      return parsed.data;
-    },
+    ...baseClient,
 
     async publishApp(input: PublishAppInput) {
       const res = await fetch(

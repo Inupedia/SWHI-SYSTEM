@@ -544,8 +544,7 @@ function ProjectSection({
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    projectQueries(projectId, page)
-      [section]()
+    projectQueries(projectId, page)[section]()
       .then(
         (value) => {
           if (active) setData(value ?? [])

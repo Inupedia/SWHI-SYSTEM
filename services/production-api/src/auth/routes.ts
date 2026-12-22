@@ -132,7 +132,7 @@ export function registerAuthRoutes(
         businessSessionId: redeemed.businessSessionId,
         grantedCapabilities: redeemed.grantedCapabilities,
         sessionExpiresAt: redeemed.sessionExpiresAt,
-        csrfToken: productionCsrfToken(rawToken),
+        csrfToken: productionCsrfToken(rawToken, config),
       });
     }
   );
@@ -195,7 +195,7 @@ export function registerAuthRoutes(
       if (!verifyTrustedOrigin(request, reply, config)) return;
       const rawToken = request.cookies[config.sessionCookieName];
       if (rawToken && rawToken.length >= 32) {
-        if (!verifyProductionCsrf(request, reply, productionCsrfToken(rawToken))) return;
+        if (!verifyProductionCsrf(request, reply, productionCsrfToken(rawToken, config))) return;
         const tokenHash = sha256Hex(rawToken);
         const revoked = await pool.query<{ platform_business_session_id?: string }>(
           `UPDATE pm_business_sessions SET revoked_at = now() WHERE token_hash = $1 RETURNING platform_business_session_id`,

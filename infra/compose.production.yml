@@ -29,6 +29,7 @@ services:
       PROVIDER_TOKEN: ${PRODUCTION_PROVIDER_TOKEN:?required}
       TRUSTED_ORIGINS: ${PRODUCTION_PUBLIC_ORIGIN:?required}
       SESSION_COOKIE_NAME: swhi_production_session
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:-}
       # Enterprise BFF upstream routing (ADR-023); optional — blank keeps local-only mode.
       ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
       ENTERPRISE_PM_BASE_URL: ${ENTERPRISE_PM_BASE_URL:-}

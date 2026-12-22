@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkLivingDocsCompleteness } from './lib/docs-completeness.mjs';
 import { collectRepoFiles, countLines, parseInlineCodeLine, toPosix } from './lib/repo-files.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -399,6 +400,7 @@ export function runDocChecks(rootDir = DEFAULT_ROOT) {
   const { mdCount, linkCount } = checkDeadLinks(rootDir, files, violations);
   const { scriptRefCount } = checkPackageScripts(rootDir, violations);
   const { scannedTextFiles } = checkBlacklist(files, violations);
+  checkLivingDocsCompleteness(rootDir, violations);
 
   if (fs.existsSync(path.join(rootDir, 'docs', 'operations'))) {
     violations.push({

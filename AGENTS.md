@@ -3,7 +3,7 @@
 ## 1. 核心架构原则与任务路由
 
 - **Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready**
-- 现役范围：**System**、**SDK**、**Platform API**、第一方应用（`production-management`、`files`、`app-factory`、`dev-diagnostics`）与 **App Factory V1**。DSH/模型调用仅限 `services/app-factory` 及其隔离 Node 24 `runner/`；System 内置 AI 保持占位，其余应用禁入 LLM/Agent；不引入 Tauri/Rust、RAG 或应用商城。
+- 现役范围：**System**、**SDK**、**Platform API**、第一方应用（`production-management`、`files`、`message`、`app-factory`、`dev-diagnostics`）与 **App Factory V1**。DSH/模型调用仅限 `services/app-factory` 及其隔离 Node 24 `runner/`；System 内置 AI 保持占位，其余应用禁入 LLM/Agent；不引入 Tauri/Rust、RAG 或应用商城。
 - 生产构建与生产运行时严禁包含测试 fixture（`sdk-test-app`）、默认演示账号、隐藏测试、假设备仿真或未授权第三方商标素材。App Factory 任务工作区、会话、产物与报告仅存仓外持久卷。
 - **按任务按需读取专题文档（不在此重复抄写细则）**：
   - 架构与边界：[`docs/architecture/overview.md`](docs/architecture/overview.md) · [`docs/security/threat-model.md`](docs/security/threat-model.md) · [`docs/adr/`](docs/adr/)
@@ -17,14 +17,15 @@
 - **共享包（`packages/*`）**：
   - `@swhi/system-contracts`：纯 TS 类型、Zod schema、协议常量；零 UI/Core/Runtime 依赖。
   - `@swhi/system-core`：仅依赖 `@swhi/system-contracts` 与 `zustand/vanilla`；禁入 React、DOM、`localStorage`、HTTP 或业务 App。
-  - `@swhi/system-sdk`：仅依赖 `@swhi/system-contracts` 与 `zod`；浏览器通信仅封装在 `transport/` adapter。
+  - `@swhi/system-sdk`：仅依赖 `@swhi/system-contracts` 与 `zod`；浏览器通信收口于 `transport/` adapter（含 `@swhi/system-sdk/http` 业务会话客户端）。
   - `@swhi/system-runtime`：仅依赖 `@swhi/system-contracts`；Web 下原生进程/沙箱能力恒为 `false` / `NOT_SUPPORTED`。
   - `@swhi/system-theme` 与 `@swhi/system-theme-adapters`：无头 DTCG 主题引擎与跨框架适配器。
   - `@swhi/system-ui`：唯一第一方 UI 组件入口；第一方应用严禁直接依赖/导入 Radix、lucide、motion、sonner 或重定义全局主题色。
   - `@swhi/api-client`：全仓自研与 `legacy/*` 企业上游 OpenAPI 客户端；禁止手写生成物，内部契约走 `pnpm openapi:generate` + `pnpm api:types:generate`，企业上游走 `pnpm openapi:sync:legacy`。
   - `@swhi/production-domain`、`@swhi/file-service-core`、`@swhi/app-factory-contracts`：领域纯 TS 规则与契约。
-- **官方前端应用（`apps/*`，唯一权威清单 `infra/apps.catalog.json`）**：`apps/system`（宿主装配根）及独立 Origin 第一方应用 `apps/production-management`、`apps/files`、`apps/app-factory`、`apps/dev-diagnostics`。
-- **后端服务（`services/*`）**：`services/platform-api`、`services/production-api`、`services/file-api`、`services/file-preview`（无网预览沙箱）、`services/app-factory`（含 Node 24 `runner/` 与只读 `gateway/`）；严禁引入前端包。
+  - `@swhi/service-kit`：后端服务共享安全与数据库基础设施（HMAC-SHA256 CSRF、会话/Origin 校验、PlatformAuthClient、PG 连接池与咨询锁迁移器）；仅限 `services/*` 引入。
+- **官方前端应用（`apps/*`，唯一权威清单 `infra/apps.catalog.json`）**：`apps/system`（宿主装配根）及独立 Origin 第一方应用 `apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics`。
+- **后端服务（`services/*`）**：`services/platform-api`、`services/production-api`、`services/file-api`、`services/file-preview`（无网预览沙箱）、`services/message-api`、`services/app-factory`（含 Node 24 `runner/` 与只读 `gateway/`）；严禁引入前端包。
 - `examples/sdk-test-app`：仅依赖 `@swhi/system-sdk` 与 `@swhi/system-theme-adapters`（仅开发/测试环境，禁入生产构建）。
 
 ## 3. 工程质量、迭代清理与安全红线
@@ -38,7 +39,7 @@
 
 ```bash
 pnpm check:static       # L0 秒级静态门禁（boundaries + design + docs + unused + ratchet）
-pnpm lint               # 全仓静态检查（ESLint + Production Management oxlint）
+pnpm lint               # 全仓统一 ESLint 静态检查
 pnpm typecheck          # 全工作区 TypeScript 严格类型检查
 pnpm test:scripts       # 根目录开发/运维/治理门禁脚本单测
 pnpm test               # Vitest 单元、契约与集成测试
@@ -61,7 +62,7 @@ pnpm test:e2e           # Playwright 端到端回归（远端测试机或 CI 执
 - 重测：`pnpm test && pnpm test:e2e`
 - 门禁：`pnpm check`
 - 验收：`pnpm deploy:local -- --status`
-- 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
+- 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`packages/service-kit/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
 - 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`services/app-factory/engineering/templates/app-template/`（含构建期生成的 vendor 目录）
 - 重构建：`services/file-preview/`、`services/app-factory/runner/`
 - 文件上限：`500`

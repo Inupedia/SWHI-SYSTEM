@@ -8,7 +8,8 @@
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@pm-preview-db": ["./src/services/empty-database.ts"]
     },
 
     /* Bundler mode */
