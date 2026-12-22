@@ -75,6 +75,11 @@
   animation: swhi-click-burst 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.swhi-anchor-pulse {
+  will-change: transform, opacity;
+  animation: swhi-anchor-ring 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @keyframes swhi-fx-rim-spin {
   to {
     --swhi-fx-angle: 360deg;
@@ -127,16 +132,29 @@
   }
 }
 
+@keyframes swhi-anchor-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
 html[data-reduce-motion='true'] .swhi-theme-frame-ring,
 html[data-reduce-motion='true'] .swhi-widget-perch-squash,
 html[data-reduce-motion='true'] .swhi-pet-float,
 html[data-reduce-motion='true'] .swhi-pet-drag-sway,
 html[data-reduce-motion='true'] .swhi-click-particle,
+html[data-reduce-motion='true'] .swhi-anchor-pulse,
 .swhi-reduce-motion .swhi-theme-frame-ring,
 .swhi-reduce-motion .swhi-widget-perch-squash,
 .swhi-reduce-motion .swhi-pet-float,
 .swhi-reduce-motion .swhi-pet-drag-sway,
-.swhi-reduce-motion .swhi-click-particle {
+.swhi-reduce-motion .swhi-click-particle,
+.swhi-reduce-motion .swhi-anchor-pulse {
   animation: none !important;
 }
 
@@ -145,7 +163,8 @@ html[data-reduce-motion='true'] .swhi-click-particle,
   .swhi-widget-perch-squash,
   .swhi-pet-float,
   .swhi-pet-drag-sway,
-  .swhi-click-particle {
+  .swhi-click-particle,
+  .swhi-anchor-pulse {
     animation: none !important;
   }
 }

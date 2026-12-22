@@ -88,7 +88,7 @@ shared_package: "@swhi/system-ui"
 
 | 层级 | Token | 值 | 说明 |
 |---|---|---|---|
-| 壁纸层 | `--z-wallpaper` | `0` | 主题交互式分层场景 SVG 壁纸（支持 3 个可点击互动热点） |
+| 壁纸层 | `--z-wallpaper` | `0` | 主题交互式日/夜双态微缩立体场景壁纸（WebP + 3 个可点击互动热点与视差） |
 | 桌面小组件 | `--z-widgets` | `10` | `WidgetBoard` 网格 |
 | 桌宠（桌面模式） | `--z-pet-desktop` | `15` | 桌面游走与小组件卡片栖息层 |
 | 应用窗口 | `--z-windows-base` | `20+` | Core 顺序不变；画面层叠压缩至 `≤ 480`，留在菜单栏之下 |
@@ -204,11 +204,11 @@ shared_package: "@swhi/system-ui"
 1. **五套全维动态皮肤主题（全部支持日/夜浅深双模式）**：
    - `themeId` 收敛为 5 套具象生态主题：**竹韵熊猫（`panda`，默认）**、**暖阳柴犬（`shiba`，致敬 Inupedia）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**国风锦鲤（`koi`，思源宋体标题 + 朱砂鎏金）**；
    - 切换主题时重置其默认搭配（`mode`、`material`、`density`、`accentColor`），之后用户可独立覆盖；旧版 v1/v2 偏好通过 `migrateLegacyPreferencesInput()` 无损迁移；
-   - 取消独立静态壁纸库与独立节日覆盖层，每套主题自带高工艺分层交互式日/夜 SVG 场景壁纸（3 个可点击热点 `SceneAnchor` 与柔和鼠标视差）。
-2. **「外壳全维沉浸 · 业务内区纯净」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
+   - 取消独立静态壁纸库与独立节日覆盖层，每套主题自带统一盲盒手办级日/夜双态 WebP 微缩场景壁纸（3 个可点击热点 `SceneAnchor` 与柔和鼠标视差），零手绘粗糙矢量贴图。
+2. **「外壳全维沉浸 · 业务内区纯净 · 空间克制」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
    - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 4 项沉浸细粒度开关（`immersion`: `petEnabled` 桌宠、`frameMascotEnabled` 壳体造型、`cursorEnabled` 主题光标、`themedEmojiEnabled` 聊天表情皮肤）；支持控制中心一键切换专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
-   - **系统外壳层（L0/L1）**：窗口外轮廓（耳部/挂件、四角饰边、主题交通灯）、Spotlight 趴顶吉祥物与目光跟随、登录/锁屏密码遮眼交互、Dock/菜单栏/通知中心/启动台饰边、桌面双态互动桌宠（`DesktopPetStage`，可在壁纸热点与真实小组件卡片间游走停靠，或栖息于聚焦窗口标题栏肩部，支持拖拽提拎与抚摸互动）均严格限定在 `apps/system` 与 `@swhi/system-ui`；
-   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；仅通过 SDK 接收温和主题 Token 与由 `@swhi/system-theme-adapters` 本地查表注入的可信内置 32×32 SVG 硬件光标（严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 的 18 枚常用聊天表情通过 `<ThemedEmoji>` 呈现当前主题皮肤，后端数据库仍存标准 Unicode 零侵入；
+   - **系统外壳层（L0/L1）**：聚焦非最大化窗口顶角轻量化主题耳饰（非聚焦窗口零挂件、标准圆形 macOS 交通灯、零底角包边或悬空散落手掌）、纯净主题微染毛玻璃 Dock（零耳朵与突起物，运行指示灯使用主题 `bg-primary`）、纯净毛玻璃小组件（仅桌宠栖息时触发柔光边框）、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互、顶栏印记及桌面单只双栖互动桌宠（`DesktopPetStage`，8 姿态透明 WebP 动画，可在壁纸热点与真实小组件卡片间游走停靠，或栖息于聚焦窗口标题栏肩部，支持拖拽提拎与抚摸互动）均严格限定在 `apps/system` 与 `@swhi/system-ui`；
+   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；仅通过 SDK 接收温和主题 Token 与由 `@swhi/system-theme-adapters` 本地查表注入的可信内置 32×32 PNG 硬件光标（严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 的 18 枚常用聊天表情通过 `<ThemedEmoji>` 呈现当前主题透明 WebP 立体表情贴纸，后端数据库仍存标准 Unicode 零侵入；
    - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，5 套主题 × 浅/深双色均通过 WCAG AA ≥ 4.5:1 自动化校验。
 3. **跨框架适配（`@swhi/system-theme-adapters`）**：
    - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`cssVarsAdapter` 同步写入 `data-swhi-theme` / `data-swhi-cursor` / `data-swhi-emoji` / `data-swhi-frame-mascot` / `data-swhi-pet` 及内置光标 CSS 变量；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度。

@@ -31,8 +31,8 @@ export interface WallpaperLayerProps {
 const EMPTY_PULSES: Readonly<Record<string, number>> = {};
 
 /**
- * L0 Interactive Layered Scene Wallpaper Host (Theme System v3).
- * Renders each dynamic theme's bespoke day/night interactive SVG world with
+ * L0 Interactive Day/Night Scene Wallpaper Host (Theme System v3).
+ * Renders each dynamic theme's bespoke day/night interactive WebP scene world with
  * pointer parallax and clickable hotspot anchors shared with the Desktop Pet.
  */
 export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({

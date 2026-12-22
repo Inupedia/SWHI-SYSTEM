@@ -198,7 +198,7 @@ export const DockTile: React.FC<DockTileProps> = ({
                 ? 'bg-transparent ring-2 ring-warning'
                 : minimized
                   ? 'bg-muted-foreground/55'
-                  : 'bg-foreground'
+                  : 'bg-primary'
             }`}
           />
         )}

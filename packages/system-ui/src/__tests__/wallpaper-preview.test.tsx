@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 
 it.each(['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
-  'renders interactive day/night layered SVG scene wallpapers cleanly for %s',
+  'renders interactive day/night pure-image scene wallpapers cleanly for %s',
   (themeId) => {
     for (const mode of ['light', 'dark'] as const) {
       const desktop = renderToStaticMarkup(
@@ -12,13 +12,15 @@ it.each(['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
       );
       expect(desktop).toContain(`data-theme-scene="${themeId}"`);
       expect(desktop).toContain(`data-scene-mode="${mode}"`);
-      expect(desktop).toContain('<svg');
+      expect(desktop).toContain('data-slot="raster-scene-wallpaper"');
+      expect(desktop).toContain('<img');
 
       const preview = renderToStaticMarkup(
         <WallpaperLayer themeId={themeId} resolvedTheme={mode} compact />
       );
       expect(preview).toContain(`data-theme-scene="${themeId}"`);
-      expect(preview).toContain('<svg');
+      expect(preview).toContain('data-slot="raster-scene-wallpaper"');
+      expect(preview).toContain('<img');
     }
   }
 );

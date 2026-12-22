@@ -43,7 +43,7 @@ export const ThemeWindowChrome: React.FC<ThemeWindowChromeProps> = ({
       data-maximized={String(maximized)}
       className="swhi-theme-frame-fx"
     >
-      {!reduceMotion && <div className="swhi-theme-frame-ring" />}
+      {!reduceMotion && focused && !maximized && <div className="swhi-theme-frame-ring" />}
       <ChromeSkin
         focused={focused}
         maximized={maximized}
@@ -207,7 +207,7 @@ export const ThemeAuthMascot: React.FC<ThemeAuthMascotProps> = ({
       data-testid="auth-theme-mascot"
       data-theme-skin={pack.id}
       data-auth-mode={mode}
-      className="pointer-events-none -mb-5 flex justify-center overflow-visible"
+      className="pointer-events-none -mb-3 flex justify-center overflow-visible"
     >
       <AuthPeek mode={mode} gazeX={gazeX} reduceMotion={reduceMotion} />
     </div>

@@ -85,7 +85,7 @@ describe('@swhi/system-theme-adapters v3', () => {
     expect(fake.classes.has('dark')).toBe(true);
     expect(fake.styles.get('--swhi-radius-md')).toBe('10px');
     expect(fake.styles.get('--swhi-font-display')).toContain('SWHI Noto Serif SC');
-    expect(fake.styles.get('--swhi-cursor-default')).toContain('data:image/svg+xml,');
+    expect(fake.styles.get('--swhi-cursor-default')).toContain('data:image/png;base64,');
 
     adapter.dispose?.();
     expect(fake.styles.size).toBe(0);

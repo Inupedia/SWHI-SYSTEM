@@ -651,7 +651,8 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
           React.createElement(ThemedEmoji, { emoji, themeId: id, enabled: true, size: 22 })
         );
         expect(html).toContain(`data-theme-emoji="${id}"`);
-        expect(html).toContain('<svg');
+        expect(html).toContain('<img');
+        expect(html).toContain('.webp');
       }
     }
     const mixed = renderToStaticMarkup(
@@ -710,7 +711,13 @@ describe('@swhi/system-ui appearance polish regressions', () => {
       React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: true, enabled: true })
     );
     expect(pandaFrame).toContain('data-theme-skin="panda"');
-    expect(pandaFrame).toContain('<svg');
+    expect(pandaFrame).toContain('data-slot="window-focused-ears"');
+    expect(pandaFrame).toContain('<img');
+
+    const unfocusedFrame = renderToStaticMarkup(
+      React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: false, enabled: true })
+    );
+    expect(unfocusedFrame).not.toContain('data-slot="window-focused-ears"');
 
     const spotlightHtml = renderToStaticMarkup(
       React.createElement(ThemeSpotlightChrome, {

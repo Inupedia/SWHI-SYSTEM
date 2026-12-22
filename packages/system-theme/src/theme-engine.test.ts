@@ -58,10 +58,10 @@ describe('@swhi/system-theme v3 engine', () => {
 
     for (const pkg of BUILTIN_THEME_PACKAGES) {
       const cursors = getBuiltinThemeCursors(pkg.manifest.id);
-      expect(cursors.default).toContain('data:image/svg+xml,');
-      expect(cursors.pointer).toContain('data:image/svg+xml,');
-      expect(cursors.grab).toContain('data:image/svg+xml,');
-      expect(cursors.grabbing).toContain('data:image/svg+xml,');
+      expect(cursors.default).toContain('data:image/png;base64,');
+      expect(cursors.pointer).toContain('data:image/png;base64,');
+      expect(cursors.grab).toContain('data:image/png;base64,');
+      expect(cursors.grabbing).toContain('data:image/png;base64,');
     }
   });
 
