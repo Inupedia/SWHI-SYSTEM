@@ -3,6 +3,7 @@ import type { BuiltinThemeId, FestiveId, WallpaperId } from '@swhi/system-contra
 import { getFestiveOverlayById } from '@swhi/system-theme';
 import { VectorWallpaperScene, type VectorWallpaperKind } from './WallpaperVectors';
 
+const commandPreview = new URL('../assets/wallpapers/previews/wp-command-dark.webp', import.meta.url).href;
 const wpCommandDark = new URL('../assets/wallpapers/wp-command-dark.webp', import.meta.url).href;
 const wpGraphiteDark = new URL('../assets/wallpapers/wp-graphite-dark.webp', import.meta.url).href;
 const wpGraphiteLight = new URL('../assets/wallpapers/wp-graphite-light.webp', import.meta.url).href;
@@ -33,6 +34,7 @@ export interface WallpaperDefinition {
     light: string;
     dark: string;
   };
+  previews?: Record<'light' | 'dark', string>;
   /** Distinct generative vector scene for zero-bitmap fallback & lightweight mode. */
   vectorKind?: VectorWallpaperKind;
   skyTop: {
@@ -63,16 +65,20 @@ export const WALLPAPER_CATALOG: readonly WallpaperDefinition[] = [
   },
   {
     id: 'wp-xuanzhi',
-    name: '宣纸烟峦',
+    name: '双鹤朝阳',
     category: 'theme',
     themeId: 'xuanzhi',
-    subtitle: '素纸远山与松烟夜墨',
+    subtitle: '青绿山水间，双鹤迎旭日',
     previewGradient: {
       light: 'linear-gradient(135deg, #f6f0e2 0%, #e7dbc6 58%, #b09878 100%)',
       dark: 'linear-gradient(135deg, #14110e 0%, #2a2117 58%, #7c4a1d 100%)',
     },
     topTone: { light: 'light', dark: 'dark' },
     images: { light: wpXuanzhiLight, dark: wpXuanzhiDark },
+    previews: {
+      light: new URL('../assets/wallpapers/previews/wp-xuanzhi-light.webp', import.meta.url).href,
+      dark: new URL('../assets/wallpapers/previews/wp-xuanzhi-dark.webp', import.meta.url).href,
+    },
     skyTop: { light: '#f2e9d5', dark: '#13130e' },
     skyBottom: { light: '#dfd2bc', dark: '#271f17' },
   },
@@ -81,13 +87,17 @@ export const WALLPAPER_CATALOG: readonly WallpaperDefinition[] = [
     name: '石墨棱镜',
     category: 'theme',
     themeId: 'graphite',
-    subtitle: '阳极银灰与碳钛建筑切面',
+    subtitle: '晨光照亮向上舒展的钛金属翼面',
     previewGradient: {
       light: 'linear-gradient(135deg, #e5e8ed 0%, #cfd5de 55%, #94a3b8 100%)',
       dark: 'linear-gradient(135deg, #111317 0%, #1f242d 55%, #3b4252 100%)',
     },
     topTone: { light: 'light', dark: 'dark' },
     images: { light: wpGraphiteLight, dark: wpGraphiteDark },
+    previews: {
+      light: new URL('../assets/wallpapers/previews/wp-graphite-light.webp', import.meta.url).href,
+      dark: new URL('../assets/wallpapers/previews/wp-graphite-dark.webp', import.meta.url).href,
+    },
     skyTop: { light: '#d7dbe0', dark: '#141519' },
     skyBottom: { light: '#bfc6d0', dark: '#22262f' },
   },
@@ -96,13 +106,17 @@ export const WALLPAPER_CATALOG: readonly WallpaperDefinition[] = [
     name: '青山叠翠',
     category: 'theme',
     themeId: 'qingshan',
-    subtitle: '雨过天青与夜岚翡翠山脊',
+    subtitle: '日照雪峰与碧湖花海',
     previewGradient: {
       light: 'linear-gradient(135deg, #e2f2ef 0%, #b7ddd5 56%, #4d9a8d 100%)',
       dark: 'linear-gradient(135deg, #0b1b21 0%, #133638 56%, #1f5d5a 100%)',
     },
     topTone: { light: 'light', dark: 'dark' },
     images: { light: wpQingshanLight, dark: wpQingshanDark },
+    previews: {
+      light: new URL('../assets/wallpapers/previews/wp-qingshan-light.webp', import.meta.url).href,
+      dark: new URL('../assets/wallpapers/previews/wp-qingshan-dark.webp', import.meta.url).href,
+    },
     skyTop: { light: '#daeaea', dark: '#0d202b' },
     skyBottom: { light: '#b8d7d0', dark: '#17383a' },
   },
@@ -111,13 +125,14 @@ export const WALLPAPER_CATALOG: readonly WallpaperDefinition[] = [
     name: '流域遥测',
     category: 'theme',
     themeId: 'command',
-    subtitle: '深海等高线与流域水系图谱',
+    subtitle: '朝阳下的河谷水系与山脊等高线',
     previewGradient: {
       light: 'linear-gradient(135deg, #060f1a 0%, #0b243f 56%, #0284c7 100%)',
       dark: 'linear-gradient(135deg, #060f1a 0%, #0b243f 56%, #0284c7 100%)',
     },
     topTone: { light: 'dark', dark: 'dark' },
     images: { light: wpCommandDark, dark: wpCommandDark },
+    previews: { light: commandPreview, dark: commandPreview },
     skyTop: { light: '#060f1a', dark: '#060f1a' },
     skyBottom: { light: '#0c233c', dark: '#0c233c' },
   },
@@ -173,7 +188,7 @@ export function getWallpaperPreviewBackground(
   wp: WallpaperDefinition,
   mode: 'light' | 'dark' = 'dark'
 ): React.CSSProperties {
-  const imgUrl = wp.images?.[mode];
+  const imgUrl = wp.previews?.[mode] ?? wp.images?.[mode];
   if (imgUrl) {
     return {
       backgroundImage: `url(${imgUrl})`,
