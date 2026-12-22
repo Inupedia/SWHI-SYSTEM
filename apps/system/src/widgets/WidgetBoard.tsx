@@ -1,48 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  useMotionValue,
-} from '@swhi/system-ui/motion';
+import { AnimatePresence, animate, motion, useMotionValue } from '@swhi/system-ui/motion';
 import * as m from '@swhi/system-ui/motion/m';
 import {
-  WIDGET_GRID_CELL_SIZE,
-  WIDGET_GRID_GAP,
-  getWidgetPixelSize,
-  resolveWidgetSize,
-  type WidgetDefinition,
-  type WidgetGridPosition,
-  type WidgetLayoutItem,
-  type WidgetSize,
+  WIDGET_GRID_CELL_SIZE, WIDGET_GRID_GAP, getWidgetPixelSize, resolveWidgetSize,
+  type WidgetDefinition, type WidgetGridPosition, type WidgetLayoutItem, type WidgetSize,
 } from '@swhi/system-contracts';
 import {
-  ContextMenu,
-  ContextMenuTrigger,
-  REDUCED_OPACITY_TRANSITION,
-  SPRING_REFLOW,
-  WIDGET_SIZE_META,
-  WIDGET_SIZE_ORDER,
-  motionTransitions,
-  notify,
-  pickTransition,
-  useEffectiveReduceMotion,
+  ContextMenu, ContextMenuTrigger, REDUCED_OPACITY_TRANSITION, SPRING_REFLOW,
+  ThemeWidgetFrameOverlay, WIDGET_SIZE_META, WIDGET_SIZE_ORDER, motionTransitions, notify,
+  pickTransition, useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { Plus } from '@swhi/system-ui/icons';
 import { useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { useWidgetBoardPetBridge } from '../pet/useWidgetBoardPetBridge';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { ProviderBackedWidgetView } from './ProviderBackedWidgetView';
 import {
-  computeGridColumns,
-  computeGridPreferredRows,
-  computeWidgetBoardBounds,
-  createWidgetGridConfig,
-  findFirstAvailablePosition,
-  findWidgetAddTilePosition,
-  gridPositionToPixelRect,
-  normalizeWidgetLayout,
-  pointToWidgetGridPosition,
+  computeGridColumns, computeGridPreferredRows, computeWidgetBoardBounds, createWidgetGridConfig,
+  findFirstAvailablePosition, findWidgetAddTilePosition, gridPositionToPixelRect,
+  normalizeWidgetLayout, pointToWidgetGridPosition,
   resolveWidgetPlacement,
   toPersistedWidgetItems,
   type PlacedWidgetLayout,
@@ -91,6 +68,10 @@ export const WidgetBoard: React.FC = () => {
   const workspace = useWorkspace();
 
   const items = useWorkspaceSnapshot((s) => s.preferences.widgets.items);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
+  const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
   const serverCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
   const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
@@ -789,6 +770,14 @@ export const WidgetBoard: React.FC = () => {
     [timezone, workspace]
   );
 
+  const { perchedWidgetId } = useWidgetBoardPetBridge({
+    cardRefs,
+    items,
+    activeDragInstanceId: activeDrag?.instanceId ?? null,
+    unreadCount,
+    layoutKey: `${viewportDims.width}x${viewportDims.height}:${items.map((i) => `${i.instanceId}@${i.position?.x ?? ''},${i.position?.y ?? ''}:${i.size}`).join('|')}`,
+  });
+
   const editingItem = useMemo(
     () =>
       editingInstanceId
@@ -898,12 +887,20 @@ export const WidgetBoard: React.FC = () => {
                           data-instance-id={item.instanceId}
                           data-widget-size={size}
                           data-widget-editing={editMode ? 'true' : undefined}
+                          data-pet-perched={perchedWidgetId === item.instanceId ? 'true' : undefined}
                           data-interactive="true"
                           onPointerDown={(e) => handleWidgetPointerDown(e, slot, def)}
                           className={`swhi-widget-glass group relative h-full w-full cursor-grab select-none rounded-xl p-[14px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing ${
                             editMode ? 'ring-2 ring-primary/50' : ''
-                          }`}
+                          } ${perchedWidgetId === item.instanceId && !reduceMotion ? 'swhi-widget-perch-squash' : ''}`}
                         >
+                          <ThemeWidgetFrameOverlay
+                            themeId={themeId}
+                            petPerched={perchedWidgetId === item.instanceId}
+                            enabled={frameMascotEnabled}
+                            reduceMotion={reduceMotion}
+                            highContrast={highContrast}
+                          />
                           <ShellErrorBoundary areaLabel={`小组件「${def.title}」`}>
                             {renderByDefinition(def, size, { config: item.config })}
                           </ShellErrorBoundary>

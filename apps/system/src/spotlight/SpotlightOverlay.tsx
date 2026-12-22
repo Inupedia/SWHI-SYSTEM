@@ -1,40 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  AnimatePresence,
-  LayoutGroup,
-  motion,
-} from '@swhi/system-ui/motion';
+import { AnimatePresence, LayoutGroup, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
 import {
-  AppIcon,
-  Button,
-  FeedbackModal,
-  MOTION_DURATIONS,
-  MOTION_SPRINGS,
-  REDUCED_OPACITY_TRANSITION,
-  SPRING_POPOVER,
-  ScrollArea,
-  motionTransitions,
-  pickTransition,
-  resolveSurfaceOpener,
-  useEffectiveReduceMotion,
+  AppIcon, Button, FeedbackModal, MOTION_DURATIONS, MOTION_SPRINGS, REDUCED_OPACITY_TRANSITION,
+  SPRING_POPOVER, ScrollArea, ThemeSpotlightChrome, motionTransitions, pickTransition,
+  resolveSurfaceOpener, useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  Compass,
-  LayoutGrid,
-  Lock,
-  LogOut,
-  Minimize2,
-  Moon,
-  RefreshCw,
-  Search,
-  Send,
-  Settings,
-  Sun,
-  X,
+  AlertTriangle, ArrowLeft, ArrowRight, Compass, LayoutGrid, Lock, LogOut,
+  Minimize2, Moon, RefreshCw, Search, Send, Settings, Sun, X,
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -259,6 +233,9 @@ export const SpotlightOverlay: React.FC = () => {
   const isAuthenticated = sessionStatus === 'authenticated';
   const effectiveOpen = open && isAuthenticated;
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
@@ -1017,9 +994,25 @@ export const SpotlightOverlay: React.FC = () => {
                   }
             }
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-clear relative z-10 w-full max-w-3xl overflow-hidden rounded-2xl text-foreground"
+            className="relative z-10 w-full max-w-3xl overflow-visible rounded-2xl text-foreground"
             style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
           >
+            <ThemeSpotlightChrome
+              themeId={themeId}
+              gazeX={Math.max(-0.85, Math.min(0.85, ((activeInputSession ? draftText.length : query.length) / 22) * 1.7 - 0.85))}
+              gazeY={results.length > 1 ? (activeIndex / (results.length - 1)) * 1.2 - 0.5 : -0.15}
+              mood={
+                (activeInputSession ? draftText : query).trim().length === 0
+                  ? 'idle'
+                  : results.length === 0 && !activeInputSession
+                    ? 'empty'
+                    : 'found'
+              }
+              enabled={frameMascotEnabled}
+              reduceMotion={reduceMotion}
+              highContrast={highContrast}
+            />
+            <div className="swhi-glass-clear relative z-10 overflow-hidden rounded-2xl text-foreground">
             {activeInputSession ? (
               <SpotlightDraftComposer
                 session={activeInputSession}
@@ -1351,6 +1344,7 @@ export const SpotlightOverlay: React.FC = () => {
                 </div>
               </>
             )}
+            </div>
           </motion.div>
         </motion.div>
       )}

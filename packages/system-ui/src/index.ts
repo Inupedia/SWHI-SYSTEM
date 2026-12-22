@@ -428,11 +428,7 @@ export {
 } from './components/SettingsGroup';
 export {
   WallpaperLayer,
-  WALLPAPER_CATALOG,
-  getWallpaperById,
-  getWallpaperPreviewBackground,
   getWallpaperTopTone,
-  type WallpaperDefinition,
   type WallpaperLayerProps,
 } from './components/WallpaperLayer';
 export {
@@ -440,51 +436,32 @@ export {
   type FileAttachmentFieldProps,
 } from './components/FileAttachmentField';
 export {
-  ThemeAtmosphereLayer,
-  ThemeFrameEffect,
-  resolveThemeAtmosphereEffect,
-  type ThemeAtmosphereLayerProps,
-  type ThemeFrameEffectProps,
-} from './components/ThemeEffects';
+  ThemeAuthMascot, ThemeClickParticleGlyph, ThemeDockChrome, ThemeMascotActor,
+  ThemeMenubarEmblemBadge, ThemeSpotlightChrome, ThemeWidgetFrameOverlay, ThemeWindowChrome,
+  type ThemeAuthMascotProps, type ThemeDockChromeProps, type ThemeMascotActorProps,
+  type ThemeMenubarEmblemBadgeProps, type ThemeSpotlightChromeProps,
+  type ThemeWidgetFrameOverlayProps, type ThemeWindowChromeProps,
+} from './components/ThemeShellChrome';
+export { ThemedEmoji, renderTextWithThemedEmojis, type ThemedEmojiProps } from './components/ThemedEmoji';
+export { useActiveThemeMeta, type ActiveThemeDomState } from './hooks/useActiveThemeMeta';
+export { THEME_VISUAL_PACKS, getThemeSceneAnchors, getThemeVisualPack } from './themes/registry';
 export {
-  AppLayout,
-  StudioLayout,
-  ActionBar,
-  StatePanel,
-  AppToolbar,
-  Navigator,
-  NavigatorSection,
-  NavigatorItem,
-  Inspector,
-  InspectorSection,
-  InspectorField,
-  QuickLook,
-  type AppLayoutProps,
-  type StudioLayoutProps,
-  type ActionBarProps,
-  type StatePanelProps,
-  type AppViewState,
-  type AppToolbarProps,
-  type NavigatorProps,
-  type NavigatorSectionProps,
-  type NavigatorItemProps,
-  type InspectorProps,
-  type InspectorSectionProps,
-  type InspectorFieldProps,
-  type QuickLookProps,
+  THEME_CORE_EMOJIS, THEME_CORE_EMOJI_SET, type MascotActionState, type SceneAnchorDefinition,
+  type ThemeAuthPeekProps, type ThemeCoreEmoji, type ThemeEmojiGlyphProps, type ThemeMascotRigProps,
+  type ThemeSceneWallpaperProps, type ThemeSpotlightPeekProps, type ThemeVisualPack,
+} from './themes/types';
+export {
+  AppLayout, StudioLayout, ActionBar, StatePanel, AppToolbar,
+  Navigator, NavigatorSection, NavigatorItem, Inspector, InspectorSection, InspectorField, QuickLook,
+  type AppLayoutProps, type StudioLayoutProps, type ActionBarProps, type StatePanelProps,
+  type AppViewState, type AppToolbarProps, type NavigatorProps, type NavigatorSectionProps,
+  type NavigatorItemProps, type InspectorProps, type InspectorSectionProps,
+  type InspectorFieldProps, type QuickLookProps,
 } from './app/index';
 export {
-  WIDGET_SIZE_META,
-  WIDGET_SIZE_ORDER,
-  formatWidgetSizeLabel,
-  CalendarWidgetRenderer,
-  ClockWidgetRenderer,
-  StandardWidgetRenderer,
-  WidgetHeaderAction,
-  WidgetInvalidFallback,
-  type WidgetSizeMeta,
-  type CalendarWidgetRendererProps,
-  type ClockWidgetRendererProps,
-  type StandardWidgetRendererProps,
-  type WidgetHeaderActionProps,
+  WIDGET_SIZE_META, WIDGET_SIZE_ORDER, formatWidgetSizeLabel,
+  CalendarWidgetRenderer, ClockWidgetRenderer, StandardWidgetRenderer,
+  WidgetHeaderAction, WidgetInvalidFallback,
+  type WidgetSizeMeta, type CalendarWidgetRendererProps, type ClockWidgetRendererProps,
+  type StandardWidgetRendererProps, type WidgetHeaderActionProps,
 } from './widgets/index';

@@ -811,7 +811,7 @@ export interface operations {
                                     supportedModes: ("light" | "dark")[];
                                     /** @default true */
                                     supportsDensity: boolean;
-                                    /** @default 2 */
+                                    /** @default 3 */
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
@@ -1050,7 +1050,7 @@ export interface operations {
                             supportedModes?: ("light" | "dark")[];
                             /** @default true */
                             supportsDensity?: boolean;
-                            /** @default 2 */
+                            /** @default 3 */
                             tokenVersion?: number;
                         };
                         /** @default [] */
@@ -1223,7 +1223,7 @@ export interface operations {
                                 supportedModes: ("light" | "dark")[];
                                 /** @default true */
                                 supportsDensity: boolean;
-                                /** @default 2 */
+                                /** @default 3 */
                                 tokenVersion: number;
                             };
                             /** @default [] */
@@ -6433,7 +6433,7 @@ export interface operations {
                                     supportedModes: ("light" | "dark")[];
                                     /** @default true */
                                     supportsDensity: boolean;
-                                    /** @default 2 */
+                                    /** @default 3 */
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
@@ -7652,20 +7652,21 @@ export interface operations {
                                  */
                                 position: "bottom" | "left" | "right";
                             };
-                            festiveOverlay: {
-                                /** @default null */
-                                festivalId: ("spring-festival" | "dragon-boat" | "mid-autumn" | "national-day" | "new-year") | null;
-                                /**
-                                 * @default auto
-                                 * @enum {string}
-                                 */
-                                mode: "auto" | "off" | "manual";
-                            };
                             /**
                              * @default default
                              * @enum {string}
                              */
                             fontScale: "compact" | "default" | "large";
+                            immersion: {
+                                /** @default true */
+                                cursorEnabled: boolean;
+                                /** @default true */
+                                frameMascotEnabled: boolean;
+                                /** @default true */
+                                petEnabled: boolean;
+                                /** @default true */
+                                themedEmojiEnabled: boolean;
+                            };
                             launchpad: {
                                 /** @default [] */
                                 appOrder: string[];
@@ -7680,13 +7681,8 @@ export interface operations {
                              * @enum {string}
                              */
                             theme: "light" | "dark" | "system";
-                            /** @default jingwei */
+                            /** @default panda */
                             themeId: string;
-                            /**
-                             * @default wp-jingwei
-                             * @enum {string}
-                             */
-                            wallpaperId: "wp-jingwei" | "wp-xuanzhi" | "wp-graphite" | "wp-qingshan" | "wp-command" | "wp-vector-contour" | "wp-vector-prism" | "wp-vector-horizon";
                             widgets: {
                                 /**
                                  * @default [
@@ -7854,21 +7850,22 @@ export interface operations {
                              */
                             position?: "bottom" | "left" | "right";
                         };
-                        /** @default {} */
-                        festiveOverlay?: {
-                            /** @default null */
-                            festivalId?: ("spring-festival" | "dragon-boat" | "mid-autumn" | "national-day" | "new-year") | null;
-                            /**
-                             * @default auto
-                             * @enum {string}
-                             */
-                            mode?: "auto" | "off" | "manual";
-                        };
                         /**
                          * @default default
                          * @enum {string}
                          */
                         fontScale?: "compact" | "default" | "large";
+                        /** @default {} */
+                        immersion?: {
+                            /** @default true */
+                            cursorEnabled?: boolean;
+                            /** @default true */
+                            frameMascotEnabled?: boolean;
+                            /** @default true */
+                            petEnabled?: boolean;
+                            /** @default true */
+                            themedEmojiEnabled?: boolean;
+                        };
                         /** @default {} */
                         launchpad?: {
                             /** @default [] */
@@ -7884,13 +7881,8 @@ export interface operations {
                          * @enum {string}
                          */
                         theme?: "light" | "dark" | "system";
-                        /** @default jingwei */
+                        /** @default panda */
                         themeId?: string;
-                        /**
-                         * @default wp-jingwei
-                         * @enum {string}
-                         */
-                        wallpaperId?: "wp-jingwei" | "wp-xuanzhi" | "wp-graphite" | "wp-qingshan" | "wp-command" | "wp-vector-contour" | "wp-vector-prism" | "wp-vector-horizon";
                         /** @default {} */
                         widgets?: {
                             /**
@@ -8009,20 +8001,21 @@ export interface operations {
                                  */
                                 position: "bottom" | "left" | "right";
                             };
-                            festiveOverlay: {
-                                /** @default null */
-                                festivalId: ("spring-festival" | "dragon-boat" | "mid-autumn" | "national-day" | "new-year") | null;
-                                /**
-                                 * @default auto
-                                 * @enum {string}
-                                 */
-                                mode: "auto" | "off" | "manual";
-                            };
                             /**
                              * @default default
                              * @enum {string}
                              */
                             fontScale: "compact" | "default" | "large";
+                            immersion: {
+                                /** @default true */
+                                cursorEnabled: boolean;
+                                /** @default true */
+                                frameMascotEnabled: boolean;
+                                /** @default true */
+                                petEnabled: boolean;
+                                /** @default true */
+                                themedEmojiEnabled: boolean;
+                            };
                             launchpad: {
                                 /** @default [] */
                                 appOrder: string[];
@@ -8037,13 +8030,8 @@ export interface operations {
                              * @enum {string}
                              */
                             theme: "light" | "dark" | "system";
-                            /** @default jingwei */
+                            /** @default panda */
                             themeId: string;
-                            /**
-                             * @default wp-jingwei
-                             * @enum {string}
-                             */
-                            wallpaperId: "wp-jingwei" | "wp-xuanzhi" | "wp-graphite" | "wp-qingshan" | "wp-command" | "wp-vector-contour" | "wp-vector-prism" | "wp-vector-horizon";
                             widgets: {
                                 /**
                                  * @default [

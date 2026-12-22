@@ -396,11 +396,11 @@ test.describe('Design system quality gates', () => {
     const transparentBg = await menubar.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(transparentBg).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
 
-    // Switching to light mode (wp-jingwei light sky) switches menubar tone to light (dark ink)
+    // Switching to light mode (panda day sky) switches menubar tone to light (dark ink)
     await page.getByTestId('menubar-control-center').click();
     await page.getByTestId('cc-theme-light').click();
     await expect(menubar).toHaveAttribute('data-menubar-tone', 'light');
-    // Restore default dark mode (wp-jingwei dark sky)
+    // Restore default dark mode (panda night sky)
     await page.getByTestId('cc-theme-dark').click();
     await expect(menubar).toHaveAttribute('data-menubar-tone', 'dark');
     await page.keyboard.press('Escape');

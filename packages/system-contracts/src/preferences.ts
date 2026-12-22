@@ -5,9 +5,9 @@ import {
   AccentColorIdSchema,
   ControlDensitySchema,
   CustomAccentHexSchema,
-  FestiveOverlayPreferenceSchema,
   SurfaceMaterialSchema,
   ThemeIdSchema,
+  ThemeImmersionPreferencesSchema,
 } from './theme.js';
 import {
   WidgetGridPositionSchema,
@@ -29,18 +29,6 @@ export type DockPosition = z.infer<typeof DockPositionSchema>;
 export const MinimizeEffectSchema = z.enum(['scale', 'genie']);
 export type MinimizeEffect = z.infer<typeof MinimizeEffectSchema>;
 
-export const WallpaperIdSchema = z.enum([
-  'wp-jingwei',
-  'wp-xuanzhi',
-  'wp-graphite',
-  'wp-qingshan',
-  'wp-command',
-  'wp-vector-contour',
-  'wp-vector-prism',
-  'wp-vector-horizon',
-]);
-export type WallpaperId = z.infer<typeof WallpaperIdSchema>;
-
 export { WidgetGridPositionSchema, WidgetSizeSchema, type WidgetGridPosition, type WidgetSize };
 
 export const WidgetLayoutItemSchema = z.object({
@@ -55,8 +43,8 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
-  /** Theme System v2 visual language package ID (`jingwei`, `xuanzhi`, `graphite`, `qingshan`, `command`). */
-  themeId: ThemeIdSchema.default('jingwei'),
+  /** Theme System v3 full-dimensional dynamic theme ID (`panda`, `shiba`, `jiangtun`, `cyber-cat`, `koi`). */
+  themeId: ThemeIdSchema.default('panda'),
   /** Independent accent color override ('theme' follows the active theme package). */
   accentColor: AccentColorIdSchema.default('theme'),
   /** Custom 6-digit hex accent used when accentColor === 'custom'. */
@@ -66,9 +54,8 @@ export const UserPreferencesSchema = z.object({
   /** Control & surface density tier (defaults to theme personality, user-overridable). */
   density: ControlDensitySchema.default('regular'),
   fontScale: FontScaleSchema.default('default'),
-  wallpaperId: WallpaperIdSchema.default('wp-jingwei'),
-  /** Calendar-driven or user-controlled festive atmosphere overlay layered over any base theme. */
-  festiveOverlay: FestiveOverlayPreferenceSchema.prefault({}),
+  /** Granular dynamic immersion toggles (desktop pet, window frame mascots, hardware cursor, chat emojis). */
+  immersion: ThemeImmersionPreferencesSchema.prefault({}),
   dock: z
     .object({
       pinnedAppIds: z.array(AppIdSchema).max(24).default([]),
@@ -120,8 +107,7 @@ export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
 export const DEFAULT_USER_PREFERENCES: UserPreferences = UserPreferencesSchema.parse({});
 
 /**
- * Parses stored or remote user preferences, applying one-time migration for legacy v1 IDs
- * before falling back to `DEFAULT_USER_PREFERENCES` on malformed input.
+ * Parses a potentially legacy (v1/v2) preferences payload into a validated v3 UserPreferences object.
  */
 export function parseUserPreferencesWithMigration(raw: unknown): UserPreferences {
   const migrated = migrateLegacyPreferencesInput(raw);

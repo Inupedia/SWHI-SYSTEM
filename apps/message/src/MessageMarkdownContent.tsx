@@ -4,7 +4,7 @@ import {
   type BusinessResourceRef,
   type MessageSegment,
 } from '@swhi/system-contracts';
-import { Button } from '@swhi/system-ui';
+import { Button, renderTextWithThemedEmojis } from '@swhi/system-ui';
 import { Check, Copy } from '@swhi/system-ui/icons';
 import { InlineResourceToken } from './InlineResourceToken';
 import type { UserProfileLookupItem } from './user-profile-meta';
@@ -97,11 +97,15 @@ function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode {
     if (tok.kind === 'bold') {
       return (
         <strong key={key} className="font-semibold">
-          {tok.value}
+          {renderTextWithThemedEmojis(tok.value, { keyPrefix: `${key}-b`, size: 22 })}
         </strong>
       );
     }
-    return <React.Fragment key={key}>{tok.value}</React.Fragment>;
+    return (
+      <React.Fragment key={key}>
+        {renderTextWithThemedEmojis(tok.value, { keyPrefix: `${key}-p`, size: 22 })}
+      </React.Fragment>
+    );
   });
 }
 

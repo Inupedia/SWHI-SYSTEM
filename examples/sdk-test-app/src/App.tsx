@@ -23,14 +23,14 @@ export const App: React.FC = () => {
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [bootInfo, setBootInfo] = useState<BootInfo | null>(null);
   const [theme, setTheme] = useState<SdkThemeState>({
-    tokenVersion: 2,
+    tokenVersion: 3,
     revision: 1,
     resolvedTheme: 'dark',
-    themeId: 'jingwei',
+    themeId: 'panda',
     accentColor: 'theme',
     material: 'liquid-glass',
     density: 'regular',
-    festiveId: null,
+    immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
     reducedMotion: false,
     reducedTransparency: false,
     highContrast: false,
@@ -100,7 +100,7 @@ export const App: React.FC = () => {
                 customAccentHex: snapshot.customAccentHex ?? null,
                 material: snapshot.material,
                 density: snapshot.density,
-                festiveId: snapshot.festiveId,
+                immersion: snapshot.immersion,
                 reducedMotion: snapshot.reducedMotion,
                 reducedTransparency: snapshot.reducedTransparency,
                 highContrast: snapshot.highContrast,

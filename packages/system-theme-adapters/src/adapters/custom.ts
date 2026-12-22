@@ -38,7 +38,7 @@ export function toCustomThemePayload(snapshot: ResolvedThemeSnapshot): CustomThe
     material: snapshot.material,
     density: snapshot.density,
     fontScale: snapshot.fontScale,
-    festiveId: snapshot.festiveId,
+    immersion: snapshot.immersion,
     reducedMotion: snapshot.reducedMotion,
     highContrast: snapshot.highContrast,
     tokens: { ...t },

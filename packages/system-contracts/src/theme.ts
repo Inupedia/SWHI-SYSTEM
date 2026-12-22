@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-export const THEME_TOKEN_VERSION = 2 as const;
+export const THEME_TOKEN_VERSION = 3 as const;
 
 export const BUILTIN_THEME_IDS = [
-  'jingwei',
-  'xuanzhi',
-  'graphite',
-  'qingshan',
-  'command',
+  'panda',
+  'shiba',
+  'jiangtun',
+  'cyber-cat',
+  'koi',
 ] as const;
 
 export const BuiltinThemeIdSchema = z.enum(BUILTIN_THEME_IDS);
@@ -21,23 +21,16 @@ export type ThemeId = z.infer<typeof ThemeIdSchema>;
 export const ControlDensitySchema = z.enum(['compact', 'regular', 'comfortable']);
 export type ControlDensity = z.infer<typeof ControlDensitySchema>;
 
-export const FestiveIdSchema = z.enum([
-  'spring-festival',
-  'dragon-boat',
-  'mid-autumn',
-  'national-day',
-  'new-year',
-]);
-export type FestiveId = z.infer<typeof FestiveIdSchema>;
-
-export const FestiveOverlayModeSchema = z.enum(['auto', 'off', 'manual']);
-export type FestiveOverlayMode = z.infer<typeof FestiveOverlayModeSchema>;
-
-export const FestiveOverlayPreferenceSchema = z.object({
-  mode: FestiveOverlayModeSchema.default('auto'),
-  festivalId: FestiveIdSchema.nullable().default(null),
+export const ThemeImmersionPreferencesSchema = z.object({
+  petEnabled: z.boolean().default(true),
+  frameMascotEnabled: z.boolean().default(true),
+  cursorEnabled: z.boolean().default(true),
+  themedEmojiEnabled: z.boolean().default(true),
 });
-export type FestiveOverlayPreference = z.infer<typeof FestiveOverlayPreferenceSchema>;
+export type ThemeImmersionPreferences = z.infer<typeof ThemeImmersionPreferencesSchema>;
+
+export const DEFAULT_THEME_IMMERSION: ThemeImmersionPreferences =
+  ThemeImmersionPreferencesSchema.parse({});
 
 export const AccentColorIdSchema = z.enum([
   'theme',

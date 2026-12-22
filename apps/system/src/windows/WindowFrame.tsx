@@ -15,7 +15,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  ThemeFrameEffect,
+  ThemeWindowChrome,
   WindowResizeHandles,
   WindowTitlebar,
   windowSurfaceClassName,
@@ -44,7 +44,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   );
   const isOfficial = appEntry?.manifest.trustMode === 'trusted_internal';
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
-  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const dockPosition = useWorkspaceSnapshot((s) => s.preferences.dock.position);
@@ -297,11 +297,11 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                 </motion.div>
 
                 {!inLiveOverview && !motionState.transition && (
-                  <ThemeFrameEffect
+                  <ThemeWindowChrome
                     themeId={themeId}
-                    festiveId={festiveId}
-                    variant="window"
                     focused={isFocused}
+                    maximized={isMaximized}
+                    enabled={frameMascotEnabled}
                     reduceMotion={reduceMotion}
                     highContrast={highContrast}
                   />

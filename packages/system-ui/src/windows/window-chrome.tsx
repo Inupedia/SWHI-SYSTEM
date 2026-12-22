@@ -1,5 +1,7 @@
 import * as React from 'react';
 import { BadgeCheck, Maximize2, Minus, X } from 'lucide-react';
+import { useActiveThemeMeta } from '../hooks/useActiveThemeMeta';
+import { getThemeVisualPack } from '../themes/registry';
 import { cn } from '../lib/cn';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
@@ -36,18 +38,25 @@ const RESIZE_HANDLES: Array<{ dir: WindowResizeDirection; className: string }> =
 function TrafficButton({
   label,
   testId,
+  kind,
+  focused,
   color,
   disabled,
   glyph,
+  themedSkin,
   onClick,
 }: {
   label: string;
   testId?: string;
+  kind: 'close' | 'minimize' | 'maximize';
+  focused: boolean;
   color: string;
   disabled?: boolean;
   glyph: React.ReactNode;
+  themedSkin?: React.FC<{ kind: 'close' | 'minimize' | 'maximize'; focused: boolean }> | null;
   onClick?: () => void;
 }) {
+  const ThemedLight = themedSkin;
   return (
     <button
       type="button"
@@ -57,11 +66,20 @@ function TrafficButton({
       onClick={onClick}
       className="touch-target relative flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
     >
-      <span
-        aria-hidden="true"
-        className="size-3 rounded-full transition-transform duration-150 group-hover/lights:scale-110"
-        style={{ background: color }}
-      />
+      {ThemedLight ? (
+        <span
+          aria-hidden="true"
+          className="flex size-3.5 items-center justify-center transition-transform duration-150 group-hover/lights:scale-115"
+        >
+          <ThemedLight kind={kind} focused={focused} />
+        </span>
+      ) : (
+        <span
+          aria-hidden="true"
+          className="size-3 rounded-full transition-transform duration-150 group-hover/lights:scale-110"
+          style={{ background: color }}
+        />
+      )}
       <span className="swhi-traffic-glyph pointer-events-none absolute inset-0 flex items-center justify-center">
         {glyph}
       </span>
@@ -87,6 +105,12 @@ export function WindowControls({
   onMaximize,
 }: WindowControlsProps) {
   const inactive = 'var(--swhi-traffic-inactive)';
+  const domTheme = useActiveThemeMeta();
+  const themedLight =
+    domTheme.frameMascotEnabled && !domTheme.highContrast
+      ? getThemeVisualPack(domTheme.themeId).TrafficLight
+      : null;
+
   return (
     <div
       className="group/lights z-10 flex shrink-0 items-center gap-1"
@@ -96,23 +120,32 @@ export function WindowControls({
       <TrafficButton
         label={closeLabel ?? `关闭 ${title}`}
         testId={closeTestId}
+        kind="close"
+        focused={focused}
         color={focused ? 'var(--swhi-traffic-red)' : inactive}
         glyph={<X className="size-2" strokeWidth={2.5} />}
+        themedSkin={themedLight}
         onClick={onClose}
       />
       <TrafficButton
         label={minimizeLabel ?? `最小化 ${title}`}
         testId={minimizeTestId}
+        kind="minimize"
+        focused={focused}
         color={focused ? 'var(--swhi-traffic-yellow)' : inactive}
         glyph={<Minus className="size-2" strokeWidth={2.5} />}
+        themedSkin={themedLight}
         onClick={onMinimize}
       />
       <TrafficButton
         label={maximized ? (restoreLabel ?? `还原 ${title}`) : (maximizeLabel ?? `最大化 ${title}`)}
         testId={maximizeTestId}
+        kind="maximize"
+        focused={focused}
         disabled={!maximizable}
         color={focused ? 'var(--swhi-traffic-green)' : inactive}
         glyph={<Maximize2 className="size-2" strokeWidth={2.5} />}
+        themedSkin={themedLight}
         onClick={onMaximize}
       />
     </div>

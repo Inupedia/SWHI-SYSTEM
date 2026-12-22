@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   CloseButton,
   REDUCED_OPACITY_TRANSITION,
-  ThemeAtmosphereLayer,
   WallpaperLayer,
   motionTransitions,
   useEffectiveReduceMotion,
@@ -23,6 +22,9 @@ import { MenuBar } from '../menubar/MenuBar';
 import { MissionControlProvider } from '../mission-control/MissionControlContext';
 import { MissionControlOverlay } from '../mission-control/MissionControlOverlay';
 import { NotificationCenterPanel } from '../notifications/NotificationCenterPanel';
+import { DesktopPetStage } from '../pet/DesktopPetStage';
+import { ShellClickParticles } from '../pet/ShellClickParticles';
+import { desktopPetStageBus } from '../pet/pet-stage-bus';
 import { SettingsWindow } from '../settings/SettingsWindow';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { SpotlightOverlay } from '../spotlight/SpotlightOverlay';
@@ -35,15 +37,17 @@ export const DesktopShell: React.FC = () => {
   const workspace = useWorkspace();
 
   const session = useWorkspaceSnapshot((s) => s.session);
-  const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
-  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
-  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
+  const petStage = useSyncExternalStore(
+    desktopPetStageBus.subscribe,
+    desktopPetStageBus.getSnapshot,
+    desktopPetStageBus.getSnapshot
+  );
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const windows = useSystemSelector((s) => s.windows);
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
@@ -163,20 +167,35 @@ export const DesktopShell: React.FC = () => {
       data-testid="desktop-shell"
       inert={locked || undefined}
       className="relative h-screen w-screen overflow-hidden"
+      onMouseDown={(e) => {
+        if (
+          activeOverlay !== 'none' &&
+          (e.target === e.currentTarget ||
+            (e.target instanceof Element && e.target.closest('[data-testid="wallpaper-layer"]')))
+        ) {
+          core.setOverlay('none');
+        }
+      }}
       onContextMenu={(e) => {
         if (e.target === e.currentTarget) e.preventDefault();
       }}
     >
       <WallpaperLayer
-        wallpaperId={wallpaperId}
-        resolvedTheme={resolvedTheme}
-        festiveId={festiveId}
-      />
-      <ThemeAtmosphereLayer
         themeId={themeId}
-        festiveId={festiveId}
+        resolvedTheme={resolvedTheme}
+        anchorPulses={petStage.anchorPulses}
         reduceMotion={reduceMotion}
-        highContrast={highContrast}
+        interactive={!locked}
+        onAnchorInteract={(anchor, clientX, clientY) => {
+          desktopPetStageBus.triggerWallpaperAnchor({
+            anchorId: anchor.id,
+            label: anchor.label,
+            actionLabel: anchor.actionLabel,
+            x: clientX,
+            y: clientY,
+            source: 'user',
+          });
+        }}
       />
 
       <MenuBar />
@@ -252,7 +271,7 @@ export const DesktopShell: React.FC = () => {
 
       {/* Desktop Widget Surface (recedes smoothly with spatial depth when Launchpad or Mission Control opens) */}
       <main
-        className="relative z-10 h-full w-full overflow-visible p-6 pt-12"
+        className="pointer-events-none relative z-10 h-full w-full overflow-visible p-6 pt-12"
         style={{
           transform:
             (activeOverlay === 'launchpad' || activeOverlay === 'mission-control') && !reduceMotion
@@ -263,16 +282,17 @@ export const DesktopShell: React.FC = () => {
             ? undefined
             : 'transform 340ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 280ms ease',
         }}
-        onMouseDown={(e) => {
-          if (e.target === e.currentTarget && activeOverlay !== 'none') {
-            core.setOverlay('none');
-          }
-        }}
       >
         <ShellErrorBoundary areaLabel="桌面小组件">
           <WidgetBoard />
         </ShellErrorBoundary>
       </main>
+
+      {/* Dual-Habitat Interactive Desktop Pet & Shell Click Particles */}
+      <ShellErrorBoundary areaLabel="桌面灵宠">
+        <DesktopPetStage />
+      </ShellErrorBoundary>
+      <ShellClickParticles />
 
       {/* Window Layer + Real-Window Mission Control Coordinator */}
       <MissionControlProvider>

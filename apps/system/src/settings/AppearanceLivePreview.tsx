@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import type { FestiveId, UserPreferences } from '@swhi/system-contracts';
+import type { UserPreferences } from '@swhi/system-contracts';
 import {
   CONTROL_DENSITY_OPTIONS,
   SURFACE_MATERIAL_OPTIONS,
   defaultThemeRegistry,
-  getFestiveOverlayById,
 } from '@swhi/system-theme';
 import {
   Button,
@@ -16,10 +15,12 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  ThemeAtmosphereLayer,
-  ThemeFrameEffect,
-  getWallpaperById,
-  getWallpaperPreviewBackground,
+  ThemeDockChrome,
+  ThemeMascotActor,
+  ThemeMenubarEmblemBadge,
+  ThemeWindowChrome,
+  ThemedEmoji,
+  WallpaperLayer,
   getWallpaperTopTone,
 } from '@swhi/system-ui';
 import { FileText, FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
@@ -28,23 +29,15 @@ import { EngineeringAlert, GisLegend, ProjectPhase, ProjectStatus, TaskProgress 
 export interface AppearanceLivePreviewProps {
   prefs: UserPreferences;
   resolvedTheme: 'light' | 'dark';
-  festiveId?: FestiveId | null;
 }
 
 type PreviewScene = 'desktop' | 'files' | 'business';
 
-/**
- * Live preview built from real system-ui controls.
- * Desktop shows shell chrome, real WebP wallpaper, and active festive overlay.
- * Files and business scenes stay on solid surfaces so glass remains a shell material.
- */
 export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   prefs,
   resolvedTheme,
-  festiveId = null,
 }) => {
   const [scene, setScene] = useState<PreviewScene>('desktop');
-  const wallpaper = getWallpaperById(prefs.wallpaperId);
   const themePkg = defaultThemeRegistry.get(prefs.themeId);
   const effectiveMaterialId = prefs.accessibility.reduceTransparency ? 'solid' : prefs.material;
   const materialOption =
@@ -53,7 +46,6 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   const densityOption =
     CONTROL_DENSITY_OPTIONS.find((item) => item.id === prefs.density) ??
     CONTROL_DENSITY_OPTIONS[1]!;
-  const festive = getFestiveOverlayById(festiveId);
   const sceneLabel = scene === 'desktop' ? '桌面' : scene === 'files' ? '文件' : '业务';
 
   return (
@@ -70,24 +62,20 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
           ]}
         />
         <p className="tabular text-caption text-muted-foreground">
-          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '深色' : '浅色'} · {densityOption.name} ·{' '}
+          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '夜色' : '昼光'} · {densityOption.name} ·{' '}
           {materialOption.name}
-          {festive ? ` · ${festive.shortName}` : ''}
           {prefs.accessibility.highContrast ? ' · 高对比度' : ''} · {sceneLabel}
         </p>
       </div>
 
       {scene === 'desktop' ? (
         <DesktopScene
-          wallpaper={wallpaper}
+          prefs={prefs}
           resolvedTheme={resolvedTheme}
-          themeId={prefs.themeId}
-          festiveId={festiveId}
-          reduceMotion={prefs.accessibility.reduceMotion}
-          highContrast={prefs.accessibility.highContrast}
+          sceneName={themePkg.manifest.world.sceneName}
         />
       ) : scene === 'files' ? (
-        <FilesScene wallpaperName={wallpaper.name} />
+        <FilesScene sceneName={themePkg.manifest.world.sceneName} />
       ) : (
         <BusinessScene />
       )}
@@ -96,53 +84,44 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
 };
 
 function DesktopScene({
-  wallpaper,
+  prefs,
   resolvedTheme,
-  themeId,
-  festiveId,
-  reduceMotion,
-  highContrast,
+  sceneName,
 }: {
-  wallpaper: ReturnType<typeof getWallpaperById>;
+  prefs: UserPreferences;
   resolvedTheme: 'light' | 'dark';
-  themeId: string;
-  festiveId: FestiveId | null;
-  reduceMotion: boolean;
-  highContrast: boolean;
+  sceneName: string;
 }) {
-  const menubarTone = getWallpaperTopTone(wallpaper, resolvedTheme);
-  const festive = getFestiveOverlayById(festiveId);
+  const menubarTone = getWallpaperTopTone(prefs.themeId, resolvedTheme);
+  const reduceMotion = prefs.accessibility.reduceMotion;
+  const highContrast = prefs.accessibility.highContrast;
+
   return (
     <div className="relative overflow-hidden rounded-md border border-border">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={getWallpaperPreviewBackground(wallpaper, resolvedTheme)}
-      />
-      {festive && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ background: festive.backdropTint[resolvedTheme] }}
-        />
-      )}
-      <ThemeAtmosphereLayer
-        themeId={themeId}
-        festiveId={festiveId}
+      <WallpaperLayer
+        themeId={prefs.themeId}
+        resolvedTheme={resolvedTheme}
         reduceMotion={reduceMotion}
-        highContrast={highContrast}
         compact
       />
-      <div className="relative z-10 flex min-h-[220px] flex-col gap-3 p-3 @[38rem]/settings:p-4">
+      <div className="relative z-10 flex min-h-[236px] flex-col gap-3 p-3 @[38rem]/settings:p-4">
         <div
           data-menubar-tone={menubarTone}
           className="swhi-menubar-glass flex h-7 items-center justify-between rounded-lg px-2.5 text-caption"
         >
-          <span className="font-semibold">InupediaOS</span>
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <ThemeMenubarEmblemBadge
+              themeId={prefs.themeId}
+              enabled={prefs.immersion.frameMascotEnabled && !highContrast}
+              size={14}
+            />
+            <span>InupediaOS</span>
+          </span>
           <span className="tabular font-medium">09:41</span>
         </div>
+
         <div
-          className="swhi-window-glass relative flex-1 rounded-[var(--swhi-radius-window,16px)] border text-foreground shadow-modal"
+          className="swhi-window-glass relative mt-2 flex-1 overflow-visible rounded-[var(--swhi-radius-window,16px)] border text-foreground shadow-modal"
           style={{ borderColor: 'var(--swhi-glass-outline)' }}
         >
           <div className="overflow-hidden rounded-[inherit]">
@@ -157,26 +136,50 @@ function DesktopScene({
                 生产项目管理
               </span>
             </div>
-            <div className="swhi-window-body px-4 py-5">
-              <p className="text-section-title font-semibold text-foreground">项目工作台</p>
-              <p className="mt-1 text-caption text-muted-foreground">{wallpaper.name}</p>
+            <div className="swhi-window-body flex items-center justify-between gap-3 px-4 py-4">
+              <div className="min-w-0">
+                <p className="text-section-title font-semibold text-foreground">项目工作台</p>
+                <p className="mt-0.5 truncate text-caption text-muted-foreground">{sceneName}</p>
+                <div className="mt-2 flex items-center gap-1.5">
+                  {(['👍', '😊', '☕', '🎉'] as const).map((em) => (
+                    <ThemedEmoji
+                      key={em}
+                      emoji={em}
+                      themeId={prefs.themeId}
+                      enabled={prefs.immersion.themedEmojiEnabled}
+                      size={20}
+                    />
+                  ))}
+                </div>
+              </div>
+              {prefs.immersion.petEnabled && !highContrast && (
+                <div className="shrink-0">
+                  <ThemeMascotActor
+                    themeId={prefs.themeId}
+                    state="perch"
+                    facing="left"
+                    size={52}
+                    reduceMotion={reduceMotion}
+                  />
+                </div>
+              )}
             </div>
           </div>
-          <ThemeFrameEffect
-            themeId={themeId}
-            festiveId={festiveId}
-            variant="preview"
+          <ThemeWindowChrome
+            themeId={prefs.themeId}
             focused
+            compact
+            enabled={prefs.immersion.frameMascotEnabled}
             reduceMotion={reduceMotion}
             highContrast={highContrast}
           />
         </div>
-        <div className="swhi-dock-glass relative mx-auto flex items-center gap-2 rounded-[var(--swhi-radius-dock,22px)] px-3 py-2">
-          <ThemeFrameEffect
-            themeId={themeId}
-            festiveId={festiveId}
-            variant="dock"
-            focused
+
+        <div className="swhi-dock-glass relative mx-auto flex items-center gap-2 overflow-visible rounded-[var(--swhi-radius-dock,22px)] px-3 py-2">
+          <ThemeDockChrome
+            themeId={prefs.themeId}
+            position="bottom"
+            enabled={prefs.immersion.frameMascotEnabled}
             reduceMotion={reduceMotion}
             highContrast={highContrast}
           />
@@ -191,14 +194,14 @@ function DesktopScene({
 
 function DockGlyph({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
-    <span className="flex size-9 items-center justify-center rounded-md bg-card text-foreground shadow-soft" title={label}>
+    <span className="flex size-9 items-center justify-center rounded-md bg-card text-foreground shadow-soft">
       {icon}
       <span className="sr-only">{label}</span>
     </span>
   );
 }
 
-function FilesScene({ wallpaperName }: { wallpaperName: string }) {
+function FilesScene({ sceneName }: { sceneName: string }) {
   const files = [
     { name: '可研报告.pdf', meta: 'PDF · 2.4 MB', selected: true },
     { name: '地形图.dxf', meta: 'CAD · 18 MB', selected: false },
@@ -215,7 +218,7 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
           项目资料
         </div>
         <div className="px-2.5 py-1.5 text-caption text-sidebar-foreground/80">企业 NAS</div>
-        <div className="mt-auto truncate px-1 text-caption text-muted-foreground">{wallpaperName}</div>
+        <div className="mt-auto truncate px-1 text-caption text-muted-foreground">{sceneName}</div>
       </div>
       <div className="bg-background p-3">
         <div className="mb-3 flex items-center gap-2">
@@ -286,12 +289,12 @@ function BusinessScene() {
           </TableRow>
           <TableRow>
             <TableCell>东干渠加固</TableCell>
-            <TableCell><ProjectPhase name="施工" /></TableCell>
+            <TableCell><ProjectPhase name="施工" current /></TableCell>
             <TableCell><ProjectStatus value="待审批" /></TableCell>
           </TableRow>
           <TableRow>
             <TableCell>下游堤防</TableCell>
-            <TableCell><ProjectPhase name="应急" /></TableCell>
+            <TableCell><ProjectPhase name="应急" current /></TableCell>
             <TableCell><ProjectStatus value="拒绝发布" /></TableCell>
           </TableRow>
         </TableBody>

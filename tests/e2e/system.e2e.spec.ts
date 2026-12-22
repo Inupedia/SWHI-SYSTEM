@@ -163,10 +163,10 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     // Wait for 500ms debounced preference save
     await page.waitForTimeout(900);
 
-    // T16: Change wallpaper & theme via Control Center, persist across reload
+    // T16: Change dynamic theme via Control Center, persist across reload
     await page.getByTestId('menubar-control-center').click();
     await expect(page.getByTestId('control-center-panel')).toBeVisible();
-    await page.getByTestId('cc-wallpaper-wp-qingshan').click();
+    await page.getByTestId('cc-theme-pack-jiangtun').click();
     await page.waitForTimeout(900);
     await page.keyboard.press('Escape');
 

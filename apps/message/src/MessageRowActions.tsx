@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   IconButton,
+  ThemedEmoji,
 } from '@swhi/system-ui';
 import {
   CheckSquare,
@@ -141,7 +142,7 @@ export function MessageRowActions({
                 }}
                 className="px-2 text-body"
               >
-                {em}
+                <ThemedEmoji emoji={em} size={20} />
               </Button>
             ))}
           </div>

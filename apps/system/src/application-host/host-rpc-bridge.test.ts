@@ -61,14 +61,14 @@ function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']):
 function makeHandlers(): HostBridgeHandlers {
   return {
     getTheme: () => ({
-      tokenVersion: 2,
+      tokenVersion: 3,
       revision: 1,
       resolvedTheme: 'dark',
-      themeId: 'jingwei',
+      themeId: 'panda',
       accentColor: 'theme',
       material: 'liquid-glass',
       density: 'regular',
-      festiveId: null,
+      immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
       reducedMotion: false,
       reducedTransparency: false,
       highContrast: false,

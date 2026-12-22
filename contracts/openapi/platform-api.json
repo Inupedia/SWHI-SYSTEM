@@ -109,7 +109,7 @@
                                     "type": "boolean"
                                   },
                                   "tokenVersion": {
-                                    "default": 2,
+                                    "default": 3,
                                     "maximum": 9007199254740991,
                                     "minimum": 1,
                                     "type": "integer"
@@ -1008,7 +1008,7 @@
                             "type": "boolean"
                           },
                           "tokenVersion": {
-                            "default": 2,
+                            "default": 3,
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer"
@@ -1652,7 +1652,7 @@
                               "type": "boolean"
                             },
                             "tokenVersion": {
-                              "default": 2,
+                              "default": 3,
                               "maximum": 9007199254740991,
                               "minimum": 1,
                               "type": "integer"
@@ -18975,7 +18975,7 @@
                                     "type": "boolean"
                                   },
                                   "tokenVersion": {
-                                    "default": 2,
+                                    "default": 3,
                                     "maximum": 9007199254740991,
                                     "minimum": 1,
                                     "type": "integer"
@@ -22913,43 +22913,6 @@
                           ],
                           "type": "object"
                         },
-                        "festiveOverlay": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "festivalId": {
-                              "anyOf": [
-                                {
-                                  "enum": [
-                                    "spring-festival",
-                                    "dragon-boat",
-                                    "mid-autumn",
-                                    "national-day",
-                                    "new-year"
-                                  ],
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ],
-                              "default": null
-                            },
-                            "mode": {
-                              "default": "auto",
-                              "enum": [
-                                "auto",
-                                "off",
-                                "manual"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "mode",
-                            "festivalId"
-                          ],
-                          "type": "object"
-                        },
                         "fontScale": {
                           "default": "default",
                           "enum": [
@@ -22958,6 +22921,34 @@
                             "large"
                           ],
                           "type": "string"
+                        },
+                        "immersion": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cursorEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "frameMascotEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "petEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "themedEmojiEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "petEnabled",
+                            "frameMascotEnabled",
+                            "cursorEnabled",
+                            "themedEmojiEnabled"
+                          ],
+                          "type": "object"
                         },
                         "launchpad": {
                           "additionalProperties": false,
@@ -22996,22 +22987,8 @@
                           "type": "string"
                         },
                         "themeId": {
-                          "default": "jingwei",
+                          "default": "panda",
                           "pattern": "^[a-z][a-z0-9-]{1,47}$",
-                          "type": "string"
-                        },
-                        "wallpaperId": {
-                          "default": "wp-jingwei",
-                          "enum": [
-                            "wp-jingwei",
-                            "wp-xuanzhi",
-                            "wp-graphite",
-                            "wp-qingshan",
-                            "wp-command",
-                            "wp-vector-contour",
-                            "wp-vector-prism",
-                            "wp-vector-horizon"
-                          ],
                           "type": "string"
                         },
                         "widgets": {
@@ -23193,8 +23170,7 @@
                         "material",
                         "density",
                         "fontScale",
-                        "wallpaperId",
-                        "festiveOverlay",
+                        "immersion",
                         "dock",
                         "launchpad",
                         "widgets",
@@ -23469,39 +23445,6 @@
                         },
                         "type": "object"
                       },
-                      "festiveOverlay": {
-                        "default": {},
-                        "properties": {
-                          "festivalId": {
-                            "anyOf": [
-                              {
-                                "enum": [
-                                  "spring-festival",
-                                  "dragon-boat",
-                                  "mid-autumn",
-                                  "national-day",
-                                  "new-year"
-                                ],
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "default": null
-                          },
-                          "mode": {
-                            "default": "auto",
-                            "enum": [
-                              "auto",
-                              "off",
-                              "manual"
-                            ],
-                            "type": "string"
-                          }
-                        },
-                        "type": "object"
-                      },
                       "fontScale": {
                         "default": "default",
                         "enum": [
@@ -23510,6 +23453,28 @@
                           "large"
                         ],
                         "type": "string"
+                      },
+                      "immersion": {
+                        "default": {},
+                        "properties": {
+                          "cursorEnabled": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "frameMascotEnabled": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "petEnabled": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "themedEmojiEnabled": {
+                            "default": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
                       },
                       "launchpad": {
                         "default": {},
@@ -23545,22 +23510,8 @@
                         "type": "string"
                       },
                       "themeId": {
-                        "default": "jingwei",
+                        "default": "panda",
                         "pattern": "^[a-z][a-z0-9-]{1,47}$",
-                        "type": "string"
-                      },
-                      "wallpaperId": {
-                        "default": "wp-jingwei",
-                        "enum": [
-                          "wp-jingwei",
-                          "wp-xuanzhi",
-                          "wp-graphite",
-                          "wp-qingshan",
-                          "wp-command",
-                          "wp-vector-contour",
-                          "wp-vector-prism",
-                          "wp-vector-horizon"
-                        ],
                         "type": "string"
                       },
                       "widgets": {
@@ -23856,43 +23807,6 @@
                           ],
                           "type": "object"
                         },
-                        "festiveOverlay": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "festivalId": {
-                              "anyOf": [
-                                {
-                                  "enum": [
-                                    "spring-festival",
-                                    "dragon-boat",
-                                    "mid-autumn",
-                                    "national-day",
-                                    "new-year"
-                                  ],
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ],
-                              "default": null
-                            },
-                            "mode": {
-                              "default": "auto",
-                              "enum": [
-                                "auto",
-                                "off",
-                                "manual"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "mode",
-                            "festivalId"
-                          ],
-                          "type": "object"
-                        },
                         "fontScale": {
                           "default": "default",
                           "enum": [
@@ -23901,6 +23815,34 @@
                             "large"
                           ],
                           "type": "string"
+                        },
+                        "immersion": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cursorEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "frameMascotEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "petEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "themedEmojiEnabled": {
+                              "default": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "petEnabled",
+                            "frameMascotEnabled",
+                            "cursorEnabled",
+                            "themedEmojiEnabled"
+                          ],
+                          "type": "object"
                         },
                         "launchpad": {
                           "additionalProperties": false,
@@ -23939,22 +23881,8 @@
                           "type": "string"
                         },
                         "themeId": {
-                          "default": "jingwei",
+                          "default": "panda",
                           "pattern": "^[a-z][a-z0-9-]{1,47}$",
-                          "type": "string"
-                        },
-                        "wallpaperId": {
-                          "default": "wp-jingwei",
-                          "enum": [
-                            "wp-jingwei",
-                            "wp-xuanzhi",
-                            "wp-graphite",
-                            "wp-qingshan",
-                            "wp-command",
-                            "wp-vector-contour",
-                            "wp-vector-prism",
-                            "wp-vector-horizon"
-                          ],
                           "type": "string"
                         },
                         "widgets": {
@@ -24136,8 +24064,7 @@
                         "material",
                         "density",
                         "fontScale",
-                        "wallpaperId",
-                        "festiveOverlay",
+                        "immersion",
                         "dock",
                         "launchpad",
                         "widgets",

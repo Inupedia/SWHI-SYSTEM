@@ -514,7 +514,7 @@ requireIncludes('packages/system-theme/src/validation/validator.ts', [
   "'--swhi-shell-glass-frosted': 'shell'", "'--swhi-shell-dock-shadow': 'shell'",
   "'--swhi-radius-md': 'ui'", "'--swhi-control-height': 'ui'", "'--swhi-font-display': 'ui'", "'--swhi-motion-ease': 'ui'",
 ]);
-requireIncludes('packages/system-ui/src/styles/theme-recipes.css', ['html[data-swhi-theme="xuanzhi"]', 'html[data-swhi-theme="graphite"]', 'html[data-swhi-theme="qingshan"]', 'html[data-swhi-theme="command"]']);
+requireIncludes('packages/system-ui/src/styles/theme-recipes.css', ['html[data-swhi-theme="panda"]', 'html[data-swhi-theme="shiba"]', 'html[data-swhi-theme="jiangtun"]', 'html[data-swhi-theme="cyber-cat"]', 'html[data-swhi-theme="koi"]']);
 
 // Phase 4 hard SDK unification guardrails across all app source trees (excluding tests).
 const pageSkeletonAppRoots = ['apps/files/src', 'apps/app-factory/src', 'apps/production-management/src', 'apps/dev-diagnostics/src'];

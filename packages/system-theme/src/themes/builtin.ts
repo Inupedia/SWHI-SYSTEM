@@ -1,9 +1,9 @@
 import type { ThemePackage } from '../schema/dtcg.js';
-import { COMMAND_THEME } from './packages/command.js';
-import { GRAPHITE_THEME } from './packages/graphite.js';
-import { JINGWEI_THEME } from './packages/jingwei.js';
-import { QINGSHAN_THEME } from './packages/qingshan.js';
-import { XUANZHI_THEME } from './packages/xuanzhi.js';
+import { CYBER_CAT_THEME } from './packages/cyber-cat.js';
+import { JIANGTUN_THEME } from './packages/jiangtun.js';
+import { KOI_THEME } from './packages/koi.js';
+import { PANDA_THEME } from './packages/panda.js';
+import { SHIBA_THEME } from './packages/shiba.js';
 
 export {
   ACCENT_COLOR_PRESETS,
@@ -25,9 +25,9 @@ export {
 } from './builder.js';
 
 export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
-  JINGWEI_THEME,
-  XUANZHI_THEME,
-  GRAPHITE_THEME,
-  QINGSHAN_THEME,
-  COMMAND_THEME,
+  PANDA_THEME,
+  SHIBA_THEME,
+  JIANGTUN_THEME,
+  CYBER_CAT_THEME,
+  KOI_THEME,
 ];

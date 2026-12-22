@@ -27,7 +27,7 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
 
     expect(html).toContain('data-testid="settings-window"');
     expect(html).not.toMatch(/<main\b/i);
-    expect(html).toContain('aria-label="系统设置：外观与壁纸"');
+    expect(html).toContain('aria-label="系统设置：外观与主题"');
     expect(html.match(/data-testid="window-official-badge-settings"/g)?.length).toBe(1);
     expect(html).not.toContain('data-testid="settings-tab-storage"');
     expect(html).not.toContain('data-testid="settings-tab-permissions"');
@@ -136,14 +136,14 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(appearanceHtml).not.toContain('data-testid="settings-reduce-transparency"');
     expect(appearanceHtml).not.toContain('辅助功能');
 
-    // Every v2 visual-language theme appears once in the unified gallery + density & festive controls exist
-    expect(appearanceHtml.match(/data-testid="settings-skin-jingwei"/g)?.length).toBe(1);
-    expect(appearanceHtml.match(/data-testid="settings-skin-xuanzhi"/g)?.length).toBe(1);
-    expect(appearanceHtml.match(/data-testid="settings-skin-graphite"/g)?.length).toBe(1);
-    expect(appearanceHtml.match(/data-testid="settings-skin-qingshan"/g)?.length).toBe(1);
-    expect(appearanceHtml.match(/data-testid="settings-skin-command"/g)?.length).toBe(1);
+    // Every v3 dynamic theme appears once in the unified gallery + density & immersion controls exist
+    expect(appearanceHtml.match(/data-testid="settings-skin-panda"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-shiba"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-jiangtun"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-cyber-cat"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-koi"/g)?.length).toBe(1);
     expect(appearanceHtml).toContain('data-testid="settings-density-compact"');
-    expect(appearanceHtml).toContain('data-testid="settings-festive-auto"');
+    expect(appearanceHtml).toContain('data-testid="settings-immersion-pet"');
     expect(appearanceHtml).not.toContain('data-testid="settings-preset-');
 
     const a11yHtml = renderToStaticMarkup(

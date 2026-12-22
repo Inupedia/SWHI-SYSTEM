@@ -55,7 +55,7 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     customAccentHex: preferences.customAccentHex,
     material: preferences.material,
     density: preferences.density,
-    festiveOverlay: preferences.festiveOverlay,
+    immersion: preferences.immersion,
     highContrast: preferences.accessibility.highContrast,
     reducedTransparency: preferences.accessibility.reduceTransparency,
   });

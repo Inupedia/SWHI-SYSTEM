@@ -1,14 +1,14 @@
 import {
+  DEFAULT_THEME_IMMERSION,
   THEME_TOKEN_VERSION,
   type AccentColorId,
   type AppearanceSupportLevel,
   type ControlDensity,
   type CustomAccentHex,
-  type FestiveId,
-  type FestiveOverlayPreference,
   type FontScale,
   type SurfaceMaterial,
   type ThemeId,
+  type ThemeImmersionPreferences,
 } from '@swhi/system-contracts';
 import { DEFAULT_THEME_ID, defaultThemeEngine, type ResolvedThemeSnapshot } from '@swhi/system-theme';
 import {
@@ -25,8 +25,7 @@ export interface SystemAppearanceState {
   customAccentHex?: CustomAccentHex | null;
   material?: SurfaceMaterial;
   density?: ControlDensity;
-  festiveId?: FestiveId | null;
-  festiveOverlay?: FestiveOverlayPreference;
+  immersion?: ThemeImmersionPreferences;
   reducedMotion?: boolean;
   reducedTransparency?: boolean;
   highContrast?: boolean;
@@ -41,10 +40,10 @@ const rootShadcnAdapter = shadcnAdapter();
 
 /**
  * Unified DOM appearance applier for InupediaOS (System Shell + embedded apps).
- * Powered by `@swhi/system-theme` and `@swhi/system-theme-adapters`:
- * writes canonical `--swhi-*` visual-language tokens and `data-*` attributes in a single batch.
+ * Writes canonical `--swhi-*` visual-language tokens, immersion flags, and hardware cursors.
  */
 export function applySystemAppearance(state: SystemAppearanceState): ResolvedThemeSnapshot {
+  const immersion = state.immersion ?? DEFAULT_THEME_IMMERSION;
   const snapshot = state.tokens
     ? normalizeSdkThemeToSnapshot({
         tokenVersion: state.tokenVersion ?? THEME_TOKEN_VERSION,
@@ -55,7 +54,7 @@ export function applySystemAppearance(state: SystemAppearanceState): ResolvedThe
         customAccentHex: state.customAccentHex ?? null,
         material: state.material ?? (state.reducedTransparency ? 'solid' : 'liquid-glass'),
         density: state.density ?? 'regular',
-        festiveId: state.festiveId ?? null,
+        immersion,
         reducedMotion: state.reducedMotion ?? false,
         reducedTransparency: state.reducedTransparency ?? false,
         highContrast: state.highContrast ?? false,
@@ -70,8 +69,7 @@ export function applySystemAppearance(state: SystemAppearanceState): ResolvedThe
         customAccentHex: state.customAccentHex ?? null,
         material: state.material ?? (state.reducedTransparency ? 'solid' : 'liquid-glass'),
         density: state.density ?? 'regular',
-        festiveId: state.festiveId ?? null,
-        festiveOverlay: state.festiveOverlay,
+        immersion,
         reducedMotion: state.reducedMotion ?? false,
         reducedTransparency: state.reducedTransparency ?? false,
         highContrast: state.highContrast ?? false,

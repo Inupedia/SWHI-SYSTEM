@@ -12,18 +12,16 @@ import {
   SPRING_PRESS,
   SegmentedControl,
   Switch,
-  ToneBadge,
+  ThemeMenubarEmblemBadge,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  WALLPAPER_CATALOG,
-  getWallpaperPreviewBackground,
   motionTransitions,
   pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import type { FontScale, ThemeMode } from '@swhi/system-contracts';
-import { defaultThemeRegistry } from '@swhi/system-theme';
+import { BUILTIN_THEME_PACKAGES } from '@swhi/system-theme';
 import {
   Eye,
   Lock,
@@ -31,6 +29,7 @@ import {
   Moon,
   PanelBottom,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
 } from '@swhi/system-ui/icons';
@@ -38,24 +37,22 @@ import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useShellPanelDismiss, useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import {
+  applyThemeBundle,
+  isFocusModeActive,
   isReduceTransparencyActive,
+  toggleFocusModePreferences,
   toggleReduceTransparencyPreferences,
 } from '../settings/appearance-preset';
 
 /**
- * Real Control Center: strictly genuine workspace preferences (theme, fontScale, motion,
- * transparency, Dock auto-hide, quick wallpaper, lock screen).
+ * Control Center: genuine workspace preferences (day/night mode, fontScale, quick 5-theme world
+ * switcher, one-click Focus Mode, motion/transparency, Dock auto-hide, lock screen).
  */
 export const ControlCenterPanel: React.FC = () => {
   const core = useSystemCore();
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'control-center');
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
-  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
-  const activePkg = defaultThemeRegistry.get(prefs.themeId);
-  const darkOnly =
-    activePkg.manifest.constraints.supportedModes.length === 1 &&
-    activePkg.manifest.constraints.supportedModes[0] === 'dark';
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefs.accessibility.reduceMotion;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -76,7 +73,6 @@ export const ControlCenterPanel: React.FC = () => {
       setAnchorRight(Math.min(maxRight, Math.max(12, idealRight)));
     };
     place();
-    // Keep the panel pinned under its menubar trigger when the viewport changes
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
   }, [open]);
@@ -110,21 +106,16 @@ export const ControlCenterPanel: React.FC = () => {
           }
           style={{ right: anchorRight, transformOrigin: 'top right' }}
         >
-          {/* Theme & Typography controls (unified floating panel rhythm without redundant nested cards) */}
           <div className="space-y-3">
             <div>
               <div className="mb-1.5 flex items-center justify-between text-supporting font-semibold text-foreground/80">
-                <span>外观主题</span>
-                {darkOnly && <ToneBadge tone="info">深色专属</ToneBadge>}
+                <span>昼夜模式</span>
               </div>
               <SegmentedControl<ThemeMode>
-                ariaLabel="外观主题"
+                ariaLabel="昼夜模式"
                 fullWidth
-                value={darkOnly ? 'dark' : prefs.theme}
-                onValueChange={(theme) => {
-                  if (darkOnly && theme !== 'dark') return;
-                  workspace.updatePreferences((p) => ({ ...p, theme }));
-                }}
+                value={prefs.theme}
+                onValueChange={(theme) => workspace.updatePreferences((p) => ({ ...p, theme }))}
                 options={[
                   { value: 'light', label: '浅色', icon: <Sun size={14} aria-hidden="true" />, testId: 'cc-theme-light' },
                   { value: 'dark', label: '深色', icon: <Moon size={14} aria-hidden="true" />, testId: 'cc-theme-dark' },
@@ -151,37 +142,37 @@ export const ControlCenterPanel: React.FC = () => {
 
           <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
-          {/* Quick Wallpapers (decoupled from active theme) */}
+          {/* Quick 5-Theme Dynamic World Switcher */}
           <div>
-            <div className="mb-2 text-supporting font-semibold text-foreground/80">桌面壁纸</div>
+            <div className="mb-2 text-supporting font-semibold text-foreground/80">全维动态主题</div>
             <div className="grid grid-cols-5 gap-2">
-              {WALLPAPER_CATALOG.slice(0, 5).map((wp) => {
-                const active = prefs.wallpaperId === wp.id;
+              {BUILTIN_THEME_PACKAGES.map((pkg) => {
+                const active = prefs.themeId === pkg.manifest.id;
                 return (
-                  <Tooltip key={wp.id}>
+                  <Tooltip key={pkg.manifest.id}>
                     <TooltipTrigger asChild>
                       <motion.button
                         type="button"
-                        aria-label={`切换壁纸：${wp.name}`}
+                        aria-label={`切换主题：${pkg.manifest.name}`}
                         aria-pressed={active}
-                        data-testid={`cc-wallpaper-${wp.id}`}
-                        whileHover={reduceMotion ? undefined : { scale: 1.05 }}
-                        whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                        data-testid={`cc-theme-pack-${pkg.manifest.id}`}
+                        whileHover={reduceMotion ? undefined : { scale: 1.06 }}
+                        whileTap={reduceMotion ? undefined : { scale: 0.95 }}
                         transition={pickTransition(reduceMotion, SPRING_PRESS)}
                         onClick={() =>
-                          workspace.updatePreferences((p) => ({
-                            ...p,
-                            wallpaperId: wp.id,
-                          }))
+                          workspace.updatePreferences((p) => applyThemeBundle(p, pkg))
                         }
-                        className={`touch-target h-9 rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring ${
-                          // `outline` keeps a transparent gap on glass; ring-offset would paint an opaque page-color halo
+                        className={`touch-target flex h-10 items-center justify-center rounded-lg border border-white/25 shadow-soft outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring ${
                           active ? 'outline-2 outline-primary outline-solid' : ''
                         }`}
-                        style={getWallpaperPreviewBackground(wp, resolvedTheme)}
-                      />
+                        style={{
+                          background: `linear-gradient(135deg, ${pkg.manifest.swatches.primary}, ${pkg.manifest.swatches.secondary})`,
+                        }}
+                      >
+                        <ThemeMenubarEmblemBadge themeId={pkg.manifest.id} enabled size={22} />
+                      </motion.button>
                     </TooltipTrigger>
-                    <TooltipContent>{wp.name}</TooltipContent>
+                    <TooltipContent>{pkg.manifest.name}</TooltipContent>
                   </Tooltip>
                 );
               })}
@@ -190,8 +181,24 @@ export const ControlCenterPanel: React.FC = () => {
 
           <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
-          {/* Accessibility & Dock Switches */}
+          {/* Focus Mode, Accessibility & Dock Switches */}
           <div className="space-y-2.5 text-control">
+            <div className="flex items-center justify-between">
+              <label htmlFor="cc-focus-mode" className="flex cursor-pointer items-center gap-2 font-medium select-none">
+                <ShieldCheck className="size-4 text-foreground/65" />
+                专注静默模式
+              </label>
+              <Switch
+                id="cc-focus-mode"
+                aria-label="专注静默模式"
+                data-testid="cc-focus-mode-toggle"
+                checked={isFocusModeActive(prefs)}
+                onCheckedChange={(checked) =>
+                  workspace.updatePreferences((p) => toggleFocusModePreferences(p, checked))
+                }
+              />
+            </div>
+
             <div className="flex items-center justify-between">
               <label htmlFor="cc-reduce-motion" className="flex cursor-pointer items-center gap-2 font-medium select-none">
                 <Sparkles className="size-4 text-foreground/65" />
@@ -221,27 +228,6 @@ export const ControlCenterPanel: React.FC = () => {
                 checked={isReduceTransparencyActive(prefs)}
                 onCheckedChange={(checked) =>
                   workspace.updatePreferences((p) => toggleReduceTransparencyPreferences(p, checked))
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <label htmlFor="cc-festive-toggle" className="flex cursor-pointer items-center gap-2 font-medium select-none">
-                <Sparkles className="size-4 text-foreground/65" />
-                节日氛围
-              </label>
-              <Switch
-                id="cc-festive-toggle"
-                aria-label="节日氛围"
-                data-testid="cc-festive-toggle"
-                checked={prefs.festiveOverlay.mode !== 'off'}
-                onCheckedChange={(checked) =>
-                  workspace.updatePreferences((p) => ({
-                    ...p,
-                    festiveOverlay: checked
-                      ? { mode: 'auto', festivalId: null }
-                      : { mode: 'off', festivalId: null },
-                  }))
                 }
               />
             </div>

@@ -1,29 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppId, GrantedApp } from '@swhi/system-contracts';
 import {
-  AnimatePresence,
-  EASE_APPLE,
-  EASE_LAUNCHPAD,
-  MOTION_DURATIONS,
-  REDUCED_OPACITY_TRANSITION,
-  SPRING_POPOVER,
-  SPRING_REFLOW,
-  motion,
-  motionTransitions,
-  pickTransition,
+  AnimatePresence, EASE_APPLE, EASE_LAUNCHPAD, MOTION_DURATIONS, REDUCED_OPACITY_TRANSITION,
+  SPRING_POPOVER, SPRING_REFLOW, motion, motionTransitions, pickTransition,
 } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
 import {
-  AppIcon,
-  Button,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-  GlassSearchField,
-  SortableItem,
-  SortableList,
-  resolveSurfaceOpener,
+  AppIcon, Button, ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
+  GlassSearchField, SortableItem, SortableList, ThemeMenubarEmblemBadge, resolveSurfaceOpener,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff, RefreshCw } from '@swhi/system-ui/icons';
@@ -43,6 +27,9 @@ export const LaunchpadOverlay: React.FC = () => {
   const core = useSystemCore();
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'launchpad');
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const catalog = useSystemSelector((s) => s.catalog);
   const windows = useSystemSelector((s) => s.windows);
   const pinnedIds = useWorkspaceSnapshot((s) => s.preferences.dock.pinnedAppIds);
@@ -409,18 +396,25 @@ export const LaunchpadOverlay: React.FC = () => {
                   : { opacity: 0, y: -8, transition: motionTransitions.dismiss }
               }
               transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
-              className="mx-auto w-full max-w-sm shrink-0"
+              className="mx-auto flex w-full max-w-sm shrink-0 items-center gap-2"
             >
-              <GlassSearchField
-                ref={inputRef}
-                value={query}
-                onChange={(v) => {
-                  setQuery(v);
-                  setPage(0);
-                }}
-                placeholder="搜索已授权应用…"
-                aria-label="搜索启动台应用"
-              />
+              {frameMascotEnabled && !highContrast && (
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 backdrop-blur-md">
+                  <ThemeMenubarEmblemBadge themeId={themeId} enabled size={20} />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <GlassSearchField
+                  ref={inputRef}
+                  value={query}
+                  onChange={(v) => {
+                    setQuery(v);
+                    setPage(0);
+                  }}
+                  placeholder="搜索已授权应用…"
+                  aria-label="搜索启动台应用"
+                />
+              </div>
             </motion.div>
 
             {/* Paginated Row-1 Col-1 CSS Grid stage inside horizontally centered canvas */}

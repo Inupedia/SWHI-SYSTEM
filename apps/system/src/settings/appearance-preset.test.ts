@@ -4,55 +4,79 @@ import { describe, expect, it } from 'vitest';
 import {
   applyThemeBundle,
   effectiveMaterial,
+  isFocusModeActive,
   isReduceTransparencyActive,
   isThemeCustomized,
+  toggleFocusModePreferences,
   toggleReduceTransparencyPreferences,
 } from './appearance-preset';
 
-const xuanzhi = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'xuanzhi')!;
-const graphite = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'graphite')!;
-const command = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'command')!;
+const panda = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'panda')!;
+const shiba = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'shiba')!;
+const cyberCat = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'cyber-cat')!;
 
-describe('Theme System v2 appearance bundles', () => {
-  it('applies a theme bundle defaults and detects single-axis user overrides as customized', () => {
+describe('Theme System v3 dynamic appearance bundles', () => {
+  it('applies a dynamic theme bundle defaults and detects user overrides as customized', () => {
     const base = UserPreferencesSchema.parse({});
-    const applied = applyThemeBundle(base, xuanzhi);
+    const applied = applyThemeBundle(base, shiba);
 
-    expect(applied.themeId).toBe('xuanzhi');
-    expect(applied.wallpaperId).toBe('wp-xuanzhi');
-    expect(applied.material).toBe('frosted');
-    expect(applied.density).toBe('regular');
+    expect(applied.themeId).toBe('shiba');
+    expect(applied.material).toBe('liquid-glass');
+    expect(applied.density).toBe('comfortable');
     expect(applied.accentColor).toBe('theme');
-    expect(isThemeCustomized(applied, xuanzhi)).toBe(false);
+    expect(applied.immersion).toEqual({
+      petEnabled: true,
+      frameMascotEnabled: true,
+      cursorEnabled: true,
+      themedEmojiEnabled: true,
+    });
+    expect(isThemeCustomized(applied, shiba)).toBe(false);
 
     const customDensity = { ...applied, density: 'compact' as const };
-    expect(isThemeCustomized(customDensity, xuanzhi)).toBe(true);
+    expect(isThemeCustomized(customDensity, shiba)).toBe(true);
 
-    const customWallpaper = { ...applied, wallpaperId: 'wp-vector-horizon' as const };
-    expect(isThemeCustomized(customWallpaper, xuanzhi)).toBe(true);
+    const petPaused = {
+      ...applied,
+      immersion: { ...applied.immersion, petEnabled: false },
+    };
+    expect(isThemeCustomized(petPaused, shiba)).toBe(true);
   });
 
-  it('enforces dark-only constraints for Command and solid/compact defaults for Graphite while preserving accessibility', () => {
+  it('defaults Cyber-Cat to dark mode and frosted/compact while preserving accessibility', () => {
     const base = UserPreferencesSchema.parse({
       theme: 'light',
       accentColor: 'crimson',
       accessibility: { reduceMotion: true, reduceTransparency: false, highContrast: true },
     });
 
-    const appliedGraphite = applyThemeBundle(base, graphite);
-    expect(appliedGraphite.themeId).toBe('graphite');
-    expect(appliedGraphite.material).toBe('solid');
-    expect(appliedGraphite.density).toBe('compact');
-    expect(appliedGraphite.accessibility.reduceTransparency).toBe(true);
-    expect(appliedGraphite.accessibility.reduceMotion).toBe(true);
-    expect(appliedGraphite.accessibility.highContrast).toBe(true);
-    expect(isThemeCustomized(appliedGraphite, graphite)).toBe(false);
+    const appliedCyber = applyThemeBundle(base, cyberCat);
+    expect(appliedCyber.theme).toBe('dark');
+    expect(appliedCyber.themeId).toBe('cyber-cat');
+    expect(appliedCyber.material).toBe('frosted');
+    expect(appliedCyber.density).toBe('compact');
+    expect(appliedCyber.accessibility.reduceMotion).toBe(true);
+    expect(appliedCyber.accessibility.highContrast).toBe(true);
+    expect(isThemeCustomized(appliedCyber, cyberCat)).toBe(false);
 
-    const appliedCommand = applyThemeBundle(base, command);
-    expect(appliedCommand.theme).toBe('dark');
-    expect(appliedCommand.themeId).toBe('command');
-    expect(appliedCommand.wallpaperId).toBe('wp-command');
-    expect(appliedCommand.density).toBe('compact');
+    const appliedPanda = applyThemeBundle(base, panda);
+    expect(appliedPanda.theme).toBe('light');
+    expect(appliedPanda.themeId).toBe('panda');
+  });
+
+  it('toggles one-click Focus Mode cleanly while preserving themed emoji preference', () => {
+    const base = UserPreferencesSchema.parse({});
+    expect(isFocusModeActive(base)).toBe(false);
+
+    const focused = toggleFocusModePreferences(base, true);
+    expect(isFocusModeActive(focused)).toBe(true);
+    expect(focused.immersion.petEnabled).toBe(false);
+    expect(focused.immersion.frameMascotEnabled).toBe(false);
+    expect(focused.immersion.cursorEnabled).toBe(false);
+    expect(focused.immersion.themedEmojiEnabled).toBe(true);
+
+    const restored = toggleFocusModePreferences(focused, false);
+    expect(isFocusModeActive(restored)).toBe(false);
+    expect(restored.immersion.petEnabled).toBe(true);
   });
 
   it('toggles reduceTransparency non-destructively without overwriting frosted material', () => {

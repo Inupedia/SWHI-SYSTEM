@@ -1,18 +1,24 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { getWallpaperById, getWallpaperPreviewBackground, WallpaperLayer } from '../components/WallpaperLayer';
+import { WallpaperLayer } from '../components/WallpaperLayer';
 
-it.each(['wp-xuanzhi', 'wp-graphite', 'wp-qingshan', 'wp-command'] as const)(
-  'uses smaller previews without substituting them on the desktop for %s',
-  (id) => {
-    const wp = getWallpaperById(id);
+it.each(['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
+  'renders interactive day/night layered SVG scene wallpapers cleanly for %s',
+  (themeId) => {
     for (const mode of ['light', 'dark'] as const) {
-      const preview = getWallpaperPreviewBackground(wp, mode);
-      expect(preview.backgroundImage).toContain('/previews/');
-      const desktop = renderToStaticMarkup(<WallpaperLayer wallpaperId={id} resolvedTheme={mode} />);
-      expect(desktop).toContain(`src="${wp.images?.[mode]}"`);
-      expect(desktop).not.toContain('/previews/');
+      const desktop = renderToStaticMarkup(
+        <WallpaperLayer themeId={themeId} resolvedTheme={mode} interactive />
+      );
+      expect(desktop).toContain(`data-theme-scene="${themeId}"`);
+      expect(desktop).toContain(`data-scene-mode="${mode}"`);
+      expect(desktop).toContain('<svg');
+
+      const preview = renderToStaticMarkup(
+        <WallpaperLayer themeId={themeId} resolvedTheme={mode} compact />
+      );
+      expect(preview).toContain(`data-theme-scene="${themeId}"`);
+      expect(preview).toContain('<svg');
     }
   }
 );

@@ -1,36 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { selectFocusedWindow, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
-  BrandLogo,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Menubar,
-  MenubarContent,
-  MenubarItem,
-  MenubarMenu,
-  MenubarSeparator,
-  MenubarShortcut,
-  MenubarTrigger,
-  UserAvatar,
-  getWallpaperTopTone,
+  BrandLogo, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
+  DropdownMenuTrigger, Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator,
+  MenubarShortcut, MenubarTrigger, ThemeMenubarEmblemBadge, UserAvatar, getWallpaperTopTone,
 } from '@swhi/system-ui';
 import {
-  AlertCircle,
-  Bell,
-  CloudOff,
-  LayoutGrid,
-  Lock,
-  LogOut,
-  Minimize2,
-  RefreshCw,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  Sparkles,
-  User,
+  AlertCircle, Bell, CloudOff, LayoutGrid, Lock, LogOut, Minimize2,
+  RefreshCw, Search, Settings, SlidersHorizontal, Sparkles, User,
 } from '@swhi/system-ui/icons';
 import { SHELL_ANCHOR_IDS, registerShellAnchor } from '@swhi/system-ui/motion';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
@@ -51,10 +28,12 @@ export const MenuBar: React.FC = () => {
   const online = useWorkspaceSnapshot((s) => s.online);
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
-  const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
-  const menubarTone = getWallpaperTopTone(wallpaperId, resolvedTheme);
+  const menubarTone = getWallpaperTopTone(themeId, resolvedTheme);
   const [menubarValue, setMenubarValue] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -148,7 +127,11 @@ export const MenuBar: React.FC = () => {
                 menubarPointerOpenRef.current = false;
               }}
             >
-              <BrandLogo className="size-3.5 shrink-0" />
+              {frameMascotEnabled && !highContrast ? (
+                <ThemeMenubarEmblemBadge themeId={themeId} enabled size={15} />
+              ) : (
+                <BrandLogo className="size-3.5 shrink-0" />
+              )}
               <span className="hidden leading-none sm:inline">InupediaOS</span>
             </MenubarTrigger>
             <MenubarContent

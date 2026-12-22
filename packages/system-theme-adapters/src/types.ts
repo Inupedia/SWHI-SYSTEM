@@ -1,8 +1,8 @@
 import type {
   AppearanceSupportLevel,
   ControlDensity,
-  FestiveId,
   SdkThemeState,
+  ThemeImmersionPreferences,
 } from '@swhi/system-contracts';
 import type { ResolvedThemeSnapshot } from '@swhi/system-theme';
 
@@ -90,7 +90,7 @@ export interface CustomThemeVisualPayload {
   material: ResolvedThemeSnapshot['material'];
   density: ControlDensity;
   fontScale: ResolvedThemeSnapshot['fontScale'];
-  festiveId: FestiveId | null;
+  immersion: ThemeImmersionPreferences;
   reducedMotion: boolean;
   highContrast: boolean;
   tokens: Readonly<Record<string, string>>;

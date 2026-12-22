@@ -10,6 +10,7 @@ import {
   REDUCED_OPACITY_TRANSITION,
   SPRING_DRAWER,
   ScrollArea,
+  ThemeMenubarEmblemBadge,
   motionTransitions,
   pickTransition,
   useEffectiveReduceMotion,
@@ -27,6 +28,9 @@ export const NotificationCenterPanel: React.FC = () => {
   const notifications = useWorkspaceSnapshot((s) => s.notifications);
   const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
   const error = useWorkspaceSnapshot((s) => s.notificationsError);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
@@ -144,8 +148,9 @@ export const NotificationCenterPanel: React.FC = () => {
 
           {/* Action Toolbar */}
           <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-2 text-control">
-            <span className="font-semibold">
-              通知中心 {unreadCount > 0 ? `(${unreadCount})` : ''}
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <ThemeMenubarEmblemBadge themeId={themeId} enabled={frameMascotEnabled && !highContrast} size={15} />
+              <span>通知中心 {unreadCount > 0 ? `(${unreadCount})` : ''}</span>
             </span>
             <div className="flex items-center gap-1">
               <Button

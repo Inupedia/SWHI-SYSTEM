@@ -1,5 +1,6 @@
 import {
   SAFE_SWHI_TOKEN_NAMES,
+  getBuiltinThemeCursors,
   sanitizeThemeTokens,
   type ResolvedThemeSnapshot,
 } from '@swhi/system-theme';
@@ -11,6 +12,41 @@ export interface CssVarsAdapterOptions {
   /** Whether to manage `.dark` class and `color-scheme` (default true). */
   manageColorScheme?: boolean;
 }
+
+const CURSOR_VAR_KEYS = [
+  '--swhi-cursor-default',
+  '--swhi-cursor-pointer',
+  '--swhi-cursor-grab',
+  '--swhi-cursor-grabbing',
+] as const;
+
+const CURSOR_STYLE_ELEMENT_ID = 'swhi-theme-cursor-rules';
+
+const CURSOR_ADAPTER_CSS = `
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) body {
+  cursor: var(--swhi-cursor-default, auto);
+}
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) a,
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) button:not(:disabled),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="button"]:not([aria-disabled="true"]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="option"],
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="menuitem"],
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) .cursor-pointer {
+  cursor: var(--swhi-cursor-pointer, pointer);
+}
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) .cursor-grab {
+  cursor: var(--swhi-cursor-grab, grab);
+}
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) .cursor-grabbing {
+  cursor: var(--swhi-cursor-grabbing, grabbing);
+}
+html[data-swhi-cursor="on"] input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
+html[data-swhi-cursor="on"] textarea,
+html[data-swhi-cursor="on"] [contenteditable="true"] {
+  cursor: text;
+}
+`.trim();
 
 function resolveRoot(
   optionsRoot?: HTMLElement | null,
@@ -27,14 +63,29 @@ function detectHosted(context?: ThemeAdapterContext): boolean {
   return typeof window !== 'undefined' && Boolean(window.parent && window.parent !== window);
 }
 
+function ensureCursorRulesInjected(root: HTMLElement): void {
+  const doc = root.ownerDocument;
+  if (!doc || !doc.head || doc.getElementById(CURSOR_STYLE_ELEMENT_ID)) return;
+  const styleEl = doc.createElement('style');
+  styleEl.id = CURSOR_STYLE_ELEMENT_ID;
+  styleEl.textContent = CURSOR_ADAPTER_CSS;
+  doc.head.appendChild(styleEl);
+}
+
 /**
  * Universal native HTML / CSS Custom Properties adapter.
- * Writes sanitized `--swhi-*` visual-language tokens and canonical `data-*` attributes to `:root`
- * in a single synchronous batch (zero React re-render, zero full-page `transition: all`).
+ * Writes sanitized `--swhi-*` tokens, `data-swhi-*` immersion flags, and trusted built-in
+ * hardware SVG cursor CSS variables (never sourced from untrusted postMessage tokens).
  */
 export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapter {
   const appliedKeys = new Set<string>();
   let lastRoot: HTMLElement | null = null;
+
+  const clearCursors = (root: HTMLElement) => {
+    for (const key of CURSOR_VAR_KEYS) {
+      root.style.removeProperty(key);
+    }
+  };
 
   return {
     name: 'css-vars',
@@ -48,11 +99,21 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
           root.style.removeProperty(prevKey);
         }
         appliedKeys.clear();
+        clearCursors(root);
         root.setAttribute('data-theme-support', 'none');
+        root.setAttribute('data-swhi-cursor', 'off');
+        root.setAttribute('data-swhi-emoji', 'off');
+        root.setAttribute('data-swhi-frame-mascot', 'off');
+        root.setAttribute('data-swhi-pet', 'off');
         return;
       }
 
       const isHosted = detectHosted(context);
+      const cursorActive =
+        snapshot.immersion.cursorEnabled &&
+        !snapshot.highContrast &&
+        snapshot.supportLevel !== 'mode';
+
       root.setAttribute('data-hosted', String(isHosted));
       root.setAttribute('data-theme-support', snapshot.supportLevel);
       root.setAttribute('data-theme', snapshot.resolvedTheme);
@@ -62,7 +123,16 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
       root.setAttribute('data-material', snapshot.material);
       root.setAttribute('data-density', snapshot.density);
       root.setAttribute('data-font-scale', snapshot.fontScale);
-      root.setAttribute('data-festive', snapshot.festiveId ?? 'none');
+      root.setAttribute('data-swhi-cursor', cursorActive ? 'on' : 'off');
+      root.setAttribute('data-swhi-emoji', snapshot.immersion.themedEmojiEnabled ? 'on' : 'off');
+      root.setAttribute(
+        'data-swhi-frame-mascot',
+        snapshot.immersion.frameMascotEnabled && !snapshot.highContrast ? 'on' : 'off'
+      );
+      root.setAttribute(
+        'data-swhi-pet',
+        snapshot.immersion.petEnabled && !snapshot.highContrast ? 'on' : 'off'
+      );
       root.setAttribute('data-reduce-motion', String(snapshot.reducedMotion));
       root.setAttribute('data-reduce-transparency', String(snapshot.reducedTransparency));
       root.setAttribute('data-high-contrast', String(snapshot.highContrast));
@@ -91,6 +161,17 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
         root.style.setProperty(key, value);
         appliedKeys.add(key);
       }
+
+      if (cursorActive) {
+        const cursors = getBuiltinThemeCursors(snapshot.themeId);
+        root.style.setProperty('--swhi-cursor-default', cursors.default);
+        root.style.setProperty('--swhi-cursor-pointer', cursors.pointer);
+        root.style.setProperty('--swhi-cursor-grab', cursors.grab);
+        root.style.setProperty('--swhi-cursor-grabbing', cursors.grabbing);
+        ensureCursorRulesInjected(root);
+      } else {
+        clearCursors(root);
+      }
     },
     dispose() {
       if (!lastRoot) return;
@@ -98,6 +179,7 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
         lastRoot.style.removeProperty(key);
       }
       appliedKeys.clear();
+      clearCursors(lastRoot);
       lastRoot = null;
     },
   };

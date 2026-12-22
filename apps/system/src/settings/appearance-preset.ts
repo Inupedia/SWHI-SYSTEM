@@ -1,4 +1,8 @@
-import type { SurfaceMaterial, UserPreferences } from '@swhi/system-contracts';
+import {
+  DEFAULT_THEME_IMMERSION,
+  type SurfaceMaterial,
+  type UserPreferences,
+} from '@swhi/system-contracts';
 import type { ThemePackage } from '@swhi/system-theme';
 
 /** Material the user actually sees. Reduce Transparency forces the solid surface. */
@@ -13,9 +17,7 @@ export function isReduceTransparencyActive(prefs: UserPreferences): boolean {
 
 /**
  * Non-destructive toggle for `accessibility.reduceTransparency` shared by
- * SettingsWindow and ControlCenterPanel: enabling preserves the user's selected
- * material (e.g. `frosted`), and disabling only leaves `solid` when `solid` was
- * the reason the switch read as enabled.
+ * SettingsWindow and ControlCenterPanel.
  */
 export function toggleReduceTransparencyPreferences(
   prefs: UserPreferences,
@@ -31,25 +33,51 @@ export function toggleReduceTransparencyPreferences(
   };
 }
 
+/** True when all dynamic shell decorations (pet, frame mascots, custom cursor) are paused for focus. */
+export function isFocusModeActive(prefs: UserPreferences): boolean {
+  return (
+    !prefs.immersion.petEnabled &&
+    !prefs.immersion.frameMascotEnabled &&
+    !prefs.immersion.cursorEnabled
+  );
+}
+
+/** One-click Focus Mode switch in Control Center / Settings (pauses or restores full dynamic immersion). */
+export function toggleFocusModePreferences(
+  prefs: UserPreferences,
+  focusEnabled: boolean
+): UserPreferences {
+  return {
+    ...prefs,
+    immersion: focusEnabled
+      ? {
+          petEnabled: false,
+          frameMascotEnabled: false,
+          cursorEnabled: false,
+          themedEmojiEnabled: prefs.immersion.themedEmojiEnabled,
+        }
+      : { ...DEFAULT_THEME_IMMERSION },
+  };
+}
+
 /**
- * Applies a Theme System v2 visual-language bundle:
- * resets theme-owned defaults (material, wallpaper, density, accentColor) while preserving
- * user accessibility flags and enforcing hard mode constraints (e.g., dark-only Command).
+ * Applies a Theme System v3 full-dimensional dynamic theme bundle:
+ * switches to the theme's recommended mode (when specified, e.g. Cyber-Cat dark default),
+ * resets material/density/accent defaults, and activates full immersion switches.
  */
 export function applyThemeBundle(prefs: UserPreferences, pkg: ThemePackage): UserPreferences {
-  const { defaults, constraints } = pkg.manifest;
-  const darkOnly =
-    constraints.supportedModes.length === 1 && constraints.supportedModes[0] === 'dark';
+  const { defaults, world } = pkg.manifest;
+  const nextThemeMode = world.defaultMode ?? prefs.theme;
 
   return {
     ...prefs,
-    theme: darkOnly ? 'dark' : prefs.theme,
+    theme: nextThemeMode,
     themeId: pkg.manifest.id,
     material: defaults.material,
-    wallpaperId: defaults.wallpaperId,
     density: defaults.density,
     accentColor: defaults.accentColor,
     customAccentHex: null,
+    immersion: { ...DEFAULT_THEME_IMMERSION },
     accessibility: {
       ...prefs.accessibility,
       reduceTransparency: defaults.material === 'solid',
@@ -58,16 +86,20 @@ export function applyThemeBundle(prefs: UserPreferences, pkg: ThemePackage): Use
 }
 
 /**
- * Returns true when the user has overridden any of the active theme's recommended defaults
- * (material, wallpaper, density, or accent color).
+ * Returns true when the user has overridden any of the active theme's recommended defaults.
  */
 export function isThemeCustomized(prefs: UserPreferences, pkg: ThemePackage): boolean {
   const { defaults } = pkg.manifest;
+  const immersionChanged =
+    !prefs.immersion.petEnabled ||
+    !prefs.immersion.frameMascotEnabled ||
+    !prefs.immersion.cursorEnabled ||
+    !prefs.immersion.themedEmojiEnabled;
   return (
     prefs.themeId === pkg.manifest.id &&
     (effectiveMaterial(prefs) !== defaults.material ||
-      prefs.wallpaperId !== defaults.wallpaperId ||
       prefs.density !== defaults.density ||
-      prefs.accentColor !== defaults.accentColor)
+      prefs.accentColor !== defaults.accentColor ||
+      immersionChanged)
   );
 }

@@ -5,7 +5,7 @@ import type {
   FileRef,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, Checkbox, cn, IconButton, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Button, Checkbox, cn, IconButton, ThemedEmoji, ToneBadge, UserAvatar } from '@swhi/system-ui';
 import {
   AlertCircle,
   Bot,
@@ -395,7 +395,7 @@ export function MessageBubbleRow({
                 }}
                 className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-caption font-medium text-primary dark:text-blue-200 transition-colors hover:bg-primary/18 tabular"
               >
-                <span>{emoji}</span>
+                <ThemedEmoji emoji={emoji} size={18} />
                 <span>{count}</span>
               </button>
             ))}

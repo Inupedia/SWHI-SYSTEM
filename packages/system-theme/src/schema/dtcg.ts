@@ -4,21 +4,17 @@ import {
   AppearanceSupportLevelSchema,
   ControlDensitySchema,
   CustomAccentHexSchema,
-  FestiveIdSchema,
-  FestiveOverlayPreferenceSchema,
   FontScaleSchema,
   ResolvedThemeTokensSchema,
   SemanticTokenTierSchema,
   SurfaceMaterialSchema,
   THEME_TOKEN_VERSION,
   ThemeIdSchema,
-  WallpaperIdSchema,
+  ThemeImmersionPreferencesSchema,
 } from '@swhi/system-contracts';
 
 /**
  * DTCG (Design Tokens Community Group 2025.10) compatible token leaf schema.
- * Each token carries `$value`, `$type`, optional `$description`, and `$extensions.swhi.tier`
- * enforcing permission boundaries across `ui`, `shell`, `status`, and `domain`.
  */
 export const DtcgTokenTypeSchema = z.enum([
   'color',
@@ -56,30 +52,22 @@ export interface DtcgTokenGroup {
   [key: string]: DtcgTokenLeaf | DtcgTokenGroup;
 }
 
-export const ThemeAtmosphereEffectSchema = z.enum([
-  'none',
-  'ink-mist',
-  'mist-jade',
-  'brushed-metal',
-  'telemetry-grid',
-  'fireworks',
-  'osmanthus-moon',
-  'bamboo-rain',
-  'dawn-celebration',
-  'snow-aurora',
-]);
-export type ThemeAtmosphereEffect = z.infer<typeof ThemeAtmosphereEffectSchema>;
-
-export const ThemeAtmosphereSchema = z.object({
-  effect: ThemeAtmosphereEffectSchema.default('none'),
-  /** Short display label describing the theme's desktop & perimeter ambient layer. */
-  label: z.string().max(24).optional(),
+export const ThemeWorldMetaSchema = z.object({
+  mascotName: z.string().min(1).max(24),
+  sceneName: z.string().min(1).max(40),
+  defaultMode: z.enum(['light', 'dark']).optional(),
+  /** Calibrated MenuBar top-edge tone for day/night interactive scene wallpapers. */
+  topTone: z.object({
+    light: z.enum(['light', 'dark']),
+    dark: z.enum(['light', 'dark']),
+  }),
+  accentGlow: z.string().min(1).max(64),
+  particleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
-export type ThemeAtmosphere = z.infer<typeof ThemeAtmosphereSchema>;
+export type ThemeWorldMeta = z.infer<typeof ThemeWorldMetaSchema>;
 
 export const ThemeDefaultsSchema = z.object({
   material: SurfaceMaterialSchema,
-  wallpaperId: WallpaperIdSchema,
   density: ControlDensitySchema,
   accentColor: z.enum(['theme', 'blue', 'emerald', 'violet', 'amber', 'crimson']).default('theme'),
 });
@@ -98,7 +86,7 @@ export const ThemePackageManifestSchema = z.object({
   badge: z.string().min(1).max(24),
   tagline: z.string().min(1).max(60),
   description: z.string().max(160).default(''),
-  atmosphere: ThemeAtmosphereSchema.optional(),
+  world: ThemeWorldMetaSchema,
   defaults: ThemeDefaultsSchema,
   constraints: ThemeConstraintsSchema.default({ supportedModes: ['light', 'dark'] }),
   /** Visual DNA preview hints used by Settings theme gallery cards. */
@@ -119,7 +107,6 @@ export type ThemePackageManifest = z.infer<typeof ThemePackageManifestSchema>;
 
 export interface ThemePackage {
   manifest: ThemePackageManifest;
-  /** Mode-specific DTCG token trees (`light` and `dark`). Dark-only themes mirror dark tokens on light as a safe fallback. */
   modes: {
     light: DtcgTokenGroup;
     dark: DtcgTokenGroup;
@@ -128,17 +115,13 @@ export interface ThemePackage {
 
 export const ThemeResolutionInputSchema = z.object({
   resolvedTheme: z.enum(['light', 'dark']),
-  themeId: ThemeIdSchema.default('jingwei'),
+  themeId: ThemeIdSchema.default('panda'),
   accentColor: AccentColorIdSchema.default('theme'),
   customAccentHex: CustomAccentHexSchema.nullable().optional(),
   material: SurfaceMaterialSchema.default('liquid-glass'),
   density: ControlDensitySchema.default('regular'),
   fontScale: FontScaleSchema.default('default'),
-  festiveOverlay: FestiveOverlayPreferenceSchema.optional(),
-  /** Optional explicit festival ID (used by SDK clients mirroring Host snapshot). */
-  festiveId: FestiveIdSchema.nullable().optional(),
-  /** Optional evaluation timestamp for deterministic festival calendar resolution. */
-  now: z.date().optional(),
+  immersion: ThemeImmersionPreferencesSchema.prefault({}),
   reducedMotion: z.boolean().default(false),
   reducedTransparency: z.boolean().default(false),
   highContrast: z.boolean().default(false),
@@ -155,7 +138,7 @@ export const ResolvedThemeSnapshotSchema = z.object({
   material: SurfaceMaterialSchema,
   density: ControlDensitySchema,
   fontScale: FontScaleSchema,
-  festiveId: FestiveIdSchema.nullable(),
+  immersion: ThemeImmersionPreferencesSchema,
   reducedMotion: z.boolean(),
   reducedTransparency: z.boolean(),
   highContrast: z.boolean(),

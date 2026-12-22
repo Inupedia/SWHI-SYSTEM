@@ -401,7 +401,7 @@ export class WorkspaceController {
       material: prefs.material,
       density: prefs.density,
       fontScale: prefs.fontScale,
-      festiveOverlay: prefs.festiveOverlay,
+      immersion: prefs.immersion,
       reducedMotion: prefs.accessibility.reduceMotion,
       reducedTransparency: prefs.accessibility.reduceTransparency,
       highContrast: prefs.accessibility.highContrast,

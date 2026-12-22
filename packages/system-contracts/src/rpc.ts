@@ -7,11 +7,11 @@ import {
   AppearanceSupportLevelSchema,
   ControlDensitySchema,
   CustomAccentHexSchema,
-  FestiveIdSchema,
   ResolvedThemeTokensSchema,
   SurfaceMaterialSchema,
   THEME_TOKEN_VERSION,
   ThemeIdSchema,
+  ThemeImmersionPreferencesSchema,
 } from './theme.js';
 
 export const RPC_PROTOCOL = 'swhi.workspace' as const;
@@ -201,14 +201,14 @@ export const SdkNotificationPayloadSchema = z.object({
 });
 
 export const SdkThemePayloadSchema = z.object({
-  /** Theme protocol token schema version (v2 includes shape, typography, density, and motion tokens). */
+  /** Theme protocol token schema version (v3 adds full-dimensional dynamic immersion flags). */
   tokenVersion: z.number().int().min(1).default(THEME_TOKEN_VERSION),
   /** Monotonic host-resolved snapshot revision for deduplication & resume sync. */
   revision: z.number().int().min(1).default(1),
   /** Effective color mode resolved by Host (respecting theme supportedModes constraints). */
   resolvedTheme: z.enum(['light', 'dark']),
-  /** Active visual-language theme package ID. */
-  themeId: ThemeIdSchema.default('jingwei'),
+  /** Active dynamic theme package ID. */
+  themeId: ThemeIdSchema.default('panda'),
   /** Independent accent selection ('theme' follows themeId). */
   accentColor: AccentColorIdSchema.default('theme'),
   /** Optional custom 6-digit hex accent color. */
@@ -217,8 +217,8 @@ export const SdkThemePayloadSchema = z.object({
   material: SurfaceMaterialSchema.default('liquid-glass'),
   /** Effective control & surface density tier. */
   density: ControlDensitySchema.default('regular'),
-  /** Currently active festive overlay (auto calendar window or manual), or null. */
-  festiveId: FestiveIdSchema.nullable().default(null),
+  /** Granular immersion toggles synchronized to embedded apps (cursor & themed emojis). */
+  immersion: ThemeImmersionPreferencesSchema.prefault({}),
   reducedMotion: z.boolean(),
   reducedTransparency: z.boolean().default(false),
   highContrast: z.boolean().default(false),

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from '@swhi/system-ui/motion';
-import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
+import { BrandLogo, Button, Input, ThemeAuthMascot, WallpaperLayer } from '@swhi/system-ui';
 import { Eye, EyeOff, Lock, LogIn } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
@@ -8,7 +8,9 @@ import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
 
 export const LoginScreen: React.FC = () => {
   const workspace = useWorkspace();
-  const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const reduceTransparency = useWorkspaceSnapshot(
@@ -18,6 +20,7 @@ export const LoginScreen: React.FC = () => {
 
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +69,20 @@ export const LoginScreen: React.FC = () => {
     weekday: 'long',
   });
 
+  const authMascotMode = error
+    ? 'confused'
+    : submitting
+      ? 'happy'
+      : passwordFocused || password.length > 0
+        ? showPassword
+          ? 'peek'
+          : 'cover'
+        : 'idle';
+  const authGazeX = Math.max(-0.85, Math.min(0.85, (login.length / 16) * 1.6 - 0.8));
+
   return (
     <div className="relative flex h-screen w-screen flex-col items-center justify-between overflow-hidden px-4 py-12 text-white">
-      <WallpaperLayer wallpaperId={wallpaperId} resolvedTheme={resolvedTheme} />
+      <WallpaperLayer themeId={themeId} resolvedTheme={resolvedTheme} reduceMotion={reduceMotion} />
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -97,6 +111,14 @@ export const LoginScreen: React.FC = () => {
         transition={{ duration: 0.4, delay: 0.08 }}
         className="relative z-10 w-full max-w-[380px]"
       >
+        <ThemeAuthMascot
+          themeId={themeId}
+          mode={authMascotMode}
+          gazeX={authGazeX}
+          enabled={frameMascotEnabled}
+          reduceMotion={reduceMotion}
+          highContrast={highContrast}
+        />
         <div
           data-testid="login-card"
           data-reduce-transparency={reduceTransparency ? 'true' : undefined}
@@ -160,6 +182,8 @@ export const LoginScreen: React.FC = () => {
                   autoComplete="current-password"
                   placeholder="输入密码"
                   value={password}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => setPasswordFocused(false)}
                   onChange={(e) => {
                     setPassword(e.target.value);
                     if (error) setError(null);

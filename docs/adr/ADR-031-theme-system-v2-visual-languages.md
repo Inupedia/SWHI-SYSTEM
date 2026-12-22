@@ -1,6 +1,6 @@
 # ADR-031: Theme System v2 — 完整视觉语言、密度契约、专属壁纸与节日氛围叠加层
 
-- **状态**：已采纳
+- **状态**：已被 [ADR-033](ADR-033-theme-system-v3-dynamic-immersion-skins.md) 取代
 - **日期**：2026-12-22
 - **关联**：[ADR-015](ADR-015-platform-theme-system.md)、[`DESIGN.md`](../../DESIGN.md)、[`AGENTS.md`](../../AGENTS.md)
 

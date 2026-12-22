@@ -42,7 +42,7 @@ const SETTINGS_TABS: ReadonlyArray<{
   Icon: React.ComponentType<{ size?: number; className?: string }>;
   adminOnly?: boolean;
 }> = [
-  { id: 'appearance', label: '外观与壁纸', Icon: Palette },
+  { id: 'appearance', label: '外观与主题', Icon: Palette },
   { id: 'dock', label: '程序坞', Icon: PanelBottom },
   { id: 'widgets', label: '桌面小组件', Icon: LayoutGrid },
   { id: 'accessibility', label: '辅助功能', Icon: Accessibility },
@@ -81,7 +81,6 @@ export function SettingsBody({
   const workspace = useWorkspace();
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
-  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
   const serverWidgetCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
   const session = useWorkspaceSnapshot((s) => s.session);
 
@@ -289,7 +288,6 @@ export function SettingsBody({
                 <AppearanceSettingsTab
                   prefs={prefs}
                   resolvedTheme={resolvedTheme}
-                  festiveId={festiveId}
                   onUpdatePreferences={(updater) =>
                     workspace.updatePreferences(updater)
                   }

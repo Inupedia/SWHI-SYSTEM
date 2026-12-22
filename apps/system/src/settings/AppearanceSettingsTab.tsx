@@ -4,19 +4,16 @@ import {
   SegmentedControl,
   SettingsGroup,
   SettingsRow,
-  ToneBadge,
+  Switch,
+  ThemeMascotActor,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  WALLPAPER_CATALOG,
-  getWallpaperById,
-  getWallpaperPreviewBackground,
+  WallpaperLayer,
 } from '@swhi/system-ui';
 import type {
   AccentColorId,
   ControlDensity,
-  FestiveId,
-  FestiveOverlayMode,
   FontScale,
   SurfaceMaterial,
   ThemeMode,
@@ -26,10 +23,8 @@ import {
   ACCENT_COLOR_PRESETS,
   BUILTIN_THEME_PACKAGES,
   CONTROL_DENSITY_OPTIONS,
-  FESTIVE_OVERLAY_CATALOG,
   SURFACE_MATERIAL_OPTIONS,
   defaultThemeRegistry,
-  getFestiveOverlayById,
 } from '@swhi/system-theme';
 import { Check, RotateCcw, Sparkles } from '@swhi/system-ui/icons';
 import { applyThemeBundle, isThemeCustomized } from './appearance-preset';
@@ -38,44 +33,25 @@ import { AppearanceLivePreview } from './AppearanceLivePreview';
 export interface AppearanceSettingsTabProps {
   prefs: UserPreferences;
   resolvedTheme: 'light' | 'dark';
-  festiveId?: FestiveId | null;
   onUpdatePreferences: (updater: (prev: UserPreferences) => UserPreferences) => void;
 }
 
 export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
   prefs,
   resolvedTheme,
-  festiveId = null,
   onUpdatePreferences,
 }) => {
   const activePkg = defaultThemeRegistry.get(prefs.themeId);
-  const darkOnly =
-    activePkg.manifest.constraints.supportedModes.length === 1 &&
-    activePkg.manifest.constraints.supportedModes[0] === 'dark';
   const showCustomBanner = isThemeCustomized(prefs, activePkg);
-  const activeFestival = getFestiveOverlayById(festiveId);
-  const festiveMode = prefs.festiveOverlay.mode;
-
-  const festiveStatusLabel = prefs.accessibility.reduceMotion
-    ? '减弱动态已暂停'
-    : prefs.accessibility.highContrast
-      ? '高对比度已暂停'
-      : festiveMode === 'off'
-        ? '已关闭'
-        : festiveMode === 'auto' && prefs.themeId === 'command'
-          ? '指挥舱默认静音'
-          : activeFestival
-            ? `已生效 · ${activeFestival.shortName}`
-            : '非节日静默';
 
   return (
     <div className="space-y-6">
-      <AppearanceLivePreview prefs={prefs} resolvedTheme={resolvedTheme} festiveId={festiveId} />
+      <AppearanceLivePreview prefs={prefs} resolvedTheme={resolvedTheme} />
 
       {showCustomBanner && (
         <div
           data-testid="appearance-custom-state"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
         >
           <div className="min-w-0">
             <p className="text-control font-medium text-foreground">已自定义搭配</p>
@@ -96,21 +72,13 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
         </div>
       )}
 
-      {/* Visual-Language Theme Gallery (5 distinct OS personalities) */}
-      <SettingsGroup title="工作台主题">
+      {/* Full-Dimensional Dynamic Theme Gallery (5 interactive mascot worlds) */}
+      <SettingsGroup title="全维动态主题">
         <div className="p-4">
           <div className="grid grid-cols-1 gap-3 @[26rem]/settings:grid-cols-2 @[40rem]/settings:grid-cols-3">
             {BUILTIN_THEME_PACKAGES.map((pkg) => {
               const active = prefs.themeId === pkg.manifest.id;
-              const isDarkOnlyPkg =
-                pkg.manifest.constraints.supportedModes.length === 1 &&
-                pkg.manifest.constraints.supportedModes[0] === 'dark';
-              const cardMode: 'light' | 'dark' = isDarkOnlyPkg ? 'dark' : resolvedTheme;
-              const wp = getWallpaperById(pkg.manifest.defaults.wallpaperId);
-              const canvasBg =
-                cardMode === 'dark'
-                  ? pkg.manifest.swatches.canvasDark
-                  : pkg.manifest.swatches.canvasLight;
+              const cardMode: 'light' | 'dark' = pkg.manifest.world.defaultMode ?? resolvedTheme;
 
               return (
                 <button
@@ -121,52 +89,47 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                   onClick={() =>
                     onUpdatePreferences((current) => applyThemeBundle(current, pkg))
                   }
-                  className={`app-press overflow-hidden rounded-md border text-left transition-[box-shadow,filter,transform] ${
+                  className={`app-press overflow-hidden rounded-xl border text-left transition-[box-shadow,filter,transform] ${
                     active
                       ? 'border-primary ring-2 ring-primary'
                       : 'border-border hover:brightness-[1.03]'
                   }`}
                 >
-                  <div
-                    className="flex min-h-[96px] flex-col justify-between gap-2 overflow-hidden p-2.5"
-                    style={getWallpaperPreviewBackground(wp, cardMode)}
-                  >
-                    <div className="flex justify-end">
+                  <div className="relative flex min-h-[108px] flex-col justify-between overflow-hidden p-2.5">
+                    <WallpaperLayer
+                      themeId={pkg.manifest.id}
+                      resolvedTheme={cardMode}
+                      reduceMotion={prefs.accessibility.reduceMotion}
+                      compact
+                    />
+                    <div className="relative z-10 flex items-center justify-between">
                       <span className="whitespace-nowrap rounded-full bg-black/55 px-2 py-0.5 text-caption font-medium leading-none text-white">
                         {pkg.manifest.badge}
                       </span>
+                      <span className="whitespace-nowrap rounded-full bg-black/45 px-2 py-0.5 text-caption leading-none text-white/90">
+                        {pkg.manifest.world.mascotName}
+                      </span>
                     </div>
-                    {/* Miniature theme geometry & surface sample */}
-                    <div
-                      className="flex h-11 items-center justify-between border border-white/25 px-2.5 shadow-soft"
-                      style={{
-                        backgroundColor: canvasBg,
-                        borderRadius: `${pkg.manifest.previewMeta.sampleRadiusPx}px`,
-                      }}
-                    >
-                      <div className="flex items-center gap-1.5">
+                    <div className="relative z-10 mt-1 flex items-end justify-between gap-2">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/35 px-2 py-1 backdrop-blur-sm">
                         <span
-                          className="h-4 w-7"
-                          style={{
-                            backgroundColor: pkg.manifest.swatches.primary,
-                            borderRadius: `${Math.max(1, Math.round(pkg.manifest.previewMeta.sampleRadiusPx * 0.6))}px`,
-                          }}
+                          className="h-3.5 w-6 rounded-xs"
+                          style={{ backgroundColor: pkg.manifest.swatches.primary }}
                         />
                         <span
-                          className="size-4"
-                          style={{
-                            backgroundColor: pkg.manifest.swatches.secondary,
-                            borderRadius: `${Math.max(1, Math.round(pkg.manifest.previewMeta.sampleRadiusPx * 0.6))}px`,
-                          }}
+                          className="size-3.5 rounded-xs"
+                          style={{ backgroundColor: pkg.manifest.swatches.secondary }}
                         />
                       </div>
-                      <span
-                        className={`truncate text-caption font-medium ${
-                          cardMode === 'dark' ? 'text-white/75' : 'text-black/65'
-                        }`}
-                      >
-                        {pkg.manifest.previewMeta.radiusLabel}
-                      </span>
+                      <div className="-mb-1 -mr-1 shrink-0 drop-shadow-md">
+                        <ThemeMascotActor
+                          themeId={pkg.manifest.id}
+                          state="idle"
+                          facing="left"
+                          size={44}
+                          reduceMotion={prefs.accessibility.reduceMotion}
+                        />
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2 bg-card px-3 py-2">
@@ -175,7 +138,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                         {pkg.manifest.name}
                       </p>
                       <p className="truncate text-caption text-muted-foreground">
-                        {pkg.manifest.previewMeta.fontLabel} · {pkg.manifest.previewMeta.motionLabel}
+                        {pkg.manifest.world.sceneName}
                       </p>
                     </div>
                     {active && (
@@ -189,29 +152,96 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
         </div>
       </SettingsGroup>
 
+      {/* Granular Dynamic Immersion Switches */}
+      <SettingsGroup title="动态外壳与互动">
+        <SettingsRow
+          label="桌面灵宠"
+          hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : activePkg.manifest.world.mascotName}
+          control={
+            <Switch
+              aria-label="桌面灵宠"
+              data-testid="settings-immersion-pet"
+              checked={prefs.immersion.petEnabled}
+              disabled={prefs.accessibility.highContrast}
+              onCheckedChange={(petEnabled) =>
+                onUpdatePreferences((p) => ({
+                  ...p,
+                  immersion: { ...p.immersion, petEnabled },
+                }))
+              }
+            />
+          }
+        />
+        <SettingsRow
+          label="破界窗框与角色挂件"
+          hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '窗口轮廓、Spotlight 探头与锁屏互动'}
+          control={
+            <Switch
+              aria-label="破界窗框与角色挂件"
+              data-testid="settings-immersion-frame"
+              checked={prefs.immersion.frameMascotEnabled}
+              disabled={prefs.accessibility.highContrast}
+              onCheckedChange={(frameMascotEnabled) =>
+                onUpdatePreferences((p) => ({
+                  ...p,
+                  immersion: { ...p.immersion, frameMascotEnabled },
+                }))
+              }
+            />
+          }
+        />
+        <SettingsRow
+          label="主题指针与点击微粒"
+          hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '跨应用窗口同步硬件指针'}
+          control={
+            <Switch
+              aria-label="主题指针与点击微粒"
+              data-testid="settings-immersion-cursor"
+              checked={prefs.immersion.cursorEnabled}
+              disabled={prefs.accessibility.highContrast}
+              onCheckedChange={(cursorEnabled) =>
+                onUpdatePreferences((p) => ({
+                  ...p,
+                  immersion: { ...p.immersion, cursorEnabled },
+                }))
+              }
+            />
+          }
+        />
+        <SettingsRow
+          label="聊天表情主题换肤"
+          hint="即时通讯表情面板、气泡与回应实时切换"
+          control={
+            <Switch
+              aria-label="聊天表情主题换肤"
+              data-testid="settings-immersion-emoji"
+              checked={prefs.immersion.themedEmojiEnabled}
+              onCheckedChange={(themedEmojiEnabled) =>
+                onUpdatePreferences((p) => ({
+                  ...p,
+                  immersion: { ...p.immersion, themedEmojiEnabled },
+                }))
+              }
+            />
+          }
+        />
+      </SettingsGroup>
+
       {/* Core User-Overridable Appearance Dimensions */}
       <SettingsGroup title="基础外观">
         <SettingsRow
-          label="颜色模式"
+          label="昼夜模式"
           control={
-            darkOnly ? (
-              <div className="flex items-center gap-2">
-                <ToneBadge tone="info" data-testid="settings-theme-dark-only">
-                  深色专属
-                </ToneBadge>
-              </div>
-            ) : (
-              <SegmentedControl<ThemeMode>
-                ariaLabel="颜色模式"
-                value={prefs.theme}
-                onValueChange={(theme) => onUpdatePreferences((p) => ({ ...p, theme }))}
-                options={[
-                  { value: 'light', label: '浅色', testId: 'settings-theme-light' },
-                  { value: 'dark', label: '深色', testId: 'settings-theme-dark' },
-                  { value: 'system', label: '系统', testId: 'settings-theme-system' },
-                ]}
-              />
-            )
+            <SegmentedControl<ThemeMode>
+              ariaLabel="昼夜模式"
+              value={prefs.theme}
+              onValueChange={(theme) => onUpdatePreferences((p) => ({ ...p, theme }))}
+              options={[
+                { value: 'light', label: '浅色', testId: 'settings-theme-light' },
+                { value: 'dark', label: '深色', testId: 'settings-theme-dark' },
+                { value: 'system', label: '系统', testId: 'settings-theme-system' },
+              ]}
+            />
           }
         />
         <SettingsRow
@@ -275,7 +305,6 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                 );
               })}
               <label
-                title="自定义强调色"
                 className={`relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium transition-[background-color,box-shadow,color] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card ${
                   prefs.accentColor === 'custom'
                     ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
@@ -284,7 +313,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
               >
                 <span
                   className="size-3.5 rounded-full ring-1 ring-black/15"
-                  style={{ backgroundColor: prefs.customAccentHex ?? '#0a5fd6' }}
+                  style={{ backgroundColor: prefs.customAccentHex ?? '#157347' }}
                 />
                 <span className={prefs.accentColor === 'custom' ? 'tabular font-mono' : undefined}>
                   {prefs.accentColor === 'custom' && prefs.customAccentHex
@@ -295,7 +324,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                   type="color"
                   aria-label="自定义强调色"
                   data-testid="settings-accent-custom"
-                  value={prefs.customAccentHex ?? '#0a5fd6'}
+                  value={prefs.customAccentHex ?? '#157347'}
                   onChange={(e) => {
                     const hex = e.target.value.toLowerCase();
                     onUpdatePreferences((p) => ({
@@ -349,128 +378,6 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
             />
           }
         />
-      </SettingsGroup>
-
-      {/* Festive Atmosphere Overlay Layer (independent of base theme) */}
-      <SettingsGroup title="节日氛围">
-        <SettingsRow
-          label="触发方式"
-          hint={festiveStatusLabel}
-          control={
-            <SegmentedControl<FestiveOverlayMode>
-              ariaLabel="节日氛围触发方式"
-              value={festiveMode}
-              onValueChange={(mode) =>
-                onUpdatePreferences((p) => ({
-                  ...p,
-                  festiveOverlay: {
-                    mode,
-                    festivalId:
-                      mode === 'manual' ? (p.festiveOverlay.festivalId ?? 'spring-festival') : null,
-                  },
-                }))
-              }
-              options={[
-                { value: 'auto', label: '自动', testId: 'settings-festive-auto' },
-                { value: 'off', label: '关闭', testId: 'settings-festive-off' },
-                { value: 'manual', label: '指定', testId: 'settings-festive-manual' },
-              ]}
-            />
-          }
-        />
-        {festiveMode === 'manual' && (
-          <div className="flex flex-wrap gap-2 px-4 py-3">
-            {FESTIVE_OVERLAY_CATALOG.map((item) => {
-              const active = prefs.festiveOverlay.festivalId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`settings-festive-pick-${item.id}`}
-                  aria-pressed={active}
-                  onClick={() =>
-                    onUpdatePreferences((p) => ({
-                      ...p,
-                      festiveOverlay: { mode: 'manual', festivalId: item.id as FestiveId },
-                    }))
-                  }
-                  className={`app-press inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-supporting font-medium transition-[background-color,border-color,box-shadow] ${
-                    active
-                      ? 'border-primary bg-accent text-accent-foreground ring-1 ring-primary'
-                      : 'border-border bg-card text-foreground hover:bg-surface-secondary'
-                  }`}
-                >
-                  <span
-                    className="size-3 rounded-full"
-                    style={{ background: item.previewGradient }}
-                    aria-hidden="true"
-                  />
-                  <span>{item.shortName}</span>
-                  <span className="text-caption text-muted-foreground">{item.badge}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </SettingsGroup>
-
-      {/* Wallpapers: Theme-Exclusive WebP Pairs (5) & Lightweight Vectors (3) */}
-      <SettingsGroup title="桌面壁纸">
-        <div className="divide-y divide-border">
-          {(
-            [
-              ['theme', '主题专属'],
-              ['vector', '轻量矢量'],
-            ] as const
-          ).map(([category, groupLabel]) => {
-            const items = WALLPAPER_CATALOG.filter((w) => w.category === category);
-            return (
-              <div key={category} className="space-y-3 p-4">
-                <div className="flex items-center justify-between text-supporting font-medium text-muted-foreground">
-                  <span>{groupLabel}</span>
-                  <span className="tabular">{items.length}</span>
-                </div>
-                <div className="grid grid-cols-1 gap-3 @[22rem]/settings:grid-cols-2 @[34rem]/settings:grid-cols-3">
-                  {items.map((wp) => {
-                    const active = prefs.wallpaperId === wp.id;
-                    return (
-                      <button
-                        key={wp.id}
-                        type="button"
-                        data-testid={`settings-wallpaper-${wp.id}`}
-                        aria-pressed={active}
-                        onClick={() =>
-                          onUpdatePreferences((p) => ({
-                            ...p,
-                            wallpaperId: wp.id,
-                          }))
-                        }
-                        className={`app-press overflow-hidden rounded-md border text-left transition-[box-shadow,filter,transform] ${
-                          active
-                            ? 'border-primary ring-2 ring-primary'
-                            : 'border-border hover:brightness-[1.03]'
-                        }`}
-                      >
-                        <div
-                          className="h-16 w-full"
-                          style={getWallpaperPreviewBackground(wp, resolvedTheme)}
-                        />
-                        <div className="flex items-center justify-between gap-2 bg-card px-3 py-2">
-                          <span className="truncate text-control font-medium text-foreground">
-                            {wp.name}
-                          </span>
-                          {active && (
-                            <Check size={14} className="shrink-0 text-primary" aria-hidden="true" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
       </SettingsGroup>
     </div>
   );

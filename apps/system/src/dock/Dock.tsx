@@ -16,7 +16,7 @@ import {
   ContextMenuItem,
   SortableItem,
   SortableList,
-  ThemeFrameEffect,
+  ThemeDockChrome,
   TooltipProvider,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
@@ -33,7 +33,7 @@ export const Dock: React.FC = () => {
 
   const dockPrefs = useWorkspaceSnapshot((s) => s.preferences.dock);
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
-  const festiveId = useWorkspaceSnapshot((s) => s.themeSnapshot.festiveId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
   const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
@@ -203,11 +203,10 @@ export const Dock: React.FC = () => {
                 transformOrigin: '50% 50%',
               }}
             >
-              <ThemeFrameEffect
+              <ThemeDockChrome
                 themeId={themeId}
-                festiveId={festiveId}
-                variant="dock"
-                focused
+                position={dockPrefs.position}
+                enabled={frameMascotEnabled}
                 reduceMotion={reduceMotion}
                 highContrast={highContrast}
               />

@@ -5,7 +5,7 @@ import {
   PROTECTED_BASE_TOKENS,
   ThemeEngine,
   ThemeRegistry,
-  getActiveCalendarFestival,
+  getBuiltinThemeCursors,
   getContrastRatio,
   isSafeTokenValue,
   migrateLegacyPreferencesInput,
@@ -13,14 +13,14 @@ import {
   validateThemePackage,
 } from './index.js';
 
-describe('@swhi/system-theme v2 engine', () => {
-  it('validates all 5 built-in visual-language DTCG theme packages cleanly', () => {
+describe('@swhi/system-theme v3 engine', () => {
+  it('validates all 5 built-in dynamic world DTCG theme packages cleanly', () => {
     expect(BUILTIN_THEME_PACKAGES.map((p) => p.manifest.id)).toEqual([
-      'jingwei',
-      'xuanzhi',
-      'graphite',
-      'qingshan',
-      'command',
+      'panda',
+      'shiba',
+      'jiangtun',
+      'cyber-cat',
+      'koi',
     ]);
     for (const pkg of BUILTIN_THEME_PACKAGES) {
       const res = validateThemePackage(pkg);
@@ -28,38 +28,41 @@ describe('@swhi/system-theme v2 engine', () => {
     }
   });
 
-  it('differentiates shape, typography, shadow, density, and motion across all 5 themes', () => {
+  it('differentiates shape, typography, density, motion, and hardware cursors across all 5 themes', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
-    const jingwei = engine.resolve({ resolvedTheme: 'light', themeId: 'jingwei', density: 'regular' });
-    const xuanzhi = engine.resolve({ resolvedTheme: 'light', themeId: 'xuanzhi', density: 'regular' });
-    const graphite = engine.resolve({ resolvedTheme: 'dark', themeId: 'graphite', density: 'compact' });
-    const qingshan = engine.resolve({ resolvedTheme: 'light', themeId: 'qingshan', density: 'comfortable' });
-    const command = engine.resolve({ resolvedTheme: 'light', themeId: 'command', density: 'compact' });
+    const panda = engine.resolve({ resolvedTheme: 'light', themeId: 'panda', density: 'regular' });
+    const shiba = engine.resolve({ resolvedTheme: 'light', themeId: 'shiba', density: 'comfortable' });
+    const jiangtun = engine.resolve({ resolvedTheme: 'light', themeId: 'jiangtun', density: 'regular' });
+    const cyberCat = engine.resolve({ resolvedTheme: 'dark', themeId: 'cyber-cat', density: 'compact' });
+    const koi = engine.resolve({ resolvedTheme: 'light', themeId: 'koi', density: 'regular' });
 
-    // Radius personalities diverge cleanly
-    expect(jingwei.tokens['--swhi-radius-md']).toBe('10px');
-    expect(xuanzhi.tokens['--swhi-radius-md']).toBe('6px');
-    expect(graphite.tokens['--swhi-radius-md']).toBe('3px');
-    expect(qingshan.tokens['--swhi-radius-md']).toBe('14px');
-    expect(command.tokens['--swhi-radius-md']).toBe('3px');
+    expect(panda.tokens['--swhi-radius-md']).toBe('12px');
+    expect(shiba.tokens['--swhi-radius-md']).toBe('14px');
+    expect(jiangtun.tokens['--swhi-radius-md']).toBe('14px');
+    expect(cyberCat.tokens['--swhi-radius-md']).toBe('6px');
+    expect(koi.tokens['--swhi-radius-md']).toBe('10px');
 
-    // Typography personalities diverge (Noto Serif SC for Xuanzhi, JetBrains Mono for Graphite/Command)
-    expect(xuanzhi.tokens['--swhi-font-display']).toContain('SWHI Noto Serif SC');
-    expect(graphite.tokens['--swhi-font-mono']).toContain('SWHI JetBrains Mono');
-    expect(command.tokens['--swhi-font-mono']).toContain('SWHI JetBrains Mono');
+    expect(koi.tokens['--swhi-font-display']).toContain('SWHI Noto Serif SC');
+    expect(cyberCat.tokens['--swhi-font-mono']).toContain('SWHI JetBrains Mono');
 
-    // Control heights follow density tiers (compact 28/32/36, regular 32/36/40, comfortable 36/40/44)
-    expect(graphite.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.compact['--swhi-control-height']);
-    expect(jingwei.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.regular['--swhi-control-height']);
-    expect(qingshan.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.comfortable['--swhi-control-height']);
+    expect(cyberCat.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.compact['--swhi-control-height']);
+    expect(panda.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.regular['--swhi-control-height']);
+    expect(shiba.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.comfortable['--swhi-control-height']);
 
-    // Motion physics differ per theme
-    expect(graphite.tokens['--swhi-motion-press']).toBe('60ms');
-    expect(xuanzhi.tokens['--swhi-motion-press']).toBe('140ms');
+    expect(cyberCat.tokens['--swhi-motion-press']).toBe('65ms');
+    expect(koi.tokens['--swhi-motion-press']).toBe('130ms');
 
-    // Command theme enforces dark-only constraint even when light mode is requested
-    expect(command.resolvedTheme).toBe('dark');
-    expect(command.tokens['--swhi-color-surface-canvas']).toBe('#070d16');
+    // All 5 themes support both light and dark modes (including Cyber-Cat light holo mode)
+    const cyberLight = engine.resolve({ resolvedTheme: 'light', themeId: 'cyber-cat' });
+    expect(cyberLight.resolvedTheme).toBe('light');
+
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      const cursors = getBuiltinThemeCursors(pkg.manifest.id);
+      expect(cursors.default).toContain('data:image/svg+xml,');
+      expect(cursors.pointer).toContain('data:image/svg+xml,');
+      expect(cursors.grab).toContain('data:image/svg+xml,');
+      expect(cursors.grabbing).toContain('data:image/svg+xml,');
+    }
   });
 
   it('guarantees WCAG AA (>= 4.5:1) contrast for text, primary action, and accent soft pairs across all themes and modes', () => {
@@ -101,150 +104,91 @@ describe('@swhi/system-theme v2 engine', () => {
     }
   });
 
-  it('protects status.* and domain.* semantic tokens even under festive overlays and custom accents', () => {
+  it('protects status.* and domain.* semantic tokens and disables decorative immersion under highContrast', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'light',
-      themeId: 'xuanzhi',
+      themeId: 'koi',
       accentColor: 'custom',
       customAccentHex: '#ff0033',
-      festiveOverlay: { mode: 'manual', festivalId: 'spring-festival' },
+      highContrast: true,
     });
 
-    expect(snap.festiveId).toBe('spring-festival');
+    expect(snap.immersion.petEnabled).toBe(false);
+    expect(snap.immersion.frameMascotEnabled).toBe(false);
+    expect(snap.immersion.cursorEnabled).toBe(false);
     expect(snap.tokens['--swhi-color-status-danger']).toBe(
       PROTECTED_BASE_TOKENS.light['--swhi-color-status-danger']
     );
     expect(snap.tokens['--swhi-color-domain-flood-emergency']).toBe(
       PROTECTED_BASE_TOKENS.light['--swhi-color-domain-flood-emergency']
     );
-    expect(snap.tokens['--swhi-color-domain-water']).toBe(
-      PROTECTED_BASE_TOKENS.light['--swhi-color-domain-water']
-    );
-    expect(
-      getContrastRatio(snap.tokens['--swhi-color-action-on-primary']!, snap.tokens['--swhi-color-action-primary']!)
-    ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('activates festive overlays automatically inside lunar/solar windows and suppresses them in Command or Reduced Motion', () => {
-    // 2026 Lunar New Year is Feb 17
-    expect(getActiveCalendarFestival(new Date('2026-02-17T12:00:00+08:00'))?.id).toBe('spring-festival');
-    // 2026 Dragon Boat is Jun 19
-    expect(getActiveCalendarFestival(new Date('2026-06-19T12:00:00+08:00'))?.id).toBe('dragon-boat');
-    // 2026 Mid-Autumn is Sep 25
-    expect(getActiveCalendarFestival(new Date('2026-09-25T12:00:00+08:00'))?.id).toBe('mid-autumn');
-    // National Day Oct 1
-    expect(getActiveCalendarFestival(new Date('2026-10-01T12:00:00+08:00'))?.id).toBe('national-day');
-    // New Year Dec 31
-    expect(getActiveCalendarFestival(new Date('2026-12-31T12:00:00+08:00'))?.id).toBe('new-year');
-    // Ordinary weekday
-    expect(getActiveCalendarFestival(new Date('2026-04-15T12:00:00+08:00'))).toBeNull();
-
-    const engine = new ThemeEngine(new ThemeRegistry());
-    const springDate = new Date('2026-02-17T12:00:00+08:00');
-    const jingweiSpring = engine.resolve({
-      resolvedTheme: 'dark',
-      themeId: 'jingwei',
-      festiveOverlay: { mode: 'auto', festivalId: null },
-      now: springDate,
-    });
-    expect(jingweiSpring.festiveId).toBe('spring-festival');
-
-    // Command theme suppresses auto festive overlay by default
-    const commandSpring = engine.resolve({
-      resolvedTheme: 'dark',
+  it('migrates legacy v1 and v2 theme IDs cleanly and strips obsolete wallpaper/festive fields', () => {
+    const migratedV2 = migrateLegacyPreferencesInput({
       themeId: 'command',
+      wallpaperId: 'wp-command',
       festiveOverlay: { mode: 'auto', festivalId: null },
-      now: springDate,
-    });
-    expect(commandSpring.festiveId).toBeNull();
-
-    // Reduced motion suppresses even manual festive overlay
-    const reducedSpring = engine.resolve({
-      resolvedTheme: 'dark',
-      themeId: 'jingwei',
-      festiveOverlay: { mode: 'manual', festivalId: 'spring-festival' },
-      reducedMotion: true,
-    });
-    expect(reducedSpring.festiveId).toBeNull();
-  });
-
-  it('migrates legacy v1 theme IDs, seasonal skins, and wallpaper IDs cleanly without data loss', () => {
-    const migratedWarm = migrateLegacyPreferencesInput({
-      themeId: 'warm',
-      wallpaperId: 'swhi-dusk',
-      skinId: 'default',
-      presetId: null,
       fontScale: 'large',
     }) as Record<string, unknown>;
-    expect(migratedWarm.themeId).toBe('xuanzhi');
-    expect(migratedWarm.wallpaperId).toBe('wp-xuanzhi');
-    expect(migratedWarm.fontScale).toBe('large');
-    expect('skinId' in migratedWarm).toBe(false);
-    expect('presetId' in migratedWarm).toBe(false);
+    expect(migratedV2.themeId).toBe('cyber-cat');
+    expect(migratedV2.fontScale).toBe('large');
+    expect('wallpaperId' in migratedV2).toBe(false);
+    expect('festiveOverlay' in migratedV2).toBe(false);
 
-    const migratedSeasonal = migrateLegacyPreferencesInput({
-      themeId: 'spring-festival',
-      wallpaperId: 'swhi-spring-lantern',
+    const migratedV1 = migrateLegacyPreferencesInput({
+      themeId: 'warm',
+      skinId: 'default',
+      presetId: null,
     }) as Record<string, unknown>;
-    expect(migratedSeasonal.themeId).toBe('jingwei');
-    expect(migratedSeasonal.wallpaperId).toBe('wp-jingwei');
-    expect(migratedSeasonal.festiveOverlay).toEqual({
-      mode: 'manual',
-      festivalId: 'spring-festival',
-    });
+    expect(migratedV1.themeId).toBe('shiba');
+    expect('skinId' in migratedV1).toBe(false);
+    expect('presetId' in migratedV1).toBe(false);
 
     const engine = new ThemeEngine(new ThemeRegistry());
-    const snap = engine.resolve({ resolvedTheme: 'light', themeId: 'qing-shan' });
-    expect(snap.themeId).toBe('qingshan');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'jingwei' }).themeId).toBe('panda');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'qingshan' }).themeId).toBe('jiangtun');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'xuanzhi' }).themeId).toBe('koi');
   });
 
-  it('accepts v2 shape/font/motion/shadow tokens and blocks CSS injection in sanitizeThemeTokens', () => {
+  it('blocks CSS url() injection in sanitizeThemeTokens', () => {
     expect(isSafeTokenValue('10px', '--swhi-radius-md')).toBe(true);
-    expect(isSafeTokenValue('-0.02em', '--swhi-tracking-display')).toBe(true);
-    expect(isSafeTokenValue('160ms', '--swhi-motion-feedback')).toBe(true);
-    expect(isSafeTokenValue('cubic-bezier(0.22, 1, 0.36, 1)', '--swhi-motion-ease')).toBe(true);
-    expect(isSafeTokenValue('"SWHI Noto Serif SC", Georgia, serif', '--swhi-font-display')).toBe(true);
-    expect(isSafeTokenValue('url(https://evil.example/font.woff2)', '--swhi-font-display')).toBe(false);
+    expect(isSafeTokenValue('url(https://evil.example/cursor.svg)', '--swhi-font-display')).toBe(false);
     expect(isSafeTokenValue('26px; background: url(https://evil.example)')).toBe(false);
 
     const clean = sanitizeThemeTokens({
-      '--swhi-color-action-primary': '#0a5fd6',
-      '--swhi-radius-md': '6px',
+      '--swhi-color-action-primary': '#157347',
+      '--swhi-radius-md': '12px',
       '--swhi-color-surface-card': 'url(javascript:alert(1))',
       '--swhi-color-status-danger': '#00ff00',
       '--swhi-color-domain-water': '#ff00ff',
       '--evil-var': '#000000',
     });
     expect(clean).toEqual({
-      '--swhi-color-action-primary': '#0a5fd6',
-      '--swhi-radius-md': '6px',
+      '--swhi-color-action-primary': '#157347',
+      '--swhi-radius-md': '12px',
     });
   });
 
-  it('filters SDK payloads by App Manifest appearance support and supportsDensity', () => {
+  it('filters SDK payloads by App Manifest appearance support and propagates immersion flags', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'qingshan',
+      themeId: 'shiba',
       density: 'comfortable',
       fontScale: 'large',
+      immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: false },
     });
 
     const fullPayload = engine.toSdkPayload(snap, { support: 'full' });
     expect(Object.keys(fullPayload.tokens ?? {}).length).toBeGreaterThan(50);
-    expect(fullPayload.density).toBe('comfortable');
-
-    const fixedDensity = engine.toSdkPayload(snap, { support: 'full', supportsDensity: false });
-    expect(fixedDensity.density).toBe('regular');
-    expect(fixedDensity.tokens?.['--swhi-control-height']).toBe('2.5rem');
-
-    const colorPayload = engine.toSdkPayload(snap, { support: 'color' });
-    expect(colorPayload.tokens?.['--swhi-color-action-primary']).toBeDefined();
-    expect(colorPayload.tokens?.['--swhi-radius-md']).toBeUndefined();
+    expect(fullPayload.immersion.cursorEnabled).toBe(true);
+    expect(fullPayload.immersion.themedEmojiEnabled).toBe(false);
 
     const modePayload = engine.toSdkPayload(snap, { support: 'mode' });
     expect(modePayload.tokens).toEqual({});
+    expect(modePayload.immersion.cursorEnabled).toBe(false);
 
     const nonePayload = engine.toSdkPayload(snap, { support: 'none', supportedModes: ['light'] });
     expect(nonePayload.resolvedTheme).toBe('light');

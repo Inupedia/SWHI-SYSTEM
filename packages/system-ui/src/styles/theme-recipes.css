@@ -1,4 +1,4 @@
-/* Theme System v2 Signature Component CSS Recipes
+/* Theme System v3 Signature Component CSS Recipes
  * Strictly scoped to the 7 whitelisted platform signature components via `html[data-swhi-theme="..."]`:
  *   1. Window Titlebar & Frame (`[data-slot="window-titlebar"]`, `.swhi-window-glass`)
  *   2. Card & ContentSurface (`[data-slot="card"]`, `.surface-frame`, `[data-slot="content-surface"]`)
@@ -8,246 +8,169 @@
  *   6. Dock (`.swhi-dock-glass`)
  *   7. MenuBar (`.swhi-menubar-glass`)
  *
- * Business apps consume `@swhi/system-ui` and inherit these recipes automatically with zero code changes.
+ * Business apps inherit clean accent, radius, typography, and cursor tokens with zero intrusive decorations.
  * High Contrast mode (`[data-high-contrast="true"]`) always supersedes decorative recipes.
  */
 
 /* ======================================================================== */
-/*  2. 宣纸 (xuanzhi) — Scholarly Paper Editorial Studio                     */
+/*  1. 竹韵熊猫 (panda) — Monochrome Ink & Fresh Bamboo Contrast             */
 /* ======================================================================== */
 
-html[data-swhi-theme="xuanzhi"] .text-display,
-html[data-swhi-theme="xuanzhi"] .text-page-title,
-html[data-swhi-theme="xuanzhi"] .text-detail-title,
-html[data-swhi-theme="xuanzhi"] .text-section-title,
-html[data-swhi-theme="xuanzhi"] [data-slot="card-title"],
-html[data-swhi-theme="xuanzhi"] [data-slot="window-title"] {
+html[data-swhi-theme="panda"] [data-slot="window-title"],
+html[data-swhi-theme="panda"] .text-display {
   font-family: var(--font-display);
-  letter-spacing: var(--swhi-tracking-heading, 0.015em);
 }
 
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) .macos-stage-surface,
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) .swhi-window-body {
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(138, 102, 62, 0.018) 0px,
-      rgba(138, 102, 62, 0.018) 1px,
-      transparent 1px,
-      transparent 4px
-    );
-}
-
-html.dark[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) .macos-stage-surface,
-html.dark[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) .swhi-window-body {
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(246, 196, 120, 0.016) 0px,
-      rgba(246, 196, 120, 0.016) 1px,
-      transparent 1px,
-      transparent 5px
-    );
-}
-
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) [data-slot="card"],
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) .surface-frame,
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
-  border-top-width: 2px;
-  border-top-color: color-mix(in oklab, var(--primary) 34%, var(--border));
+html[data-swhi-theme="panda"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="panda"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="panda"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+  border-color: color-mix(in oklab, var(--primary) 16%, var(--border));
   box-shadow: var(--shadow-card);
 }
 
-html[data-swhi-theme="xuanzhi"] [data-slot="app-shell-nav-item"][aria-current="page"],
-html[data-swhi-theme="xuanzhi"] [data-slot="app-shell-nav-item"][data-active="true"] {
+html[data-swhi-theme="panda"] [data-slot="app-shell-nav-item"][aria-current="page"],
+html[data-swhi-theme="panda"] [data-slot="app-shell-nav-item"][data-active="true"] {
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
-html[data-swhi-theme="xuanzhi"] [data-slot="input"]:focus,
-html[data-swhi-theme="xuanzhi"] [data-slot="input-group"]:focus-within,
-html[data-swhi-theme="xuanzhi"] [data-slot="select-trigger"]:focus-visible {
-  border-bottom-color: var(--primary);
+html[data-swhi-theme="panda"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
+  border-bottom-color: color-mix(in oklab, var(--primary) 20%, var(--border));
 }
 
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
-  border-bottom-color: color-mix(in oklab, var(--primary) 22%, var(--border));
-}
-
-html[data-swhi-theme="xuanzhi"]:not([data-high-contrast="true"]) .swhi-dock-glass {
+html[data-swhi-theme="panda"]:not([data-high-contrast="true"]) .swhi-dock-glass {
   box-shadow:
     var(--swhi-dock-shadow),
-    inset 0 0 0 1px color-mix(in oklab, var(--primary) 14%, transparent);
+    inset 0 0 0 1px color-mix(in oklab, var(--primary) 18%, transparent);
 }
 
 /* ======================================================================== */
-/*  3. 石墨 (graphite) — High-Density Precision Industrial Workstation       */
+/*  2. 暖阳柴犬 (shiba) — Warm Cream Journal & Energetic Amber               */
 /* ======================================================================== */
 
-html[data-swhi-theme="graphite"] .tabular,
-html[data-swhi-theme="graphite"] .text-metric,
-html[data-swhi-theme="graphite"] [data-slot="table"] th,
-html[data-swhi-theme="graphite"] [data-slot="table"] td,
-html[data-swhi-theme="graphite"] [data-slot="tone-badge"] {
-  font-family: var(--font-mono-app);
-}
-
-html[data-swhi-theme="graphite"] [data-slot="table"] th {
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-html[data-swhi-theme="graphite"]:not([data-high-contrast="true"]) [data-slot="card"],
-html[data-swhi-theme="graphite"]:not([data-high-contrast="true"]) .surface-frame,
-html[data-swhi-theme="graphite"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
-  box-shadow: none;
-  border-color: var(--border);
-}
-
-html[data-swhi-theme="graphite"] [data-slot="button"] {
-  letter-spacing: -0.005em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-html[data-swhi-theme="graphite"] [data-slot="app-shell-nav-item"][aria-current="page"],
-html[data-swhi-theme="graphite"] [data-slot="app-shell-nav-item"][data-active="true"] {
-  box-shadow: inset 2px 0 0 var(--sidebar-primary);
-}
-
-html[data-swhi-theme="graphite"] [data-slot="input"],
-html[data-swhi-theme="graphite"] [data-slot="input-group"],
-html[data-swhi-theme="graphite"] [data-slot="select-trigger"] {
-  border-color: var(--input);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-html[data-swhi-theme="graphite"] .swhi-dock-glass {
-  border-radius: var(--swhi-radius-dock, 8px);
-}
-
-html[data-swhi-theme="graphite"] .swhi-menubar-glass {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-/* ======================================================================== */
-/*  4. 青山 (qingshan) — Organic Celadon Mist & Comfortable Breathing Room   */
-/* ======================================================================== */
-
-html[data-swhi-theme="qingshan"]:not([data-high-contrast="true"]) [data-slot="card"],
-html[data-swhi-theme="qingshan"]:not([data-high-contrast="true"]) .surface-frame,
-html[data-swhi-theme="qingshan"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+  border-color: color-mix(in oklab, var(--primary) 18%, var(--border));
   box-shadow: var(--shadow-card);
-  border-color: color-mix(in oklab, var(--primary) 14%, var(--border));
 }
 
-html[data-swhi-theme="qingshan"] [data-slot="button"] {
+html[data-swhi-theme="shiba"] [data-slot="button"],
+html[data-swhi-theme="shiba"] [data-slot="input"],
+html[data-swhi-theme="shiba"] [data-slot="input-group"],
+html[data-swhi-theme="shiba"] [data-slot="select-trigger"] {
   border-radius: var(--swhi-radius-md, 14px);
 }
 
-html[data-swhi-theme="qingshan"] [data-slot="input"],
-html[data-swhi-theme="qingshan"] [data-slot="input-group"],
-html[data-swhi-theme="qingshan"] [data-slot="select-trigger"] {
+html[data-swhi-theme="shiba"] [data-slot="app-shell-nav-item"] {
+  border-radius: var(--swhi-radius-lg, 16px);
+}
+
+html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) .swhi-dock-glass {
+  border-radius: var(--swhi-radius-dock, 26px);
+  box-shadow:
+    var(--swhi-dock-shadow),
+    inset 0 0 0 1px color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+/* ======================================================================== */
+/*  3. 沧澜江豚 (jiangtun) — Clear River Mist & Fluid Azure                  */
+/* ======================================================================== */
+
+html[data-swhi-theme="jiangtun"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="jiangtun"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="jiangtun"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+  border-color: color-mix(in oklab, var(--primary) 18%, var(--border));
+  box-shadow: var(--shadow-card);
+}
+
+html[data-swhi-theme="jiangtun"] [data-slot="button"],
+html[data-swhi-theme="jiangtun"] [data-slot="input"],
+html[data-swhi-theme="jiangtun"] [data-slot="input-group"],
+html[data-swhi-theme="jiangtun"] [data-slot="select-trigger"] {
   border-radius: var(--swhi-radius-md, 14px);
 }
 
-html[data-swhi-theme="qingshan"] [data-slot="app-shell-nav-item"] {
-  border-radius: var(--swhi-radius-lg, 18px);
+html[data-swhi-theme="jiangtun"] [data-slot="app-shell-nav-item"][aria-current="page"],
+html[data-swhi-theme="jiangtun"] [data-slot="app-shell-nav-item"][data-active="true"] {
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 
-html[data-swhi-theme="qingshan"]:not([data-high-contrast="true"]) .swhi-dock-glass {
-  border-radius: var(--swhi-radius-dock, 28px);
+html[data-swhi-theme="jiangtun"]:not([data-high-contrast="true"]) .swhi-dock-glass {
+  border-radius: var(--swhi-radius-dock, 26px);
 }
 
 /* ======================================================================== */
-/*  5. 指挥舱 (command) — Dark-Only Tactical Hydrological Telemetry HUD      */
+/*  4. 赛博机甲猫 (cyber-cat) — Neon HUD Bevel & Telemetry Mono              */
 /* ======================================================================== */
 
-html[data-swhi-theme="command"] .tabular,
-html[data-swhi-theme="command"] .text-metric,
-html[data-swhi-theme="command"] [data-slot="table"] th,
-html[data-swhi-theme="command"] [data-slot="table"] td,
-html[data-swhi-theme="command"] [data-slot="tone-badge"],
-html[data-swhi-theme="command"] [data-testid="menubar-clock"] {
+html[data-swhi-theme="cyber-cat"] .tabular,
+html[data-swhi-theme="cyber-cat"] .text-metric,
+html[data-swhi-theme="cyber-cat"] [data-slot="table"] th,
+html[data-swhi-theme="cyber-cat"] [data-slot="table"] td,
+html[data-swhi-theme="cyber-cat"] [data-slot="tone-badge"],
+html[data-swhi-theme="cyber-cat"] [data-testid="menubar-clock"] {
   font-family: var(--font-mono-app);
 }
 
-html[data-swhi-theme="command"] .text-page-title,
-html[data-swhi-theme="command"] .text-section-title,
-html[data-swhi-theme="command"] [data-slot="window-title"],
-html[data-swhi-theme="command"] [data-slot="table"] th {
-  letter-spacing: var(--swhi-tracking-heading, 0.03em);
+html[data-swhi-theme="cyber-cat"] .text-page-title,
+html[data-swhi-theme="cyber-cat"] .text-section-title,
+html[data-swhi-theme="cyber-cat"] [data-slot="window-title"] {
+  letter-spacing: var(--swhi-tracking-heading, 0.025em);
 }
 
-html[data-swhi-theme="command"] [data-slot="table"] th {
-  text-transform: uppercase;
-  color: color-mix(in oklab, var(--primary) 62%, var(--muted-foreground));
+html[data-swhi-theme="cyber-cat"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="cyber-cat"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="cyber-cat"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+  border-color: color-mix(in oklab, var(--primary) 26%, var(--border));
+  box-shadow: var(--shadow-card);
 }
 
-/* Signature HUD L-bracket corner reticles on Cards & ContentSurfaces (zero extra DOM nodes) */
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="card"],
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) .surface-frame,
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
-  border-color: rgba(56, 189, 248, 0.24);
+html[data-swhi-theme="cyber-cat"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
+  border-bottom-color: color-mix(in oklab, var(--primary) 30%, var(--border));
+}
+
+html[data-swhi-theme="cyber-cat"] .swhi-dock-glass {
+  border-radius: var(--swhi-radius-dock, 14px);
+}
+
+html[data-swhi-theme="cyber-cat"] .swhi-menubar-glass {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* ======================================================================== */
+/*  5. 国风锦鲤 (koi) — Cinnabar Silk, Noto Serif & Gold Ink                 */
+/* ======================================================================== */
+
+html[data-swhi-theme="koi"] .text-display,
+html[data-swhi-theme="koi"] .text-page-title,
+html[data-swhi-theme="koi"] .text-detail-title,
+html[data-swhi-theme="koi"] .text-section-title,
+html[data-swhi-theme="koi"] [data-slot="card-title"],
+html[data-swhi-theme="koi"] [data-slot="window-title"] {
+  font-family: var(--font-display);
+  letter-spacing: var(--swhi-tracking-heading, 0.01em);
+}
+
+html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+  border-top-width: 2px;
+  border-top-color: color-mix(in oklab, var(--primary) 36%, var(--border));
+  box-shadow: var(--shadow-card);
+}
+
+html[data-swhi-theme="koi"] [data-slot="app-shell-nav-item"][aria-current="page"],
+html[data-swhi-theme="koi"] [data-slot="app-shell-nav-item"][data-active="true"] {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
+  border-bottom-color: color-mix(in oklab, var(--primary) 24%, var(--border));
+}
+
+html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) .swhi-dock-glass {
   box-shadow:
-    var(--shadow-card),
-    inset 0 1px 0 rgba(125, 211, 252, 0.12);
-  background-image:
-    linear-gradient(90deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(180deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(270deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(180deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(0deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(270deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px),
-    linear-gradient(0deg, rgba(56, 189, 248, 0.72) 10px, transparent 10px);
-  background-position:
-    top left, top left,
-    top right, top right,
-    bottom left, bottom left,
-    bottom right, bottom right;
-  background-size:
-    10px 1.5px, 1.5px 10px,
-    10px 1.5px, 1.5px 10px,
-    10px 1.5px, 1.5px 10px,
-    10px 1.5px, 1.5px 10px;
-  background-repeat: no-repeat;
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="input"],
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="input-group"],
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="select-trigger"] {
-  background-color: #07101d;
-  border-color: rgba(56, 189, 248, 0.28);
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="input"]:focus,
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="input-group"]:focus-within,
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="select-trigger"]:focus-visible {
-  border-color: rgba(56, 189, 248, 0.85);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="button"] {
-  letter-spacing: 0.02em;
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="app-shell-nav-item"][aria-current="page"],
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="app-shell-nav-item"][data-active="true"] {
-  box-shadow:
-    inset 2px 0 0 var(--primary),
-    inset 0 0 0 1px rgba(56, 189, 248, 0.22);
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
-  border-bottom-color: rgba(56, 189, 248, 0.26);
-  box-shadow: inset 0 -1px 0 rgba(56, 189, 248, 0.14);
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) .swhi-dock-glass {
-  border-radius: var(--swhi-radius-dock, 10px);
-}
-
-html[data-swhi-theme="command"]:not([data-high-contrast="true"]) .swhi-menubar-glass {
-  border-bottom-color: rgba(56, 189, 248, 0.16);
+    var(--swhi-dock-shadow),
+    inset 0 0 0 1px color-mix(in oklab, var(--primary) 18%, transparent);
 }

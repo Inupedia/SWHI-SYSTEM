@@ -1,4 +1,5 @@
 import {
+  DEFAULT_THEME_IMMERSION,
   THEME_TOKEN_VERSION,
   type AppearanceSupportLevel,
   type SdkThemeState,
@@ -27,7 +28,14 @@ export function normalizeSdkThemeToSnapshot(
   const supportLevel = localSupportOverride ?? raw.supportLevel ?? 'full';
   const migrated = migrateLegacyThemeIdentity({ themeId: raw.themeId });
   const effectiveThemeId = migrated.themeId;
-  const effectiveFestiveId = raw.festiveId ?? migrated.festiveId ?? null;
+  const immersion = {
+    petEnabled: raw.immersion?.petEnabled ?? DEFAULT_THEME_IMMERSION.petEnabled,
+    frameMascotEnabled:
+      raw.immersion?.frameMascotEnabled ?? DEFAULT_THEME_IMMERSION.frameMascotEnabled,
+    cursorEnabled: raw.immersion?.cursorEnabled ?? DEFAULT_THEME_IMMERSION.cursorEnabled,
+    themedEmojiEnabled:
+      raw.immersion?.themedEmojiEnabled ?? DEFAULT_THEME_IMMERSION.themedEmojiEnabled,
+  };
 
   // If Host already resolved tokens, avoid recomputing palettes inside each iframe.
   const hasHostTokens = raw.tokens !== undefined;
@@ -46,7 +54,7 @@ export function normalizeSdkThemeToSnapshot(
       material: raw.material ?? (raw.reducedTransparency ? 'solid' : 'liquid-glass'),
       density: raw.density ?? 'regular',
       fontScale: raw.fontScale ?? 'default',
-      festiveId: effectiveFestiveId,
+      immersion,
       reducedMotion: raw.reducedMotion,
       reducedTransparency: raw.reducedTransparency ?? false,
       highContrast: raw.highContrast ?? false,
@@ -64,7 +72,7 @@ export function normalizeSdkThemeToSnapshot(
     material: raw.material ?? (raw.reducedTransparency ? 'solid' : 'liquid-glass'),
     density: raw.density ?? 'regular',
     fontScale: raw.fontScale ?? 'default',
-    festiveId: effectiveFestiveId,
+    immersion,
     reducedMotion: raw.reducedMotion,
     reducedTransparency: raw.reducedTransparency ?? false,
     highContrast: raw.highContrast ?? false,
@@ -87,7 +95,10 @@ function buildDedupFingerprint(snapshot: ResolvedThemeSnapshot): string {
     snapshot.material,
     snapshot.density,
     snapshot.fontScale,
-    snapshot.festiveId ?? '',
+    snapshot.immersion.petEnabled ? '1' : '0',
+    snapshot.immersion.frameMascotEnabled ? '1' : '0',
+    snapshot.immersion.cursorEnabled ? '1' : '0',
+    snapshot.immersion.themedEmojiEnabled ? '1' : '0',
     snapshot.reducedMotion ? '1' : '0',
     snapshot.reducedTransparency ? '1' : '0',
     snapshot.highContrast ? '1' : '0',
@@ -98,8 +109,6 @@ function buildDedupFingerprint(snapshot: ResolvedThemeSnapshot): string {
 
 /**
  * Unified SDK theme binding helper for independent-origin apps (React, Vue, HTML, GIS).
- * Handles initial `theme.get()`, live `theme.subscribe()`, revision deduplication,
- * safe sanitization, and graceful fallback on disconnect.
  */
 export function bindWorkspaceTheme(
   client: ThemeClientLike,
@@ -163,7 +172,6 @@ export function bindWorkspaceTheme(
 
 /**
  * Standalone appearance binder for when an app runs directly outside the SWHI Host iframe.
- * Automatically tracks `prefers-color-scheme` and `prefers-reduced-motion`.
  */
 export function bindStandaloneTheme(options: BindStandaloneThemeOptions): () => void {
   const applyCurrent = () => {

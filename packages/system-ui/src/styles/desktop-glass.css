@@ -62,7 +62,9 @@
   /* Paint order. App-level --z-dialog/popover/tooltip/drag-overlay live in theme.css; shell layers live here. */
   --z-wallpaper: 0;
   --z-widgets: 10;
+  --z-pet-desktop: 15;
   --z-windows-base: 20;
+  --z-pet-stage: 490;
   --z-menubar: 500;
   --z-widget-drop: 510;
   --z-notice: 540;
@@ -77,6 +79,7 @@
   --z-switcher: 670;
   --z-panel: 680;
   --z-banner: 690;
+  --z-click-fx: 892;
   --z-lock: 900;
 }
 

@@ -13,6 +13,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  ThemedEmoji,
 } from '@swhi/system-ui';
 import {
   ArrowDown,
@@ -320,9 +321,10 @@ export function MessageComposer({
                     editorRef.current?.insertText(em);
                     onSetPopover(null);
                   }}
+                  aria-label={`表情 ${em}`}
                   className="flex h-9 items-center justify-center rounded-md text-section-title transition-colors hover:bg-muted"
                 >
-                  {em}
+                  <ThemedEmoji emoji={em} size={24} />
                 </button>
               ))}
             </PopoverContent>

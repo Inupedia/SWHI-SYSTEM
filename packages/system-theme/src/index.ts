@@ -2,34 +2,29 @@ export {
   DtcgTokenLeafSchema,
   DtcgTokenTypeSchema,
   ResolvedThemeSnapshotSchema,
-  ThemeAtmosphereEffectSchema,
-  ThemeAtmosphereSchema,
   ThemeConstraintsSchema,
   ThemeDefaultsSchema,
   ThemePackageManifestSchema,
   ThemeResolutionInputSchema,
+  ThemeWorldMetaSchema,
   isDtcgTokenLeaf,
   type DtcgTokenGroup,
   type DtcgTokenLeaf,
   type DtcgTokenType,
   type ResolvedThemeSnapshot,
-  type ThemeAtmosphere,
-  type ThemeAtmosphereEffect,
   type ThemeConstraints,
   type ThemeDefaults,
   type ThemePackage,
   type ThemePackageManifest,
   type ThemeResolutionInput,
+  type ThemeWorldMeta,
 } from './schema/dtcg.js';
 
 export {
-  FESTIVE_OVERLAY_CATALOG,
-  getActiveCalendarFestival,
-  getFestiveOverlayById,
-  resolveEffectiveFestival,
-  type FestiveOverlayDefinition,
-  type ResolveFestivalOptions,
-} from './festive/calendar.js';
+  BUILTIN_THEME_CURSORS,
+  getBuiltinThemeCursors,
+  type ThemeHardwareCursorSet,
+} from './cursors/builtin-cursors.js';
 
 export {
   deriveAccentTokens,
@@ -58,12 +53,9 @@ export {
 } from './validation/validator.js';
 
 export {
-  LEGACY_SEASONAL_TO_FESTIVE_MAP,
   LEGACY_THEME_ID_MAP,
-  LEGACY_WALLPAPER_ID_MAP,
   migrateLegacyPreferencesInput,
   migrateLegacyThemeIdentity,
-  migrateLegacyWallpaperId,
   normalizeThemeResolutionInput,
   type MigratedThemeIdentity,
 } from './migration/legacy.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SdkThemeState } from '@swhi/system-contracts';
+import { DEFAULT_THEME_IMMERSION, type SdkThemeState } from '@swhi/system-contracts';
 import { ThemeEngine, ThemeRegistry } from '@swhi/system-theme';
 import {
   antDesignAdapter,
@@ -59,12 +59,12 @@ function createFakeRoot() {
   return { root: root as unknown as HTMLElement, attrs, styles, classes };
 }
 
-describe('@swhi/system-theme-adapters v2', () => {
-  it('applies --swhi-* visual-language tokens and data-swhi-theme/density attributes (cssVarsAdapter)', () => {
+describe('@swhi/system-theme-adapters v3', () => {
+  it('applies --swhi-* tokens, immersion flags, and trusted built-in hardware cursors (cssVarsAdapter)', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'xuanzhi',
+      themeId: 'koi',
       material: 'frosted',
       density: 'regular',
       fontScale: 'large',
@@ -75,15 +75,17 @@ describe('@swhi/system-theme-adapters v2', () => {
     adapter.apply(snap, { isHosted: true });
 
     expect(fake.attrs.get('data-theme')).toBe('dark');
-    expect(fake.attrs.get('data-theme-id')).toBe('xuanzhi');
-    expect(fake.attrs.get('data-swhi-theme')).toBe('xuanzhi');
+    expect(fake.attrs.get('data-theme-id')).toBe('koi');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('koi');
+    expect(fake.attrs.get('data-swhi-cursor')).toBe('on');
+    expect(fake.attrs.get('data-swhi-emoji')).toBe('on');
     expect(fake.attrs.get('data-material')).toBe('frosted');
     expect(fake.attrs.get('data-density')).toBe('regular');
     expect(fake.attrs.get('data-font-scale')).toBe('large');
     expect(fake.classes.has('dark')).toBe(true);
-    expect(fake.styles.get('--swhi-radius-md')).toBe('6px');
+    expect(fake.styles.get('--swhi-radius-md')).toBe('10px');
     expect(fake.styles.get('--swhi-font-display')).toContain('SWHI Noto Serif SC');
-    expect(fake.styles.get('--swhi-color-surface-canvas')).toBe('#171411');
+    expect(fake.styles.get('--swhi-cursor-default')).toContain('data:image/svg+xml,');
 
     adapter.dispose?.();
     expect(fake.styles.size).toBe(0);
@@ -93,7 +95,7 @@ describe('@swhi/system-theme-adapters v2', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'light',
-      themeId: 'qingshan',
+      themeId: 'jiangtun',
       density: 'comfortable',
     });
     const fake = createFakeRoot();
@@ -101,7 +103,7 @@ describe('@swhi/system-theme-adapters v2', () => {
 
     adapter.apply(snap);
 
-    expect(fake.styles.get('--el-color-primary')).toBe('#0d6e66');
+    expect(fake.styles.get('--el-color-primary')).toBe('#0369a1');
     expect(fake.styles.get('--el-border-radius-base')).toBe('14px');
     expect(fake.styles.get('--el-component-size')).toBe('2.75rem');
     expect(fake.styles.get('--el-color-danger')).toBe('#c61a2c');
@@ -112,7 +114,7 @@ describe('@swhi/system-theme-adapters v2', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'graphite',
+      themeId: 'cyber-cat',
       density: 'compact',
       fontScale: 'compact',
     });
@@ -129,18 +131,18 @@ describe('@swhi/system-theme-adapters v2', () => {
 
     expect(received).not.toBeNull();
     expect(received!.algorithm).toBe('dark');
-    expect(received!.token.borderRadius).toBe(3);
+    expect(received!.token.borderRadius).toBe(6);
     expect(received!.token.controlHeight).toBe(36);
     expect(received!.token.controlHeightSM).toBe(32);
     expect(received!.token.colorError).toBe('#f87171');
     expect(received!.token.fontSize).toBe(13);
   });
 
-  it('delivers protected hydrological domain, typography & chart palettes via customAdapter', () => {
+  it('delivers protected hydrological domain, typography, immersion & chart palettes via customAdapter', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'command',
+      themeId: 'cyber-cat',
       density: 'compact',
     });
     let payload: CustomThemeVisualPayload | null = null;
@@ -155,6 +157,7 @@ describe('@swhi/system-theme-adapters v2', () => {
 
     expect(payload).not.toBeNull();
     expect(payload!.density).toBe('compact');
+    expect(payload!.immersion.cursorEnabled).toBe(true);
     expect(payload!.typography.mono).toContain('SWHI JetBrains Mono');
     expect(payload!.chartPalette).toHaveLength(5);
     expect(payload!.domainColors.water).toBe('#38bdf8');
@@ -166,14 +169,14 @@ describe('@swhi/system-theme-adapters v2', () => {
     const listeners = new Set<(next: SdkThemeState) => void>();
 
     const initialPayload: SdkThemeState = {
-      tokenVersion: 2,
+      tokenVersion: 3,
       revision: 1,
       resolvedTheme: 'light',
       themeId: 'warm',
       accentColor: 'theme',
       material: 'frosted',
       density: 'regular',
-      festiveId: null,
+      immersion: DEFAULT_THEME_IMMERSION,
       reducedMotion: false,
       reducedTransparency: false,
       highContrast: false,
@@ -200,18 +203,25 @@ describe('@swhi/system-theme-adapters v2', () => {
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(fake.attrs.get('data-swhi-theme')).toBe('xuanzhi');
-    expect(fake.styles.get('--swhi-radius-md')).toBe('6px');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('shiba');
+    expect(fake.styles.get('--swhi-radius-md')).toBe('14px');
 
     const rev2 = engine.toSdkPayload(
-      engine.resolve({ resolvedTheme: 'dark', themeId: 'graphite', density: 'compact', accentColor: 'emerald' })
+      engine.resolve({
+        resolvedTheme: 'dark',
+        themeId: 'panda',
+        density: 'compact',
+        accentColor: 'emerald',
+        immersion: { ...DEFAULT_THEME_IMMERSION, cursorEnabled: false },
+      })
     );
     const rev2WithNum: SdkThemeState = { ...rev2, revision: 2 };
     listeners.forEach((fn) => fn(rev2WithNum));
     listeners.forEach((fn) => fn(rev2WithNum));
 
     expect(fake.attrs.get('data-theme')).toBe('dark');
-    expect(fake.attrs.get('data-swhi-theme')).toBe('graphite');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('panda');
+    expect(fake.attrs.get('data-swhi-cursor')).toBe('off');
     expect(fake.attrs.get('data-density')).toBe('compact');
     expect(appliedRevisions.length).toBe(2);
 

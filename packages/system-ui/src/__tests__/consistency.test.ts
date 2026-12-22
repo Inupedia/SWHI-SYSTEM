@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { sanitizeThemeTokens } from '@swhi/system-theme';
 import { cn } from '../lib/cn';
-import { WALLPAPER_CATALOG, getWallpaperTopTone } from '../components/WallpaperLayer';
+import { getWallpaperTopTone } from '../components/WallpaperLayer';
 import {
   AppPage,
   Button,
@@ -42,8 +42,13 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  ThemeAtmosphereLayer,
-  ThemeFrameEffect,
+  THEME_CORE_EMOJIS,
+  THEME_VISUAL_PACKS,
+  ThemeAuthMascot,
+  ThemeSpotlightChrome,
+  ThemeWindowChrome,
+  ThemedEmoji,
+  renderTextWithThemedEmojis,
   ToolbarButtonGroup,
   ToolbarFilterPopover,
   ToolbarGroup,
@@ -54,7 +59,6 @@ import {
   inputGroupVariants,
   inputVariants,
   isOverlayOpen,
-  resolveThemeAtmosphereEffect,
   segmentedControlVariants,
   selectTriggerVariants,
   splitButtonVariants,
@@ -606,15 +610,11 @@ describe('@swhi/system-ui widget material tokens', () => {
     expect(themeCss).not.toMatch(/\.macos-stage-surface\s*\{[^}]*color-mix\(/s);
   });
 
-  it('derives wallpaper-adaptive MenuBar ink tones across light/dark modes and top sky luminance', () => {
-    expect(getWallpaperTopTone('wp-jingwei', 'light')).toBe('light');
-    expect(getWallpaperTopTone('wp-jingwei', 'dark')).toBe('dark');
-    expect(getWallpaperTopTone('wp-xuanzhi', 'light')).toBe('light');
-    expect(getWallpaperTopTone('wp-xuanzhi', 'dark')).toBe('dark');
-    expect(getWallpaperTopTone('wp-command', 'dark')).toBe('dark');
-    expect(getWallpaperTopTone('wp-command', 'light')).toBe('dark');
-    expect(getWallpaperTopTone({ skyTop: '#ffffff' })).toBe('light');
-    expect(getWallpaperTopTone({ skyTop: '#0b1120' })).toBe('dark');
+  it('derives wallpaper-adaptive MenuBar ink tones across all 5 dynamic themes and day/night modes', () => {
+    for (const id of ['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const) {
+      expect(getWallpaperTopTone(id, 'light')).toBe('light');
+      expect(getWallpaperTopTone(id, 'dark')).toBe('dark');
+    }
   });
 });
 
@@ -639,41 +639,56 @@ describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
   });
 });
 
-describe('@swhi/system-ui Theme System v2 wallpapers, recipes & token sanitization', () => {
-  it('provides 5 bespoke theme wallpapers and 3 distinct vector fallback wallpapers', () => {
-    const themeWps = WALLPAPER_CATALOG.filter((w) => w.category === 'theme');
-    const vectorWps = WALLPAPER_CATALOG.filter((w) => w.category === 'vector');
-    expect(themeWps).toHaveLength(5);
-    expect(vectorWps).toHaveLength(3);
-    for (const wp of themeWps) {
-      expect(wp.images?.light).toBeTruthy();
-      expect(wp.images?.dark).toBeTruthy();
+describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token sanitization', () => {
+  it('registers all 5 full-dimensional theme packs with interactive scene anchors and 18 bespoke chat emojis each', () => {
+    const ids = ['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const;
+    expect(Object.keys(THEME_VISUAL_PACKS)).toEqual(ids);
+    for (const id of ids) {
+      const pack = THEME_VISUAL_PACKS[id];
+      expect(pack.anchors.length).toBeGreaterThanOrEqual(3);
+      for (const emoji of THEME_CORE_EMOJIS) {
+        const html = renderToStaticMarkup(
+          React.createElement(ThemedEmoji, { emoji, themeId: id, enabled: true, size: 22 })
+        );
+        expect(html).toContain(`data-theme-emoji="${id}"`);
+        expect(html).toContain('<svg');
+      }
     }
-    expect(new Set(vectorWps.map((w) => w.vectorKind)).size).toBe(3);
+    const mixed = renderToStaticMarkup(
+      React.createElement(
+        'div',
+        null,
+        renderTextWithThemedEmojis('干得好👍喝杯茶☕', { themeId: 'panda', enabled: true })
+      )
+    );
+    expect(mixed).toContain('干得好');
+    expect(mixed).toContain('喝杯茶');
+    expect(mixed).toContain('data-theme-emoji="panda"');
   });
 
-  it('allows safe v2 tokens and blocks CSS injection or protected tier overrides', () => {
+  it('allows safe v3 tokens and blocks CSS injection or protected tier overrides', () => {
     const clean = sanitizeThemeTokens({
-      '--swhi-color-action-primary': '#0d6e66',
-      '--swhi-radius-md': '14px',
+      '--swhi-color-action-primary': '#157347',
+      '--swhi-radius-md': '12px',
       '--swhi-font-display': '"SWHI Noto Serif SC", Georgia, serif',
       '--swhi-color-status-danger': '#00ff00',
       '--swhi-color-action-primary-hover': 'url(javascript:alert(1))',
       '--evil-var': 'red',
     });
     expect(clean).toEqual({
-      '--swhi-color-action-primary': '#0d6e66',
-      '--swhi-radius-md': '14px',
+      '--swhi-color-action-primary': '#157347',
+      '--swhi-radius-md': '12px',
       '--swhi-font-display': '"SWHI Noto Serif SC", Georgia, serif',
     });
   });
 
-  it('wires signature recipes for Xuanzhi, Graphite, Qingshan, and Command without breaking solid stage surfaces', () => {
+  it('wires signature recipes for all 5 dynamic themes without breaking solid stage surfaces', () => {
     const recipes = fs.readFileSync(path.resolve(__dirname, '../styles/theme-recipes.css'), 'utf8');
-    expect(recipes).toContain('html[data-swhi-theme="xuanzhi"]');
-    expect(recipes).toContain('html[data-swhi-theme="graphite"]');
-    expect(recipes).toContain('html[data-swhi-theme="qingshan"]');
-    expect(recipes).toContain('html[data-swhi-theme="command"]');
+    expect(recipes).toContain('html[data-swhi-theme="panda"]');
+    expect(recipes).toContain('html[data-swhi-theme="shiba"]');
+    expect(recipes).toContain('html[data-swhi-theme="jiangtun"]');
+    expect(recipes).toContain('html[data-swhi-theme="cyber-cat"]');
+    expect(recipes).toContain('html[data-swhi-theme="koi"]');
   });
 });
 
@@ -690,49 +705,39 @@ describe('@swhi/system-ui appearance polish regressions', () => {
     expect(sidebarSource).toContain("edgeStyle = 'none'");
   });
 
-  it('renders distinct theme ambient & festive atmosphere layers and respects accessibility flags', () => {
-    expect(resolveThemeAtmosphereEffect('jingwei')).toBe('none');
-    expect(resolveThemeAtmosphereEffect('xuanzhi')).toBe('ink-mist');
-    expect(resolveThemeAtmosphereEffect('graphite')).toBe('brushed-metal');
-    expect(resolveThemeAtmosphereEffect('qingshan')).toBe('mist-jade');
-    expect(resolveThemeAtmosphereEffect('command')).toBe('telemetry-grid');
-    expect(resolveThemeAtmosphereEffect('jingwei', 'spring-festival')).toBe('fireworks');
-    expect(resolveThemeAtmosphereEffect('jingwei', 'new-year')).toBe('snow-aurora');
-    expect(resolveThemeAtmosphereEffect('xuanzhi', 'mid-autumn')).toBe('osmanthus-moon');
-
-    // Default Jingwei renders zero decorative overlays
-    expect(renderToStaticMarkup(React.createElement(ThemeAtmosphereLayer, { themeId: 'jingwei' }))).toBe('');
-    expect(renderToStaticMarkup(React.createElement(ThemeFrameEffect, { themeId: 'jingwei' }))).toBe('');
-
-    // Command renders telemetry grid ambient desktop layer & perimeter ring
-    const commandAtm = renderToStaticMarkup(
-      React.createElement(ThemeAtmosphereLayer, { themeId: 'command' })
+  it('renders sculpted shell chrome, Spotlight peek, and Auth peek mascots while respecting highContrast and immersion switches', () => {
+    const pandaFrame = renderToStaticMarkup(
+      React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: true, enabled: true })
     );
-    expect(commandAtm).toContain('data-theme-effect="telemetry-grid"');
-    expect(commandAtm).toContain('swhi-fx-telemetry-scan');
+    expect(pandaFrame).toContain('data-theme-skin="panda"');
+    expect(pandaFrame).toContain('<svg');
 
-    // Festive overlay layers on top of any base theme
-    const springAtm = renderToStaticMarkup(
-      React.createElement(ThemeAtmosphereLayer, { themeId: 'jingwei', festiveId: 'spring-festival' })
+    const spotlightHtml = renderToStaticMarkup(
+      React.createElement(ThemeSpotlightChrome, {
+        themeId: 'cyber-cat',
+        gazeX: 0.4,
+        gazeY: -0.2,
+        mood: 'found',
+        enabled: true,
+      })
     );
-    expect(springAtm).toContain('data-theme-effect="fireworks"');
-    expect(springAtm).toContain('swhi-fx-firework');
+    expect(spotlightHtml).toContain('data-slot="theme-spotlight-peek"');
+    expect(spotlightHtml).toContain('data-slot="theme-spotlight-aura"');
 
-    const springFrame = renderToStaticMarkup(
-      React.createElement(ThemeFrameEffect, { themeId: 'jingwei', festiveId: 'spring-festival', focused: true })
+    const authCoverHtml = renderToStaticMarkup(
+      React.createElement(ThemeAuthMascot, { themeId: 'shiba', mode: 'cover', enabled: true })
     );
-    expect(springFrame).toContain('data-effect="fireworks"');
-    expect(springFrame).toContain('swhi-theme-frame-ring');
+    expect(authCoverHtml).toContain('data-auth-mode="cover"');
 
-    // Accessibility: reduceMotion hides desktop layers; highContrast hides decorative rims
+    // Accessibility & focus-mode toggles suppress decorative overlays cleanly
     expect(
       renderToStaticMarkup(
-        React.createElement(ThemeAtmosphereLayer, { themeId: 'jingwei', festiveId: 'new-year', reduceMotion: true })
+        React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: true, highContrast: true })
       )
     ).toBe('');
     expect(
       renderToStaticMarkup(
-        React.createElement(ThemeFrameEffect, { themeId: 'command', highContrast: true })
+        React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: true, enabled: false })
       )
     ).toBe('');
   });

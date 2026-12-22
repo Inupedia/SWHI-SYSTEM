@@ -123,8 +123,8 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-shell-header-sheen': 'shell',
   '--swhi-radius-window': 'shell',
   '--swhi-radius-dock': 'shell',
-  '--swhi-shell-festive-accent': 'shell',
-  '--swhi-shell-festive-glow': 'shell',
+  '--swhi-shell-theme-accent': 'shell',
+  '--swhi-shell-theme-glow': 'shell',
 
   // Protected Status Semantic Tokens (mode-luminance only, never re-colored by themes or festivals)
   '--swhi-color-status-success': 'status',

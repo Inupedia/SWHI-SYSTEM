@@ -8,6 +8,7 @@ import {
   Input,
   MOTION_DURATIONS,
   REDUCED_OPACITY_TRANSITION,
+  ThemeAuthMascot,
   UserAvatar,
   WallpaperLayer,
   motionTransitions,
@@ -21,7 +22,9 @@ import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
 export const LockScreenOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
-  const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
@@ -31,6 +34,7 @@ export const LockScreenOverlay: React.FC = () => {
   );
 
   const [password, setPassword] = useState('');
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +85,16 @@ export const LockScreenOverlay: React.FC = () => {
     weekday: 'long',
   });
 
+  const authMascotMode = error
+    ? 'confused'
+    : submitting
+      ? 'happy'
+      : passwordFocused || password.length > 0
+        ? showPassword
+          ? 'peek'
+          : 'cover'
+        : 'idle';
+
   return (
     <motion.div
       ref={rootRef}
@@ -105,7 +119,7 @@ export const LockScreenOverlay: React.FC = () => {
       }
       className="fixed inset-0 z-[var(--z-lock)] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
     >
-      <WallpaperLayer wallpaperId={wallpaperId} resolvedTheme={resolvedTheme} />
+      <WallpaperLayer themeId={themeId} resolvedTheme={resolvedTheme} reduceMotion={reduceMotion} />
       <div
         className={`pointer-events-none absolute inset-0 ${
           reduceTransparency ? 'bg-black/80' : 'bg-black/45 backdrop-blur-xl'
@@ -117,16 +131,24 @@ export const LockScreenOverlay: React.FC = () => {
         <div className="tabular mt-1 text-7xl font-extralight tracking-tight text-white">{clock}</div>
       </div>
 
-      <div
-        data-testid="lock-screen-card"
-        data-reduce-transparency={reduceTransparency ? 'true' : undefined}
-        style={AUTH_DARK_SURFACE_STYLE}
-        className={`dark relative z-10 w-full max-w-[360px] rounded-3xl border p-6 text-white shadow-2xl ${
-          reduceTransparency
-            ? 'border-white/20 bg-[#1c1c1e]'
-            : 'border-white/15 bg-[#1c1c1e]/80 backdrop-blur-2xl'
-        }`}
-      >
+      <div className="relative z-10 w-full max-w-[360px]">
+        <ThemeAuthMascot
+          themeId={themeId}
+          mode={authMascotMode}
+          enabled={frameMascotEnabled}
+          reduceMotion={reduceMotion}
+          highContrast={highContrast}
+        />
+        <div
+          data-testid="lock-screen-card"
+          data-reduce-transparency={reduceTransparency ? 'true' : undefined}
+          style={AUTH_DARK_SURFACE_STYLE}
+          className={`dark rounded-3xl border p-6 text-white shadow-2xl ${
+            reduceTransparency
+              ? 'border-white/20 bg-[#1c1c1e]'
+              : 'border-white/15 bg-[#1c1c1e]/80 backdrop-blur-2xl'
+          }`}
+        >
         <div className="mb-4 flex flex-col items-center text-center">
           {user ? (
             <div className="rounded-full p-0.5 shadow-lg ring-1 ring-white/25">
@@ -166,6 +188,8 @@ export const LockScreenOverlay: React.FC = () => {
               placeholder="输入密码重新验证身份"
               aria-label="解锁密码"
               value={password}
+              onFocus={() => setPasswordFocused(true)}
+              onBlur={() => setPasswordFocused(false)}
               onChange={(e) => {
                 setPassword(e.target.value);
                 if (error) setError(null);
@@ -209,6 +233,7 @@ export const LockScreenOverlay: React.FC = () => {
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             退出当前账号
           </Button>
+        </div>
         </div>
       </div>
 

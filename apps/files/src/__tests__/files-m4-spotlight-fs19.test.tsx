@@ -339,14 +339,14 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
       },
       theme: {
         get: vi.fn().mockResolvedValue({
-          tokenVersion: 2,
+          tokenVersion: 3,
           revision: 1,
           resolvedTheme: 'light',
-          themeId: 'jingwei',
+          themeId: 'panda',
           accentColor: 'theme',
           material: 'liquid-glass',
           density: 'regular',
-          festiveId: null,
+          immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
           reducedMotion: false,
           reducedTransparency: false,
           highContrast: false,

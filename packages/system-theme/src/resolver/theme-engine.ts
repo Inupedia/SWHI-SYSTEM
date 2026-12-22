@@ -1,4 +1,5 @@
 import {
+  DEFAULT_THEME_IMMERSION,
   THEME_TOKEN_VERSION,
   type AppearanceSupportLevel,
   type ControlDensity,
@@ -9,7 +10,6 @@ import {
   type ResolvedThemeSnapshot,
   type ThemeResolutionInput,
 } from '../schema/dtcg.js';
-import { getFestiveOverlayById, resolveEffectiveFestival } from '../festive/calendar.js';
 import { normalizeThemeResolutionInput } from '../migration/legacy.js';
 import { deriveAccentTokens } from '../palette/color-utils.js';
 import { DEFAULT_THEME_ID, defaultThemeRegistry, type ThemeRegistry } from '../registry/theme-registry.js';
@@ -49,9 +49,9 @@ export class ThemeEngine {
   }
 
   /**
-   * Resolves user appearance settings into a single cached, revisioned token snapshot.
-   * Enforces theme mode constraints (e.g., dark-only Command), density tokens,
-   * WCAG AA accent derivation, calendar/manual festive overlays, and protected semantic tiers.
+   * Resolves user appearance settings into a single cached, revisioned v3 token snapshot.
+   * Enforces theme mode constraints, density tokens, WCAG AA accent derivation,
+   * dynamic immersion switches, and protected status/domain semantic tiers.
    */
   resolve(rawInput: ThemeResolutionInput & { skinId?: string | null }): ResolvedThemeSnapshot {
     const normalized = normalizeThemeResolutionInput(rawInput);
@@ -63,18 +63,12 @@ export class ThemeEngine {
       ? parsed.resolvedTheme
       : (supportedModes[0] ?? 'dark');
 
-    const activeFestival = parsed.festiveId
-      ? parsed.reducedMotion || parsed.highContrast
-        ? null
-        : getFestiveOverlayById(parsed.festiveId)
-      : resolveEffectiveFestival(parsed.festiveOverlay, {
-          themeId: pkg.manifest.id,
-          reducedMotion: parsed.reducedMotion,
-          highContrast: parsed.highContrast,
-          now: parsed.now,
-        });
-
-    const effectiveFestiveId = activeFestival?.id ?? null;
+    const immersion = {
+      petEnabled: parsed.immersion.petEnabled && !parsed.highContrast,
+      frameMascotEnabled: parsed.immersion.frameMascotEnabled && !parsed.highContrast,
+      cursorEnabled: parsed.immersion.cursorEnabled && !parsed.highContrast,
+      themedEmojiEnabled: parsed.immersion.themedEmojiEnabled,
+    };
 
     const cacheKey = JSON.stringify({
       resolvedTheme: effectiveMode,
@@ -84,7 +78,7 @@ export class ThemeEngine {
       material: parsed.material,
       density: parsed.density,
       fontScale: parsed.fontScale,
-      festiveId: effectiveFestiveId,
+      immersion,
       reducedMotion: parsed.reducedMotion,
       reducedTransparency: parsed.reducedTransparency,
       highContrast: parsed.highContrast,
@@ -94,19 +88,19 @@ export class ThemeEngine {
       return this.lastSnapshot;
     }
 
-    // 1. Base visual-language tokens from DTCG theme package (color, shell, shape, typography, shadow, motion)
+    // 1. Base visual-language tokens from DTCG theme package
     const tokens: Record<string, string> = flattenDtcgGroup(pkg.modes[effectiveMode], {
       allowProtectedTiers: false,
     });
 
-    // 2. Apply control & surface density tokens (compact / regular / comfortable)
+    // 2. Apply control & surface density tokens
     Object.assign(tokens, DENSITY_TOKENS[parsed.density]);
 
     // 3. Apply independent Accent Color override when not following theme
     const accentHex = getAccentHex(parsed.accentColor, parsed.customAccentHex);
     if (accentHex) {
       const surfaceBg =
-        tokens['--swhi-color-surface-canvas'] ?? (effectiveMode === 'dark' ? '#1c1c1e' : '#ffffff');
+        tokens['--swhi-color-surface-canvas'] ?? (effectiveMode === 'dark' ? '#121514' : '#ffffff');
       const derived = deriveAccentTokens(accentHex, effectiveMode, surfaceBg);
       tokens['--swhi-color-action-primary'] = derived.primary;
       tokens['--swhi-color-action-primary-hover'] = derived.primaryHover;
@@ -122,18 +116,15 @@ export class ThemeEngine {
       tokens['--swhi-color-chart-1'] = derived.primary;
     }
 
-    // 4. Festive Atmosphere Overlay accent tokens (non-destructive overlay; never replaces theme surfaces/shapes)
-    if (activeFestival) {
-      tokens['--swhi-shell-festive-accent'] = activeFestival.accentHex[effectiveMode];
-      tokens['--swhi-shell-festive-glow'] = activeFestival.glowRgba;
-    } else {
-      tokens['--swhi-shell-festive-accent'] = 'transparent';
-      tokens['--swhi-shell-festive-glow'] = 'transparent';
-    }
+    // 4. Dynamic theme world shell glow tokens
+    tokens['--swhi-shell-theme-accent'] = pkg.manifest.world.particleColor;
+    tokens['--swhi-shell-theme-glow'] = pkg.manifest.world.accentGlow;
 
     // 5. High Contrast accessibility overrides (always supersedes theme aesthetics)
     if (parsed.highContrast) {
       tokens['--swhi-border-width'] = '1.5px';
+      tokens['--swhi-shell-theme-accent'] = 'transparent';
+      tokens['--swhi-shell-theme-glow'] = 'transparent';
       if (effectiveMode === 'light') {
         tokens['--swhi-color-text-primary'] = '#000000';
         tokens['--swhi-color-text-muted'] = '#3a3a3c';
@@ -153,7 +144,7 @@ export class ThemeEngine {
       }
     }
 
-    // 6. Enforce protected status.* and domain.* semantic tokens LAST (cannot be overridden!)
+    // 6. Enforce protected status.* and domain.* semantic tokens LAST (cannot be overridden)
     Object.assign(tokens, PROTECTED_BASE_TOKENS[effectiveMode]);
 
     this.revision += 1;
@@ -168,7 +159,7 @@ export class ThemeEngine {
       material: effectiveMaterial,
       density: parsed.density,
       fontScale: parsed.fontScale,
-      festiveId: effectiveFestiveId,
+      immersion,
       reducedMotion: parsed.reducedMotion,
       reducedTransparency: parsed.reducedTransparency || parsed.material === 'solid',
       highContrast: parsed.highContrast,
@@ -183,10 +174,6 @@ export class ThemeEngine {
 
   /**
    * Produces a capability-bounded SDK payload according to an App Manifest's `appearance.support` level.
-   * - `full`: complete semantic + shape + typography + density + motion + shell + status + domain tokens
-   * - `color`: color mode + primary/accent/focus tokens only
-   * - `mode`: light/dark mode only (no custom colors)
-   * - `none`: preserves app's native look (no token overrides)
    */
   toSdkPayload(
     snapshot: ResolvedThemeSnapshot,
@@ -215,7 +202,13 @@ export class ThemeEngine {
         customAccentHex: null,
         material: 'solid',
         density: 'regular',
-        festiveId: null,
+        immersion: {
+          ...DEFAULT_THEME_IMMERSION,
+          petEnabled: false,
+          frameMascotEnabled: false,
+          cursorEnabled: false,
+          themedEmojiEnabled: false,
+        },
         reducedMotion: snapshot.reducedMotion,
         reducedTransparency: true,
         highContrast: snapshot.highContrast,
@@ -235,7 +228,13 @@ export class ThemeEngine {
         customAccentHex: null,
         material: snapshot.material,
         density: 'regular',
-        festiveId: null,
+        immersion: {
+          ...DEFAULT_THEME_IMMERSION,
+          petEnabled: false,
+          frameMascotEnabled: false,
+          cursorEnabled: false,
+          themedEmojiEnabled: false,
+        },
         reducedMotion: snapshot.reducedMotion,
         reducedTransparency: snapshot.reducedTransparency,
         highContrast: snapshot.highContrast,
@@ -260,7 +259,7 @@ export class ThemeEngine {
         customAccentHex: snapshot.customAccentHex ?? null,
         material: snapshot.material,
         density: 'regular',
-        festiveId: snapshot.festiveId,
+        immersion: snapshot.immersion,
         reducedMotion: snapshot.reducedMotion,
         reducedTransparency: snapshot.reducedTransparency,
         highContrast: snapshot.highContrast,
@@ -284,7 +283,7 @@ export class ThemeEngine {
       customAccentHex: snapshot.customAccentHex ?? null,
       material: snapshot.material,
       density: effectiveDensity,
-      festiveId: snapshot.festiveId,
+      immersion: snapshot.immersion,
       reducedMotion: snapshot.reducedMotion,
       reducedTransparency: snapshot.reducedTransparency,
       highContrast: snapshot.highContrast,

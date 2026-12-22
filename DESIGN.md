@@ -88,9 +88,11 @@ shared_package: "@swhi/system-ui"
 
 | 层级 | Token | 值 | 说明 |
 |---|---|---|---|
-| 壁纸层 | `--z-wallpaper` | `0` | 原创 SVG/渐变山峦壁纸 |
+| 壁纸层 | `--z-wallpaper` | `0` | 主题交互式分层场景 SVG 壁纸（支持 3 个可点击互动热点） |
 | 桌面小组件 | `--z-widgets` | `10` | `WidgetBoard` 网格 |
+| 桌宠（桌面模式） | `--z-pet-desktop` | `15` | 桌面游走与小组件卡片栖息层 |
 | 应用窗口 | `--z-windows-base` | `20+` | Core 顺序不变；画面层叠压缩至 `≤ 480`，留在菜单栏之下 |
+| 桌宠（窗口栖息/拖拽） | `--z-pet-stage` | `490` | 窗口标题栏肩部栖息、Dock 边缘与鼠标拖拽浮层，不遮挡菜单栏 |
 | 顶部菜单栏 | `--z-menubar` | `500` | 固定 `28px`，全局状态与入口 |
 | 小组件拖拽放置层 | `--z-widget-drop` | `510` | 桌面小组件编辑/拖拽落点高亮 |
 | 窄屏提示 | `--z-notice` | `540` | 视口过窄时的非阻塞提示 |
@@ -107,6 +109,7 @@ shared_package: "@swhi/system-ui"
 | 模态对话框 | `--z-dialog` | `860` | Dialog、Alert、Sheet、Drawer |
 | 菜单与弹出层 | `--z-popover` | `880` | Popover、HoverCard、下拉、右键和选择器；可从对话框内打开 |
 | 提示 | `--z-tooltip` | `890` | 不透明弹出表面，低于锁屏 |
+| 主题点击微粒 | `--z-click-fx` | `892` | 主题桌面点击瞬时粒子反馈（`pointer-events: none`） |
 | 拖拽幽灵层 | `--z-drag-overlay` | `895` | 甘特图/看板跨区拖拽跟随浮层，严禁越过锁屏 |
 | 隐私锁屏 | `--z-lock` | `900` | 服务端锁屏全屏遮罩（全系统最高层，严禁任何业务组件 ≥ 900） |
 
@@ -151,7 +154,7 @@ shared_package: "@swhi/system-ui"
 | **`sm`** *(工具栏与页头默认)* | `--control-height-sm` (`--swhi-control-height-sm`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
 | **`default`** *(表单与主 CTA)* | `--control-height` (`--swhi-control-height`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **`44px`** (`2.75rem`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
 
-圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（经纬中圆角 `8/10px`、宣纸小圆角 `4/6px`、石墨/指挥舱直角 `2/3px`、青山大圆角 `12/14px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
+圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（竹韵熊猫圆润 `12/14px`、暖阳柴犬亲和 `10/12px`、沧澜江豚流线 `12/14px`、赛博机甲猫锐利切角 `4/6px`、国风锦鲤雅致 `8/10px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
 
 所有核心交互控件均接入 `useControlSize()` 并锁定外盒精确高度与统一 `border-input` 描边对比度；放在 `<PageToolbar>` 或 `<PageHeader actions>` 内时无需手工传入 `size` 或 `h-*`：
 
@@ -194,22 +197,21 @@ shared_package: "@swhi/system-ui"
 
 ---
 
-## 6. 平台级主题系统架构（Theme System v2 · 完整视觉语言 · 跨框架 Adapter）
+## 6. 平台级主题系统架构（Theme System v3 · 全维动态沉浸皮肤 · 壳内分离）
 
-为支持未来接入 React、Vue/Element Plus、Ant Design、原生 HTML、ECharts 与水利 GIS 等多技术栈应用，且**新增主题无需改动任何业务 App 代码**，主题系统按「宿主单次解析 → SDK 协议分发 → 应用端适配器渲染」演进至 v2（详见 [ADR-031](docs/adr/ADR-031-theme-system-v2-visual-languages.md)）：
+为让系统外观突破单纯换色换壁纸，实现搜狗输入法皮肤式的全维感官联动，同时严守**「只换系统外壳、绝不侵入业务应用内容区」**的工程边界，主题系统演进至 v3（详见 [ADR-033](docs/adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md)）：
 
-1. **五套完整视觉语言主题 + 独立节日氛围层**：
-   - `themeId` 收敛为 5 套性格鲜明的工作台主题：**经纬（`jingwei`，默认）**、**宣纸（`xuanzhi`，思源宋体标题 + 纸韵）**、**石墨（`graphite`，直角紧凑 + JetBrains Mono + 纯色）**、**青山（`qingshan`，大圆角 + 雾玻璃 + 宽松）**、**指挥舱（`command`，仅深色 + HUD 角标框 + 遥测等宽 + 流域网格）**；
-   - 切换主题时重置其默认搭配（`material`、`wallpaperId`、`density`、`accentColor`），之后用户可独立覆盖；形状、字体与动效曲线属主题核心人格不开放零散覆盖；主题可声明硬约束（如 `command` 仅支持 `dark`）；
-   - **节日氛围层（`festiveOverlay`）**独立叠加于任意工作台主题之上（壁纸光晕 + 桌面粒子 + 窗框流边 + 点缀色），支持按农历/公历日期窗口自动开启与退出，可在设置或控制中心一键关闭；在 `command` 主题（自动态）与减弱动态/高对比度下默认静默。
-2. **DTCG v2 语义 Token、自托管字体、签名配方与权限分层（`@swhi/system-theme` + `@swhi/system-ui`）**：
-   - `THEME_TOKEN_VERSION = 2`：平台 `--swhi-*` 接口覆盖色彩、圆角阶梯（`--swhi-radius-*`）、字体与字距（`--swhi-font-*`）、阴影（`--swhi-shadow-*`）、密度几何（`--swhi-control-height-*` / `--swhi-table-*`）、动效节奏（`--swhi-motion-*`）与外壳材质；
-   - 自托管 SIL OFL 1.1 字体（思源宋体标题子集、JetBrains Mono）按主题通过 `@font-face` 懒加载，正文沿用系统无衬线字体栈；
-   - `@swhi/system-ui/styles/theme-recipes.css` 仅对白名单 7 类签名组件（窗口标题栏、卡片/ContentSurface、按钮、输入框、侧栏、Dock、菜单栏）提供按 `html[data-swhi-theme]` 切换的 CSS 配方，业务应用零感知自动跟随；
-   - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，所有主题与自定义强调色均经自动化测试强校验 WCAG AA ≥ 4.5:1；`sanitizeThemeTokens()` 阻断 `url()` 等 CSS 注入；无障碍开关（高对比度、降低透明度、减弱动态）优先级恒高于主题。
-3. **跨框架适配与专属壁纸（`@swhi/system-theme-adapters` + `WallpaperLayer`）**：
-   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度；
-   - 壁纸包含 5 套自托管 WebP（指挥舱仅深色，其余提供浅深双版）与 3 套轻量矢量备选。4K 壁纸在控制中心和设置页使用 640 × 360 预览图，桌面使用完整分辨率。透明菜单栏按壁纸顶缘亮度切换文字颜色。
+1. **五套全维动态皮肤主题（全部支持日/夜浅深双模式）**：
+   - `themeId` 收敛为 5 套具象生态主题：**竹韵熊猫（`panda`，默认）**、**暖阳柴犬（`shiba`，致敬 Inupedia）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**国风锦鲤（`koi`，思源宋体标题 + 朱砂鎏金）**；
+   - 切换主题时重置其默认搭配（`mode`、`material`、`density`、`accentColor`），之后用户可独立覆盖；旧版 v1/v2 偏好通过 `migrateLegacyPreferencesInput()` 无损迁移；
+   - 取消独立静态壁纸库与独立节日覆盖层，每套主题自带高工艺分层交互式日/夜 SVG 场景壁纸（3 个可点击热点 `SceneAnchor` 与柔和鼠标视差）。
+2. **「外壳全维沉浸 · 业务内区纯净」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
+   - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 4 项沉浸细粒度开关（`immersion`: `petEnabled` 桌宠、`frameMascotEnabled` 壳体造型、`cursorEnabled` 主题光标、`themedEmojiEnabled` 聊天表情皮肤）；支持控制中心一键切换专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
+   - **系统外壳层（L0/L1）**：窗口外轮廓（耳部/挂件、四角饰边、主题交通灯）、Spotlight 趴顶吉祥物与目光跟随、登录/锁屏密码遮眼交互、Dock/菜单栏/通知中心/启动台饰边、桌面双态互动桌宠（`DesktopPetStage`，可在壁纸热点与真实小组件卡片间游走停靠，或栖息于聚焦窗口标题栏肩部，支持拖拽提拎与抚摸互动）均严格限定在 `apps/system` 与 `@swhi/system-ui`；
+   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；仅通过 SDK 接收温和主题 Token 与由 `@swhi/system-theme-adapters` 本地查表注入的可信内置 32×32 SVG 硬件光标（严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 的 18 枚常用聊天表情通过 `<ThemedEmoji>` 呈现当前主题皮肤，后端数据库仍存标准 Unicode 零侵入；
+   - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，5 套主题 × 浅/深双色均通过 WCAG AA ≥ 4.5:1 自动化校验。
+3. **跨框架适配（`@swhi/system-theme-adapters`）**：
+   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`cssVarsAdapter` 同步写入 `data-swhi-theme` / `data-swhi-cursor` / `data-swhi-emoji` / `data-swhi-frame-mascot` / `data-swhi-pet` 及内置光标 CSS 变量；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度。
 
 ---
 
