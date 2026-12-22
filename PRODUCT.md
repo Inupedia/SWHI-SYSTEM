@@ -30,8 +30,8 @@ web
 
 - **部署与网络**：面向企业内网私有化 Docker 部署（当前通过 `scripts/deploy-local.sh` 同步至局域网测试服务器），不依赖公网 SaaS 托管或未授权第三方外部资源。
 - **设备与视窗**：桌面宽屏浏览器优先（推荐 `≥ 1280 × 720`，兼容 Chromium 与 WebKit/Safari），在较窄视窗下提供非阻塞降级提示；工作语言为中文，业务时区为 `Asia/Shanghai`。
-- **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files`、`apps/app-factory`、`apps/dev-diagnostics` 及未来消息、知识库、GIS、数字孪生应用）分别部署在独立 Origin（统一由 `swhi-web` 多端口网关与 `infra/apps.catalog.json` 管理），通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012 / ADR-024）脱离窗口实时汇聚关键待办与指标。
-- **架构继承边界**：根目录 `PRODUCT.md` 作为全平台共享产品真相，`apps/system`、`apps/files`、`apps/app-factory`、`packages/system-ui` 等默认继承；`apps/production-management/PRODUCT.md` 保留生产项目管理专项业务覆盖。
+- **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics` 及后续接入的知识库、GIS、数字孪生应用）分别部署在独立 Origin（统一由 `swhi-web` 多端口网关与 `infra/apps.catalog.json` 管理），通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012 / ADR-024）脱离窗口实时汇聚关键待办与指标。
+- **架构继承边界**：根目录 `PRODUCT.md` 作为全平台共享产品真相，`apps/system`、`apps/files`、`apps/message`、`apps/app-factory`、`packages/system-ui` 等默认继承；`apps/production-management/PRODUCT.md` 保留生产项目管理专项业务覆盖。
 
 ## Capabilities and Constraints
 
@@ -41,8 +41,9 @@ web
 - **跨源应用宿主与 SDK**：`EmbeddedAppHost` + `HostRpcBridge` 强制校验 `event.source`、精确 `event.origin`、nonce、协议版本与单次握手；支持 `active / idle / unloaded` 三态生命周期，切换主题不重挂载 iframe；SDK 涵盖窗口、主题、导航、会话权限（`session.getPermissions()`）、Spotlight 命令、跨应用文件协议（`client.files.*`）及 App Factory 专用预览/目录刷新扩展。
 - **平台级主题引擎与适配器**：`@swhi/system-theme`（DTCG 规范、WCAG AA 校验、`ui/shell/status/domain` 权限分层）与 `@swhi/system-theme-adapters`（原生 CSS 变量、shadcn、Element Plus、Ant Design、GIS/ECharts 自定义适配），实现主题、壁纸、强调色、材质、字号与高对比度独立组合。
 - **纵向业务与企业上游适配**：生产项目管理（`apps/production-management` + `services/production-api` + `@swhi/api-client`），落地 ADR-023 企业上游 Token 受控桥接与白名单 BFF 代理；宿主模式强制走企业真实接口，离线 `!hosted` 演示模式保留供外协团队 UI 对照。
-- **统一文件资源底座（Files M1–M4）**：`apps/files` + `services/file-api` + `packages/file-service-core` + `services/file-preview`（无网 Office 预览沙箱），支持 POSIX 与内网 S3/MinIO 托管存储（`S3StorageAdapter`）、分片续传、版本锁定与备份恢复核验、企业 NAS/SMB/WebDAV 挂载、本地浏览器目录只读预览，以及基于 `client.files.*` 的跨应用选文/预览/定位闭环。
-- **App Factory V1**：`apps/app-factory` + `services/app-factory`（含隔离 Node 24 DSH SDK Runner 与只读多端口静态制品网关），已落地 Design → Build → Ship 三阶段工作流、动态验收契约、Design 隔离原型预览、多模型配置、检查点恢复与显式安装/更新/回滚/卸载闭环（ADR-016 ~ ADR-020）。
+- **统一文件资源底座**：`apps/files` + `services/file-api` + `packages/file-service-core` + `services/file-preview`（无网 Office 预览沙箱），支持企业 `wg_oss`、内网 S3/MinIO 与 POSIX 托管存储热切换、项目独立空间（`fs_project_spaces`）与提资保留锁、分片续传、备份恢复核验、企业 NAS/SMB/WebDAV 挂载，以及基于 `client.files.*` 的跨应用选文/预览/定位闭环（ADR-013 / ADR-025 / ADR-027）。
+- **即时通讯与协同底座**：`apps/message` + `services/message-api`，支持私聊、部门群与项目群会话、结构化分段消息（`@成员`、任务引用、锁定版本文件附件）、SSE 实时流及消息转协同任务（ADR-028 / ADR-029）。
+- **App Factory V1**：`apps/app-factory` + `services/app-factory`（含隔离 Node 24 DSH SDK Runner 与只读多端口静态制品网关），覆盖 Design → Build → Ship 三阶段工作流、动态验收契约、Design 隔离原型预览、多模型配置、检查点恢复与显式安装/更新/回滚/卸载闭环（ADR-016 ~ ADR-020）。
 
 ### 强制工程与安全约束
 
@@ -66,7 +67,7 @@ web
 
 - 架构与执行规范：[docs/architecture/overview.md](./docs/architecture/overview.md)、[AGENTS.md](./AGENTS.md)、[README.md](./README.md)
 - 现役状态与近期演进：[docs/progress.md](./docs/progress.md)
-- 架构决策记录（ADR-001 ~ ADR-026）：[docs/adr/](./docs/adr/)
+- 架构决策记录：[docs/adr/](./docs/adr/)
 - 第三方许可清单：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
 - Production Management 子应用专项产品说明：[apps/production-management/PRODUCT.md](./apps/production-management/PRODUCT.md)
 - 统一界面与主题工程规范：[DESIGN.md](./DESIGN.md)

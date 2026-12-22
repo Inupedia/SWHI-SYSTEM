@@ -15,6 +15,11 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
+import {
+  buildRedactedLoggerOption,
+  buildValidationFieldErrors,
+  isTrustedSingleHopProxy,
+} from '@swhi/service-kit';
 import { MAX_WIDGET_ID_LENGTH } from '@swhi/system-contracts';
 import { registerAppFactoryPublisherRoutes } from './app-factory/publisher-routes.js';
 import { registerAppFactoryUserRoutes } from './app-factory/user-routes.js';
@@ -63,69 +68,21 @@ export interface BuildPlatformApiOptions {
   logger?: FastifyServerOptions['logger'];
 }
 
-const PLATFORM_LOGGER_REDACT = [
-  'req.headers.cookie',
-  'req.headers.authorization',
-  'req.headers["x-csrf-token"]',
-  'req.headers["x-swhi-service-secret"]',
-  'res.headers.authorization',
-  'res.headers["set-cookie"]',
-  'body.password',
-  'accessToken',
-  '*.accessToken',
-  '*.*.accessToken',
+export { isTrustedSingleHopProxy };
+
+const PLATFORM_EXTRA_REDACT = [
   'upstreamToken',
   '*.upstreamToken',
   'upstream_token_enc',
   '*.upstream_token_enc',
-  'authorization',
-  '*.authorization',
   'err.headers.authorization',
   'err.config.headers.authorization',
 ];
-
-function buildPlatformLoggerOption(
-  loggerOption: FastifyServerOptions['logger']
-): FastifyServerOptions['logger'] {
-  if (!loggerOption) return false;
-  if (loggerOption === true) {
-    return { redact: PLATFORM_LOGGER_REDACT };
-  }
-  const existingRedact =
-    typeof loggerOption === 'object' && 'redact' in loggerOption && Array.isArray(loggerOption.redact)
-      ? loggerOption.redact
-      : [];
-  return {
-    ...loggerOption,
-    redact: [...new Set([...PLATFORM_LOGGER_REDACT, ...existingRedact])],
-  };
-}
 
 export interface PlatformApiInstance {
   app: FastifyInstance;
   pool: Pool;
   close(): Promise<void>;
-}
-
-function buildFieldErrors(
-  validation: ReadonlyArray<{ instancePath?: string; message?: string }>,
-  validationContext?: string
-): Record<string, string[]> {
-  const fieldErrors: Record<string, string[]> = {};
-  for (const issue of validation) {
-    const normalizedPath = (issue.instancePath ?? '')
-      .replace(/^\/+/, '')
-      .replaceAll('/', '.');
-    const key = normalizedPath || validationContext || '_root';
-    const message = issue.message?.trim() || 'Invalid value';
-    const bucket = fieldErrors[key];
-    if (bucket) {
-      bucket.push(message);
-    } else {
-      fieldErrors[key] = [message];
-    }
-  }
-  return fieldErrors;
 }
 
 export function registerPlatformApiErrorHandler(app: FastifyInstance): void {
@@ -151,7 +108,7 @@ export function registerPlatformApiErrorHandler(app: FastifyInstance): void {
       const validationList = hasZodFastifySchemaValidationErrors(err)
         ? err.validation
         : (fastifyErr.validation ?? []);
-      const fieldErrors = buildFieldErrors(validationList, fastifyErr.validationContext);
+      const fieldErrors = buildValidationFieldErrors(validationList, fastifyErr.validationContext);
       const firstMessage = validationList[0]?.message?.trim();
       return sendApiError(
         reply,
@@ -181,29 +138,6 @@ export function registerPlatformApiErrorHandler(app: FastifyInstance): void {
   });
 }
 
-export function isTrustedSingleHopProxy(address: string, hop: number): boolean {
-  if (hop !== 0) return false;
-  const normalized = address.toLowerCase();
-  if (
-    normalized === '::1' ||
-    normalized.startsWith('127.') ||
-    normalized.startsWith('::ffff:127.') ||
-    normalized.startsWith('10.') ||
-    normalized.startsWith('::ffff:10.') ||
-    normalized.startsWith('192.168.') ||
-    normalized.startsWith('::ffff:192.168.')
-  ) {
-    return true;
-  }
-  const v4 = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
-  const match = /^172\.(\d{1,3})\./.exec(v4);
-  if (match) {
-    const secondOctet = Number(match[1]);
-    return secondOctet >= 16 && secondOctet <= 31;
-  }
-  return false;
-}
-
 export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformApiInstance {
   const { config } = options;
   const ownsPool = !options.pool;
@@ -217,7 +151,10 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   );
 
   const app = Fastify({
-    logger: buildPlatformLoggerOption(options.logger),
+    logger: buildRedactedLoggerOption(options.logger, {
+      defaultEnabled: false,
+      extraRedactPaths: PLATFORM_EXTRA_REDACT,
+    }),
     bodyLimit: 128 * 1024, // 128 KiB JSON body limit (plan.md §9.4)
     routerOptions: { maxParamLength: MAX_WIDGET_ID_LENGTH },
     genReqId: () => crypto.randomUUID(),

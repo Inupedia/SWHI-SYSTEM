@@ -32,7 +32,7 @@
 ## 3. 权威现役文档索引
 
 - **工程、产品与设计**：[`README.md`](../README.md) · [`AGENTS.md`](../AGENTS.md) · [`PRODUCT.md`](../PRODUCT.md) · [`DESIGN.md`](../DESIGN.md) · [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)
-- **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/design-system.md`](design/design-system.md) · [`docs/design/component-api.md`](design/component-api.md)
+- **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md) · [`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md) · [`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与备份恢复**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md) · [`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
 - **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-029）

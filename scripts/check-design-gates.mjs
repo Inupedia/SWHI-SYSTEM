@@ -164,7 +164,6 @@ for (const chrome of [
   'packages/system-ui/src/app/layout/StudioLayout.tsx',
   'packages/system-ui/src/app/inspector/Inspector.tsx',
   'packages/system-ui/src/app/navigator/Navigator.tsx',
-  'packages/system-ui/src/app/resource-browser/ResourceBrowser.tsx',
   'packages/system-ui/src/app/quick-look/QuickLook.tsx',
   'packages/system-ui/src/patterns/patterns.tsx',
   'packages/system-ui/src/primitives/SegmentedControl.tsx',
@@ -227,7 +226,7 @@ requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
   '--z-tooltip: 890;',
   '--z-popover: 880;',
 ]);
-requireIncludes('docs/design/design-system.md', ['`--z-dock` | `620`', '`--z-dialog` | `860`']);
+requireIncludes('DESIGN.md', ['`--z-dock` | `620`', '`--z-dialog` | `860`']);
 requireIncludes('apps/system/src/settings/SettingsBody.tsx', [
   'useStackedSettingsNav', 'SETTINGS_STACKED_NAV_WIDTH', '@container/settings',
 ]);
@@ -315,7 +314,6 @@ requireIncludes('apps/files/src/App.tsx', [
   '<StageTransition',
 ]);
 requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['min-h-14 shrink-0 flex-wrap']);
-requireIncludes('docs/design/design-system.md', ['ProjectStatus', 'FilterPanel', 'DataTable']);
 requireIncludes('docs/design/component-api.md', [
   'ProjectStatus',
   'TaskProgress',

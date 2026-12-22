@@ -6,9 +6,9 @@ reference_os: "macOS 26 (Tahoe · Liquid Glass)"
 shared_package: "@swhi/system-ui"
 ---
 
-# InupediaOS · macOS 26 统一应用设计规范（DESIGN.md）
+# SWHI System（界面品牌：InupediaOS）· macOS 26 统一应用设计规范（DESIGN.md）
 
-> **核心原则**：目标不是做出“长得像 macOS 的网页”，而是以 **macOS 26（Tahoe）视觉语言 + Apple HIG 交互习惯 + 成熟企业级桌面软件信息密度**，建立可约束全平台所有应用（含 `apps/system`、`apps/production-management`、`apps/files`、`apps/app-factory` 与 App Factory 生成应用）的统一设计标准。所有基础控件与皮肤契约集中托管于 `@swhi/system-ui`，任何应用不得私自引入第三方 UI 库或另造外壳。
+> **核心原则**：目标不是做出“长得像 macOS 的网页”，而是以 **macOS 26（Tahoe）视觉语言 + Apple HIG 交互习惯 + 成熟企业级桌面软件信息密度**，建立可约束全平台所有应用（含 `apps/system`、`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics` 与 App Factory 生成应用）的统一设计标准。所有基础控件与皮肤契约集中托管于 `@swhi/system-ui`，任何应用不得私自引入第三方 UI 库或另造外壳。
 
 ---
 
@@ -28,7 +28,7 @@ shared_package: "@swhi/system-ui"
 ### 1.2 唯一 UI 依赖层边界
 
 - **全量依赖托管**：shadcn/ui、Radix UI、Animate UI（`@animate-ui/react`）、Base UI（`@base-ui/react`）、Magic UI（含 `ProgressiveBlur`）、ReUI、Motion、Sonner、Lucide Icons、Date-fns、Headless Tree 与 Tailwind v4 主题全部由 `@swhi/system-ui` 统一安装与源码导出。
-- **应用零重复安装**：`apps/system`、`apps/production-management`、`apps/files`、`apps/app-factory` 及未来新应用仅依赖 `@swhi/system-ui` 与统一的 `<SystemUIProvider>` / `notify.*` 反馈入口，只在各自包内编写**业务定制组件**。
+- **应用零重复安装**：`apps/system`、`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics` 及未来新应用仅依赖 `@swhi/system-ui` 与统一的 `<SystemUIProvider>` / `notify.*` 反馈入口，只在各自包内编写**业务定制组件**。
 - **`cn()` 自定义 Token 保护**：[cn.ts](packages/system-ui/src/lib/cn.ts) 必须通过 `extendTailwindMerge` 显式注册全部自定义 `@theme` 字号类（`display` / `page-title` / `detail-title` / `section-title` / `body` / `control` / `supporting` / `caption` / `metric`）与阴影类（`soft` / `card` / `float` / `modal`），禁止退回裸 `twMerge`，避免与颜色类组合时静默剥离字号或颜色（已由 [consistency.test.ts](packages/system-ui/src/__tests__/consistency.test.ts) 自动化锁死）。
 - **自动化约束**：`pnpm check:boundaries` 与 ESLint 禁止第一方应用直接依赖 Radix、Animate UI、Base UI、Lucide、Sonner、Motion，禁止应用内新建 `src/ui` 平台控件，禁止在应用样式中重定义全局主题色，并限制新增任意色值工具类。第三方 UI 只能由 `@swhi/system-ui` 封装后再导出。
 
@@ -80,7 +80,31 @@ shared_package: "@swhi/system-ui"
 
 - 系统设置以正文区 `@container/settings` 的可用宽度决定列数，独立弹窗按自身容器排版。窗口内的表单和选项网格禁止用浏览器视口断点切列。
 - 使用 `SettingsGroup` 和 `SettingsRow`。短状态用 `ToneBadge` 单行完整显示。空间不足时，标签、按钮或操作组整体换行，禁止缩小字号、挤压图标或截断状态。说明、路径和长地址允许在行内断开。
-- 验收覆盖窄窗、默认窗口、最大化与放大字体，检查状态、长地址、多操作组及键盘焦点，确保内容不横向溢出。`pnpm check:design` 校验容器、网格断点及共享布局约束。
+- **验收覆盖**：窄窗、默认窗口、最大化与放大字体，检查状态、长地址、多操作组及键盘焦点，确保内容不横向溢出。`pnpm check:design` 校验容器、网格断点及共享布局约束。
+
+### 2.4 OverlayManager Z-Index 层级契约
+
+全桌面与窗口浮层严格绑定以下 CSS 变量，确保锁屏恒在最高层，对话框内打开的选择器/提示不被遮挡，普通应用窗口恒留在顶部菜单栏之下：
+
+| 层级 | Token | 值 | 说明 |
+|---|---|---|---|
+| 壁纸层 | `--z-wallpaper` | `0` | 原创 SVG/渐变山峦壁纸 |
+| 桌面小组件 | `--z-widgets` | `10` | `WidgetBoard` 网格 |
+| 应用窗口 | `--z-windows-base` | `20+` | Core 顺序不变；画面层叠压缩至 `≤ 480`，留在菜单栏之下 |
+| 顶部菜单栏 | `--z-menubar` | `500` | 固定 `28px`，全局状态与入口 |
+| 窄屏提示 | `--z-notice` | `540` | 视口过窄时的非阻塞提示 |
+| 系统设置窗口 | `--z-settings` | `560` | `system-surface`，独立于业务 App |
+| 启动台 | `--z-launchpad` | `600` | 全屏模糊网格，`Escape` 关闭 |
+| 程序坞呼出条 | `--z-dock-reveal` | `610` | 自动隐藏时的边缘热区 |
+| 程序坞 | `--z-dock` | `620` | 位于启动台之上，支持下/左/右位置 |
+| Spotlight | `--z-spotlight` | `650` | `Ctrl/⌘K`，关闭后恢复原焦点 |
+| 小组件库 | `--z-widget-gallery` | `660` | 桌面小组件目录 |
+| 控制中心/通知/AI | `--z-panel` | `680` | 顶栏右侧下拉浮层 |
+| 系统横幅 | `--z-banner` | `690` | 桌面警告条 |
+| 模态对话框 | `--z-dialog` | `860` | Dialog、Alert、Sheet、Drawer |
+| 菜单与弹出层 | `--z-popover` | `880` | Popover、下拉、右键和选择器；可从对话框内打开 |
+| 提示 | `--z-tooltip` | `890` | 不透明弹出表面，低于锁屏 |
+| 隐私锁屏 | `--z-lock` | `900` | 服务端锁屏全屏遮罩 |
 
 ## 3. 系统级字体缩放与统一排印体系
 
@@ -140,7 +164,7 @@ shared_package: "@swhi/system-ui"
 
 ### 4.2 动效与触控交互标准
 
-- **统一 Motion Tokens**：Button Press `90–100ms`、Hover/Feedback `120–160ms`、Menu/Popover `150–200ms`、Page Transition `180–240ms`、Window Open `250–320ms`、Launchpad `300–350ms`、Window Minimize `350–450ms`。优先使用 `transform` / `opacity`，窗口位置与 Dock 放大保持连续 Spring，禁止无意义的持续闪烁或装饰性动画，所有动效严格响应 `reduceMotion`。
+- **统一 Motion Tokens 与降级钩子**：Button Press `90–100ms`、Hover/Feedback `120–160ms`、Menu/Popover `150–200ms`、Page Transition `180–240ms`、Window Open `250–320ms`、Launchpad `300–350ms`、Window Minimize `350–450ms`。优先使用 `transform` / `opacity`，窗口位置与 Dock 放大保持连续 Spring，禁止无意义的持续闪烁或装饰性动画；所有动效严格响应 `prefers-reduced-motion: reduce` 与用户偏好类 `.swhi-reduce-motion`，降低毛玻璃透明度开关 `.swhi-reduce-transparency` 立即关闭 `backdrop-filter` 并退回高对比实色表面。
 - **触控 Hit Area（Apple HIG）**：桌面端保持视觉紧凑，不强行放大图标；所有紧凑图标按钮、窗口交通灯、菜单栏按钮与关闭按钮均通过 `touch-target` 工具类在 `@media (pointer: coarse)` 下扩展不可见 `44×44px` 点击区。
 - **键盘优先**：重要操作不得仅存在于右键菜单；窗口、启动台、Spotlight、设置侧栏与表格均须支持键盘操作与可见焦点环。
 

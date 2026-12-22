@@ -136,7 +136,8 @@ describe('runDocChecks', () => {
       'package.json': JSON.stringify({ scripts: {} }),
       'docs/design.md':
         'Import `DataTable` from `@swhi/system-ui/patterns`. Multi-tick ``foo ` bar`` stays safe.\n',
-      'docs/adr/ADR-001-history.md': 'Replaced historical `packages/old/src/legacy.ts`.\n',
+      'docs/adr/ADR-001-history.md':
+        '# ADR-001\n\n- **状态**：已采纳\n- **日期**：2026-12-07\n\nReplaced historical `packages/old/src/legacy.ts`.\n',
       'docs/progress.md': `${Array.from({ length: PROGRESS_MD_MAX_LINES }, (_, i) => (i === 0 ? '# Progress (ADR-001)' : `line ${i + 1}`)).join('\n')}\n`,
     });
 
@@ -221,21 +222,25 @@ describe('runDocChecks', () => {
     expect(dirtyResult.violations.every((v) => v.file === 'docs/untracked-dirty.md')).toBe(true);
   });
 
-  it('detects undocumented apps, services, packages in AGENTS.md and stale ADR range in docs/progress.md', () => {
+  it('detects undocumented apps, services, packages in AGENTS.md/ops, unstandardized ADR metadata, and stale ADR range in docs/progress.md', () => {
     const root = createFixtureRepo({
       'package.json': JSON.stringify({ scripts: {} }),
       'AGENTS.md': '# Rules\nApps: `apps/system`.\nServices: `services/platform-api`.\nPackages: `@swhi/system-core`.\n',
       'infra/apps.catalog.json': JSON.stringify({
-        apps: [{ dir: 'apps/system' }, { dir: 'apps/message' }],
+        apps: [
+          { key: 'system', dir: 'apps/system' },
+          { key: 'message', dir: 'apps/message' },
+        ],
       }),
+      'docs/ops/deployment-and-recovery.md': '# Ops\nCovers `system` only.\n',
       'apps/system/package.json': JSON.stringify({ name: '@swhi/system' }),
       'apps/message/package.json': JSON.stringify({ name: '@swhi/message' }),
       'services/platform-api/package.json': JSON.stringify({ name: '@swhi/platform-api' }),
       'services/message-api/package.json': JSON.stringify({ name: '@swhi/message-api' }),
       'packages/system-core/package.json': JSON.stringify({ name: '@swhi/system-core' }),
       'packages/service-kit/package.json': JSON.stringify({ name: '@swhi/service-kit' }),
-      'docs/adr/ADR-001-init.md': '# ADR 1\n',
-      'docs/adr/ADR-029-message.md': '# ADR 29\n',
+      'docs/adr/ADR-001-init.md': '# ADR 1\n- Status: Accepted\n',
+      'docs/adr/ADR-029-message.md': '# ADR 29\n\n- **状态**：已采纳\n- **日期**：2026-12-20\n',
       'docs/progress.md': '# Progress\nCovers ADR-001 ~ ADR-027.\n',
     });
 
@@ -243,14 +248,26 @@ describe('runDocChecks', () => {
     expect(result.ok).toBe(false);
     const rules = new Set(result.violations.map((v) => v.rule));
     expect(rules.has('docs-missing-app')).toBe(true);
+    expect(rules.has('docs-ops-missing-app')).toBe(true);
     expect(rules.has('docs-missing-service')).toBe(true);
     expect(rules.has('docs-missing-package')).toBe(true);
+    expect(rules.has('adr-metadata-format')).toBe(true);
     expect(rules.has('docs-stale-adr-index')).toBe(true);
 
-    // Fix AGENTS.md and docs/progress.md -> must pass
+    // Fix AGENTS.md, ops doc, ADR-001, and docs/progress.md -> must pass
     fs.writeFileSync(
       path.join(root, 'AGENTS.md'),
       '# Rules\nApps: `apps/system`, `apps/message`.\nServices: `services/platform-api`, `services/message-api`.\nPackages: `@swhi/system-core`, `@swhi/service-kit`.\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(root, 'docs/ops/deployment-and-recovery.md'),
+      '# Ops\nCovers `system` and `message`.\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(root, 'docs/adr/ADR-001-init.md'),
+      '# ADR 1\n\n- **状态**：部分被 [ADR-029](ADR-029-message.md) 取代\n- **日期**：2026-12-07\n',
       'utf8'
     );
     fs.writeFileSync(

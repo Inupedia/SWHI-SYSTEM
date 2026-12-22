@@ -1,8 +1,8 @@
 # ADR-025 · Files 工程协作生命周期、版本一致性与事件底座升级
 
-- 状态：Accepted
-- 日期：2026-12-18
-- 关联：[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-014](ADR-014-files-access-and-lifecycle.md)
+- **状态**：已采纳
+- **日期**：2026-12-18
+- **关联**：[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-014](ADR-014-files-access-and-lifecycle.md)
 
 ## 背景
 

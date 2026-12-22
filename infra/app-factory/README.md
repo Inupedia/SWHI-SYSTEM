@@ -3,7 +3,7 @@
 This directory owns the **runtime contract** for App Factory V1: the isolated
 Node 24 DSH Runner, the dedicated PostgreSQL database, the pre-allocated
 Origin/port plan, container mounts, secrets and retention rules. It is **not**
-application source. Service code and engineering assets stay in their Sprints'
+application source. Service code and engineering assets live in their workspace
 paths (`services/app-factory/**`, `apps/app-factory/**`, `tests/app-factory/**`)
 and are only referenced/mounted here.
 
@@ -215,8 +215,7 @@ COUNT`, `FACTORY_PREVIEW_PORT_BASE/COUNT`. `ALLOWED_APP_ORIGINS` /
   chromium + webkit for the QA stage; that increases attack surface, so treat
   browser egress and generated-code containment as first-class review items.
   Production hardening (egress firewall / model proxy / repo allowlist) is an
-  operator step and is recorded as a Sprint validation
-  item; do not claim network denial without it.
+  explicit operator deployment step; do not claim network denial without it.
 - The Runner process env contains `DEEPSEEK_API_KEY`; per
   `security.md` §2 the Runner must pass an explicit allowlist to DSH/tool child
   processes and must not expose the key to generated code or shell tools. If

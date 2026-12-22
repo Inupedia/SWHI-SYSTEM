@@ -8,6 +8,7 @@
  *  - megaFileCeilings: per-file line ceiling for existing >1000-line monoliths (no net growth)
  *  - nonAdrMarkdownCount: living Markdown file count (excluding docs/adr/ADR-*.md & runtime engineering prompts)
  *  - gateExemptionCount: total exemption entries across boundary & doc gate allowlists
+ *  - deprecatedTagCount: @deprecated compatibility shims in measured non-test source files
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,6 +54,7 @@ export function computeRatchetMetrics(
   let largeSourceFilesOver500 = 0;
   let megaSourceFilesOver1000 = 0;
   let nonAdrMarkdownCount = 0;
+  let deprecatedTagCount = 0;
   const largeEntries = [];
   const megaEntries = [];
 
@@ -65,7 +67,12 @@ export function computeRatchetMetrics(
     }
 
     if (!isMeasuredSourceFile(relPosix)) continue;
-    const lines = countLines(fs.readFileSync(fullPath, 'utf8'));
+    const text = fs.readFileSync(fullPath, 'utf8');
+    const deprecatedMatches = text.match(/@deprecated\b/g);
+    if (deprecatedMatches) {
+      deprecatedTagCount += deprecatedMatches.length;
+    }
+    const lines = countLines(text);
     if (lines > 1000) {
       largeSourceFilesOver500 += 1;
       megaSourceFilesOver1000 += 1;
@@ -85,6 +92,7 @@ export function computeRatchetMetrics(
     megaSourceFilesOver1000,
     nonAdrMarkdownCount,
     gateExemptionCount,
+    deprecatedTagCount,
     largeFileCeilings: Object.fromEntries(largeEntries),
     megaFileCeilings: Object.fromEntries(megaEntries),
   };
@@ -122,6 +130,7 @@ export function runRatchetCheck(
     ['megaSourceFilesOver1000', 'non-test source files > 1000 lines'],
     ['nonAdrMarkdownCount', 'living non-ADR Markdown files'],
     ['gateExemptionCount', 'static gate allowlist exemptions'],
+    ['deprecatedTagCount', '@deprecated compatibility shims'],
   ];
 
   for (const [key, label] of scalarKeys) {
@@ -234,7 +243,7 @@ function main() {
 
   const { current, durationMs, improvements } = result;
   console.log(
-    `✅ Ratchet gate passed (>500L: ${current.largeSourceFilesOver500}, >1000L: ${current.megaSourceFilesOver1000}, living docs: ${current.nonAdrMarkdownCount}, exemptions: ${current.gateExemptionCount} in ${durationMs}ms).`
+    `✅ Ratchet gate passed (>500L: ${current.largeSourceFilesOver500}, >1000L: ${current.megaSourceFilesOver1000}, living docs: ${current.nonAdrMarkdownCount}, @deprecated: ${current.deprecatedTagCount}, exemptions: ${current.gateExemptionCount} in ${durationMs}ms).`
   );
   if (improvements.length > 0) {
     console.log(

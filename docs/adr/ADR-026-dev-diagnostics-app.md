@@ -1,8 +1,8 @@
 # ADR-026 · 独立第一方「网关与联调诊断」应用（`dev.diagnostics`）
 
-- 状态：Accepted
-- 日期：2026-12-18
-- 关联：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](ADR-022-enterprise-login.md)、[ADR-023](ADR-023-enterprise-upstream-bff-bridge.md)
+- **状态**：已采纳
+- **日期**：2026-12-18
+- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](ADR-022-enterprise-login.md)、[ADR-023](ADR-023-enterprise-upstream-bff-bridge.md)
 
 ## 背景
 

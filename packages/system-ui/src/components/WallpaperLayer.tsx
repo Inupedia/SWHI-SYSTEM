@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { SkinId, WallpaperId } from '@swhi/system-contracts';
+import type { WallpaperId } from '@swhi/system-contracts';
 
 export interface WallpaperCelestial {
   cx: number;
@@ -231,8 +231,6 @@ export function getWallpaperTopTone(
 
 export interface WallpaperLayerProps {
   wallpaperId: WallpaperId;
-  /** @deprecated Wallpapers are now decoupled from themes/skins; kept only for source compatibility. */
-  skinId?: SkinId;
   className?: string;
 }
 

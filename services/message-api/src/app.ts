@@ -6,6 +6,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import { buildRedactedLoggerOption, isTrustedSingleHopProxy } from '@swhi/service-kit';
 import type { Pool } from 'pg';
 import { createHttpPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -31,9 +32,12 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
 
   const app = Fastify({
-    logger: options.logger ?? config.nodeEnv !== 'test',
+    logger: buildRedactedLoggerOption(options.logger, {
+      defaultEnabled: config.nodeEnv !== 'test',
+    }),
     genReqId: () => randomUUID(),
     bodyLimit: 256 * 1024,
+    trustProxy: isTrustedSingleHopProxy,
   });
 
   app.setValidatorCompiler(validatorCompiler);

@@ -75,7 +75,11 @@ describe('check-ratchet', () => {
     );
 
     fs.writeFileSync(path.join(root, 'apps/web/src/mega.ts'), makeLines(1060), 'utf8');
-    fs.writeFileSync(path.join(root, 'apps/web/src/new-large.ts'), makeLines(510), 'utf8');
+    fs.writeFileSync(
+      path.join(root, 'apps/web/src/new-large.ts'),
+      `/** @deprecated shim */\n${makeLines(510)}`,
+      'utf8'
+    );
     fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
     fs.writeFileSync(path.join(root, 'docs/extra-sprawl.md'), '# Sprawl\n', 'utf8');
 
@@ -87,6 +91,7 @@ describe('check-ratchet', () => {
     expect(rules.has('ratchet-mega-file-growth')).toBe(true);
     expect(rules.has('ratchet-nonAdrMarkdownCount')).toBe(true);
     expect(rules.has('ratchet-gateExemptionCount')).toBe(true);
+    expect(rules.has('ratchet-deprecatedTagCount')).toBe(true);
   });
 
   it('blocks new >500L files and >500L file growth even when total count stays flat, while allowing mega files to shrink into 501-1000L', () => {

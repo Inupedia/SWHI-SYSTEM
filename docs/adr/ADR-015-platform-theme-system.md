@@ -1,7 +1,8 @@
 # ADR-015: 平台级主题系统架构（Theme Engine · DTCG Tokens · Cross-Framework Adapters）
 
-- **状态**：已采纳（2026-12-08）
-- **关联规范**：`DESIGN.md` v2.2、`PRODUCT.md`、`AGENTS.md`
+- **状态**：已采纳
+- **日期**：2026-12-08
+- **关联**：[`DESIGN.md`](../../DESIGN.md)、[`PRODUCT.md`](../../PRODUCT.md)、[`AGENTS.md`](../../AGENTS.md)
 
 ## 背景与问题
 

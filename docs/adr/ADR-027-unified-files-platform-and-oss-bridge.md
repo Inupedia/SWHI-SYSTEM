@@ -1,8 +1,8 @@
 # ADR-027 · 统一文件平台化、项目独立空间、企业 OSS 双向兼容与存储运维治理
 
-- 状态：Accepted
-- 日期：2026-12-18
-- 关联：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-023](ADR-023-enterprise-upstream-bff-bridge.md)、[ADR-025](ADR-025-files-engineering-collaboration-lifecycle.md)
+- **状态**：已采纳
+- **日期**：2026-12-18
+- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-023](ADR-023-enterprise-upstream-bff-bridge.md)、[ADR-025](ADR-025-files-engineering-collaboration-lifecycle.md)
 
 ## 背景
 

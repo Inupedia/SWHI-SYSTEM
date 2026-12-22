@@ -2,7 +2,7 @@
 
 > **核心原则**：Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready
 
-SWHI System 是面向水利工程勘测设计企业的统一 Web 桌面工作空间，为多款独立业务应用（生产项目管理、统一文件中心、应用工厂及未来 20+ 独立业务系统）提供统一身份认证（本地 / 企业账号）、桌面发现、多窗口运行、应用宿主隔离、版本化 SDK 协议、平台级主题引擎、用户偏好持久化、标准小组件与通知中心能力。
+SWHI System 是面向水利工程勘测设计企业的统一 Web 桌面工作空间，为多款独立业务应用（生产项目管理、统一文件中心、即时通讯、应用工厂及未来 20+ 独立业务系统）提供统一身份认证（本地 / 企业账号）、桌面发现、多窗口运行、应用宿主隔离、版本化 SDK 协议、平台级主题引擎、用户偏好持久化、标准小组件与通知中心能力。
 
 ## 架构与目录概览
 
@@ -14,17 +14,20 @@ SWHI System 是面向水利工程勘测设计企业的统一 Web 桌面工作空
   - `packages/system-theme` & `packages/system-theme-adapters`：无头 DTCG 主题引擎（WCAG AA 对比度校验、水利语义色保护）与跨框架适配器。
   - `packages/system-ui`：基于 Radix UI / shadcn 原语、Tailwind CSS 与 Liquid Glass Tokens 的共享组件与原创壁纸。
   - `packages/api-client`：全仓 OpenAPI 类型与可调用客户端（含自研服务与 `legacy/*` 企业上游契约）。
-  - `packages/production-domain` / `packages/file-service-core` / `packages/app-factory-contracts`：各领域纯 TS 校验、路径/归档安全与 DTO 契约。
+  - `packages/production-domain` / `packages/file-service-core` / `packages/app-factory-contracts`：各领域纯 TS 校验、标准表单、路径/归档安全与 DTO 契约。
+  - `packages/service-kit`：后端服务共享安全、会话校验、PG 连接池与咨询锁迁移基础设施。
 - **官方前端应用（`apps/*`，权威目录见 [`infra/apps.catalog.json`](infra/apps.catalog.json)）**：
   - `apps/system`：System Shell（登录/锁屏、顶栏、Dock、Launchpad、Spotlight、控制中心、系统设置、多窗口管理器、iframe Application Host、WidgetBoard、通知中心、Mission Control）。
   - `apps/production-management`：生产项目管理系统（宿主企业真实模式 + 保留离线 `!hosted` 演示模式）。
-  - `apps/files`：统一文件资源中心（企业空间、托管存储/S3、企业 NAS/SMB/WebDAV 挂载、本地目录只读预览与 Quick Look）。
+  - `apps/files`：统一文件资源中心（企业空间、托管存储/S3/企业 OSS、企业 NAS/SMB/WebDAV 挂载、本地目录只读预览与 Quick Look）。
+  - `apps/message`：即时通讯与工程协同消息中心（私聊/部门群/项目群、结构化提及与锁定版本附件、SSE 实时流）。
   - `apps/app-factory`：App Factory V1 创作与发布工作台。
   - `apps/dev-diagnostics`：按需开启的网关与企业上游联调诊断工作台（ADR-026）。
 - **后端与隔离服务（`services/*`）**：
-  - `services/platform-api`：Fastify 5 + PostgreSQL 16 平台核心服务（本地/企业登录、Cookie Session、CSRF、锁屏、授权应用目录、Launch Ticket、Widget/Todo 聚合、审计日志）。
+  - `services/platform-api`：Fastify 5 + PostgreSQL 16 平台核心服务（本地/企业登录、Cookie Session、CSRF、锁屏、授权应用目录、Launch Ticket、Widget/Todo/协同聚合、审计日志）。
   - `services/production-api`：生产管理纵向业务与企业上游白名单 BFF（ADR-023）。
-  - `services/file-api` & `services/file-preview`：独立文件服务（托管 POSIX / S3、外部挂载、分片续传、版本锁定）与无网 Office 预览沙箱。
+  - `services/file-api` & `services/file-preview`：独立文件服务（托管 `wg_oss` / POSIX / S3、外部挂载、分片续传、提资锁定）与无网 Office 预览沙箱。
+  - `services/message-api`：即时通讯与工程协同会话服务（ADR-028 / ADR-029）。
   - `services/app-factory`：App Factory BFF/Publisher、隔离 Node 24 DSH SDK Runner（`runner/`）与只读静态制品网关（`gateway/`）。
 - `examples/sdk-test-app`：仅依赖 `@swhi/system-sdk` 的独立 origin 测试应用（开发与测试环境专用，不进入生产部署）。
 
@@ -49,6 +52,7 @@ pnpm dev:web:system       # 仅 System Shell 本地热更新，其余业务应�
 pnpm dev:web:pm           # 仅生产管理本地热更新，System 与其余应用透传远端
 pnpm dev:web:files        # 仅文件管理本地热更新，System 与其余应用透传远端
 pnpm dev:web:factory      # 仅应用工厂本地热更新，System 与其余应用透传远端
+pnpm dev:web:message      # 仅即时通讯应用本地热更新，System 与其余应用透传远端
 pnpm dev:web:diagnostics  # 仅联调诊断应用本地热更新，System 与其余应用透传远端
 pnpm dev:web:all          # 全部官方前端本地热更新
 pnpm dev:web -- pm files  # 任意组合指定本地热更新的应用
@@ -126,8 +130,11 @@ pnpm deploy:local:full                  # 全量 9 容器栈（含 App Factory�
 pnpm deploy:local:web                   # 仅发布 System 前端静态产物（零容器重启）
 pnpm deploy:local:pm                    # 仅发布 Production Management 前端静态产物
 pnpm deploy:local:files-web             # 仅发布 Files 前端静态产物
+pnpm deploy:local:message-web           # 仅发布 Message 前端静态产物
 pnpm deploy:local:factory-web           # 仅发布 App Factory 前端静态产物
-pnpm deploy:local:frontends             # 一次发布全部 4 个官方前端静态产物
+pnpm deploy:local:diagnostics-web       # 仅发布 Dev Diagnostics 前端静态产物
+pnpm deploy:local:frontends             # 一次发布全部 6 个官方前端静态产物
+pnpm deploy:local:message               # 仅更新 Message 后端容器 + 前端静态产物
 pnpm deploy:local:rollback -- <app>     # 单个前端秒级原子回滚至上一版本
 pnpm deploy:local:api                   # 仅更新后端 API 容器并执行幂等迁移
 pnpm deploy:local:sdk                   # 启停独立 Origin SDK 验证应用（仅测试环境使用）
@@ -145,7 +152,7 @@ pnpm check:design       # 校验设计系统 Token、控件边界与纯文本安
 pnpm check:docs         # 校验活文档 0 死链、代码路径存在性、目录白名单与体积上限
 pnpm check:unused       # 校验全仓孤儿源文件、无消费子路径组件与冗余依赖
 pnpm check:ratchet      # 校验大文件与门禁豁免基线只降不升
-pnpm lint               # 全仓静态检查（ESLint + Production Management oxlint）
+pnpm lint               # 全仓统一 ESLint 静态检查
 pnpm typecheck          # 全工作区 TypeScript 严格检查
 pnpm test:scripts       # 根目录开发/部署/治理门禁脚本单测
 pnpm test               # Vitest 单元、契约、对抗 RPC 与真实 PostgreSQL 集成测试
@@ -160,8 +167,8 @@ pnpm test:e2e           # Playwright 全栈端到端验收（Chromium + WebKit�
 
 ## 关键文档索引
 
-- 产品真相与设计规范：[PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md)、[docs/design/design-system.md](docs/design/design-system.md)、[docs/design/component-api.md](docs/design/component-api.md)
-- [即时通讯交互原型](examples/message-prototype/index.html) · [设计说明与走查](docs/design/design-system.md#5-即时通讯交互原型) · [操作演示](examples/message-prototype/demo.mp4)
+- 产品真相与设计规范：[PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md)、[docs/design/component-api.md](docs/design/component-api.md)
+- [即时通讯交互原型](examples/message-prototype/index.html) · [原型说明与走查](examples/message-prototype/README.md) · [操作演示](examples/message-prototype/demo.mp4)
 - 执行约束与第三方许可：[AGENTS.md](AGENTS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - 零 Docker 本地开发与前端清单：见上文「日常本地前端开发」与 [infra/apps.catalog.json](infra/apps.catalog.json)
 - 架构总览与资源/存储：[docs/architecture/overview.md](docs/architecture/overview.md)、[docs/architecture/resource-architecture.md](docs/architecture/resource-architecture.md)、[docs/architecture/storage-architecture.md](docs/architecture/storage-architecture.md)
@@ -169,5 +176,5 @@ pnpm test:e2e           # Playwright 全栈端到端验收（Chromium + WebKit�
 - 安全与威胁模型：[docs/security/threat-model.md](docs/security/threat-model.md)
 - 部署、备份与恢复运维：[docs/ops/deployment-and-recovery.md](docs/ops/deployment-and-recovery.md)、[docs/ops/files-backup-and-rollback.md](docs/ops/files-backup-and-rollback.md)
 - App Factory 规范：[docs/app-factory/architecture.md](docs/app-factory/architecture.md)、[docs/app-factory/engineering.md](docs/app-factory/engineering.md)、[docs/app-factory/security.md](docs/app-factory/security.md)、[docs/app-factory/acceptance.md](docs/app-factory/acceptance.md)
-- 架构决策记录（ADR-001 ~ ADR-026）：[docs/adr/](docs/adr/)
+- 架构决策记录：[docs/adr/](docs/adr/)
 - 现役状态与近期演进：[docs/progress.md](docs/progress.md)

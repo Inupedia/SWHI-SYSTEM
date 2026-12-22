@@ -1,6 +1,6 @@
 # Resource-Centric Architecture（资源中心架构设计）
 
-> **定位**：InupediaOS / SWHI System 的统一资源抽象层，决定 Files、Production Management、App Factory 及未来 Message、Knowledge、Print 等业务应用如何以「同一个资源对象」自由协作。
+> **定位**：InupediaOS / SWHI System 的统一资源抽象层，决定 Files、Production Management、Message、App Factory 及后续接入的 Knowledge、Print 等业务应用如何以「同一个资源对象」自由协作。
 
 ## 1. 核心理念：从 App-Centric 转向 Resource-Centric
 
@@ -19,7 +19,7 @@ InupediaOS 确立**单一权威来源（Single Source of Truth）**原则：
   - **`FileHandler`（文件处理器注册表）**：统一声明扩展名、MIME 与 `preview | open | edit | print` 能力。
 - **`@swhi/file-service-core`**：独立抽离的纯 TS 路径越狱防护（`path-jail.ts`）与归档安全校验（`archive-safety.ts`，防 Zip Slip / 归档炸弹）。
 
-## 3. Files M1–M4 预览与跨应用协议（已落地）
+## 3. 统一预览沙箱与跨应用文件协作协议
 
 - **内置前端与工程预览**：PDF（`pdfjs-dist` Range 按页懒加载，无外部 CDN）、图片、Markdown / 纯文本 / 代码、JSON / CSV、音视频（Range 播放）、CAD 图层查看。
 - **无网 Office 预览沙箱（`services/file-preview`）**：独立容器以 `network_mode: none`、只读根文件系统、严格内存/PID 限额与 `cap_drop: [ALL]` 运行 LibreOffice / 工作表解析，仅经共享 Unix Socket 卷（`swhi-system_swhi_preview_socket`）与 `services/file-api` 通信，杜绝预览转换期的 SSRF 与外联泄漏。

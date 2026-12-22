@@ -1,6 +1,6 @@
 # ADR-020：App Factory 状态一致性、多轮迭代规格继承与设计原型预览
 
-- **状态**：Accepted
+- **状态**：已采纳
 - **日期**：2026-12-12
 - **关联**：[ADR-016](ADR-016-app-factory-runtime-and-release.md)、[ADR-018](ADR-018-app-factory-job-recovery.md)、[ADR-019](ADR-019-dsh-runner-orchestration.md)、[`docs/app-factory/engineering.md`](../app-factory/engineering.md)
 

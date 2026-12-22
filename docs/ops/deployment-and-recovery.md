@@ -4,29 +4,31 @@
 
 ## 1. 现役容器与静态网关拓扑
 
-SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 5 份模块化 Compose 编排 + 4 个显式锁定持久卷」**架构；所有容器构建与运行均在远端 Linux Local Server 或生产主机执行，**严禁在开发机 Mac / OrbStack 上启动 Docker / PostgreSQL 容器**。
+SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 6 份模块化 Compose 编排 + 4 个显式锁定持久卷」**架构；所有容器构建与运行均在远端 Linux Local Server 或生产主机执行，**严禁在开发机 Mac / OrbStack 上启动 Docker / PostgreSQL 容器**。
 
 ### 1.1 官方前端统一清单与 `swhi-web` 多端口静态网关
 
-全部 5 个官方前端应用由唯一权威清单 [`infra/apps.catalog.json`](../../infra/apps.catalog.json) 定义，统一由单容器 `swhi-web`（`infra/web/Dockerfile` + `infra/web/conf.d/*.conf.template`）挂载只读目录 `${SWHI_WEB_RUNTIME_DIR:-../runtime/web}:/srv/swhi:ro` 提供原子化静态发布与秒级回滚，无需为每个前端维护独立 Nginx 容器：
+全部 6 个官方前端应用由唯一权威清单 [`infra/apps.catalog.json`](../../infra/apps.catalog.json) 定义，统一由单容器 `swhi-web`（`infra/web/Dockerfile` + `infra/web/conf.d/*.conf.template`）挂载只读目录 `${SWHI_WEB_RUNTIME_DIR:-../runtime/web}:/srv/swhi:ro` 提供原子化静态发布与秒级回滚，无需为每个前端维护独立 Nginx 容器：
 
 | 应用 Key | App ID | 本地 `dev:web` 端口 | 远端 `swhi-web` 宿主机端口 | Nginx 配置模板 |
 | --- | --- | --- | --- | --- |
 | `system` | —（桌面宿主） | `5173` | `${SYSTEM_HTTP_PORT:-3080}` → `8080` | `infra/web/conf.d/system.conf.template` |
 | `production-management` | `production.management` | `5177` | `${PRODUCTION_HTTP_PORT:-3082}` → `8082` | `infra/web/conf.d/production.conf.template` |
 | `files` | `files.workspace` | `5175` | `${FILES_HTTP_PORT:-3083}` → `8083` | `infra/web/conf.d/files.conf.template` |
+| `message` | `system.message` | `5179` | `${MESSAGE_HTTP_PORT:-3087}` → `8087` | `infra/web/conf.d/message.conf.template` |
 | `app-factory` | `factory.workspace` | `5176` | `${FACTORY_HTTP_PORT:-3085}` → `8085` | `infra/web/conf.d/factory.conf.template` |
 | `dev-diagnostics` | `dev.diagnostics` | `5178` | `${DIAGNOSTICS_HTTP_PORT:-3086}` → `8086` | `infra/web/conf.d/diagnostics.conf.template` |
 
 > **可选联调诊断说明（ADR-026）**：`dev-diagnostics` 默认关闭（`DIAGNOSTICS_ENABLED=false`，所有诊断 API 均返回 `404`）。如需在测试/联调环境开启，请在远端 `.env.local-server` 中设置 `DIAGNOSTICS_ENABLED=true`（可选 `DIAGNOSTICS_APP_GRANT_LOGINS=dev1,dev2` 显式授权外部联调账号，默认仅授权 `platform_admin`），并依次执行 `pnpm deploy:local:api`、`pnpm deploy:local:diagnostics-web` 与 `pnpm deploy:local -- --web-config`。
 
-### 1.2 5 份模块化 Compose 编排文件
+### 1.2 6 份模块化 Compose 编排文件
 
 | 文件 | 角色与包含服务 | 说明 |
 | --- | --- | --- |
-| `infra/compose.yml` | **Core 最小 3 容器栈**：`postgres`、`platform-api`、`swhi-web` | 零 `FACTORY_*` 必填依赖；对外统一提供 4 个前端端口与动态 CSP `CSP_FRAME_SRC_ORIGINS_1..8` |
+| `infra/compose.yml` | **Core 最小 3 容器栈**：`postgres`、`platform-api`、`swhi-web` | 零 `FACTORY_*` 必填依赖；对外统一提供官方前端端口与动态 CSP `CSP_FRAME_SRC_ORIGINS_1..8` |
 | `infra/compose.production.yml` | **Production 模块（+1）**：`production-api` | 独立库 `swhi_production`、ADR-011 统一认证与 ADR-023 企业上游白名单 BFF |
 | `infra/compose.files.yml` | **Files 模块（+2）**：`file-api`、`files-preview` | 独立库 `swhi_files`；`files-preview` 为 `network_mode: none` 只读无网 Office 预览沙箱，通过 Unix Socket IPC 通信 |
+| `infra/compose.message.yml` | **Message 模块（+1）**：`message-api` | 独立库 `swhi_message`，承载即时通讯会话、分段消息、SSE 实时流与协同动作（`:3005`） |
 | `infra/compose.factory.yml` | **App Factory 模块（+3）**：`factory-api`、`factory-runner`、`factory-gateway` | 隔离 Node 24 SDK Runner 与预分配只读静态制品网关（默认 `3110–3129` 正式 + `3210–3229` 预览） |
 | `infra/compose.sdk-demo.yml` | **SDK 验证模块（+1，仅测试环境）**：`sdk-test-app`（`:3081`） | 仅开发/QA 显式启用，严禁进入生产部署 |
 
@@ -36,7 +38,7 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 5 份模块化 
 
 为防止 Compose 项目名漂移导致生产/测试数据卷孤立或重建，全部核心持久卷均在对应 Compose 文件中以 `name:` 显式锁定：
 
-1. `swhi-system_swhi_pgdata_local`（`infra/compose.yml`）：PostgreSQL 16 主数据卷（承载 `swhi_system`、`swhi_production`、`swhi_files`、`swhi_factory` 各隔离库）。
+1. `swhi-system_swhi_pgdata_local`（`infra/compose.yml`）：PostgreSQL 16 主数据卷（承载 `swhi_system`、`swhi_production`、`swhi_files`、`swhi_message`、`swhi_factory` 各隔离库）。
 2. `swhi-system_swhi_files_data_local`（`infra/compose.files.yml`）：`file-api` 托管对象存储（`SWHI-Managed`）与外部挂载根目录 `/data/swhi-files`。
 3. `swhi-system_swhi_preview_socket`（`infra/compose.files.yml`）：`files-preview` 与 `file-api` 间的 Unix Domain Socket IPC 卷（`/run/swhi-preview`）。
 4. `swhi_factory_data`（`infra/compose.factory.yml`）：App Factory 仓外工作区、隔离 `dsh-home`、不可变制品与网关注册表卷（`/data/app-factory`）。
@@ -61,6 +63,7 @@ pnpm deploy:local:core                    # 最小 3 容器栈（postgres + plat
 pnpm deploy:local:full                    # 全量 9 容器栈（含 App Factory）
 pnpm deploy:local:production              # 仅更新 Production 后端 + 前端静态发布
 pnpm deploy:local:files                   # 仅更新 Files 后端/预览沙箱 + 前端静态发布
+pnpm deploy:local:message                 # 仅更新 Message 后端 + 前端静态发布
 pnpm deploy:local:factory                 # 仅更新 App Factory 栈 + 校验 swhi-web 配置
 pnpm deploy:local:factory:down            # 仅停止并移除 App Factory 容器（保留数据卷与其他模块）
 pnpm deploy:local:api                     # 仅更新全部后端 API 容器并执行幂等迁移
@@ -69,9 +72,10 @@ pnpm deploy:local:api                     # 仅更新全部后端 API 容器并�
 pnpm deploy:local:web                     # System Shell 静态发布
 pnpm deploy:local:pm                      # Production Management 静态发布
 pnpm deploy:local:files-web               # Files 静态发布
+pnpm deploy:local:message-web             # Message 静态发布（:3087）
 pnpm deploy:local:factory-web             # App Factory 静态发布
 pnpm deploy:local:diagnostics-web         # 网关与联调诊断静态发布（:3086）
-pnpm deploy:local:frontends               # 一次发布全部 5 个官方前端
+pnpm deploy:local:frontends               # 一次发布全部 6 个官方前端
 
 # 秒级原子回滚（切换 current 软链并立即健康核验，零容器重启）
 pnpm deploy:local:rollback -- <app> [release_id]

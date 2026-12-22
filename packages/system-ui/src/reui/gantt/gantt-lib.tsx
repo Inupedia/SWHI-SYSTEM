@@ -1,7 +1,6 @@
 // Title: Gantt Lib
 // Description: Pure, React-free calendar math: view ranges, zoned day keys, multi-day segmentation, overlap packing, lane packing, and the event index.
 
-import { expandRecurrence } from "./gantt-recurrence"
 import type {
   GanttBaseline,
   GanttBaselineVariance,
@@ -150,8 +149,7 @@ function eventsOverlap(
  * a zero-length occurrence (a milestone). The plain test can never admit an
  * instant sitting exactly on the range start, so milestones compare the
  * start closed; the end stays exclusive - an instant on the range end
- * belongs to the next period. gantt-recurrence inlines this same rule
- * (importing it back here would cycle the modules).
+ * belongs to the next period.
  */
 function occurrenceIntersects(
   occ: { start: Date; end: Date },
@@ -516,10 +514,6 @@ function buildEventIndex<TData>(
   const { timeZone } = opts
   const order = opts.eventOrder ?? defaultEventOrder
 
-  // RECURRENCE-ID override replacement: an event carrying recurringEventId +
-  // originalStart is an edited single occurrence of that series. The parent's
-  // expansion drops the replaced instant; the override renders as its own
-  // occurrence through the normal path below.
   const overrideTimes = new Map<string, Set<number>>()
   for (const event of events) {
     if (!event.recurringEventId || !event.originalStart) continue
@@ -534,33 +528,12 @@ function buildEventIndex<TData>(
     const custom = opts.getOccurrences?.(event, visibleRange, { timeZone })
     if (custom) {
       custom.forEach((occ, i) => {
-        if (replaced?.has(occ.start.getTime())) return
-        if (
-          !occurrenceIntersects(
-            { start: occ.start, end: occ.end },
-            visibleRange
-          )
-        )
-          return
-        occurrences.push({
-          key: `${event.id}::${occ.start.toISOString()}`,
-          eventId: event.id,
-          event,
-          start: occ.start,
-          end: occ.end,
-          allDay: event.allDay ?? false,
-          isRecurring: true,
-          recurrenceIndex: i,
-        })
+        if (replaced?.has(occ.start.getTime()) || !occurrenceIntersects(occ, visibleRange)) return
+        occurrences.push({ key: `${event.id}::${occ.start.toISOString()}`, eventId: event.id, event, start: occ.start, end: occ.end, allDay: event.allDay ?? false, isRecurring: true, recurrenceIndex: i })
       })
-      continue
+    } else if (!replaced?.has(event.start.getTime()) && occurrenceIntersects(event, visibleRange)) {
+      occurrences.push({ key: `${event.id}::${event.start.toISOString()}`, eventId: event.id, event, start: event.start, end: event.end, allDay: event.allDay ?? false, isRecurring: false })
     }
-    const expanded = expandRecurrence(event, visibleRange, { timeZone })
-    occurrences.push(
-      ...(replaced
-        ? expanded.filter((occ) => !replaced.has(occ.start.getTime()))
-        : expanded)
-    )
   }
   occurrences.sort(order)
   return { occurrences }

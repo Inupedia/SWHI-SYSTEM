@@ -1,10 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { CloseButton, Input } from '@swhi/system-ui';
 import { Sparkles } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
+import { useShellPanelDismiss, useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
@@ -19,28 +19,9 @@ export const IntelligencePanel: React.FC = () => {
   const activeContext = useSystemSelector((s) => s.activeContext);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const panelRef = useRef<HTMLDivElement>(null);
+  const closePanel = useCallback(() => core.setOverlay('none'), [core]);
   useShellPanelFocus(open, panelRef);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('[data-overlay-trigger]')) return;
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        core.setOverlay('none');
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') core.setOverlay('none');
-    };
-    const t = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, core]);
+  useShellPanelDismiss(open, panelRef, closePanel);
 
   return (
     <AnimatePresence>
@@ -95,7 +76,7 @@ export const IntelligencePanel: React.FC = () => {
           <div className="mt-3">
             <Input
               type="text"
-              inputSize="sm"
+              size="sm"
               disabled
               value=""
               placeholder="智能对话暂未开放"

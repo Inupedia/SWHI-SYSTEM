@@ -230,7 +230,7 @@ function BusinessScene() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="min-w-[180px] flex-1 space-y-1">
           <span className="text-caption text-muted-foreground">项目名称</span>
-          <Input inputSize="sm" readOnly tabIndex={-1} value="骨干水库汛期巡检" />
+          <Input size="sm" readOnly tabIndex={-1} value="骨干水库汛期巡检" />
         </label>
         <Button type="button" size="sm" tabIndex={-1}>
           <Plus size={14} aria-hidden="true" />

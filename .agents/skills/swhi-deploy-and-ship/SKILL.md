@@ -26,13 +26,16 @@ description: >-
 | 仅 `apps/system/**` | `pnpm deploy:local:web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/production-management/**` | `pnpm deploy:local:pm` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/files/**` | `pnpm deploy:local:files-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
+| 仅 `apps/message/**` | `pnpm deploy:local:message-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/app-factory/**` | `pnpm deploy:local:factory-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
-| 多个官方前端或仅影响前端的 `packages/system-ui` / `system-theme*` / `system-core` / `system-sdk` | `pnpm deploy:local:frontends` | 一次发布全部 4 个静态前端，仍为零容器重启 |
+| 仅 `apps/dev-diagnostics/**` | `pnpm deploy:local:diagnostics-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
+| 多个官方前端或仅影响前端的 `packages/system-ui` / `system-theme*` / `system-core` / `system-sdk` | `pnpm deploy:local:frontends` | 一次发布全部 6 个静态前端，仍为零容器重启 |
 | 仅 `infra/web/**`（Nginx 配置/snippet） | `pnpm deploy:local -- --web-config` | 先 `nginx -t` 校验再热应用，不重建后端 |
 | 仅 `services/production-api/**`（可含 PM 前端） | `pnpm deploy:local:production` | 仅重建 `production-api` + 静态发布 PM |
 | 仅 `services/file-api/**` 或 `services/file-preview/**`（可含 Files 前端） | `pnpm deploy:local:files` | 仅重建 Files 模块；注意 `services/file-preview/**` 改动会触发 `libredwg` 镜像重建，非必要不改该目录 |
+| 仅 `services/message-api/**`（可含 Message 前端） | `pnpm deploy:local:message` | 仅重建 `message-api` + 静态发布 Message |
 | 仅 `services/app-factory/**`（可含 Factory 前端） | `pnpm deploy:local:factory` | 仅更新 App Factory 栈与必要配置同步 |
-| `services/platform-api/**` 或多后端同时变更（不含 App Factory） | `pnpm deploy:local:api`（+ 对应前端静态发布命令） | 仅重建后端 API 容器，跳过 App Factory 重建 |
+| `services/platform-api/**`、`packages/service-kit/**` 或多后端同时变更（不含 App Factory） | `pnpm deploy:local:api`（+ 对应前端静态发布命令） | 仅重建后端 API 容器，跳过 App Factory 重建 |
 | 仅日常 6 容器栈跨前后端同步（不含 App Factory） | `pnpm deploy:local` | Core + PM + Files |
 | **Core + PM + Files + App Factory 均需重建容器** | `pnpm deploy:local:full` | 耗时长，仅跨全栈容器变更时使用 |
 | 前端发布后异常需紧急回退 | `pnpm deploy:local:rollback -- <app>` | 1 秒原子切回上一健康版本 |

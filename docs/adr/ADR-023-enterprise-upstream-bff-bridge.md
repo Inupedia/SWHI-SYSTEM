@@ -1,6 +1,8 @@
 # ADR-023 · 企业上游 Token 受控桥接与 Production Management BFF 代理适配
 
-2026-12-15 采纳，延续 ADR-011 与 ADR-022。
+- **状态**：已采纳
+- **日期**：2026-12-15
+- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](ADR-022-enterprise-login.md)
 
 ## 背景与目标
 

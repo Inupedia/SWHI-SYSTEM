@@ -1,6 +1,8 @@
 # ADR-022 · 企业账号登录
 
-2026-12-14 采纳，补充 ADR-005 与 ADR-011。
+- **状态**：已采纳
+- **日期**：2026-12-14
+- **关联**：[ADR-005](ADR-005-auth-session-and-lock.md)、[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)
 
 ## 范围
 

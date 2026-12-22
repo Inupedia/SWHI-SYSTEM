@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
+  buildRedactedLoggerOption,
+  buildValidationFieldErrors,
   deriveCsrfToken,
   generateOpaqueToken,
+  isTrustedSingleHopProxy,
   requireBusinessSession,
   resolveCsrfSecret,
   sha256Hex,
@@ -204,5 +207,37 @@ describe('@swhi/service-kit', () => {
     expect(revoked).toBeNull();
     expect(revokedReply.getStatus()).toBe(401);
     expect(revokedReply.getClearedCookies()).toEqual(['swhi_test_session']);
+  });
+
+  it('provides shared single-hop private proxy trust, validation field error mapping, and redacted logger defaults', () => {
+    expect(isTrustedSingleHopProxy('127.0.0.1', 0)).toBe(true);
+    expect(isTrustedSingleHopProxy('::ffff:172.20.0.5', 0)).toBe(true);
+    expect(isTrustedSingleHopProxy('172.32.0.5', 0)).toBe(false);
+    expect(isTrustedSingleHopProxy('10.0.0.1', 1)).toBe(false);
+
+    expect(
+      buildValidationFieldErrors(
+        [
+          { instancePath: '/user/name', message: ' Required ' },
+          { instancePath: '', message: '' },
+        ],
+        'body'
+      )
+    ).toEqual({
+      'user.name': ['Required'],
+      body: ['Invalid value'],
+    });
+
+    expect(buildRedactedLoggerOption(false, { defaultEnabled: true })).toBe(false);
+    const loggerCfg = buildRedactedLoggerOption(undefined, {
+      defaultEnabled: true,
+      level: 'info',
+      extraRedactPaths: ['upstreamToken'],
+    });
+    expect(typeof loggerCfg === 'object' && loggerCfg !== null && 'redact' in loggerCfg).toBe(true);
+    if (typeof loggerCfg === 'object' && loggerCfg !== null && 'redact' in loggerCfg) {
+      expect(loggerCfg.redact).toContain('req.headers.cookie');
+      expect(loggerCfg.redact).toContain('upstreamToken');
+    }
   });
 });

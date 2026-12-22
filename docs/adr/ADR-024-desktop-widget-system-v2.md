@@ -1,8 +1,8 @@
 # ADR-024：桌面小组件体系重构（三尺寸规范、二维网格引擎、解耦缓存与 Widget SDK）
 
-- **状态**：已采纳（W01–W07）
+- **状态**：已采纳
 - **日期**：2026-12-18
-- **关联决策**：[ADR-012](ADR-012-widget-registry-and-todo-provider-boundary.md)
+- **取代**：[ADR-009](ADR-009-widgets-notifications-and-ai-boundary.md)（Widget V1 布局部分）、[ADR-012](ADR-012-widget-registry-and-todo-provider-boundary.md)（Widget 拉取部分）
 
 ## 背景
 

@@ -27,6 +27,91 @@ export interface SyncOfficialAppOptions {
   mode: 'sync' | 'doctor';
 }
 
+export interface UpsertFirstPartyAppInput {
+  connectionString: string;
+  manifest: AppManifest;
+  originForAudit: string;
+  auditAction: string;
+  grantQuery: {
+    sql: string;
+    params?: unknown[];
+  };
+}
+
+export interface UpsertFirstPartyAppResult {
+  appId: string;
+  revision: number;
+  granted: number;
+}
+
+export async function upsertFirstPartyAppWithGrants(
+  input: UpsertFirstPartyAppInput
+): Promise<UpsertFirstPartyAppResult> {
+  const client = new Client({ connectionString: input.connectionString });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    const existing = await client.query<{ manifest: unknown; revision: number }>(
+      'SELECT manifest, revision FROM apps WHERE id = $1 FOR UPDATE',
+      [input.manifest.id]
+    );
+    let revision: number;
+    const current = existing.rows[0];
+    if (!current) {
+      const inserted = await client.query<{ revision: number }>(
+        `INSERT INTO apps (id, manifest, enabled, revision) VALUES ($1, $2::jsonb, true, 1)
+         RETURNING revision`,
+        [input.manifest.id, JSON.stringify(input.manifest)]
+      );
+      revision = inserted.rows[0]!.revision;
+    } else if (JSON.stringify(current.manifest) !== JSON.stringify(input.manifest)) {
+      const updated = await client.query<{ revision: number }>(
+        `UPDATE apps SET manifest = $2::jsonb, enabled = true,
+           revision = revision + 1, updated_at = now()
+         WHERE id = $1 RETURNING revision`,
+        [input.manifest.id, JSON.stringify(input.manifest)]
+      );
+      revision = updated.rows[0]!.revision;
+    } else {
+      revision = current.revision;
+      await client.query('UPDATE apps SET enabled = true, updated_at = now() WHERE id = $1', [
+        input.manifest.id,
+      ]);
+    }
+
+    const users = await client.query<{ id: string; login: string }>(
+      input.grantQuery.sql,
+      input.grantQuery.params
+    );
+    for (const user of users.rows) {
+      await client.query(
+        `INSERT INTO app_grants (user_id, app_id, allowed_capabilities)
+         VALUES ($1, $2, $3::text[])
+         ON CONFLICT (user_id, app_id)
+         DO UPDATE SET allowed_capabilities = EXCLUDED.allowed_capabilities, updated_at = now()`,
+        [user.id, input.manifest.id, input.manifest.capabilities]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO audit_events (actor_id, action, target_type, target_id, outcome, request_id, metadata)
+       VALUES (NULL, $1, 'app', $2, 'success', 'cli', $3::jsonb)`,
+      [
+        input.auditAction,
+        input.manifest.id,
+        JSON.stringify({ revision, grants: users.rowCount, origin: input.originForAudit }),
+      ]
+    );
+    await client.query('COMMIT');
+    return { appId: input.manifest.id, revision, granted: users.rowCount ?? 0 };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
 function loadCatalogEntry(appId: string): CatalogEntry {
   const catalogPath = path.join(REPO_ROOT, 'infra/apps.catalog.json');
   const raw = JSON.parse(fs.readFileSync(catalogPath, 'utf8')) as { apps: CatalogEntry[] };

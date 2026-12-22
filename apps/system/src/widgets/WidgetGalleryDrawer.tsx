@@ -479,7 +479,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                 aria-hidden="true"
               />
               <Input
-                inputSize="sm"
+                size="sm"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

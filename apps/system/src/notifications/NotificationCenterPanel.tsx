@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
   AnimatedDisclosure,
@@ -17,7 +17,7 @@ import {
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
+import { useShellPanelDismiss, useShellPanelFocus } from '../desktop/useShellPanelFocus';
 
 export const NotificationCenterPanel: React.FC = () => {
   const core = useSystemCore();
@@ -39,7 +39,9 @@ export const NotificationCenterPanel: React.FC = () => {
   const [composeError, setComposeError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const panelRef = useRef<HTMLDivElement>(null);
+  const closePanel = useCallback(() => core.setOverlay('none'), [core]);
   useShellPanelFocus(open, panelRef);
+  useShellPanelDismiss(open, panelRef, closePanel, { ignoreModalDialogs: true });
 
   useEffect(() => {
     if (!open) {
@@ -50,27 +52,10 @@ export const NotificationCenterPanel: React.FC = () => {
     setNow(new Date());
     const tick = window.setInterval(() => setNow(new Date()), 15_000);
     void workspace.refreshNotifications();
-    const onDown = (e: MouseEvent) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('[data-overlay-trigger], [role="alertdialog"], [role="dialog"]')) return;
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        core.setOverlay('none');
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="alertdialog"], [role="dialog"]')) {
-        core.setOverlay('none');
-      }
-    };
-    const t = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0);
-    window.addEventListener('keydown', onKey);
     return () => {
       window.clearInterval(tick);
-      window.clearTimeout(t);
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
     };
-  }, [open, core, workspace]);
+  }, [open, workspace]);
 
   const clock = now.toLocaleTimeString('zh-CN', {
     timeZone: timezone,
@@ -222,7 +207,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 </label>
                 <Input
                   id="notification-reminder-title"
-                  inputSize="xs"
+                  size="xs"
                   aria-label="提醒标题"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -239,7 +224,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 </label>
                 <Input
                   id="notification-reminder-body"
-                  inputSize="xs"
+                  size="xs"
                   aria-label="提醒内容"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}

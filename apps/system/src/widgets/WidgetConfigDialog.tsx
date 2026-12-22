@@ -175,7 +175,7 @@ export const WidgetConfigDialog: React.FC<WidgetConfigDialogProps> = ({
                 </Label>
                 <Input
                   id={inputId}
-                  inputSize="sm"
+                  size="sm"
                   type={field.type === 'number' ? 'number' : 'text'}
                   value={value === undefined ? '' : String(value)}
                   placeholder={field.placeholder}

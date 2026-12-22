@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   SHELL_ANCHOR_IDS,
@@ -30,7 +30,7 @@ import {
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
+import { useShellPanelDismiss, useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import {
   isReduceTransparencyActive,
   toggleReduceTransparencyPreferences,
@@ -70,26 +70,8 @@ export const ControlCenterPanel: React.FC = () => {
     return () => window.removeEventListener('resize', place);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('[data-overlay-trigger]')) return;
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        core.setOverlay('none');
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') core.setOverlay('none');
-    };
-    const t = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, core]);
+  const closePanel = useCallback(() => core.setOverlay('none'), [core]);
+  useShellPanelDismiss(open, panelRef, closePanel);
 
   return (
     <AnimatePresence>

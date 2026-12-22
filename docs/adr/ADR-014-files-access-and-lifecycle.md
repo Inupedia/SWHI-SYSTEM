@@ -1,8 +1,8 @@
 # ADR-014 · Files 访问权限与生命周期
 
-- 状态：Accepted
-- 日期：2026-12-08
-- 关联：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)
+- **状态**：已采纳
+- **日期**：2026-12-08
+- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)
 
 ## 访问权限
 

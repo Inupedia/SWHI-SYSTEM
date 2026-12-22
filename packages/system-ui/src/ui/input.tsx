@@ -22,28 +22,23 @@ const rawInputVariants = cva(
 
 export interface InputVariantOptions {
   size?: ControlSize | null
-  /** @deprecated Use `size` instead. */
-  inputSize?: ControlSize | null
   className?: string
 }
 
 function inputVariants(options?: InputVariantOptions) {
-  const resolved = options?.size ?? options?.inputSize ?? undefined
-  return rawInputVariants({ size: resolved, className: options?.className })
+  return rawInputVariants({ size: options?.size ?? undefined, className: options?.className })
 }
 
 export interface InputProps extends Omit<React.ComponentProps<"input">, "size"> {
   /** Explicit control height; inherits `ControlSizeContext` when omitted. */
   size?: ControlSize
-  /** @deprecated Use `size` instead. */
-  inputSize?: ControlSize
   /** Native HTML `size` attribute (character width). */
   htmlSize?: number
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, size, inputSize, htmlSize, ...props }, ref) => {
-    const resolvedSize = useControlSize(size ?? inputSize)
+  ({ className, type, size, htmlSize, ...props }, ref) => {
+    const resolvedSize = useControlSize(size)
     return (
       <input
         type={type}

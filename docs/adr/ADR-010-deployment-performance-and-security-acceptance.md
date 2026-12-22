@@ -1,10 +1,10 @@
 # ADR-010：部署架构、性能基线、备份恢复与安全验收策略
 
-> **Superseded / Evolved 注记**：本 ADR 记录 Phase 1 单体部署与 S7 验收基线（原位保留以维持 ADR 连续编号）。现役部署已演进为统一 `swhi-web` 多端口静态网关 + 5 份模块化 `infra/compose*.yml` + 4 个锁定持久卷 + 不可变标签与原子静态回滚（详见 [`docs/ops/deployment-and-recovery.md`](../ops/deployment-and-recovery.md) 与 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)）。
+> **Superseded / Evolved 注记**：本 ADR 记录初始单体部署与性能/备份验收基线（原位保留以维持 ADR 连续编号）。现役部署已演进为统一 `swhi-web` 多端口静态网关 + 6 份模块化 `infra/compose*.yml` + 4 个锁定持久卷 + 不可变标签与原子静态回滚（详见 [`docs/ops/deployment-and-recovery.md`](../ops/deployment-and-recovery.md) 与 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)）。
 
-- **状态**：已采纳（部署拓扑已演进，详见 `docs/ops/deployment-and-recovery.md`）
+- **状态**：部分被 [`docs/ops/deployment-and-recovery.md`](../ops/deployment-and-recovery.md) 取代
 - **日期**：2026-12-07
-- **相关规范**：[`docs/ops/deployment-and-recovery.md`](../ops/deployment-and-recovery.md)
+- **关联**：[`docs/ops/deployment-and-recovery.md`](../ops/deployment-and-recovery.md)
 
 ## 背景
 

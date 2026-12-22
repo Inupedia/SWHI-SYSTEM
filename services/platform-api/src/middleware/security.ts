@@ -1,3 +1,4 @@
+import { sendApiError as sendApiErrorShared } from '@swhi/service-kit';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { PlatformApiConfig } from '../config/env.js';
 
@@ -9,14 +10,14 @@ export function sendApiError(
   requestId: string,
   fieldErrors?: Record<string, string[]>
 ): FastifyReply {
-  return reply.code(statusCode).send({
-    error: {
-      code,
-      message,
-      requestId,
-      ...(fieldErrors ? { fieldErrors } : {}),
-    },
-  });
+  return sendApiErrorShared(
+    reply,
+    statusCode,
+    code,
+    message,
+    requestId,
+    fieldErrors ? { fieldErrors } : undefined
+  );
 }
 
 export function buildCspHeader(config: PlatformApiConfig): string {

@@ -16,6 +16,7 @@ import {
   classifyTraceOutcome,
   redactJsonPreview,
   type EnterpriseProxyTraceBuffer,
+  type ProxyTraceOutcome,
 } from './trace-buffer.js';
 import type { UpstreamTokenCache } from './token-cache.js';
 
@@ -179,99 +180,104 @@ export async function executeDiagnosticProbe(params: {
   const { input, enterprise, platformClient, tokenCache, traceBuffer } = params;
   const requestId = randomUUID();
   const startedAt = Date.now();
+  const appIdConfigured = Boolean(enterprise?.appId);
+  const clientIdConfigured = Boolean(enterprise?.clientId);
 
-  const validation = validateSafeDiagnosticProbe(input.method, input.extPath, enterprise);
-  if (!validation.ok || !validation.targetUrl || !validation.domain || !validation.upstreamPath) {
-    const statusCode = validation.statusCode ?? 403;
-    const errorCode = validation.code ?? 'PROBE_ROUTE_NOT_ALLOWED';
-    const message = validation.message ?? 'Probe route not allowed';
+  const finishProbe = (outcomeParams: {
+    ok: boolean;
+    domain: EnterpriseDomain | 'unknown';
+    upstreamPath: string | null;
+    forwardedHeaderNames?: string[];
+    requestBodyBytes?: number;
+    upstreamStatus: number | null;
+    upstreamCode: number | null;
+    statusCode: number;
+    errorCode: string | null;
+    upstreamMessage: string | null;
+    outcome?: ProxyTraceOutcome;
+    responsePreview: DiagnosticProbeResult['responsePreview'];
+  }): DiagnosticProbeResult => {
     const durationMs = Date.now() - startedAt;
+    const forwardedHeaders = outcomeParams.forwardedHeaderNames ?? [];
+    const outcome =
+      outcomeParams.outcome ??
+      (outcomeParams.ok
+        ? 'success'
+        : classifyTraceOutcome(outcomeParams.statusCode, outcomeParams.errorCode ?? 'ERROR'));
     traceBuffer.record({
       requestId,
       actorUserId: input.actorUserId,
       actorLogin: input.actorLogin,
-      domain: 'unknown',
+      domain: outcomeParams.domain,
       method: input.method,
       extPath: input.extPath,
-      upstreamPath: null,
-      forwardedHeaderNames: [],
-      appIdConfigured: Boolean(enterprise?.appId),
-      clientIdConfigured: Boolean(enterprise?.clientId),
-      requestBodyBytes: 0,
-      upstreamStatus: null,
-      upstreamCode: null,
-      statusCode,
-      errorCode,
-      upstreamMessage: message,
+      upstreamPath: outcomeParams.upstreamPath,
+      forwardedHeaderNames: forwardedHeaders,
+      appIdConfigured,
+      clientIdConfigured,
+      requestBodyBytes: outcomeParams.requestBodyBytes ?? 0,
+      upstreamStatus: outcomeParams.upstreamStatus,
+      upstreamCode: outcomeParams.upstreamCode,
+      statusCode: outcomeParams.statusCode,
+      errorCode: outcomeParams.errorCode,
+      upstreamMessage: outcomeParams.upstreamMessage,
       durationMs,
-      outcome: classifyTraceOutcome(statusCode, errorCode),
+      outcome,
       source: 'probe',
     });
     return {
       requestId,
-      ok: false,
-      domain: 'unknown',
+      ok: outcomeParams.ok,
+      domain: outcomeParams.domain,
       method: input.method,
       extPath: input.extPath,
+      upstreamPath: outcomeParams.upstreamPath,
+      forwardedHeaderNames: forwardedHeaders,
+      appIdConfigured,
+      clientIdConfigured,
+      upstreamStatus: outcomeParams.upstreamStatus,
+      upstreamCode: outcomeParams.upstreamCode,
+      statusCode: outcomeParams.statusCode,
+      errorCode: outcomeParams.errorCode,
+      upstreamMessage: outcomeParams.upstreamMessage,
+      durationMs,
+      responsePreview: outcomeParams.responsePreview,
+    };
+  };
+
+  const validation = validateSafeDiagnosticProbe(input.method, input.extPath, enterprise);
+  if (!validation.ok || !validation.targetUrl || !validation.domain || !validation.upstreamPath) {
+    return finishProbe({
+      ok: false,
+      domain: 'unknown',
       upstreamPath: null,
-      forwardedHeaderNames: [],
-      appIdConfigured: Boolean(enterprise?.appId),
-      clientIdConfigured: Boolean(enterprise?.clientId),
       upstreamStatus: null,
       upstreamCode: null,
-      statusCode,
-      errorCode,
-      upstreamMessage: message,
-      durationMs,
+      statusCode: validation.statusCode ?? 403,
+      errorCode: validation.code ?? 'PROBE_ROUTE_NOT_ALLOWED',
+      upstreamMessage: validation.message ?? 'Probe route not allowed',
       responsePreview: null,
-    };
+    });
   }
 
   const ent = enterprise!;
+  const domain = validation.domain;
+  const upstreamPath = validation.upstreamPath;
   let accessToken = tokenCache.get(input.platformBusinessSessionId)?.accessToken ?? null;
   if (!accessToken) {
     if (!platformClient.getBusinessSessionUpstreamToken) {
-      const durationMs = Date.now() - startedAt;
-      const message = 'Enterprise upstream token bridge client is not configured';
-      traceBuffer.record({
-        requestId,
-        actorUserId: input.actorUserId,
-        actorLogin: input.actorLogin,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames: [],
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
-        requestBodyBytes: 0,
-        upstreamStatus: null,
-        upstreamCode: null,
-        statusCode: 503,
-        errorCode: 'UPSTREAM_TOKEN_BRIDGE_UNAVAILABLE',
-        upstreamMessage: message,
-        durationMs,
-        outcome: 'upstream_error',
-        source: 'probe',
-      });
-      return {
-        requestId,
+      return finishProbe({
         ok: false,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames: [],
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
+        domain,
+        upstreamPath,
         upstreamStatus: null,
         upstreamCode: null,
         statusCode: 503,
         errorCode: 'UPSTREAM_TOKEN_BRIDGE_UNAVAILABLE',
-        upstreamMessage: message,
-        durationMs,
+        upstreamMessage: 'Enterprise upstream token bridge client is not configured',
+        outcome: 'upstream_error',
         responsePreview: null,
-      };
+      });
     }
 
     const tokenResult = await platformClient.getBusinessSessionUpstreamToken(
@@ -279,46 +285,17 @@ export async function executeDiagnosticProbe(params: {
     );
     if (!tokenResult.ok) {
       tokenCache.deleteBySession(input.platformBusinessSessionId);
-      const durationMs = Date.now() - startedAt;
-      traceBuffer.record({
-        requestId,
-        actorUserId: input.actorUserId,
-        actorLogin: input.actorLogin,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames: [],
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
-        requestBodyBytes: 0,
-        upstreamStatus: null,
-        upstreamCode: null,
-        statusCode: tokenResult.statusCode,
-        errorCode: tokenResult.code,
-        upstreamMessage: tokenResult.message,
-        durationMs,
-        outcome: classifyTraceOutcome(tokenResult.statusCode, tokenResult.code),
-        source: 'probe',
-      });
-      return {
-        requestId,
+      return finishProbe({
         ok: false,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames: [],
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
+        domain,
+        upstreamPath,
         upstreamStatus: null,
         upstreamCode: null,
         statusCode: tokenResult.statusCode,
         errorCode: tokenResult.code,
         upstreamMessage: tokenResult.message,
-        durationMs,
         responsePreview: null,
-      };
+      });
     }
 
     tokenCache.set(input.platformBusinessSessionId, {
@@ -362,97 +339,41 @@ export async function executeDiagnosticProbe(params: {
   } catch (err) {
     clearTimeout(timer);
     const isTimeout = controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
-    const statusCode = isTimeout ? 504 : 502;
-    const errorCode = isTimeout ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNREACHABLE';
-    const message = isTimeout
-      ? 'Enterprise upstream probe timed out'
-      : 'Unable to reach enterprise upstream service';
-    const durationMs = Date.now() - startedAt;
-    traceBuffer.record({
-      requestId,
-      actorUserId: input.actorUserId,
-      actorLogin: input.actorLogin,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
+    return finishProbe({
+      ok: false,
+      domain,
+      upstreamPath,
       forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
       requestBodyBytes,
       upstreamStatus: null,
       upstreamCode: null,
-      statusCode,
-      errorCode,
-      upstreamMessage: message,
-      durationMs,
+      statusCode: isTimeout ? 504 : 502,
+      errorCode: isTimeout ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNREACHABLE',
+      upstreamMessage: isTimeout
+        ? 'Enterprise upstream probe timed out'
+        : 'Unable to reach enterprise upstream service',
       outcome: isTimeout ? 'timeout' : 'upstream_error',
-      source: 'probe',
-    });
-    return {
-      requestId,
-      ok: false,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
-      forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
-      upstreamStatus: null,
-      upstreamCode: null,
-      statusCode,
-      errorCode,
-      upstreamMessage: message,
-      durationMs,
       responsePreview: null,
-    };
+    });
   }
 
   if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
     clearTimeout(timer);
     await upstreamRes.body?.cancel().catch(() => {});
-    const durationMs = Date.now() - startedAt;
-    const message = 'Upstream redirect responses are not permitted';
-    traceBuffer.record({
-      requestId,
-      actorUserId: input.actorUserId,
-      actorLogin: input.actorLogin,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
+    return finishProbe({
+      ok: false,
+      domain,
+      upstreamPath,
       forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
       requestBodyBytes,
       upstreamStatus: upstreamRes.status,
       upstreamCode: upstreamRes.status,
       statusCode: 502,
       errorCode: 'UPSTREAM_REDIRECT_BLOCKED',
-      upstreamMessage: message,
-      durationMs,
+      upstreamMessage: 'Upstream redirect responses are not permitted',
       outcome: 'upstream_error',
-      source: 'probe',
-    });
-    return {
-      requestId,
-      ok: false,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
-      forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
-      upstreamStatus: upstreamRes.status,
-      upstreamCode: upstreamRes.status,
-      statusCode: 502,
-      errorCode: 'UPSTREAM_REDIRECT_BLOCKED',
-      upstreamMessage: message,
-      durationMs,
       responsePreview: null,
-    };
+    });
   }
 
   const contentType = upstreamRes.headers.get('content-type');
@@ -463,8 +384,6 @@ export async function executeDiagnosticProbe(params: {
     clearTimeout(timer);
   }
 
-  const durationMs = Date.now() - startedAt;
-
   if (isJsonContentType(contentType)) {
     let parsed: unknown = null;
     try {
@@ -474,45 +393,19 @@ export async function executeDiagnosticProbe(params: {
         ? { statusCode: 502, code: 'UPSTREAM_INVALID_JSON', message: 'Enterprise upstream returned malformed JSON', upstreamCode: undefined, evictToken: false }
         : mapUpstreamHttpStatusError(upstreamRes.status);
       if (mapped.evictToken) tokenCache.deleteBySession(input.platformBusinessSessionId);
-      traceBuffer.record({
-        requestId,
-        actorUserId: input.actorUserId,
-        actorLogin: input.actorLogin,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
+      return finishProbe({
+        ok: false,
+        domain,
+        upstreamPath,
         forwardedHeaderNames,
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
         requestBodyBytes,
         upstreamStatus: upstreamRes.status,
         upstreamCode: mapped.upstreamCode ?? null,
         statusCode: mapped.statusCode,
         errorCode: mapped.code,
         upstreamMessage: mapped.message,
-        durationMs,
-        outcome: classifyTraceOutcome(mapped.statusCode, mapped.code),
-        source: 'probe',
-      });
-      return {
-        requestId,
-        ok: false,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames,
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
-        upstreamStatus: upstreamRes.status,
-        upstreamCode: mapped.upstreamCode ?? null,
-        statusCode: mapped.statusCode,
-        errorCode: mapped.code,
-        upstreamMessage: mapped.message,
-        durationMs,
         responsePreview: null,
-      };
+      });
     }
 
     const ruoyiObj =
@@ -525,45 +418,19 @@ export async function executeDiagnosticProbe(params: {
       if (mapped.evictToken || upstreamRes.status === 401) {
         tokenCache.deleteBySession(input.platformBusinessSessionId);
       }
-      traceBuffer.record({
-        requestId,
-        actorUserId: input.actorUserId,
-        actorLogin: input.actorLogin,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
+      return finishProbe({
+        ok: false,
+        domain,
+        upstreamPath,
         forwardedHeaderNames,
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
         requestBodyBytes,
         upstreamStatus: upstreamRes.status,
         upstreamCode: mapped.upstreamCode ?? null,
         statusCode: mapped.statusCode,
         errorCode: mapped.code,
         upstreamMessage: mapped.message,
-        durationMs,
-        outcome: classifyTraceOutcome(mapped.statusCode, mapped.code),
-        source: 'probe',
-      });
-      return {
-        requestId,
-        ok: false,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames,
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
-        upstreamStatus: upstreamRes.status,
-        upstreamCode: mapped.upstreamCode ?? null,
-        statusCode: mapped.statusCode,
-        errorCode: mapped.code,
-        upstreamMessage: mapped.message,
-        durationMs,
         responsePreview: redactJsonPreview(parsed),
-      };
+      });
     }
 
     if (!upstreamRes.ok) {
@@ -572,172 +439,70 @@ export async function executeDiagnosticProbe(params: {
         ruoyiObj?.msg ?? ruoyiObj?.message
       );
       if (mapped.evictToken) tokenCache.deleteBySession(input.platformBusinessSessionId);
-      traceBuffer.record({
-        requestId,
-        actorUserId: input.actorUserId,
-        actorLogin: input.actorLogin,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
+      return finishProbe({
+        ok: false,
+        domain,
+        upstreamPath,
         forwardedHeaderNames,
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
         requestBodyBytes,
         upstreamStatus: upstreamRes.status,
         upstreamCode: mapped.upstreamCode ?? null,
         statusCode: mapped.statusCode,
         errorCode: mapped.code,
         upstreamMessage: mapped.message,
-        durationMs,
-        outcome: classifyTraceOutcome(mapped.statusCode, mapped.code),
-        source: 'probe',
-      });
-      return {
-        requestId,
-        ok: false,
-        domain: validation.domain,
-        method: input.method,
-        extPath: input.extPath,
-        upstreamPath: validation.upstreamPath,
-        forwardedHeaderNames,
-        appIdConfigured: Boolean(ent.appId),
-        clientIdConfigured: Boolean(ent.clientId),
-        upstreamStatus: upstreamRes.status,
-        upstreamCode: mapped.upstreamCode ?? null,
-        statusCode: mapped.statusCode,
-        errorCode: mapped.code,
-        upstreamMessage: mapped.message,
-        durationMs,
         responsePreview: redactJsonPreview(parsed),
-      };
+      });
     }
 
-    traceBuffer.record({
-      requestId,
-      actorUserId: input.actorUserId,
-      actorLogin: input.actorLogin,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
+    return finishProbe({
+      ok: true,
+      domain,
+      upstreamPath,
       forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
       requestBodyBytes,
       upstreamStatus: upstreamRes.status,
       upstreamCode: typeof ruoyiObj?.code === 'number' ? ruoyiObj.code : 200,
       statusCode: upstreamRes.status,
       errorCode: null,
       upstreamMessage: null,
-      durationMs,
       outcome: 'success',
-      source: 'probe',
-    });
-    return {
-      requestId,
-      ok: true,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
-      forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
-      upstreamStatus: upstreamRes.status,
-      upstreamCode: typeof ruoyiObj?.code === 'number' ? ruoyiObj.code : 200,
-      statusCode: upstreamRes.status,
-      errorCode: null,
-      upstreamMessage: null,
-      durationMs,
       responsePreview: redactJsonPreview(parsed),
-    };
+    });
   }
 
   // Non-JSON response
   if (!upstreamRes.ok) {
     const mapped = mapUpstreamHttpStatusError(upstreamRes.status);
     if (mapped.evictToken) tokenCache.deleteBySession(input.platformBusinessSessionId);
-    traceBuffer.record({
-      requestId,
-      actorUserId: input.actorUserId,
-      actorLogin: input.actorLogin,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
+    return finishProbe({
+      ok: false,
+      domain,
+      upstreamPath,
       forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
       requestBodyBytes,
       upstreamStatus: upstreamRes.status,
       upstreamCode: mapped.upstreamCode ?? null,
       statusCode: mapped.statusCode,
       errorCode: mapped.code,
       upstreamMessage: mapped.message,
-      durationMs,
-      outcome: classifyTraceOutcome(mapped.statusCode, mapped.code),
-      source: 'probe',
-    });
-    return {
-      requestId,
-      ok: false,
-      domain: validation.domain,
-      method: input.method,
-      extPath: input.extPath,
-      upstreamPath: validation.upstreamPath,
-      forwardedHeaderNames,
-      appIdConfigured: Boolean(ent.appId),
-      clientIdConfigured: Boolean(ent.clientId),
-      upstreamStatus: upstreamRes.status,
-      upstreamCode: mapped.upstreamCode ?? null,
-      statusCode: mapped.statusCode,
-      errorCode: mapped.code,
-      upstreamMessage: mapped.message,
-      durationMs,
       responsePreview: null,
-    };
+    });
   }
 
-  traceBuffer.record({
-    requestId,
-    actorUserId: input.actorUserId,
-    actorLogin: input.actorLogin,
-    domain: validation.domain,
-    method: input.method,
-    extPath: input.extPath,
-    upstreamPath: validation.upstreamPath,
+  return finishProbe({
+    ok: true,
+    domain,
+    upstreamPath,
     forwardedHeaderNames,
-    appIdConfigured: Boolean(ent.appId),
-    clientIdConfigured: Boolean(ent.clientId),
     requestBodyBytes,
     upstreamStatus: upstreamRes.status,
     upstreamCode: null,
     statusCode: upstreamRes.status,
     errorCode: null,
     upstreamMessage: null,
-    durationMs,
     outcome: 'success',
-    source: 'probe',
-  });
-  return {
-    requestId,
-    ok: true,
-    domain: validation.domain,
-    method: input.method,
-    extPath: input.extPath,
-    upstreamPath: validation.upstreamPath,
-    forwardedHeaderNames,
-    appIdConfigured: Boolean(ent.appId),
-    clientIdConfigured: Boolean(ent.clientId),
-    upstreamStatus: upstreamRes.status,
-    upstreamCode: null,
-    statusCode: upstreamRes.status,
-    errorCode: null,
-    upstreamMessage: null,
-    durationMs,
     responsePreview: `Non-JSON response (${contentType ?? 'unknown'}, ${rawText.length} chars)`,
-  };
+  });
 }
 
 export interface PublicDocsProbeResult {

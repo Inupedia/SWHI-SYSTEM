@@ -2,7 +2,7 @@
 
 Vendored from the ReUI registry (`radix-nova` style) for the project planning editor:
 
-- `gantt/`: Gantt + its headless engine, DnD, recurrence and navigation modules.
+- `gantt/`: Gantt + its headless engine, DnD and navigation modules.
 - `timeline.tsx`: Radix Timeline for published project milestones with actual completion status.
 - `tree.tsx`: Tree primitives built on Headless Tree.
 - `icon-placeholder.tsx`: local Lucide-only replacement for ReUI's docs icon switcher.

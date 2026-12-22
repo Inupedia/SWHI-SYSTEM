@@ -2,7 +2,7 @@
 
 ## 1. DSH 候选版本与可用接口
 
-首轮集成候选为 npm 的 `@deepseek-ai/dsh@0.2.2-rc.5` 和精确同版本的 `@deepseek-ai/dsh-sdk-client@0.2.2-rc.5`，均 MIT，在 npm 于 2026-11-18 UTC 发布。已下载公开 tarball 并对照 registry integrity，检查了客户端和协议包的声明及 README。此候选是 AF-S1 的试验输入。真实运行、兼容与资源限制通过后才进入生产锁。npm 的 SDK `latest` 当时指向 `0.0.1-rc.1`，运行包的 `latest` 指向 `0.2.2-rc.5`。两者都不能按 tag 独立安装。[SDK registry 元数据](https://registry.npmjs.org/@deepseek-ai%2fdsh-sdk-client/0.2.2-rc.5) · [DSH registry 元数据](https://registry.npmjs.org/@deepseek-ai%2fdsh/0.2.2-rc.5)
+现役锁定版本为 npm 的 `@deepseek-ai/dsh@0.2.2-rc.5` 和精确同版本的 `@deepseek-ai/dsh-sdk-client@0.2.2-rc.5`，均 MIT，在 npm 于 2026-11-18 UTC 发布，已核对 registry integrity、客户端与协议包声明。npm 的 SDK `latest` 当时指向 `0.0.1-rc.1`，运行包的 `latest` 指向 `0.2.2-rc.5`；两者都不能按 tag 独立安装，必须按精确版本与锁文件固定。[SDK registry 元数据](https://registry.npmjs.org/@deepseek-ai%2fdsh-sdk-client/0.2.2-rc.5) · [DSH registry 元数据](https://registry.npmjs.org/@deepseek-ai%2fdsh/0.2.2-rc.5)
 
 | Factory 适配点 | 候选包已核对的能力与接法 |
 | --- | --- |
@@ -42,4 +42,4 @@
 2. `engineering/upstream/integration-map.md` 列出当前被实际应用的方法及对应 SWHI 源码位置。当前没有 `engineering/upstream/{bmad,superpowers,gstack}/` 导入目录，也没有复制上游 Skill。若未来要 vendoring，先登记每个源文件 SHA-256、许可证和适配差异，再更新仓根 `THIRD_PARTY_NOTICES.md`。规则沿用 [ADR-001](../adr/ADR-001-upstream-selection-and-sync.md)。
 3. 上游版本锁由 `services/app-factory/engineering/upstream.lock.json` 与 `services/app-factory/engineering/upstream/integration-map.md` 人工审查登记维护；若未来需要自动化同步，须经完整 SHA 校验与人工评审后再合入。不得执行上游安装器、自动下载到生产 DSH home、自动采用分支 HEAD 或携带无明确许可素材。
 4. 更新单个上游先在独立环境验证打包、加载、工具 allowlist 和具体 workflow/Skill 调用，并检查 license diff。升级 DSH 时锁定同版 SDK/Runtime，实测服务启动、stdio、真实模型、Session 恢复、后代、整体限额、取消、视觉模型和隔离。备份原 Session home 和制品元数据，恢复历史兼容需要用已脱敏的实际格式验证。
-5. 执行真实计算器生成与 [A/B 对照](acceptance.md#6-preset-对照实验) 的既定口径，记录成功率、质量、成本、耗时、资源峰值。升级通过后才替换生产锁。运行失败保留既有镜像、锁、Profile、存储快照，将接单和新版本部署退回上一个合格环境。已有合格 App 按稳定制品与目录机制继续提供服务。
+5. 执行真实应用生成与 [Preset 对照评估](acceptance.md#5-preset-对照评估口径) 的既定口径，记录成功率、质量、成本、耗时、资源峰值。升级通过后才替换生产锁。运行失败保留既有镜像、锁、Profile、存储快照，将接单和新版本部署退回上一个合格环境。已有合格 App 按稳定制品与目录机制继续提供服务。

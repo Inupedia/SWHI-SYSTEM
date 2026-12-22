@@ -46,3 +46,43 @@ export function useShellPanelFocus(open: boolean, panelRef: RefObject<HTMLElemen
     };
   }, [open, panelRef]);
 }
+
+/**
+ * Dismisses a non-modal shell panel on outside click or Escape while ignoring
+ * menubar triggers (and optionally active modal dialogs opened from the panel).
+ */
+export function useShellPanelDismiss(
+  open: boolean,
+  panelRef: RefObject<HTMLElement | null>,
+  onDismiss: () => void,
+  options?: { ignoreModalDialogs?: boolean }
+) {
+  const ignoreModalDialogs = options?.ignoreModalDialogs ?? false;
+  useEffect(() => {
+    if (!open) return;
+    const ignoreSelector = ignoreModalDialogs
+      ? '[data-overlay-trigger], [role="alertdialog"], [role="dialog"]'
+      : '[data-overlay-trigger]';
+    const onDown = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(ignoreSelector)) return;
+      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+        onDismiss();
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (ignoreModalDialogs && document.querySelector('[role="alertdialog"], [role="dialog"]')) {
+        return;
+      }
+      onDismiss();
+    };
+    const t = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, panelRef, onDismiss, ignoreModalDialogs]);
+}

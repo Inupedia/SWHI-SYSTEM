@@ -8,11 +8,16 @@ export {
   type ResolveCsrfSecretOptions,
 } from './crypto.js';
 export {
+  buildRedactedLoggerOption,
+  buildValidationFieldErrors,
+  DEFAULT_SENSITIVE_REDACT_PATHS,
   isSafeHttpMethod,
+  isTrustedSingleHopProxy,
   SAFE_HTTP_METHODS,
   sendApiError,
   verifyCsrfHeader,
   verifyTrustedOrigin,
+  type BuildRedactedLoggerOptions,
   type SendApiErrorOptions,
   type VerifyCsrfOptions,
   type VerifyOriginOptions,

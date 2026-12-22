@@ -1,6 +1,6 @@
 # ADR-011：跨应用可信身份认证与 Production Management 业务接入契约
 
-- **状态**：已采纳（Phase 1.1，已补充第二轮评审的服务身份与会话核验）
+- **状态**：已采纳
 - **日期**：2026-12-07
 - **关联问题**：P0-02（统一登录跨应用信任传递）、P0-03（应用信任模式与沙箱一致性）
 
@@ -18,7 +18,7 @@
 
 在 `AppManifest.trustMode` 中强制显式声明信任模式，并通过 Zod `.superRefine`、Platform API 与 `EmbeddedAppHost` 三层一致拦截冲突配置：
 
-| `trustMode` | 沙箱策略 | SDK 能力 | Phase 1.1 支持状态 |
+| `trustMode` | 沙箱策略 | SDK 能力 | 支持状态 |
 |---|---|---|---|
 | `trusted_internal` | 独立 Origin iframe + 审核后 `allow-same-origin`（与 Host 仍受浏览器同源策略隔离） | 受控授权能力交集 | **支持（默认）** |
 | `external_link` | 独立新标签页（`noopener,noreferrer`），不进入 iframe 宿主 | 无（强制 `[]`） | **支持** |

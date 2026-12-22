@@ -13,13 +13,14 @@ flowchart TB
     System["SWHI System Host (apps/system)"] -. "MessageChannel / MessagePort (@swhi/system-sdk)" .-> PM["apps/production-management (独立 Origin)"]
     PM --> SDK["@swhi/system-sdk"]
     PM --> UI["@swhi/system-ui & @swhi/system-theme-adapters"]
+    PM --> Domain["@swhi/production-domain"]
     PM --> ApiClient["@swhi/api-client (/legacy)"]
     PM --> Bridge["src/integration/SystemSdkBridge.tsx"]
     PM --> BFF["services/production-api (/api/v1 & /api/v1/ext/*)"]
 ```
 
 ### 强制边界规则
-1. `@swhi/production-management` 在工作区内仅依赖 `@swhi/system-sdk`、`@swhi/system-ui`、`@swhi/system-theme-adapters` 与 `@swhi/api-client`（企业旧接口统一从 `@swhi/api-client/legacy` 导入，禁止直接 import 第三方 UI 库），严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime`。
+1. `@swhi/production-management` 在工作区内仅依赖 `@swhi/production-domain`、`@swhi/system-sdk`、`@swhi/system-ui`、`@swhi/system-theme-adapters` 与 `@swhi/api-client`（企业旧接口统一从 `@swhi/api-client/legacy` 导入，禁止直接 import 第三方 UI 库），严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime`。
 2. 根 `package.json` 通过 `pnpm.packageExtensions` 为 `lucide-react` 补充可选 peer `@types/react`，实现工作区内 React 18（`apps/system`、`packages/system-ui`）与 React 19（`apps/production-management`）类型完全隔离。
 3. 独立构建与统一静态网关托管：前端不再使用独立业务 Dockerfile，由 `pnpm deploy:local:pm` 本地/远端构建 `dist/` 后经 `swhi-web` 多端口 Nginx 网关（`infra/web/conf.d/production.conf.template`，`try_files $uri $uri/ /index.html` 与 `frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}`）原子发布与秒级回滚。
 4. **双轨运行与宿主态 Mock 严格隔离**：
@@ -45,20 +46,16 @@ flowchart TB
 
 ---
 
-## 三、全量保留功能与验证记录
+## 三、全量保留业务模块
 
-- **全量保留范围**：P01 我的工作台、P02 全部项目（23 项目 / 卡片-列表-表格切换 / 导出）、P03–P04 个人工时与审批、P05 项目概况、P06 立项申请、P07 来源材料、P08 项目团队、P09–P10 立项与策划（WBS 目录 / ReUI 甘特图 / 编审发布 / Excel 粘贴）、P11 任务分解与派工、P12 资源与负荷、P13 任务办理、P14 跨专业协同、P15 现场服务、P16–P17 产值成本与分包外协、P18 成果交付与收尾、P19 标准表单（21 张 QB-2021）、P20 项目一张图、P21 系统配置与审计。
-- **自动化验证**：
-  - 原版 12 个测试套件 / 72 个用例（`pnpm --filter @swhi/production-management test`）全部 PASS。
-  - 全工作区 `pnpm check:boundaries`、`pnpm lint`、`pnpm --filter @swhi/production-management lint`、`pnpm typecheck`、`pnpm build`、`node scripts/verify-prod-artifacts.mjs` 全部 PASS。
-  - 真实远程容器部署（`pnpm deploy:local:production`）+ Chromium 实机验证：在 SWHI System 桌面窗口内完成 SDK 握手、动态窗口标题联动与 Workbench / Projects / Planning Gantt / Task Execution / Standard Forms 路由切换，零崩溃、零控制台错误。
+P01 我的工作台、P02 全部项目（卡片-列表-表格切换与导出）、P03–P04 个人工时与审批、P05 项目概况、P06 立项申请、P07 来源材料、P08 项目团队、P09–P10 立项与策划（WBS 目录 / ReUI 甘特图 / 编审发布 / Excel 粘贴）、P11 任务分解与派工、P12 资源与负荷、P13 任务办理、P14 跨专业协同、P15 现场服务、P16–P17 产值成本与分包外协、P18 成果交付与收尾、P19 标准表单（`@swhi/production-domain/standard-forms` 21 张 QB-2021）、P20 项目一张图、P21 系统配置与审计。生产构建由 Rollup 门禁与 `verify-prod-artifacts` 强制拦截 `src/mocks` 与演示组件进入正式包。
 
 ---
 
-## 四、Phase 2.1 纵向业务后端与多应用资源治理（已落地）
+## 四、纵向业务后端与多应用资源治理
 
 - **独立业务后端 `services/production-api`（`@swhi/production-api`）**：
-  - 仅依赖 `@swhi/system-contracts` 与 `@swhi/production-domain`（复用 `computeTaskCompletionRate`、`validateWbsTree` 作为服务端权威规则，消除领域包闲置）。
+  - 仅依赖 `@swhi/system-contracts`、`@swhi/production-domain` 与 `@swhi/service-kit`。
   - 独立 PostgreSQL 数据库 `swhi_production` + 最小权限运行账号 `swhi_prod_app`（与 `swhi_system` 库隔离）。
   - **ADR-011 统一认证闭环**：Host 通过受控 `MessagePort` 交付 `session.getLaunchTicket()` → `POST /api/v1/auth/redeem-ticket` → 服务端核销并签发 `HttpOnly` 业务会话 Cookie，定期核验平台锁屏/注销状态；用户身份统一收敛于侧栏左下角 `AppShellIdentityFooter`。
   - **P0-01 服务端分页查询**：`GET /api/v1/projects` 实现 PostgreSQL 筛选、排序、分页与任务统计聚合；`GET /api/v1/projects/:projectId` 与 `GET /api/v1/workbench/summary` 按需拉取。

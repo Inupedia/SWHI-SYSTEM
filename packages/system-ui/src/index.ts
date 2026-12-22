@@ -27,9 +27,7 @@ export {
 } from './lib/appearance';
 export {
   SKIN_CATALOG,
-  SAFE_SKIN_CSS_VARS,
   getSkinById,
-  sanitizeSkinTokens,
   type SkinBackdropPalette,
   type SkinDefinition,
 } from './lib/skins';
@@ -465,7 +463,6 @@ export {
   Inspector,
   InspectorSection,
   InspectorField,
-  ResourceBrowserHeader,
   QuickLook,
   type AppLayoutProps,
   type StudioLayoutProps,
@@ -479,8 +476,6 @@ export {
   type InspectorProps,
   type InspectorSectionProps,
   type InspectorFieldProps,
-  type ResourceBrowserHeaderProps,
-  type ResourceViewMode,
   type QuickLookProps,
 } from './app/index';
 export {

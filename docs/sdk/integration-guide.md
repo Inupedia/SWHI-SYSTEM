@@ -11,11 +11,11 @@
 - **身份与授权边界（见 ADR-011 / ADR-022 / ADR-023）**：
   - Host **绝不**通过 SDK 透传平台 Session Cookie、access token 或企业上游 Bearer Token。
   - `session.getUserSummary()` 与 `session.getPermissions()` 仅用于前端界面展示与交互引导，**严禁**作为业务后端接口的认证或越权校验依据。
-  - 业务系统（如 Production Management、Files、App Factory）统一通过 `session.getLaunchTicket()` 申请 30 秒一次性 Launch Assertion Ticket，由各自业务 BFF 经独立服务凭据向 Platform API 原子核销并签发隔离的 host-only `HttpOnly` Cookie，且在受保护请求前逐请求核验平台会话族与锁屏状态；若需访问企业上游，必须由后端经 ADR-023 受控代理完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](../adr/ADR-022-enterprise-login.md) 与 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md)。
+  - 业务系统（如 Production Management、Files、Message、App Factory）统一通过 `session.getLaunchTicket()` 申请 30 秒一次性 Launch Assertion Ticket，由各自业务 BFF 经独立服务凭据向 Platform API 原子核销并签发隔离的 host-only `HttpOnly` Cookie，且在受保护请求前逐请求核验平台会话族与锁屏状态；若需访问企业上游，必须由后端经 ADR-023 受控代理完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](../adr/ADR-022-enterprise-login.md) 与 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md)。
 - **显式信任模式（`trustMode`）**：
-  - `trusted_internal`（Phase 1.1 默认支持）：经过审核的独立 Origin 企业内部应用，必须配置 `sandbox.allowSameOrigin: true` 且严禁与宿主同源，允许建立完整受控 SDK 通信。
-  - `external_link`（Phase 1.1 支持）：在新标签页以 `noopener,noreferrer` 打开，不嵌入 iframe、不建立 SDK 通信（`capabilities` 与 `widgets` 必须为空）。
-  - `restricted_external`（Phase 1.1 显式拒绝）：严格隔离的外部应用模式，待后续独立安全评审后再启用。
+  - `trusted_internal`（默认支持）：经过审核的独立 Origin 企业内部应用，必须配置 `sandbox.allowSameOrigin: true` 且严禁与宿主同源，允许建立完整受控 SDK 通信。
+  - `external_link`（支持）：在新标签页以 `noopener,noreferrer` 打开，不嵌入 iframe、不建立 SDK 通信（`capabilities` 与 `widgets` 必须为空）。
+  - `restricted_external`（默认拒绝）：严格隔离的外部应用模式，未经独立安全评审不得启用。
 - **能力最小权限（Default Deny）**：应用实际可执行的方法取 `Manifest 声明 ∩ 管理员授予 ∩ Host 支持` 交集，未授权调用返回 `WorkspaceSdkError('CAPABILITY_DENIED')`。
 
 ## 2. Manifest 规范（Schema v1）

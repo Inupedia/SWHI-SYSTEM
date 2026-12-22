@@ -1,6 +1,8 @@
 # ADR-019 · DSH 任务分派与恢复
 
-2026-12-12 · 已采用
+- **状态**：已采纳
+- **日期**：2026-12-12
+- **关联**：[ADR-016](ADR-016-app-factory-runtime-and-release.md)、[ADR-018](ADR-018-app-factory-job-recovery.md)
 
 只调整隔离的 Node 24 Runner。宿主按需求文本与反馈选择路径，沿用原有模型连接和发布协议。
 

@@ -20,7 +20,7 @@ flowchart LR
 
 `@swhi/app-factory` UI（经 `swhi-web` 在 `:3085` 静态发布）和 `@swhi/app-factory-service` 控制服务沿用根仓 Node 22 与 pnpm。独立 Runner 位于 `services/app-factory/runner/`（配套部署与运行契约见 `infra/app-factory/`），在隔离容器内固定 Node 24 版本、独立锁文件和同版本 DSH/SDK。根 workspace 构建与服务入口不直接引入 DSH 适配实现，独立 Runner 通过自有 `package.json`、`tsconfig.json` 与 `node --test` 校验构建与测试，验证 Node 22/24 两套依赖解析及交付物互不串入。控制服务与 Runner 之间采用内部、版本化的任务输入及事件 DTO（`/internal/runner/*`）。SDK 原始通知在 Runner 内归一，禁止浏览器访问 Runner。DSH SDK 连接使用 stdio，进程输出与 JSON-RPC 传输分流。App Factory BFF 与 Publisher 共用代码包、隔离部署角色，交付态各自仅拥有所需凭据。
 
-> **下阶段架构技术债注记**：当前 `swhi-web` 的 `:3085` 仍面向单端口静态托管，与 `factory-gateway`（`services/app-factory/gateway`，预分配 `3110–3309` 多端口 Origin）处于独立部署形态；后续阶段将评估与企业统一反向代理/子域路由进一步收敛，本阶段继续沿用精确预分配 Origin 方案。
+> **反向代理与 Origin 边界**：`swhi-web` 的 `:3085` 承载 App Factory 工作台静态托管，`factory-gateway`（`services/app-factory/gateway`）在预分配端口 `3110–3309` 为每个生成应用与预览任务提供独立精确 Origin 隔离（无通配符）。
 
 `@swhi/app-factory-contracts` 只放 Factory 领域类型、Zod schema、状态与报告 DTO。Platform API 继续只引用 `@swhi/system-contracts`，发布与宿主协议所需的最小通用 DTO 放在已使用的 System Contracts，Factory Contracts 单向复用。System、Files、Production Management 到 Factory 不形成依赖。平台写入与应用宿主变更严格限定在可复用的 Catalog、授权和精确 Origin 流程。
 
@@ -43,7 +43,7 @@ Factory PostgreSQL 使用独立库和角色。按所有者筛选用户请求，�
 
 ## 3. Factory BFF v1
 
-以下是本项目拟新增的接口。路径可按仓库路由组织调整，语义及鉴权由对应 Sprint 固定。所有 mutation 使用精确 Origin、会话绑定 CSRF 和严格 DTO。成功响应不下发密钥、原生 DSH Session ID、磁盘路径或底层 stderr。
+所有写接口均强制执行精确 Origin、会话绑定 CSRF 和严格 DTO 校验。成功响应不下发密钥、原生 DSH Session ID、磁盘路径或底层 stderr。
 
 | 方法与路径 | 输入 → 输出 | 条件 |
 | --- | --- | --- |

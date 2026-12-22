@@ -3,8 +3,9 @@ import path from 'node:path';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { sanitizeLegacySkinTokens } from '@swhi/system-theme';
 import { cn } from '../lib/cn';
-import { SKIN_CATALOG, getSkinById, sanitizeSkinTokens } from '../lib/skins';
+import { SKIN_CATALOG, getSkinById } from '../lib/skins';
 import { getWallpaperTopTone } from '../components/WallpaperLayer';
 import {
   AppPage,
@@ -163,7 +164,6 @@ describe('@swhi/system-ui control height parity', () => {
       const outputs = [
         ['buttonVariants', buttonVariants({ size })],
         ['inputVariants(size)', inputVariants({ size })],
-        ['inputVariants(inputSize)', inputVariants({ inputSize: size })],
         ['inputGroupVariants', inputGroupVariants({ size })],
         ['selectTriggerVariants', selectTriggerVariants({ size })],
         ['segmentedControlVariants', segmentedControlVariants({ size })],
@@ -594,7 +594,7 @@ describe('@swhi/system-ui holiday skin catalog & token sanitization', () => {
   });
 
   it('allows safe allow-listed skin CSS variables and blocks injection attempts', () => {
-    const clean = sanitizeSkinTokens({
+    const clean = sanitizeLegacySkinTokens({
       '--primary': '#be123c',
       '--skin-hairline': 'linear-gradient(90deg, #be123c, #f59e0b)',
       '--background': '#000000',

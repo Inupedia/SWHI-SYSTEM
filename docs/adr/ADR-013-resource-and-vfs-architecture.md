@@ -1,7 +1,7 @@
 # ADR-013: Resource-Centric Virtual File System & Pluggable Storage Adapters
 
-- **Status**: Accepted
-- **Date**: 2026-12-07
+- **状态**：已采纳
+- **日期**：2026-12-07
 
 ## Context
 InupediaOS / SWHI System requires an enterprise file and resource foundation before building Message and Knowledge applications. Enterprise files live across heterogeneous sources (existing company NAS shares, system-managed uploads, and user local drives), and large engineering files (100MB+ PDFs, future BIM/CAD assets) must never stall the browser or pass binary bytes over System SDK `MessagePort`.

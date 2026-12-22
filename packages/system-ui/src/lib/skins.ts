@@ -1,9 +1,5 @@
 import type { SkinId } from '@swhi/system-contracts';
-import {
-  BUILTIN_THEME_PACKAGES,
-  SAFE_LEGACY_SKIN_VARS,
-  sanitizeLegacySkinTokens,
-} from '@swhi/system-theme';
+import { BUILTIN_THEME_PACKAGES } from '@swhi/system-theme';
 
 export interface SkinBackdropPalette {
   skyTop: string;
@@ -152,9 +148,3 @@ export const SKIN_CATALOG: readonly SkinDefinition[] = LEGACY_SKIN_IDS.map((id) 
 export function getSkinById(id?: string | null): SkinDefinition {
   return SKIN_CATALOG.find((s) => s.id === id) ?? SKIN_CATALOG[0]!;
 }
-
-/** @deprecated Use `SAFE_SWHI_TOKEN_NAMES` from `@swhi/system-theme` for new theme contracts. */
-export const SAFE_SKIN_CSS_VARS = SAFE_LEGACY_SKIN_VARS;
-
-/** @deprecated Use `sanitizeThemeTokens` from `@swhi/system-theme` for new theme contracts. */
-export const sanitizeSkinTokens = sanitizeLegacySkinTokens;

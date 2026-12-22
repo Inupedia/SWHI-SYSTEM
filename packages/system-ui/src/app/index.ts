@@ -25,9 +25,4 @@ export {
   type InspectorSectionProps,
   type InspectorFieldProps,
 } from './inspector/Inspector.js';
-export {
-  ResourceBrowserHeader,
-  type ResourceBrowserHeaderProps,
-  type ResourceViewMode,
-} from './resource-browser/ResourceBrowser.js';
 export { QuickLook, type QuickLookProps } from './quick-look/QuickLook.js';

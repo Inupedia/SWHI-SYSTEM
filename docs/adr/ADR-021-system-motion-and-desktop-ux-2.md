@@ -1,6 +1,6 @@
 # ADR-021: System Motion 2.0、跨组件空间协调与桌面交互架构
 
-- **状态**：Accepted
+- **状态**：已采纳
 - **日期**：2026-12-13
 - **关联文档**：[ADR-002](ADR-002-monorepo-and-package-boundaries.md)、[ADR-007](ADR-007-ui-components-tokens-and-assets.md)、[ADR-015](ADR-015-platform-theme-system.md)
 
@@ -48,23 +48,16 @@
 - 优化 `packages/system-ui/src/styles/desktop-glass.css` 与 `window-chrome.tsx`：
   - 将四层材质（Desktop Glass / Floating Glass / Window Chrome Glass / Content Surface）进一步解耦，降低 `.swhi-window-glass` 主体 `backdrop-filter` 半径避免多窗口 GPU 过载，强化窗口标题栏玻璃感与聚焦/失焦的阴影及边缘高光区分。
 
-## 4. UX 2.1 精细化架构修订（2026-12-13）
+## 3. 合成层隔离、飞行材质与控件约束
 
-基于 `639cb44` 代码评审与真实 Chromium 实机验证，对原设计做出以下关键修订并落地：
+1. **窗口 5 层隔离与零常态 `clip-path`**：`WindowFrame` 与 `SettingsWindow` 拆分为 `Geometry+Drag+inert` → `FLIP/Overview/Minimize Transform` → `Unclipped Shadow` → `Clip+Glass` → `Chrome+Content`，统一由 `useWindowMotion` 驱动；常态下 `clip-path` 严格为 `none` 以保护外阴影；最小化窗口加挂 `inert` 与 `aria-hidden="true"` 阻断键盘焦点进入。
+2. **默认 Scale + 可选 14 顶点 Genie**：`@swhi/system-contracts` 定义 `dock.minimizeEffect: 'scale' | 'genie'`（默认 `'scale'`），缩放效果采用等比坐标收缩与末端淡出；Genie 采用 5 阶段 14 顶点三次 S 曲线采样轮廓，并在恢复前重新测量 Dock 图标实时坐标以兼容重排与方向切换。
+3. **最小化/恢复飞行材质**：祖先 `opacity < 1` 会成为 Backdrop Root 导致 `backdrop-filter` 失效；`useWindowMotion` 暴露 `transition` 状态并标记 `data-window-transition`，飞行期切换不透明材质、关闭模糊、去除描边，Genie `clip-path` 上移至 section 同步裁剪边框，透明度仅在飞行后段下降。
+4. **Dock 3.0 集中式 `O(n)` 前缀和引擎**：`Dock.tsx` 与 `dock-math.ts` 采用单次前缀和 `O(n)` 集中计算并缓存静止容器几何（`onMouseMove` 零 `getBoundingClientRect()`），内部缩放按钮注册进 `ShellAnchorRegistry`。
+5. **真窗口 Mission Control 与合成预算**：`MissionControlProvider` 与 `computeMissionControlLayout` 直接对已挂载真实 `WindowFrame` / `SettingsWindow` 应用独立 `overviewTransform`（绝不篡改 Core 持久化 `bounds` 或重载跨源 `iframe`）；移除 `.swhi-titlebar-glass` 重复 `backdrop-filter` 控制多窗口模糊面预算（`<= 12`），应用切换器支持 `Alt+\`` 快捷键与菜单栏/Spotlight 入口。
+6. **单一分段控件与过渡禁令**：`primitives/SegmentedControl`（`radiogroup` + 漫游焦点）为唯一单选分段控件，无 `TabsContent` 的 `Tabs` 禁止代用；`apps/system` 与 `system-ui` 的 `ui/`、`primitives/` 禁止 `transition-all`（均由 `check:design` 门禁强制）。
 
-1. **窗口 5 层隔离与零常态 `clip-path`**：将 `WindowFrame` 与 `SettingsWindow` 拆分为 `Geometry+Drag+inert` → `FLIP/Overview/Minimize Transform` → `Unclipped Shadow` → `Clip+Glass` → `Chrome+Content`，统一由 `useWindowMotion` 驱动；常态下 `clip-path` 严格为 `none`，彻底消除外阴影被裁切的问题；最小化窗口加挂 `inert` 与 `aria-hidden="true"` 阻断键盘焦点进入。
-2. **默认高质量 Scale + 可选 14 顶点多阶段弯曲 Genie**：在 `@swhi/system-contracts` 新增 `dock.minimizeEffect: 'scale' | 'genie'`（默认 `'scale'`），缩放效果采用等比坐标收缩与末端淡出；Genie 采用 5 阶段（`0%→20%→65%→90%→100%`）14 顶点三次 S 曲线采样轮廓，并在恢复前重新测量 Dock 图标实时坐标以兼容重排和方向切换。
-3. **Dock 3.0 集中式 `O(n)` 前缀和引擎**：将 `Dock.tsx` 与 `dock-math.ts` 由每图标独立遍历的 `O(n²)` 改为单次前缀和 `O(n)` 集中计算，缓存静止容器几何（`onMouseMove` 零 `getBoundingClientRect()` 调用），并将内部实际缩放按钮注册进 `ShellAnchorRegistry` 确保落点准确。
-4. **真窗口 Mission Control**：新增 `MissionControlProvider` 与 `computeMissionControlLayout`，直接对已挂载的真实 `WindowFrame` / `SettingsWindow` 应用独立 `overviewTransform`（绝不篡改 Core 持久化 `bounds`，绝不克隆或重载跨源 `iframe`）；仅已最小化/已挂起窗口降级为底部托盘卡片。
-5. **去冗余嵌套模糊与 Web 安全应用切换器**：移除 `.swhi-titlebar-glass` 内部重复 `backdrop-filter` 以满足多窗口合成预算（`<= 12` 模糊面）；应用切换器增加不与操作系统冲突的 `Alt+\`` 快捷键及菜单栏/Spotlight 直接入口。
-
-### 4.1 UX 2.2 修订：飞行材质与单一分段控件（2026-12-13）
-
-1. **最小化/恢复飞行材质**：祖先 `opacity < 1` 会成为 Backdrop Root，使 `backdrop-filter` 失效、窗口退化为浅色平板并暴露 1px 浅色描边（“未到图标先出白边”）。决定：`useWindowMotion` 暴露 `transition` 状态，section 标记 `data-window-transition`；飞行期使用“窗口色叠加 `--background`”的不透明材质、关闭模糊、去除描边；Genie 的 `clip-path` 上移到 section，使边框随曲线一并裁剪。窗口阴影 token 去掉与 `border` 重复的 `0 0 0 1px` 环。透明度只在飞行后段下降。
-2. **单一分段控件**：`primitives/SegmentedControl`（`radiogroup` + 漫游焦点 + 可见轨道边框）是唯一的单选分段控件；`patterns/SegmentedControl` 为其适配层。无 `TabsContent` 的 `Tabs` 不得用作分段控件，由 `check:design` 门禁强制。
-3. **门禁**：`apps/system` 与 `system-ui` 的 `ui/`、`primitives/` 禁止 `transition-all`。
-
-## 5. 后果与验证要求
+## 4. 后果与验证要求
 
 - **正面收益**：所有升级后的基础组件（Animate UI `Dialog` / `Checkbox` / 滑动 `Tabs` / Motion `SegmentedControl` / `Menubar` / `Sortable` / 统一 Motion Token）沉淀在 `@swhi/system-ui`，业务 App 及 App Factory 未来生成的全部应用天然继承。
 - **验证红线**：全量通过 `pnpm check:boundaries`、`pnpm check:design`、`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`，并在真实 Chromium 环境下通过 Playwright 交互与动画/性能验收测试；任何调试用 Motion 展示不进入生产构建。
