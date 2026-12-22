@@ -56,6 +56,9 @@
   - `POST /api/v1/conversations/:id/typing` 经 CSRF + 成员校验后通过 `publishEphemeral`（跨实例 `pg_notify`、零落库）广播 `typing.updated`，前端发送端 2.4s 节流 + 空闲自动停止，接收端 4.5s 自动过期并在收到对方新消息时立即清除。
   - `POST /api/v1/conversations/:id/read` 在游标前进时广播 `conversation.read`，前端实时推进 `membersByConv` 的 `lastReadSeq`，在自发消息旁展示单聊 `已读/未读` 与群聊 `N 人已读 / 全部已读` 标签，点击可展开含 `<ScrollArea>` 的已读/未读成员清单浮层。
 
-## 6. 后续演进边界
+## 6. 跨会话检索、资产聚合、跨设备草稿与快捷键效率体系
 
-- **跨会话检索与多端草稿**：在严格遵循成员身份与 `visible_from_seq` 历史截断边界的前提下，后续可扩展跨会话全文检索、跨会话文件/链接/任务聚合视图、跨设备草稿同步与快捷键速查面板。
+- **跨会话全局全文检索（`GET /api/v1/search/messages`）**：按成员关系与 `visible_from_seq` 入群历史截断边界安全检索全部会话的历史消息、发言人与会话标题，支持单会话限定与「仅含附件」过滤；前端 [GlobalSearchDialog.tsx](../../apps/message/src/GlobalSearchDialog.tsx) 以纯 React 高亮关键词并支持键盘上下选择直达任意历史消息（自动补拉目标 `seq` 附近切片并滚动高亮定位）。
+- **跨会话文件 / 链接 / 任务聚合视图（`GET /api/v1/assets`）**：统一在成员可见边界内跨会话（或按当前会话）聚合工程附件文件、经严格 `http:` / `https:` 协议白名单校验的外部链接（过滤 `javascript:` / `data:` 等不安全协议，外链统一 `rel="noopener noreferrer"`），以及消息转化与引用的协作任务；前端 [AssetsHubDialog.tsx](../../apps/message/src/AssetsHubDialog.tsx) 支持一键预览文件、打开任务或跳回原消息。
+- **跨设备草稿持久化与私密实时同步**：新增 [`0008_drafts_and_search_indexes.sql`](../../services/message-api/migrations/0008_drafts_and_search_indexes.sql) `msg_conversation_drafts` 复合主键表与 `GET /api/v1/drafts`、`PUT /api/v1/conversations/:id/draft` 接口；草稿变更以防抖同步落库并通过瞬态 `draft.updated` SSE 事件仅推送给同一登录用户（`stream.ts` 强隔离，严禁向其他成员泄漏），消息发送成功时在事务内自动清空并通知多端同步清除。
+- **全局快捷键与速查面板**：[useMessageShortcuts.ts](../../apps/message/src/useMessageShortcuts.ts) 与 [KeyboardShortcutsDialog.tsx](../../apps/message/src/KeyboardShortcutsDialog.tsx) 提供 `⌘K` 全局检索、`⌘⇧A` 资产聚合、`Alt + ↑/↓` 切换会话及 `⌘/`（或非输入态 `?`）快捷键速查。

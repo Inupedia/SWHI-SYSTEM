@@ -3,6 +3,7 @@ import type { ConversationKind, ConversationSummary, UserAvatarSpec } from '@swh
 import {
   AppShellCollapsibleSection,
   cn,
+  IconButton,
   SearchInput,
   Tooltip,
   TooltipContent,
@@ -14,8 +15,11 @@ import {
   BellOff,
   Building2,
   FolderKanban,
+  Keyboard,
+  Layers,
   MessageSquare,
   Pin,
+  Search,
   SquarePen,
   Users,
 } from '@swhi/system-ui/icons';
@@ -131,6 +135,9 @@ export interface ConversationSidebarControlsProps {
   onSearchChange: (val: string) => void;
   onFilterTabChange: (tab: ConversationFilterTab) => void;
   onCreateNew: () => void;
+  onOpenGlobalSearch?: () => void;
+  onOpenAssetsHub?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 export function ConversationSidebarControls({
@@ -141,19 +148,57 @@ export function ConversationSidebarControls({
   onSearchChange,
   onFilterTabChange,
   onCreateNew,
+  onOpenGlobalSearch,
+  onOpenAssetsHub,
+  onOpenShortcuts,
 }: ConversationSidebarControlsProps) {
   return (
     <>
       <AppShellCollapsibleSection collapsed={collapsed}>
-        <div className="px-3 pb-1.5 pt-2.5">
-          <SearchInput
-            size="sm"
-            value={search}
-            onChange={onSearchChange}
-            onClear={() => onSearchChange('')}
-            placeholder="搜索会话或成员"
-            aria-label="搜索会话或成员"
-          />
+        <div className="flex items-center gap-1 px-3 pb-1.5 pt-2.5">
+          <div className="min-w-0 flex-1">
+            <SearchInput
+              size="sm"
+              value={search}
+              onChange={onSearchChange}
+              onClear={() => onSearchChange('')}
+              placeholder="搜索会话或成员"
+              aria-label="搜索会话或成员"
+            />
+          </div>
+          {onOpenGlobalSearch ? (
+            <IconButton
+              size="xs"
+              variant="ghost"
+              aria-label="全局消息搜索 (⌘K)"
+              title="全局消息搜索 (⌘K)"
+              onClick={onOpenGlobalSearch}
+            >
+              <Search className="size-4" />
+            </IconButton>
+          ) : null}
+          {onOpenAssetsHub ? (
+            <IconButton
+              size="xs"
+              variant="ghost"
+              aria-label="文件、链接与任务聚合 (⌘⇧A)"
+              title="文件、链接与任务聚合 (⌘⇧A)"
+              onClick={onOpenAssetsHub}
+            >
+              <Layers className="size-4" />
+            </IconButton>
+          ) : null}
+          {onOpenShortcuts ? (
+            <IconButton
+              size="xs"
+              variant="ghost"
+              aria-label="快捷键速查 (⌘/)"
+              title="快捷键速查 (⌘/)"
+              onClick={onOpenShortcuts}
+            >
+              <Keyboard className="size-4" />
+            </IconButton>
+          ) : null}
         </div>
         <nav aria-label="会话筛选" className="flex items-center gap-0.5 px-3 pb-2 pt-0.5">
           {FILTER_TABS.map((tab) => {

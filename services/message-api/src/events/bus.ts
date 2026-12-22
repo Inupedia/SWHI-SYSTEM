@@ -3,6 +3,7 @@ import type {
   AgentStatusEvent,
   ConversationPatchSummary,
   ConversationReadEvent,
+  DraftUpdatedEvent,
   MessageDeltaEvent,
   MessageItem,
   TypingUpdatedEvent,
@@ -38,6 +39,7 @@ export type MessageStreamEvent =
     }
   | TypingUpdatedEvent
   | ConversationReadEvent
+  | DraftUpdatedEvent
   | MessageDeltaEvent
   | AgentStatusEvent;
 

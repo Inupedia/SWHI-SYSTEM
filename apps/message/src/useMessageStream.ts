@@ -5,6 +5,7 @@ import {
   type ConversationPatchSummary,
   type ConversationReadEvent,
   type ConversationSummary,
+  type DraftUpdatedEvent,
   type MessageDeltaEvent,
   type MessageItem,
   type TypingUpdatedEvent,
@@ -161,6 +162,7 @@ export interface MessageStreamHandlers {
   ) => void;
   onTypingUpdated?: (event: TypingUpdatedEvent) => void;
   onConversationRead?: (event: ConversationReadEvent) => void;
+  onDraftUpdated?: (event: DraftUpdatedEvent) => void;
   onMessageDelta?: (delta: MessageDeltaEvent) => void;
   onAgentStatus?: (status: AgentStatusEvent) => void;
   onConversationUpdated?: (payload: ConversationUpdatedPayload) => void;
@@ -272,6 +274,17 @@ export function useMessageStream(
         const data = JSON.parse((ev as MessageEvent<string>).data) as ConversationReadEvent;
         if (data.conversationId && data.userId) {
           handlersRef.current.onConversationRead?.(data);
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('draft.updated', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as DraftUpdatedEvent;
+        if (data.conversationId && data.userId) {
+          handlersRef.current.onDraftUpdated?.(data);
         }
       } catch {
         // ignore

@@ -70,6 +70,7 @@ export function useMessageDispatch(params: {
   refreshConversations: () => Promise<void>;
   onSentConfirmed?: (convId: string, confirmed: MessageItem) => void;
   onStopTyping?: (convId: string) => void;
+  onDraftCleared?: (convId: string) => void;
   notifyStatus: (msg: string) => void;
 }) {
   const {
@@ -88,6 +89,7 @@ export function useMessageDispatch(params: {
     refreshConversations,
     onSentConfirmed,
     onStopTyping,
+    onDraftCleared,
     notifyStatus,
   } = params;
 
@@ -289,6 +291,7 @@ export function useMessageDispatch(params: {
       return { ...prev, [targetConvId]: { ...EMPTY_DRAFT, revision: sentRevision + 1 } };
     });
     onStopTyping?.(targetConvId);
+    onDraftCleared?.(targetConvId);
     void dispatchMessage(targetConvId, optimistic);
     return true;
   }, [
@@ -298,6 +301,7 @@ export function useMessageDispatch(params: {
     canSend,
     dispatchMessage,
     notifyStatus,
+    onDraftCleared,
     onStopTyping,
     setDraftsByConv,
     setPendingByConv,

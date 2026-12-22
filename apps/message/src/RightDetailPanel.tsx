@@ -1,6 +1,7 @@
 import { AttachmentButton } from './AttachmentButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
+  ConversationAssetKind,
   ConversationSummary,
   FileRef,
   MessageItem,
@@ -56,6 +57,7 @@ export interface RightDetailPanelProps {
   onDirectMessageUser: (user: { id: string; label: string }) => void;
   onUpdateSettings?: (patch: UpdateConversationMemberSettingsInput) => Promise<void> | void;
   onUpdateInfo?: (patch: UpdateConversationInfoInput) => Promise<boolean> | boolean;
+  onOpenAssetsHub?: (tab: ConversationAssetKind) => void;
 }
 
 export function RightDetailPanel({
@@ -76,6 +78,7 @@ export function RightDetailPanel({
   onDirectMessageUser,
   onUpdateSettings,
   onUpdateInfo,
+  onOpenAssetsHub,
 }: RightDetailPanelProps) {
   const [query, setQuery] = useState('');
   const [resolvedTask, setResolvedTask] = useState<ResolvedBusinessResource | null>(null);
@@ -232,7 +235,7 @@ export function RightDetailPanel({
         </div>
       ) : pane.kind === 'files' ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="border-b border-border p-3.5">
+          <div className="space-y-2 border-b border-border p-3.5">
             <SearchInput
               size="xs"
               value={query}
@@ -240,6 +243,16 @@ export function RightDetailPanel({
               onClear={() => setQuery('')}
               placeholder="搜索会话文件"
             />
+            {onOpenAssetsHub ? (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => onOpenAssetsHub('files')}
+                className="w-full"
+              >
+                查看跨会话文件 · 链接 · 任务
+              </Button>
+            ) : null}
           </div>
           <ScrollArea className="flex-1 px-3 py-2">
             {matchedFiles.length === 0 ? (

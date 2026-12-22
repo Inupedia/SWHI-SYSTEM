@@ -6,7 +6,7 @@ import type {
   FileRef,
   MessageItem,
 } from '@swhi/system-contracts';
-import { listMessages, type ConversationMemberItem } from './api';
+import type { ConversationMemberItem } from './api';
 import {
   buildAvatarByUserId,
   fileRefKey,
@@ -14,6 +14,7 @@ import {
 } from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { useConversationActions } from './useConversationActions';
+import { useDraftSync } from './useDraftSync';
 import {
   EMPTY_DRAFT,
   useMessageDispatch,
@@ -38,6 +39,7 @@ export function useMessageWorkspace(
 ) {
   const nearBottomRef = useRef(true);
   const activeConvRef = useRef<string | null>(null);
+  const isEditingMessageRef = useRef(false);
   const syncedSeqByConvRef = useRef<Record<string, number>>({});
   const reportedReadSeqByConvRef = useRef<Record<string, number>>({});
   const inFlightReadSeqByConvRef = useRef<Record<string, number>>({});
@@ -151,6 +153,8 @@ export function useMessageWorkspace(
     loadMembersForConversation,
     refreshConversations,
     catchUpConversation,
+    loadOlderMessages,
+    jumpToConversationMessage,
   } = useMessageSync({
     bootState: boot.bootState,
     sessionEpochRef: boot.sessionEpochRef,
@@ -203,15 +207,33 @@ export function useMessageWorkspace(
     [canMarkReadNow, currentUserId, refreshConversations]
   );
 
+  const draftSync = useDraftSync({
+    bootState: boot.bootState,
+    activeConvRef,
+    isEditingMessageRef,
+    draftsByConv,
+    setDraftsByConv,
+    setEditorSyncNonce,
+  });
+
   const updateDraft = useCallback(
     (convId: string, updater: (prev: ConversationDraft) => Omit<ConversationDraft, 'revision'>) => {
       setDraftsByConv((prev) => {
         const cur = prev[convId] ?? EMPTY_DRAFT;
         const next = updater(cur);
+        draftSync.scheduleDraftSync(convId, next);
         return { ...prev, [convId]: { ...next, revision: cur.revision + 1 } };
       });
     },
-    []
+    [draftSync]
+  );
+
+  const handleJumpToConversationMessage = useCallback(
+    (convId: string, messageId: string, seq?: number) => {
+      setPendingJumpMsgId(messageId);
+      void jumpToConversationMessage(convId, messageId, seq);
+    },
+    [jumpToConversationMessage]
   );
 
   const removeLocalConversation = useCallback(
@@ -257,6 +279,7 @@ export function useMessageWorkspace(
     },
     onTypingUpdated: presence.handleTypingUpdated,
     onConversationRead: presence.handleConversationRead,
+    onDraftUpdated: draftSync.applyRemoteDraftUpdate,
     onMessageDelta: (delta) => {
       setMessagesByConv((prev) => ({
         ...prev,
@@ -336,16 +359,6 @@ export function useMessageWorkspace(
   const activeUnseenBelow = activeConvId ? (unseenBelowByConv[activeConvId] ?? 0) : 0;
   const activeAgentStatus = activeConvId ? (agentStatusByConv[activeConvId] ?? null) : null;
 
-  const draftPreviewsByConv = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const [cid, d] of Object.entries(draftsByConv)) {
-      const txt = segmentsToPlainText(d.segments).trim();
-      if (txt) out[cid] = txt;
-      else if (d.attachments.length > 0) out[cid] = `[文件 × ${d.attachments.length}]`;
-    }
-    return out;
-  }, [draftsByConv]);
-
   const canSend = useMemo(() => {
     if (!activeConvId) return false;
     return (
@@ -354,20 +367,10 @@ export function useMessageWorkspace(
     );
   }, [activeConvId, activeDraft]);
 
-  const handleLoadOlder = async () => {
-    const targetConvId = activeConvId;
-    if (!targetConvId || activeConfirmed.length === 0) return;
-    try {
-      const res = await listMessages(targetConvId, { beforeSeq: activeConfirmed[0]!.seq });
-      setMessagesByConv((prev) => ({
-        ...prev,
-        [targetConvId]: mergeById(res.items, prev[targetConvId] ?? []),
-      }));
-      setHasMoreByConv((prev) => ({ ...prev, [targetConvId]: res.hasMore }));
-    } catch (err) {
-      notifyStatus(err instanceof Error ? err.message : '加载历史消息失败');
-    }
-  };
+  const handleLoadOlder = useCallback(async () => {
+    if (!activeConvId || activeConfirmed.length === 0) return;
+    await loadOlderMessages(activeConvId, activeConfirmed[0]!.seq);
+  }, [activeConfirmed, activeConvId, loadOlderMessages]);
 
   const dispatch = useMessageDispatch({
     sdkRef: boot.sdkRef,
@@ -386,6 +389,7 @@ export function useMessageWorkspace(
     onSentConfirmed: (cid, confirmed) =>
       applyLocalConversationPatch('message.created', cid, confirmed),
     onStopTyping: presence.stopComposerTyping,
+    onDraftCleared: draftSync.markDraftClearedLocally,
     notifyStatus,
   });
 
@@ -402,6 +406,7 @@ export function useMessageWorkspace(
     refreshConversations,
     notifyStatus,
   });
+  isEditingMessageRef.current = Boolean(convActions.editingMessage);
 
   const handleNearBottomChange = useCallback((near: boolean) => {
     nearBottomRef.current = near;
@@ -440,13 +445,13 @@ export function useMessageWorkspace(
   const syncWindowTitle = useCallback(
     (unreadTotal: number) => {
       const title =
-        unreadTotal > 0
-          ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})`
-          : '即时通讯';
+        unreadTotal > 0 ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})` : '即时通讯';
       void boot.sdkRef.current?.window.setTitle(title).catch(() => {});
     },
     [boot.sdkRef]
   );
+
+  const clearPendingJumpMsgId = useCallback(() => setPendingJumpMsgId(null), []);
 
   return {
     bootState: boot.bootState,
@@ -459,7 +464,7 @@ export function useMessageWorkspace(
     activeConvId,
     setActiveConvId,
     pendingJumpMsgId,
-    clearPendingJumpMsgId: () => setPendingJumpMsgId(null),
+    clearPendingJumpMsgId,
     activeConversation,
     activeConfirmed,
     activeMessages,
@@ -473,7 +478,7 @@ export function useMessageWorkspace(
     activeTypingUsers: presence.activeTypingUsers,
     notifyTypingActivity: presence.notifyTypingActivity,
     stopComposerTyping: presence.stopComposerTyping,
-    draftPreviewsByConv,
+    draftPreviewsByConv: draftSync.draftPreviewsByConv,
     statusNotice,
     canSend,
     editorSyncNonce,
@@ -484,6 +489,7 @@ export function useMessageWorkspace(
     updateDraft,
     removeAttachment,
     handleLoadOlder,
+    handleJumpToConversationMessage,
     handleNearBottomChange,
     handleReachedBottom,
     syncWindowTitle,

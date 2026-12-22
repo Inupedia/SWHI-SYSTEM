@@ -82,6 +82,13 @@ export function registerStreamRoute(
 
       const deliverEnvelope = ({ event, outboxSeq }: MessageStreamEnvelope) => {
         if (closed || reply.raw.writableEnded) return;
+        // Private per-user cross-device draft sync MUST NEVER fan out to other conversation members
+        if (event.type === 'draft.updated') {
+          if (event.userId === session.userId) {
+            writeSseFrame('draft.updated', event, outboxSeq);
+          }
+          return;
+        }
         if (event.type === 'member.added' && event.userId === session.userId) {
           allowedConversations.add(event.conversationId);
           writeSseFrame('member.added', event, outboxSeq);

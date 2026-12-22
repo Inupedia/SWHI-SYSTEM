@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
-import type { BusinessResourceRef, FileRef } from '@swhi/system-contracts';
+import React, { useEffect, useRef } from 'react';
+import type { BusinessResourceRef, FileRef, MessageSegment } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
+import type { DisplayMessageItem, MessageTimelineHandle } from './MessageTimeline';
 import type { ActiveMessagePopover, AnchorBox } from './popover-types';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import type { RightPaneState } from './RightDetailPanel';
@@ -132,6 +133,80 @@ export function useMessageOverlayDismissal(params: {
     selectionMode,
     setActivePopover,
     setRightPane,
+  ]);
+}
+
+export function useMessageStageEffects(params: {
+  bootState: 'loading' | 'ready' | 'locked' | 'error';
+  activeConvId: string | null;
+  activeDraftSegments: MessageSegment[];
+  editorSyncNonce: number;
+  pendingJumpMsgId: string | null;
+  activeMessages: readonly DisplayMessageItem[];
+  clearPendingJumpMsgId: () => void;
+  effectiveUnreadTotal: number;
+  syncWindowTitle: (unreadTotal: number) => void;
+  editorRef: React.RefObject<RichMessageEditorHandle | null>;
+  timelineRef: React.RefObject<MessageTimelineHandle | null>;
+  setActivePopover: (next: ActiveMessagePopover) => void;
+  setShowScrollLatest: (show: boolean) => void;
+}) {
+  const {
+    bootState,
+    activeConvId,
+    activeDraftSegments,
+    editorSyncNonce,
+    pendingJumpMsgId,
+    activeMessages,
+    clearPendingJumpMsgId,
+    effectiveUnreadTotal,
+    syncWindowTitle,
+    editorRef,
+    timelineRef,
+    setActivePopover,
+    setShowScrollLatest,
+  } = params;
+
+  useEffect(() => {
+    if (!pendingJumpMsgId || activeMessages.length === 0) return;
+    if (activeMessages.some((m) => m.id === pendingJumpMsgId)) {
+      const targetId = pendingJumpMsgId;
+      clearPendingJumpMsgId();
+      window.requestAnimationFrame(() => timelineRef.current?.scrollToMessage(targetId));
+    }
+  }, [activeMessages, clearPendingJumpMsgId, pendingJumpMsgId, timelineRef]);
+
+  useEffect(() => {
+    document.title = effectiveUnreadTotal > 0 ? `(${effectiveUnreadTotal}) 即时通讯` : '即时通讯';
+    syncWindowTitle(effectiveUnreadTotal);
+  }, [effectiveUnreadTotal, syncWindowTitle]);
+
+  const loadedConvRef = useRef<string | null>(null);
+  const lastSyncNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (bootState !== 'ready') {
+      loadedConvRef.current = null;
+      setActivePopover(null);
+      return;
+    }
+    if (!activeConvId) return;
+    const convChanged = loadedConvRef.current !== activeConvId;
+    const nonceChanged = lastSyncNonceRef.current !== editorSyncNonce;
+    if (convChanged || nonceChanged) {
+      loadedConvRef.current = activeConvId;
+      lastSyncNonceRef.current = editorSyncNonce;
+      editorRef.current?.loadSegments(activeDraftSegments);
+      if (convChanged) setShowScrollLatest(false);
+      if (nonceChanged) editorRef.current?.focus();
+    }
+  }, [
+    activeConvId,
+    activeDraftSegments,
+    bootState,
+    editorRef,
+    editorSyncNonce,
+    setActivePopover,
+    setShowScrollLatest,
   ]);
 }
 

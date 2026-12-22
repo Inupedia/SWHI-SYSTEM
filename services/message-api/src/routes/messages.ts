@@ -340,6 +340,11 @@ export function registerMessageRoutes(
           streamEvent,
         });
 
+        await db.query(
+          `DELETE FROM msg_conversation_drafts WHERE conversation_id = $1 AND user_id = $2`,
+          [request.params.id, session.userId]
+        );
+
         return { status: 'created' as const, message, summary, outboxSeq };
       });
 
@@ -383,6 +388,12 @@ export function registerMessageRoutes(
         },
         outcome.outboxSeq
       );
+      eventBus.publishEphemeral({
+        type: 'draft.updated',
+        conversationId: request.params.id,
+        userId: session.userId,
+        draft: null,
+      });
 
       void dispatchMessageNotifications({
         pool,

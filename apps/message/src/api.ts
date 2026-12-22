@@ -1,6 +1,8 @@
 import type {
+  AggregatedAssetItem,
   BusinessResourceRef,
   BusinessResourceSearchQuery,
+  ConversationAssetKind,
   ConversationMemberKind,
   ConversationNotifyLevel,
   ConversationSummary,
@@ -8,11 +10,14 @@ import type {
   EditMessageInput,
   FileRef,
   ForwardMessagesInput,
+  GlobalMessageSearchHit,
   MessageItem,
   MessageSegment,
   ResolvedBusinessResource,
+  ServerConversationDraft,
   UpdateConversationInfoInput,
   UpdateConversationMemberSettingsInput,
+  UpsertConversationDraftInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import {
@@ -326,6 +331,59 @@ export async function searchConversationMessages(
     )
   );
   return res.items;
+}
+
+export async function searchGlobalMessages(params: {
+  q: string;
+  conversationId?: string;
+  onlyWithAttachments?: boolean;
+  limit?: number;
+}): Promise<{ items: GlobalMessageSearchHit[]; hasMore: boolean }> {
+  const qs = new URLSearchParams({ q: params.q });
+  if (params.conversationId) qs.set('conversationId', params.conversationId);
+  if (params.onlyWithAttachments) qs.set('onlyWithAttachments', 'true');
+  if (params.limit !== undefined) qs.set('limit', String(params.limit));
+  return mapHttpError(
+    httpClient.requestJson<{ items: GlobalMessageSearchHit[]; hasMore: boolean }>(
+      `/api/v1/search/messages?${qs.toString()}`
+    )
+  );
+}
+
+export async function listAggregatedAssets(params: {
+  kind: ConversationAssetKind;
+  conversationId?: string;
+  q?: string;
+  limit?: number;
+}): Promise<AggregatedAssetItem[]> {
+  const qs = new URLSearchParams({ kind: params.kind });
+  if (params.conversationId) qs.set('conversationId', params.conversationId);
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.limit !== undefined) qs.set('limit', String(params.limit));
+  const res = await mapHttpError(
+    httpClient.requestJson<{ items: AggregatedAssetItem[] }>(`/api/v1/assets?${qs.toString()}`)
+  );
+  return res.items;
+}
+
+export async function listConversationDrafts(): Promise<ServerConversationDraft[]> {
+  const res = await mapHttpError(
+    httpClient.requestJson<{ items: ServerConversationDraft[] }>('/api/v1/drafts')
+  );
+  return res.items;
+}
+
+export async function saveConversationDraft(
+  conversationId: string,
+  input: UpsertConversationDraftInput
+): Promise<ServerConversationDraft | null> {
+  const res = await mapHttpError(
+    httpClient.requestJson<{ item: ServerConversationDraft | null }>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/draft`,
+      { method: 'PUT', body: input }
+    )
+  );
+  return res.item;
 }
 
 export async function uploadMessageAttachment(
