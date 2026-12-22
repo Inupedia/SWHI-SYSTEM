@@ -1,3 +1,5 @@
+import type { FileAccessTier } from '@swhi/system-contracts';
+
 export interface PreviewTarget {
   id: string;
   name: string;
@@ -6,11 +8,14 @@ export interface PreviewTarget {
   sizeBytes: number;
   sourceLabel: string;
   readOnly: boolean;
-  /** Authorized HTTP URL (Range 206 supported) OR local Blob Object URL */
+  /** Authorized HTTP URL (Range 206 supported when unwatermarked) OR local Blob Object URL */
   contentUrl: string;
   /** Optional direct download URL (e.g. pinned version content endpoint with `?download=1`). */
   directDownloadUrl?: string;
   allowDownload?: boolean;
+  accessTier?: FileAccessTier;
+  watermark?: boolean;
+  watermarkText?: string | null;
   officePreviewUrl?: string;
   worksheetPreviewUrl?: string;
   drawingPreviewUrl?: string;

@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
+import { activeGrantSubjectMatchSql } from '../auth/principals.js';
 import { checkNodeAccess, membershipActorMatchSql } from '../auth/scope.js';
 import { sendError } from '../auth/session.js';
 import { checkVersionReadAccess } from '../auth/version-access.js';
@@ -20,12 +21,16 @@ import {
   requireInternalActor,
   resolveSingleRefForActor,
 } from './internal-bridge-helpers.js';
-import { convert, inferPreviewRepresentation, isSupportedRepresentation } from './previews.js';
+import {
+  isSupportedRepresentation,
+  serveDirectOrSidecarPreview,
+  inferPreviewRepresentation,
+} from './previews.js';
 import { requireProviderToken } from './providers.js';
 
 const InternalPreviewParamsSchema = z.object({
   id: z.string().uuid(),
-  representation: z.enum(['office', 'drawing', 'worksheet']),
+  representation: z.enum(['office', 'drawing', 'worksheet', 'pdf', 'image', 'text']),
 });
 
 const InternalPreviewQuerySchema = z.object({
@@ -110,6 +115,9 @@ export function registerInternalCollaborationFileRoutes(
       let locationId: string;
       let externalFingerprint: string | null = null;
       let externalIdentity: string | null = null;
+      let watermark = false;
+      let watermarkText: string | null = null;
+      let accessTier = 'full';
 
       if (request.query.versionId) {
         const versionAccess = await checkVersionReadAccess(pool, actor, id, request.query.versionId);
@@ -129,6 +137,9 @@ export function registerInternalCollaborationFileRoutes(
         fileName = versionAccess.node.name;
         adapterKind = versionAccess.node.location_adapter_kind;
         locationId = versionAccess.node.location_id;
+        watermark = versionAccess.watermark;
+        watermarkText = versionAccess.watermarkText;
+        accessTier = versionAccess.effectiveTier;
       } else {
         const access = await checkNodeAccess(pool, actor, id, 'preview', { allowTrash: false });
         if (!access.allowed || !access.node || access.node.kind !== 'file' || !access.node.storage_key) {
@@ -146,15 +157,14 @@ export function registerInternalCollaborationFileRoutes(
         locationId = access.node.location_id;
         externalFingerprint = access.node.external_fingerprint;
         externalIdentity = access.node.external_identity;
+        watermark = Boolean(access.watermark);
+        watermarkText = access.watermarkText ?? null;
+        accessTier = access.effectiveTier ?? 'full';
       }
 
       const { supported, extension } = isSupportedRepresentation(fileName, representation);
       if (!supported) {
         return sendError(reply, 415, 'NOT_SUPPORTED', 'No conversion preview for this format', request.id);
-      }
-      const socket = config.officePreviewSocket;
-      if (!socket) {
-        return sendError(reply, 503, 'PREVIEW_OFFLINE', 'The Office preview service is not configured', request.id);
       }
 
       const controller = new AbortController();
@@ -175,32 +185,19 @@ export function registerInternalCollaborationFileRoutes(
           undefined,
           externalFingerprint ? { fingerprint: externalFingerprint, identity: externalIdentity } : undefined
         );
-        const drawing = representation === 'drawing';
-        const worksheet = representation === 'worksheet';
-        const preview = await convert(
-          socket,
-          drawing ? 'drawing/dwg' : worksheet ? `worksheet/${extension}` : extension,
-          original.stream,
-          signal
-        );
-        if (preview.statusCode !== 200) {
-          preview.resume();
-          const code = preview.statusCode === 429 ? 503 : preview.statusCode === 504 ? 504 : 422;
-          return sendError(reply, code, 'PREVIEW_UNAVAILABLE', 'The file preview could not be prepared', request.id);
-        }
-        const streamReply: FastifyReply = reply;
-        streamReply.header(
-          'Content-Type',
-          drawing
-            ? 'application/dxf'
-            : worksheet
-              ? 'application/json; charset=utf-8'
-              : 'application/pdf'
-        );
-        if (preview.headers['content-length']) {
-          streamReply.header('Content-Length', preview.headers['content-length']);
-        }
-        return streamReply.send(preview);
+        return await serveDirectOrSidecarPreview({
+          reply,
+          requestId: request.id,
+          representation,
+          extension,
+          fileName,
+          sourceStream: original.stream,
+          officePreviewSocket: config.officePreviewSocket,
+          signal,
+          watermark,
+          watermarkText,
+          accessTier,
+        });
       } catch (err) {
         if (err instanceof StorageError) {
           return sendError(reply, err.statusCode, err.code, err.message, request.id);
@@ -247,12 +244,13 @@ export function registerInternalCollaborationFileRoutes(
         `n.name ILIKE $3 ESCAPE '\\'`,
         `(
           (l.category = 'personal' AND (n.owner_user_id = $1 OR (n.owner_user_id IS NULL AND n.owner_login = $2)))
-          OR (l.category <> 'personal' AND EXISTS (
+          OR (l.category NOT IN ('personal', 'chat') AND EXISTS (
             SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.active
               AND ${membershipActorMatchSql('m', '$1', '$2')}
           ))
           OR EXISTS (
-            SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $1::uuid
+            SELECT 1 FROM fs_grants g WHERE g.resource_id = n.id
+              AND ${activeGrantSubjectMatchSql({ alias: 'g', userIdParam: '$1', loginParam: '$2' })}
           )
         )`,
       ];

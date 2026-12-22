@@ -1,9 +1,5 @@
-import {
-  CreateConversationInputSchema,
-  parseUserAvatarSpec,
-  SendMessageInputSchema,
-  type UserAvatarSpec,
-} from '@swhi/system-contracts';
+import { randomUUID } from 'node:crypto';
+import { SendMessageInputSchema } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -12,13 +8,15 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import { registerConversationRoutes } from './conversations.js';
 import {
-  buildDirectPairKey,
+  authorizeAndGrantMessageAttachments,
+  revokeMessageAttachmentGrants,
+} from './message-grants.js';
+import {
   loadReactionsByMessageIds,
-  mapConversationRow,
   mapMessageRow,
   runInTransaction,
-  type ConversationRow,
   type MessageRow,
 } from './message-helpers.js';
 
@@ -29,138 +27,8 @@ export function registerMessageRoutes(
   platformClient: PlatformAuthClient,
   eventBus: MessageEventBus
 ): void {
+  registerConversationRoutes(app, pool, config, platformClient, eventBus);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-
-  typedApp.get('/api/v1/conversations', async (request, reply) => {
-    const session = await requireMessageSession(request, reply, pool, config, false, platformClient);
-    if (!session) return;
-
-    const { rows } = await pool.query<ConversationRow>(
-      `SELECT c.id, c.kind, c.title, c.project_id, c.created_at, c.updated_at,
-              CASE WHEN c.kind = 'direct' THEN (
-                SELECT cm3.user_id FROM msg_conversation_members cm3
-                WHERE cm3.conversation_id = c.id AND cm3.user_id <> $1
-                LIMIT 1
-              ) ELSE NULL END AS peer_user_id,
-              COALESCE(c.last_message_preview, (SELECT left(mm.body, 120) FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_preview,
-              COALESCE(c.last_message_at, (SELECT mm.created_at FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_at,
-              (SELECT count(*) FROM msg_conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count,
-              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq > cm.last_read_seq) AS unread_count,
-              EXISTS (
-                SELECT 1 FROM msg_message_mentions mmn
-                INNER JOIN msg_messages mm ON mm.id = mmn.message_id
-                WHERE mmn.conversation_id = c.id
-                  AND mmn.resource_type = 'user'
-                  AND mmn.resource_id = $1::text
-                  AND mm.seq > cm.last_read_seq
-              ) AS has_unread_mention_me
-       FROM msg_conversations c
-       INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
-       ORDER BY c.updated_at DESC
-       LIMIT 100`,
-      [session.userId]
-    );
-
-    // Dynamically resolve the OTHER participant's display name for direct chats
-    const peerIds = Array.from(
-      new Set(rows.filter((r) => r.kind === 'direct' && r.peer_user_id).map((r) => r.peer_user_id!))
-    );
-    const peerMeta = new Map<string, { title: string; avatar?: UserAvatarSpec | null }>();
-    if (peerIds.length > 0 && platformClient.resolveCollaborationResources) {
-      try {
-        const resolved = await platformClient.resolveCollaborationResources(
-          { userId: session.userId, login: session.login, roles: session.roles },
-          peerIds.map((id) => ({ v: 1 as const, type: 'user', id, provider: 'system.platform' }))
-        );
-        for (const item of resolved) {
-          if (item.status === 'available' && item.title) {
-            const avatar = parseUserAvatarSpec(item.metadata?.avatar);
-            peerMeta.set(item.ref.id, {
-              title: item.title,
-              ...(avatar ? { avatar } : {}),
-            });
-          }
-        }
-      } catch {
-        // Fallback to stored title if platform resolver temporarily unavailable
-      }
-    }
-
-    return reply.code(200).send({
-      items: rows.map((r) => {
-        const peer = r.peer_user_id ? peerMeta.get(r.peer_user_id) : undefined;
-        return mapConversationRow(r, peer?.title, peer?.avatar);
-      }),
-    });
-  });
-
-  typedApp.post(
-    '/api/v1/conversations',
-    { schema: { body: CreateConversationInputSchema } },
-    async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
-      if (!session) return;
-
-      const body = request.body;
-      const peers = Array.from(new Set(body.memberUserIds)).filter((id) => id !== session.userId);
-      let directPairKey: string | null = null;
-
-      if (body.kind === 'direct') {
-        if (peers.length !== 1) {
-          return sendError(
-            reply,
-            400,
-            'INVALID_DIRECT_CHAT',
-            'Direct chat requires exactly one peer user other than yourself',
-            request.id
-          );
-        }
-        directPairKey = buildDirectPairKey(session.userId, peers[0]!);
-      }
-
-      const memberIds = [session.userId, ...peers];
-      const { conv, created } = await runInTransaction(pool, async (db) => {
-        if (directPairKey) {
-          const existing = await db.query<ConversationRow>(
-            `SELECT * FROM msg_conversations WHERE direct_pair_key = $1`,
-            [directPairKey]
-          );
-          if (existing.rows[0]) {
-            return { conv: existing.rows[0], created: false };
-          }
-        }
-
-        const { rows } = await db.query<ConversationRow>(
-          `INSERT INTO msg_conversations (kind, title, project_id, created_by_user_id, direct_pair_key)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (direct_pair_key) WHERE direct_pair_key IS NOT NULL
-           DO UPDATE SET updated_at = msg_conversations.updated_at
-           RETURNING *`,
-          [body.kind, body.title, body.projectId ?? null, session.userId, directPairKey]
-        );
-        const inserted = rows[0]!;
-        for (const uid of memberIds) {
-          await db.query(
-            `INSERT INTO msg_conversation_members (conversation_id, user_id, role)
-             VALUES ($1, $2, $3)
-             ON CONFLICT (conversation_id, user_id) DO NOTHING`,
-            [inserted.id, uid, uid === session.userId ? 'owner' : 'member']
-          );
-        }
-        return { conv: inserted, created: true };
-      });
-
-      if (created) {
-        for (const uid of peers) {
-          eventBus.publish({ type: 'member.added', conversationId: conv.id, userId: uid });
-        }
-      }
-
-      return reply.code(created ? 201 : 200).send({
-        item: mapConversationRow({ ...conv, member_count: memberIds.length, unread_count: 0 }),
-      });
-    }
-  );
 
   typedApp.get(
     '/api/v1/conversations/:id/messages',
@@ -189,35 +57,37 @@ export function registerMessageRoutes(
         );
       }
 
-      const memberCheck = await pool.query(
-        `SELECT 1 FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+      const memberCheck = await pool.query<{ visible_from_seq?: string | number | null }>(
+        `SELECT visible_from_seq FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
         [request.params.id, session.userId]
       );
       if (memberCheck.rows.length === 0) {
         return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
       }
+      const visibleFromSeq = Number(memberCheck.rows[0]?.visible_from_seq ?? 0);
 
       const fetchLimit = limit + 1;
       let rows: MessageRow[];
       let reversed = false;
 
       if (afterSeq !== undefined) {
+        const floorSeq = Math.max(afterSeq, visibleFromSeq - 1);
         const res = await pool.query<MessageRow>(
-          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq > $2 ORDER BY seq ASC LIMIT $3`,
-          [request.params.id, afterSeq, fetchLimit]
+          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq > $2 AND seq >= $3 ORDER BY seq ASC LIMIT $4`,
+          [request.params.id, floorSeq, visibleFromSeq, fetchLimit]
         );
         rows = res.rows;
       } else if (beforeSeq !== undefined) {
         const res = await pool.query<MessageRow>(
-          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT $3`,
-          [request.params.id, beforeSeq, fetchLimit]
+          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq < $2 AND seq >= $3 ORDER BY seq DESC LIMIT $4`,
+          [request.params.id, beforeSeq, visibleFromSeq, fetchLimit]
         );
         rows = res.rows;
         reversed = true;
       } else {
         const res = await pool.query<MessageRow>(
-          `SELECT * FROM msg_messages WHERE conversation_id = $1 ORDER BY seq DESC LIMIT $2`,
-          [request.params.id, fetchLimit]
+          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq >= $2 ORDER BY seq DESC LIMIT $3`,
+          [request.params.id, visibleFromSeq, fetchLimit]
         );
         rows = res.rows;
         reversed = true;
@@ -226,6 +96,25 @@ export function registerMessageRoutes(
       const hasMore = rows.length > limit;
       const sliced = hasMore ? rows.slice(0, limit) : rows;
       if (reversed) sliced.reverse();
+
+      if (visibleFromSeq > 0) {
+        const replyIds = sliced
+          .map((r) => r.reply_to_message_id)
+          .filter((id): id is string => Boolean(id));
+        if (replyIds.length > 0) {
+          const allowedReplies = await pool.query<{ id: string }>(
+            `SELECT id FROM msg_messages WHERE conversation_id = $1 AND id::text = ANY($2::text[]) AND seq >= $3`,
+            [request.params.id, replyIds, visibleFromSeq]
+          );
+          const allowedSet = new Set(allowedReplies.rows.map((r) => r.id));
+          for (const row of sliced) {
+            if (row.reply_to_message_id && !allowedSet.has(row.reply_to_message_id)) {
+              row.reply_to_message_id = null;
+            }
+          }
+        }
+      }
+
       const reactionsMap = await loadReactionsByMessageIds(
         pool,
         sliced.map((r) => r.id)
@@ -281,8 +170,8 @@ export function registerMessageRoutes(
         (body.attachments.length > 0 ? `[文件 × ${body.attachments.length}]` : '[资源引用]');
 
       const outcome = await runInTransaction(pool, async (db) => {
-        const convRes = await db.query<{ project_id: string | null }>(
-          `SELECT c.project_id
+        const convRes = await db.query<{ project_id: string | null; visible_from_seq?: string | number | null }>(
+          `SELECT c.project_id, cm.visible_from_seq
            FROM msg_conversations c
            INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id
            WHERE c.id = $1 AND cm.user_id = $2
@@ -293,6 +182,17 @@ export function registerMessageRoutes(
           return { status: 'forbidden' as const };
         }
         const projectId = convRes.rows[0]!.project_id;
+        const senderVisibleFromSeq = Number(convRes.rows[0]?.visible_from_seq ?? 0);
+
+        if (body.replyToMessageId) {
+          const parentMsg = await db.query<{ seq: string | number }>(
+            `SELECT seq FROM msg_messages WHERE id = $1 AND conversation_id = $2`,
+            [body.replyToMessageId, request.params.id]
+          );
+          if (!parentMsg.rows[0] || Number(parentMsg.rows[0].seq) < senderVisibleFromSeq) {
+            return { status: 'reply_forbidden' as const };
+          }
+        }
 
         if (body.clientMessageId) {
           const dup = await db.query<MessageRow>(
@@ -308,23 +208,78 @@ export function registerMessageRoutes(
           }
         }
 
-        const { rows } = await db.query<MessageRow>(
-          `INSERT INTO msg_messages
-             (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, reply_to_message_id, client_message_id)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)
-           RETURNING *`,
-          [
-            request.params.id,
-            session.userId,
-            session.displayName,
-            effectiveBody,
-            derivedSegments ? JSON.stringify(derivedSegments) : null,
-            JSON.stringify(effectiveMentions),
-            JSON.stringify(body.attachments),
-            body.replyToMessageId ?? null,
-            body.clientMessageId ?? null,
-          ]
-        );
+        let effectiveAttachments = body.attachments;
+        let rows: MessageRow[];
+        if (config.fileApi && body.attachments.length > 0) {
+          const allocatedId = randomUUID();
+          const seqRes = await db.query<{ seq: string | number }>(
+            `SELECT nextval(pg_get_serial_sequence('msg_messages', 'seq'))::text AS seq`
+          );
+          const allocatedSeq = Number(seqRes.rows[0]?.seq ?? 1);
+          const grantRes = await authorizeAndGrantMessageAttachments({
+            db,
+            config,
+            actor: { userId: session.userId, login: session.login, roles: session.roles },
+            conversationId: request.params.id,
+            projectId,
+            messageId: allocatedId,
+            messageSeq: allocatedSeq,
+            attachments: body.attachments,
+          });
+          if (!grantRes.ok) {
+            return {
+              status: 'grant_denied' as const,
+              statusCode: grantRes.statusCode,
+              code: grantRes.code,
+              errorMessage: grantRes.message,
+            };
+          }
+          effectiveAttachments = grantRes.pinnedAttachments;
+          try {
+            const ins = await db.query<MessageRow>(
+              `INSERT INTO msg_messages
+                 (id, seq, conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, reply_to_message_id, client_message_id)
+               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11)
+               RETURNING *`,
+              [
+                allocatedId,
+                allocatedSeq,
+                request.params.id,
+                session.userId,
+                session.displayName,
+                effectiveBody,
+                derivedSegments ? JSON.stringify(derivedSegments) : null,
+                JSON.stringify(effectiveMentions),
+                JSON.stringify(effectiveAttachments),
+                body.replyToMessageId ?? null,
+                body.clientMessageId ?? null,
+              ]
+            );
+            rows = ins.rows;
+          } catch (err) {
+            await revokeMessageAttachmentGrants(config, session.userId, allocatedId);
+            throw err;
+          }
+        } else {
+          const ins = await db.query<MessageRow>(
+            `INSERT INTO msg_messages
+               (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, reply_to_message_id, client_message_id)
+             VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)
+             RETURNING *`,
+            [
+              request.params.id,
+              session.userId,
+              session.displayName,
+              effectiveBody,
+              derivedSegments ? JSON.stringify(derivedSegments) : null,
+              JSON.stringify(effectiveMentions),
+              JSON.stringify(effectiveAttachments),
+              body.replyToMessageId ?? null,
+              body.clientMessageId ?? null,
+            ]
+          );
+          rows = ins.rows;
+        }
         const message = mapMessageRow(rows[0]!);
 
         for (const mention of effectiveMentions) {
@@ -377,7 +332,7 @@ export function registerMessageRoutes(
             JSON.stringify({
               conversationId: request.params.id,
               mentionsCount: effectiveMentions.length,
-              attachmentsCount: body.attachments.length,
+              attachmentsCount: effectiveAttachments.length,
             }),
           ]
         );
@@ -387,6 +342,12 @@ export function registerMessageRoutes(
 
       if (outcome.status === 'forbidden') {
         return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+      if (outcome.status === 'reply_forbidden') {
+        return sendError(reply, 403, 'FORBIDDEN', 'Cannot quote or reply to a pre-join message', request.id);
+      }
+      if (outcome.status === 'grant_denied') {
+        return sendError(reply, outcome.statusCode, outcome.code, outcome.errorMessage, request.id);
       }
       if (outcome.status === 'conflict') {
         return sendError(
@@ -411,32 +372,6 @@ export function registerMessageRoutes(
     }
   );
 
-  typedApp.post(
-    '/api/v1/conversations/:id/read',
-    {
-      schema: {
-        params: z.object({ id: z.string().uuid() }),
-        body: z.object({ lastReadSeq: z.number().int().nonnegative() }),
-      },
-    },
-    async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
-      if (!session) return;
-
-      const updated = await pool.query(
-        `UPDATE msg_conversation_members
-         SET last_read_seq = GREATEST(last_read_seq, $3)
-         WHERE conversation_id = $1 AND user_id = $2
-         RETURNING last_read_seq`,
-        [request.params.id, session.userId, request.body.lastReadSeq]
-      );
-      if (updated.rows.length === 0) {
-        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
-      }
-      return reply.code(200).send({ ok: true, lastReadSeq: Number(updated.rows[0]!.last_read_seq) });
-    }
-  );
-
   typedApp.patch(
     '/api/v1/messages/:id/task-link',
     {
@@ -453,7 +388,11 @@ export function registerMessageRoutes(
         `UPDATE msg_messages m
          SET linked_task_id = $2
          FROM msg_conversation_members cm
-         WHERE m.id = $1 AND cm.conversation_id = m.conversation_id AND cm.user_id = $3
+         WHERE m.id = $1
+           AND cm.conversation_id = m.conversation_id
+           AND cm.user_id = $3
+           AND m.seq >= COALESCE(cm.visible_from_seq, 0)
+           AND m.recalled_at IS NULL
          RETURNING m.*`,
         [request.params.id, request.body.taskId, session.userId]
       );

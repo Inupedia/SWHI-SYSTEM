@@ -1,4 +1,4 @@
-import type { FileAclAction } from '@swhi/system-contracts';
+import type { FileAclAction, FileAclPrincipalType } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -8,18 +8,18 @@ import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
 import type { FileEventBus } from '../events/node-events.js';
 import { enqueueOutboxEvent, PostgresOutboxEventBus, type OutboxRecordRow } from '../events/outbox.js';
+import { ApiErrorEnvelopeSchema, NodeIdParamsSchema } from '../schemas.js';
 import {
-  ApiErrorEnvelopeSchema,
   GetNodeAclResponseSchema,
-  NodeIdParamsSchema,
   PutNodeAclBodySchema,
-} from '../schemas.js';
+} from '../schemas-permissions.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
+import { registerAccessPolicyRoutes } from './access-policy.js';
 
 interface AclRow {
   id: string;
   node_id: string;
-  principal_type: 'user' | 'role';
+  principal_type: FileAclPrincipalType;
   principal_id: string;
   effect: 'allow' | 'deny';
   actions: FileAclAction[];
@@ -51,6 +51,7 @@ export function registerAclRoutes(
   platformClient: PlatformAuthClient,
   eventBus?: FileEventBus
 ): void {
+  registerAccessPolicyRoutes(app, pool, config, platformClient);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireReadSession = createFileSessionGuard(pool, config, platformClient);
   const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
@@ -111,6 +112,11 @@ export function registerAclRoutes(
         aclInherit: access.node.acl_inherit ?? true,
         effectiveActions: effective,
         entries,
+        policy: {
+          sensitivityLevel: access.node.sensitivity_level ?? 'internal',
+          noExternalShare: Boolean(access.node.no_external_share),
+          maxAccessTier: access.node.max_access_tier ?? 'full',
+        },
       });
     }
   );
@@ -239,6 +245,11 @@ export function registerAclRoutes(
           aclInherit: nextInherit,
           effectiveActions: [...(refreshed.effectiveActions ?? [])].sort(),
           entries: insertedRows.map(mapAclEntry),
+          policy: {
+            sensitivityLevel: node.sensitivity_level ?? 'internal',
+            noExternalShare: Boolean(node.no_external_share),
+            maxAccessTier: node.max_access_tier ?? 'full',
+          },
         };
       });
 

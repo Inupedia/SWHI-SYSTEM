@@ -6,6 +6,7 @@ import type {
   FileSharing,
   FileVersion,
   FolderShortcut,
+  GrantNodeShareBody,
   ListNodesParams,
   ListNodesQuery,
 } from './types';
@@ -58,6 +59,7 @@ export async function fetchNodes(
   if (params.maxSize !== undefined) query.maxSize = params.maxSize;
   if (params.owner) query.owner = params.owner;
   if (params.tag) query.tag = params.tag;
+  if (params.sourceType) query.sourceType = params.sourceType;
 
   return unwrapFileResult(
     await fileApiClient.GET('/api/v1/nodes', {
@@ -96,12 +98,13 @@ export async function createFolder(
 export async function copyNode(
   id: string,
   destination: { locationId: string; parentId: string | null },
-  conflict: 'fail' | 'keepBoth' = 'fail'
+  conflict: 'fail' | 'keepBoth' = 'fail',
+  versionId?: string
 ): Promise<{ nodeId: string; name: string }> {
   return unwrapFileResult(
     await fileApiClient.POST('/api/v1/nodes/{id}/copy', {
       params: { path: { id } },
-      body: { ...destination, conflict },
+      body: { ...destination, conflict, ...(versionId ? { versionId } : {}) },
     }),
     '复制文件失败'
   );
@@ -157,11 +160,24 @@ export async function fetchFileSharing(
   );
 }
 
-export async function shareNode(id: string, recipientId: string): Promise<void> {
+export async function shareNode(
+  id: string,
+  recipientOrInput: string | GrantNodeShareBody
+): Promise<void> {
+  const body: GrantNodeShareBody =
+    typeof recipientOrInput === 'string'
+      ? {
+          recipientId: recipientOrInput,
+          permission: 'read',
+          accessTier: 'full',
+          pinCurrentVersion: false,
+          allowReshare: false,
+        }
+      : recipientOrInput;
   unwrapFileResult(
     await fileApiClient.POST('/api/v1/nodes/{id}/share', {
       params: { path: { id } },
-      body: { recipientId },
+      body,
     }),
     '共享文件失败'
   );

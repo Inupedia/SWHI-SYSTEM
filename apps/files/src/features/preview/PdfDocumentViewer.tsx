@@ -214,7 +214,12 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
         <Button type="button" variant="ghost" aria-expanded={thumbs} onClick={() => setThumbs(!thumbs)}>
           {thumbs ? '隐藏缩略图' : '显示缩略图'}
         </Button>
-        <Button type="button" variant="outline" disabled={printing} onClick={() => void printAllPages()}><Printer className="size-4" />打印全部页面</Button>
+        {target.allowDownload !== false && (
+          <Button type="button" variant="outline" disabled={printing} onClick={() => void printAllPages()}>
+            <Printer className="size-4" />
+            打印全部页面
+          </Button>
+        )}
         <form onSubmit={(event) => void find(event)} className="ms-auto flex items-center gap-1">
           <Input aria-label="搜索 PDF 正文" placeholder="搜索正文" value={query} onChange={(event) => setQuery(event.target.value)} className="w-36" />
           <Button type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search className="size-4" /></Button>

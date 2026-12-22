@@ -28,6 +28,8 @@ import {
 import { formatBytes, resolveFileHandler } from '../file-handlers';
 
 import { PdfCanvasPreview } from '../features/preview/PdfPreview';
+import { formatAccessTierLabel, parseCsvRows } from '../features/preview/permission-labels';
+import { PreviewWatermarkOverlay } from '../features/preview/PreviewWatermarkOverlay';
 import type { PreviewTarget } from '../features/preview/types';
 import type { PreviewFrame } from '../features/preview/preview-frame';
 import { EngineeringViewer } from '../features/preview/EngineeringViewer';
@@ -42,36 +44,6 @@ export interface QuickLookModalProps {
   onStepItem?: (direction: -1 | 1) => void;
   canStepPrev?: boolean;
   canStepNext?: boolean;
-}
-
-function parseCsvRows(text: string): string[][] {
-  const lines = text
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .filter((l) => l.trim().length > 0);
-  return lines.slice(0, 200).map((line) => {
-    const cols: string[] = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i]!;
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          cur += '"';
-          i += 1;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch === ',' && !inQuotes) {
-        cols.push(cur);
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-    cols.push(cur);
-    return cols;
-  });
 }
 
 export const QuickLookModal: React.FC<QuickLookModalProps> = ({
@@ -175,11 +147,14 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
             signal: controller.signal,
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          if (res.status !== 206) {
+          if (res.status === 200) {
+            raw = (await res.text()).slice(0, maxBytes);
+          } else if (res.status === 206) {
+            raw = await res.text();
+          } else {
             await res.body?.cancel();
             throw new Error('文件服务未返回预览范围');
           }
-          raw = await res.text();
         }
         if (!controller.signal.aborted) setTextContent(raw);
       } catch (err) {
@@ -191,7 +166,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
   }, [target, resolved]);
 
   const csvRows = useMemo(
-    () => (resolved?.renderer === 'csv' && textContent ? parseCsvRows(textContent) : []),
+    () => (resolved?.renderer === 'csv' && textContent ? parseCsvRows(textContent, 200) : []),
     [resolved, textContent]
   );
 
@@ -359,6 +334,9 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
       <div className="tabular flex items-center gap-3 truncate">
         <span>大小：{formatBytes(activeTarget.sizeBytes)}</span>
         <span>MIME：{activeTarget.mimeType}</span>
+        {activeTarget.watermark && (
+          <ToneBadge tone="warning">{formatAccessTierLabel(activeTarget.accessTier)}</ToneBadge>
+        )}
         {activeTarget.sha256 && (
           <span className="hidden font-mono md:inline">
             SHA-256：{activeTarget.sha256.slice(0, 12)}…
@@ -393,6 +371,9 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
       footer={footer}
     >
       {/* Main Preview Viewport */}
+      {activeTarget.watermark && renderer !== 'pdf' && renderer !== 'image' && (
+        <PreviewWatermarkOverlay text={activeTarget.watermarkText} />
+      )}
       {renderer === 'cad' || renderer === 'bim' ? (
         <EngineeringViewer kind={renderer} target={activeTarget} compact onFrame={onFrame} />
       ) : (
@@ -502,6 +483,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               <video
                 src={activeTarget.contentUrl}
                 controls
+                controlsList={activeTarget.allowDownload === false ? 'nodownload' : undefined}
                 className="max-h-[68vh] max-w-full rounded-2xl bg-black shadow-card"
               />
             </div>
@@ -509,7 +491,12 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
 
           {renderer === 'audio' && (
             <div className="flex min-h-full items-center justify-center p-8">
-              <audio src={activeTarget.contentUrl} controls className="w-full max-w-md" />
+              <audio
+                src={activeTarget.contentUrl}
+                controls
+                controlsList={activeTarget.allowDownload === false ? 'nodownload' : undefined}
+                className="w-full max-w-md"
+              />
             </div>
           )}
 

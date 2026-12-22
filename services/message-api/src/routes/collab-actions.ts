@@ -13,6 +13,7 @@ import {
   mapMessageRow,
   type MessageRow,
 } from './message-helpers.js';
+import { revokeMessageAttachmentGrants } from './message-grants.js';
 
 export async function registerCollabActionRoutes(
   app: FastifyInstance,
@@ -40,7 +41,7 @@ export async function registerCollabActionRoutes(
         `SELECT m.*
          FROM msg_messages m
          INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id
-         WHERE m.id = $1 AND cm.user_id = $2`,
+         WHERE m.id = $1 AND cm.user_id = $2 AND m.seq >= COALESCE(cm.visible_from_seq, 0)`,
         [request.params.id, session.userId]
       );
       const msg = msgRes.rows[0];
@@ -87,6 +88,15 @@ export async function registerCollabActionRoutes(
       const row = upd.rows[0];
       if (!row) return sendError(reply, 404, 'NOT_FOUND', 'Message not found or not sender', request.id);
 
+      await revokeMessageAttachmentGrants(config, session.userId, row.id);
+      await pool.query(
+        `UPDATE msg_conversations
+         SET last_message_preview = CASE WHEN last_message_seq = $2 THEN '此消息已撤回' ELSE last_message_preview END,
+             updated_at = now()
+         WHERE id = $1`,
+        [row.conversation_id, row.seq]
+      );
+
       const mapped = mapMessageRow(row);
       eventBus.publish({
         type: 'message.updated',
@@ -113,22 +123,25 @@ export async function registerCollabActionRoutes(
       const session = await requireMessageSession(request, reply, pool, config, false, platformClient);
       if (!session) return;
 
-      const memberCheck = await pool.query(
-        `SELECT 1 FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+      const memberCheck = await pool.query<{ visible_from_seq?: string | number | null }>(
+        `SELECT visible_from_seq FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
         [request.params.id, session.userId]
       );
       if (memberCheck.rows.length === 0) {
         return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
       }
+      const visibleFromSeq = Number(memberCheck.rows[0]?.visible_from_seq ?? 0);
 
       const like = `%${request.query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       const res = await pool.query<MessageRow>(
         `SELECT * FROM msg_messages
-         WHERE conversation_id = $1 AND recalled_at IS NULL
+         WHERE conversation_id = $1
+           AND recalled_at IS NULL
+           AND seq >= $4
            AND (body ILIKE $2 ESCAPE '\\' OR sender_display_name ILIKE $2 ESCAPE '\\')
          ORDER BY seq DESC
          LIMIT $3`,
-        [request.params.id, like, request.query.limit]
+        [request.params.id, like, request.query.limit, visibleFromSeq]
       );
       const reactionsMap = await loadReactionsByMessageIds(
         pool,
@@ -188,16 +201,14 @@ export async function registerCollabActionRoutes(
           return sendError(reply, 400, 'VALIDATION_ERROR', 'Readable upload stream is required', request.id);
         }
 
+        // Chat direct uploads land in the controlled, non-browsable Chat Attachment Zone (`space.chat`),
+        // owned by the sender and authorized to conversation members via `fs_grants` when sent.
         const qs = new URLSearchParams({
           actorUserId: session.userId,
           actorLogin: session.login,
+          locationId: 'space.chat',
           purpose: 'reference',
         });
-        const projectId = convRes.rows[0]?.project_id;
-        if (projectId) {
-          qs.set('projectId', projectId);
-          qs.set('category', 'design');
-        }
         if (request.query.fileName) qs.set('fileName', request.query.fileName);
 
         const fetchInit: RequestInit & { duplex: 'half' } = {

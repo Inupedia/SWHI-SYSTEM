@@ -3,9 +3,12 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformAuthClient } from '../../auth/platform-client.js';
 import {
+  ledDepartmentSubtreeCteSql,
+  nodeAclMatchSql,
+} from '../../auth/principals.js';
+import {
   checkNodeAccess,
   favoriteActorMatchSql,
-  membershipActorMatchSql,
   personalOwnerMatchSql,
   resolveLocationPermission,
 } from '../../auth/scope.js';
@@ -28,6 +31,7 @@ import {
   resolveListingPage,
   type RawNodeRow,
 } from './shared.js';
+import { handleSmartViewListing } from './smart-views.js';
 
 export function registerNodeBrowseRoutes(
   app: FastifyInstance,
@@ -39,7 +43,6 @@ export function registerNodeBrowseRoutes(
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireReadSession = createFileSessionGuard(pool, config, platformClient);
 
-  // Server-side paginated directory listing & smart views (recent / favorites / shared / trash / search)
   typedApp.get(
     '/api/v1/nodes',
     {
@@ -77,181 +80,20 @@ export function registerNodeBrowseRoutes(
             ? `n.kind DESC, n.size_bytes DESC, n.name ASC`
             : `n.kind DESC, n.name ASC`;
 
-      if (q.view === 'search') {
-        if (q.cursor !== undefined) {
-          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor for search view', request.id);
-        }
-        const params: unknown[] = [session.user.id, login];
-        const conditions = [
-          "n.status = 'active'",
-          'NOT fs_hidden_by_parent(n.parent_id)',
-          `((l.category = 'personal' AND ${personalOwnerMatchSql('n', '$1', '$2')})
-             OR (l.category <> 'personal' AND EXISTS (
-               SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active
-             )) OR EXISTS (
-               SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $1::uuid
-             ))`,
-        ];
-        const addFilter = (value: unknown, condition: (parameter: string) => string) => {
-          if (value === undefined || value === '') return;
-          params.push(value);
-          conditions.push(condition(`$${params.length}`));
-        };
-
-        addFilter(searchPattern, (id) => `(n.name ILIKE ${id} OR n.virtual_path ILIKE ${id})`);
-        addFilter(q.locationId, (id) => `n.location_id = ${id}`);
-        addFilter(q.extension?.toLowerCase(), (id) => `n.extension = ${id}`);
-        addFilter(q.kind, (id) => `n.kind = ${id}`);
-        addFilter(q.modifiedFrom, (id) => `n.updated_at >= ${id}::date`);
-        addFilter(q.modifiedTo, (id) => `n.updated_at < ${id}::date + interval '1 day'`);
-        addFilter(q.minSize, (id) => `n.kind = 'file' AND n.size_bytes >= ${id}`);
-        addFilter(q.maxSize, (id) => `n.kind = 'file' AND n.size_bytes <= ${id}`);
-        addFilter(q.owner?.toLowerCase(), (id) => `lower(n.owner_login) = ${id}`);
-        addFilter(
-          q.tag?.toLowerCase(),
-          (id) => `EXISTS (
-          SELECT 1 FROM fs_node_tags t WHERE t.node_id = n.id AND t.normalized_name = ${id}
-        )`
-        );
-
-        const relevance = q.sort === 'relevance' ? searchTerm : undefined;
-        const orderedParams = relevance ? [...params, relevance] : params;
-        const order = relevance ? `similarity(n.name, $${orderedParams.length}) DESC, n.name ASC` : orderSql;
-        const filtered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id AND l.enabled
-          WHERE ${conditions.join(' AND ')}`;
-        const position = await resolveListingPage(pool, q, filtered, order, orderedParams);
-        const results = await pool.query<RawNodeRow>(
-          `SELECT n.*, ${nodeAuthorityColumns('$1', '$2')},
-                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$1', '$2')} AND f.node_id = n.id) AS is_favorite
-           ${filtered} ORDER BY ${order}, n.id LIMIT $${orderedParams.length + 1} OFFSET $${orderedParams.length + 2}`,
-          [...orderedParams, q.pageSize, (position.page - 1) * q.pageSize]
-        );
-        const count = await pool.query<{ total: string }>(`SELECT count(*)::text AS total ${filtered}`, params);
-        return reply.code(200).send({
-          items: results.rows.map((row) => mapFileNode(row, config.appId, session.user)),
-          total: Number(count.rows[0]?.total ?? 0),
-          breadcrumbs: [{ id: null, name: '搜索结果' }],
-          canCreate: false,
-          ...position,
-          pageSize: q.pageSize,
-          nextCursor: null,
+      if (q.view !== 'browse') {
+        return handleSmartViewListing({
+          pool,
+          config,
+          session,
+          query: q,
+          searchTerm,
+          searchPattern,
+          orderSql,
+          requestId: request.id,
+          reply,
         });
       }
 
-      // Smart view: Shared with me
-      if (q.view === 'shared') {
-        if (q.cursor !== undefined) {
-          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor for shared view', request.id);
-        }
-        const params: unknown[] = [session.user.id];
-        if (searchPattern) params.push(searchPattern);
-        const order = q.sort ? orderSql : 's.created_at DESC';
-        const sharedNodes = `FROM fs_readable_shares s
-           JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
-           JOIN fs_locations l ON l.id = n.location_id AND l.enabled
-           WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchPattern ? ' AND n.name ILIKE $2' : ''}`;
-
-        const countRes = await pool.query<{ total: string }>(
-          `SELECT COUNT(*)::text AS total ${sharedNodes}`,
-          params
-        );
-        const position = await resolveListingPage(pool, q, sharedNodes, order, params);
-        const loginParamIdx = params.length + 1;
-        const listParams = [...params, login, q.pageSize, (position.page - 1) * q.pageSize];
-        const rows = await pool.query<RawNodeRow>(
-          `SELECT n.*, ${nodeAuthorityColumns('$1', `$${loginParamIdx}`)},
-                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$1', `$${loginParamIdx}`)} AND f.node_id = n.id) AS is_favorite,
-                  s.shared_by_login, s.permission AS share_permission
-           ${sharedNodes}
-           ORDER BY ${order}, n.id
-           LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
-          listParams
-        );
-        return reply.code(200).send({
-          items: rows.rows.map((r) => mapFileNode(r, config.appId, session.user)),
-          breadcrumbs: [{ id: null, name: '与我共享' }],
-          total: Number(countRes.rows[0]?.total ?? 0),
-          canCreate: false,
-          ...position,
-          pageSize: q.pageSize,
-          nextCursor: null,
-        });
-      }
-
-      // Smart views: recent / favorites / trash
-      if (q.view === 'recent' || q.view === 'favorites' || q.view === 'trash') {
-        if (q.cursor !== undefined) {
-          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor for smart view', request.id);
-        }
-        const params: unknown[] = [session.user.id, login];
-        const allowedMemberships = q.view === 'trash' ? "AND m.permission IN ('write', 'admin')" : '';
-        const accessSql = `(
-          (l.category = 'personal' AND ${personalOwnerMatchSql('n', '$1', '$2')})
-          OR (l.category <> 'personal' AND (
-            EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true ${allowedMemberships})
-          ))
-        )`;
-        const conditions: string[] = [accessSql, 'NOT fs_hidden_by_parent(n.parent_id)'];
-
-        if (q.view === 'trash') {
-          conditions.push(`n.status = 'trashed'`);
-        } else {
-          conditions.push(`n.status = 'active'`);
-        }
-        if (q.view === 'recent') {
-          conditions.push(`r.user_id = $1::uuid`);
-          conditions[0] = `(${accessSql} OR EXISTS (
-            SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $1::uuid
-          ))`;
-        }
-        if (q.view === 'favorites') {
-          conditions.push(
-            `EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$1', '$2')} AND f.node_id = n.id)`
-          );
-        }
-        if (searchPattern) {
-          params.push(searchPattern);
-          conditions.push(`(n.name ILIKE $${params.length} OR n.virtual_path ILIKE $${params.length})`);
-        }
-
-        const recentJoin = q.view === 'recent' ? 'JOIN fs_user_recent_resources r ON r.node_id = n.id' : '';
-        const smartOrder = q.sort
-          ? orderSql
-          : {
-              recent: 'r.accessed_at DESC, n.updated_at DESC',
-              trash: 'n.trashed_at DESC NULLS LAST',
-              favorites: orderSql,
-            }[q.view];
-
-        const filtered = `FROM fs_nodes n
-           JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-           ${recentJoin}
-           WHERE ${conditions.join(' AND ')}`;
-        const countRes = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${filtered}`, params);
-        const position = await resolveListingPage(pool, q, filtered, smartOrder, params);
-        const listParams = [...params, q.pageSize, (position.page - 1) * q.pageSize];
-        const rows = await pool.query<RawNodeRow>(
-          `SELECT n.*, ${nodeAuthorityColumns('$1', '$2')},
-                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$1', '$2')} AND f.node_id = n.id) AS is_favorite
-           ${filtered}
-           ORDER BY ${smartOrder}, n.id
-           LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
-          listParams
-        );
-
-        const label = q.view === 'recent' ? '最近使用' : q.view === 'favorites' ? '收藏' : '回收站';
-        return reply.code(200).send({
-          items: rows.rows.map((r) => mapFileNode(r, config.appId, session.user)),
-          breadcrumbs: [{ id: null, name: label }],
-          total: Number(countRes.rows[0]?.total ?? 0),
-          canCreate: false,
-          ...position,
-          pageSize: q.pageSize,
-          nextCursor: null,
-        });
-      }
-
-      // Standard directory browse inside a specific location
       const locationId = q.locationId?.trim() || 'space.personal';
       if (remoteStorage?.hasLocation(locationId)) {
         if (q.cursor !== undefined) {
@@ -270,7 +112,7 @@ export function registerNodeBrowseRoutes(
               parentId: q.parentId,
               focusId: q.focusId,
               imageStep: q.imageStep,
-              search: q.search,
+              search: searchTerm,
               sort: q.sort,
               foldersOnly: q.foldersOnly === '1',
               page: q.page,
@@ -293,6 +135,15 @@ export function registerNodeBrowseRoutes(
       const { location, permission } = await resolveLocationPermission(pool, session.user, locationId);
       if (!location) {
         return sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
+      }
+      if (location.category === 'chat') {
+        return sendError(
+          reply,
+          403,
+          'CHAT_SPACE_NOT_BROWSABLE',
+          '通讯附件区为受控系统区，不支持目录浏览，请通过聊天或与我共享访问',
+          request.id
+        );
       }
       if (permission === 'none') {
         return sendError(reply, 403, 'FORBIDDEN', 'You do not have access to this space', request.id);
@@ -328,18 +179,48 @@ export function registerNodeBrowseRoutes(
         breadcrumbs.push(...chain.rows);
       }
 
-      const params: unknown[] = [location.id];
-      const conditions: string[] = [`n.location_id = $1`, `n.status IN ('active', 'missing')`];
+      const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
+      const params: unknown[] = [location.id, session.user.id, login, actorRoles];
+      const conditions: string[] = [
+        `n.location_id = $1`,
+        `n.status IN ('active', 'missing')`,
+        `(CASE n.sensitivity_level WHEN 'controlled' THEN 2 WHEN 'internal' THEN 1 ELSE 0 END)
+          <= (CASE COALESCE((SELECT u.clearance_level FROM fs_platform_users u WHERE u.platform_user_id = $2::text LIMIT 1), 'controlled')
+                WHEN 'controlled' THEN 2 WHEN 'internal' THEN 1 ELSE 0 END)`,
+      ];
+
+      // Hide isolated subfolders (`acl_inherit = false`, such as another department or isolated project root)
+      // unless the caller is space admin, explicit ACL grantee, or ancestor department lead!
+      if (location.category !== 'personal' && permission !== 'admin') {
+        conditions.push(`(
+          n.acl_inherit = true
+          OR EXISTS (
+            SELECT 1 FROM fs_node_acls a
+            WHERE a.node_id = n.id
+              AND a.effect = 'allow'
+              AND 'browse' = ANY(a.actions)
+              AND ${nodeAclMatchSql({
+                alias: 'a',
+                userIdParam: '$2',
+                loginParam: '$3',
+                rolesParam: '$4',
+              })}
+          )
+          OR (l.category = 'department' AND EXISTS (
+            WITH RECURSIVE ${ledDepartmentSubtreeCteSql('led_depts', '$2')}
+            SELECT 1 FROM fs_departments fd
+            WHERE fd.root_node_id = n.id AND fd.dept_id IN (SELECT dept_id FROM led_depts)
+          ))
+        )`);
+      }
 
       if (searchPattern) {
         conditions.push(`NOT fs_hidden_by_parent(n.parent_id)`);
       }
-
       if (q.foldersOnly) conditions.push("n.kind = 'folder' AND n.status = 'active'");
 
       if (location.category === 'personal') {
-        params.push(session.user.id, login);
-        conditions.push(personalOwnerMatchSql('n', `$${params.length - 1}`, `$${params.length}`));
+        conditions.push(personalOwnerMatchSql('n', '$2', '$3'));
       }
 
       if (searchPattern) {
@@ -405,15 +286,13 @@ export function registerNodeBrowseRoutes(
         }
         const keysetFiltered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
           WHERE ${keysetConditions.join(' AND ')}`;
-        const favUserIdIdx = keysetParams.length + 1;
-        const favLoginIdx = keysetParams.length + 2;
-        const limitIdx = keysetParams.length + 3;
-        const listParams = [...keysetParams, session.user.id, login, effectiveLimit + 1];
+        const limitIdx = keysetParams.length + 1;
+        const listParams = [...keysetParams, effectiveLimit + 1];
         const rows = await pool.query<RawNodeRow>(
           `SELECT n.*,
                   to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
-                  ${nodeAuthorityColumns(`$${favUserIdIdx}`, `$${favLoginIdx}`)},
-                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', `$${favUserIdIdx}`, `$${favLoginIdx}`)} AND f.node_id = n.id) AS is_favorite
+                  ${nodeAuthorityColumns('$2', '$3')},
+                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', '$3')} AND f.node_id = n.id) AS is_favorite
            ${keysetFiltered}
            ORDER BY ${orderSql}, n.id ASC
            LIMIT $${limitIdx}`,
@@ -439,16 +318,14 @@ export function registerNodeBrowseRoutes(
       const total = Number(countRes.rows[0]?.total ?? 0);
       const position = await resolveListingPage(pool, q, filtered, orderSql, params);
       const offset = (position.page - 1) * q.pageSize;
-      const listParams = [...params, session.user.id, login, q.pageSize + 1, offset];
-      const favUserIdIdx = params.length + 1;
-      const favLoginIdx = params.length + 2;
-      const limitIdx = params.length + 3;
-      const offsetIdx = params.length + 4;
+      const limitIdx = params.length + 1;
+      const offsetIdx = params.length + 2;
+      const listParams = [...params, q.pageSize + 1, offset];
       const rows = await pool.query<RawNodeRow>(
         `SELECT n.*,
-                to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
-                ${nodeAuthorityColumns(`$${favUserIdIdx}`, `$${favLoginIdx}`)},
-                EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', `$${favUserIdIdx}`, `$${favLoginIdx}`)} AND f.node_id = n.id) AS is_favorite
+                 to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
+                 ${nodeAuthorityColumns('$2', '$3')},
+                 EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', '$3')} AND f.node_id = n.id) AS is_favorite
          ${filtered}
          ORDER BY ${orderSql}, n.id ASC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
@@ -471,7 +348,6 @@ export function registerNodeBrowseRoutes(
     }
   );
 
-  // Get single node metadata & ResourceRef
   typedApp.get(
     '/api/v1/nodes/:id',
     {
@@ -498,7 +374,9 @@ export function registerNodeBrowseRoutes(
       if (!session) return;
       const { id } = request.params;
 
-      const access = await checkNodeAccess(pool, session.user, id, 'read');
+      const access = await checkNodeAccess(pool, session.user, id, 'read', {
+        allowPinnedMetadataOnLatest: true,
+      });
       if (!access.allowed) {
         if (access.reason === 'NOT_FOUND' && remoteStorage) {
           const remote = await remoteStorage.findNodeById(id, session);

@@ -122,7 +122,10 @@ export function registerCollaborationBffRoutes(
          FROM msg_messages m
          INNER JOIN msg_conversations c ON c.id = m.conversation_id
          INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id
-         WHERE m.id = $1 AND cm.user_id = $2`,
+         WHERE m.id = $1
+           AND cm.user_id = $2
+           AND m.seq >= COALESCE(cm.visible_from_seq, 0)
+           AND m.recalled_at IS NULL`,
         [request.params.id, session.userId]
       );
       const msg = msgRes.rows[0];

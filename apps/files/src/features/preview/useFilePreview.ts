@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
-import { getFileContentUrl, getFilePreviewUrl } from '../../api';
+import {
+  getFileContentUrl,
+  getFilePreviewUrl,
+  getFileVersionContentUrl,
+  getFileVersionPreviewUrl,
+} from '../../api';
 import { resolveFileHandler } from '../../file-handlers';
 import type { LocalEntry } from '../../local-fs';
 import type { Directory } from '../navigator/useFilesNavigation';
@@ -86,6 +91,7 @@ export function useFilePreview({
       setPreviewMode(mode);
       const locName = locations.find((l) => l.id === node.locationId)?.name ?? node.locationId;
       const renderer = resolveFileHandler(node.extension, node.mimeType)?.renderer;
+      const pinnedVer = node.pinnedVersionId ?? undefined;
       setPreviewTarget({
         id: node.id,
         name: node.name,
@@ -94,17 +100,36 @@ export function useFilePreview({
         sizeBytes: node.sizeBytes,
         sourceLabel: node.readOnly ? `${locName} · 只读` : locName,
         readOnly: !node.capabilities.includes('rename'),
-        contentUrl: getFileContentUrl(node.id, { recordRecent: !inRecentView || renderer !== 'image' }),
+        contentUrl: pinnedVer
+          ? getFileVersionContentUrl(node.id, pinnedVer, {
+              recordRecent: !inRecentView || renderer !== 'image',
+            })
+          : getFileContentUrl(node.id, { recordRecent: !inRecentView || renderer !== 'image' }),
+        ...(pinnedVer
+          ? { directDownloadUrl: getFileVersionContentUrl(node.id, pinnedVer, { download: true }) }
+          : {}),
         allowDownload: node.capabilities.includes('download'),
+        accessTier: node.accessTier,
+        watermark: node.watermark,
+        watermarkText: node.watermarkText ?? null,
+        versionId: pinnedVer,
         officePreviewUrl:
           renderer === 'office' || renderer === 'worksheet'
-            ? getFilePreviewUrl(node.id, 'office')
+            ? pinnedVer
+              ? getFileVersionPreviewUrl(node.id, pinnedVer, 'office')
+              : getFilePreviewUrl(node.id, 'office')
             : undefined,
         worksheetPreviewUrl:
-          renderer === 'worksheet' ? getFilePreviewUrl(node.id, 'worksheet') : undefined,
+          renderer === 'worksheet'
+            ? pinnedVer
+              ? getFileVersionPreviewUrl(node.id, pinnedVer, 'worksheet')
+              : getFilePreviewUrl(node.id, 'worksheet')
+            : undefined,
         drawingPreviewUrl:
           renderer === 'cad' && node.extension === 'dwg'
-            ? getFilePreviewUrl(node.id, 'drawing')
+            ? pinnedVer
+              ? getFileVersionPreviewUrl(node.id, pinnedVer, 'drawing')
+              : getFilePreviewUrl(node.id, 'drawing')
             : undefined,
         thumbnailKey: renderer === 'cad' || renderer === 'bim' ? `${node.id}:${node.etag ?? node.updatedAt}` : undefined,
         resourceRefJson: JSON.stringify(node.resourceRef, null, 2),

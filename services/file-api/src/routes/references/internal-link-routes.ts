@@ -168,9 +168,8 @@ export function registerInternalLinkRoutes(ctx: ReferenceRouteContext): void {
 
         const inserted = await db.query<ResourceLinkRow>(
           `INSERT INTO fs_resource_links
-             (node_id, version_id, target_type, target_id, project_id, purpose, created_by_user_id,
-              authorized_user_ids, authorized_roles, metadata)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid[], $9::text[], $10::jsonb)
+             (node_id, version_id, target_type, target_id, project_id, purpose, created_by_user_id, metadata)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
            RETURNING *`,
           [
             node.id,
@@ -180,12 +179,61 @@ export function registerInternalLinkRoutes(ctx: ReferenceRouteContext): void {
             body.projectId ?? null,
             body.purpose,
             actor.id,
-            body.authorizedUserIds ?? [],
-            body.authorizedRoles ?? [],
             JSON.stringify(body.metadata ?? {}),
           ]
         );
         const createdLink = inserted.rows[0]!;
+
+        const grantSourceType =
+          body.targetType.includes('review')
+            ? 'review'
+            : body.targetType.includes('delivery')
+              ? 'delivery'
+              : 'submission';
+        for (const uid of body.authorizedUserIds ?? []) {
+          await db.query(
+            `INSERT INTO fs_grants (
+               resource_id, version_id, subject_type, subject_id, actions,
+               access_tier, watermark, source_type, source_id, project_id,
+               granted_by_user_id, granted_by_login
+             )
+             VALUES ($1, $2::uuid, 'user', $3, ARRAY['preview', 'download']::text[], 'full', false, $4, $5, $6, $7::uuid, $8)
+             ON CONFLICT DO NOTHING`,
+            [
+              node.id,
+              versionId,
+              uid,
+              grantSourceType,
+              createdLink.id,
+              body.projectId ?? null,
+              actor.id,
+              actor.login || 'system',
+            ]
+          );
+        }
+        for (const roleCode of body.authorizedRoles ?? []) {
+          const cleanRole = roleCode.trim();
+          if (!cleanRole) continue;
+          await db.query(
+            `INSERT INTO fs_grants (
+               resource_id, version_id, subject_type, subject_id, actions,
+               access_tier, watermark, source_type, source_id, project_id,
+               granted_by_user_id, granted_by_login
+             )
+             VALUES ($1, $2::uuid, 'role', $3, ARRAY['preview', 'download']::text[], 'full', false, $4, $5, $6, $7::uuid, $8)
+             ON CONFLICT DO NOTHING`,
+            [
+              node.id,
+              versionId,
+              cleanRole,
+              grantSourceType,
+              createdLink.id,
+              body.projectId ?? null,
+              actor.id,
+              actor.login || 'system',
+            ]
+          );
+        }
 
         if (body.purpose === 'submission' && versionId) {
           const confirmed = await confirmSubmissionHold(db, {
@@ -380,6 +428,12 @@ export function registerInternalLinkRoutes(ctx: ReferenceRouteContext): void {
           }
         }
 
+        await db.query(
+          `UPDATE fs_grants
+           SET revoked_at = now(), revoked_by_user_id = $2::uuid
+           WHERE source_id = $1 AND source_type IN ('submission', 'review', 'delivery') AND revoked_at IS NULL`,
+          [id, actor.id]
+        );
         await db.query('DELETE FROM fs_resource_links WHERE id = $1', [id]);
 
         let retentionState: VersionRetentionState | undefined;

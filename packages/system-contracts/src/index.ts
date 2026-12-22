@@ -13,6 +13,7 @@ export * from './context.js';
 export * from './platform-api.js';
 export * from './auth-ticket.js';
 export * from './todo.js';
+export * from './file-permissions.js';
 export * from './resource.js';
 export * from './business-resource.js';
 export * from './identity-mapping.js';

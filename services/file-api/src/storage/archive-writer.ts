@@ -24,9 +24,20 @@ interface ArchiveEntry {
 
 async function requireArchiveRoots(pool: Pool, user: ArchiveUser, ids: string[]) {
   for (const id of ids) {
-    const access = await checkNodeAccess(pool, user, id, 'read');
-    if (access.node?.status !== 'active') {
-      throw new ArchiveError(access.reason ?? 'NOT_FOUND', 'An archive source is unavailable', access.reason === 'FORBIDDEN' ? 403 : 404);
+    const access = await checkNodeAccess(pool, user, id, 'download');
+    if (!access.allowed || access.node?.status !== 'active') {
+      throw new ArchiveError(
+        access.reason ?? 'FORBIDDEN',
+        'An archive source is unavailable or restricted from bulk download',
+        access.reason === 'NOT_FOUND' ? 404 : 403
+      );
+    }
+    if (access.watermark) {
+      throw new ArchiveError(
+        'WATERMARK_ARCHIVE_BLOCKED',
+        '带水印受控文件不支持打包导出原始字节，请单文件受控下载或预览',
+        403
+      );
     }
   }
 }
@@ -102,10 +113,10 @@ export function createArchiveStream(
 
     zip.addReadStreamLazy(archivePath, { compress }, (ready) => {
       void (async () => {
-        const access = await checkNodeAccess(pool, user, entry.id, 'read');
+        const access = await checkNodeAccess(pool, user, entry.id, 'download');
         const node = access.node;
-        if (output.destroyed || node?.status !== 'active' || !node.storage_key) {
-          throw new ArchiveError('RESOURCE_CHANGED', 'Archive source is no longer available', 409);
+        if (output.destroyed || !access.allowed || access.watermark || node?.status !== 'active' || !node.storage_key) {
+          throw new ArchiveError('RESOURCE_CHANGED', 'Archive source is no longer available for unwatermarked export', 409);
         }
         const opened = await resolveAdapter(node.location_adapter_kind, node.location_id, adapters).openReadStream(
           node.storage_key, undefined, node.external_fingerprint

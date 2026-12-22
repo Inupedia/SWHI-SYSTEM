@@ -6,13 +6,18 @@ import type {
 } from '@swhi/system-contracts';
 import type { PoolClient } from 'pg';
 import {
-  ACL_ROLE_PRESETS,
   checkNodeAccess,
   type FileActor,
   type FileQueries,
 } from '../auth/scope.js';
 import { sanitizeNodeName } from './mime.js';
+import {
+  applyProjectSpaceRebacAcls,
+  type ProjectMemberRoleAssignment,
+} from './project-space-acls.js';
 import { lockFileLocation } from './tree.js';
+
+export type { ProjectMemberRoleAssignment };
 
 export interface ProjectSpaceRow {
   project_id: string;
@@ -34,15 +39,15 @@ export interface EnsureProjectFileSpaceInput {
   status?: ProjectFileSpaceStatus;
   actor: FileActor;
   memberUserIds?: readonly string[];
+  memberRoles?: readonly ProjectMemberRoleAssignment[];
   isolateMembers?: boolean;
   category?: ProjectFileCategory;
 }
 
-const ARCHIVED_MUTATING_ACTIONS = ['upload', 'edit', 'delete'] as const;
-
 interface FolderTemplateNode {
   name: string;
   category?: ProjectFileCategory;
+  discipline?: string;
   children?: readonly FolderTemplateNode[];
 }
 
@@ -62,12 +67,20 @@ export const HYDRAULIC_PROJECT_SPACE_TEMPLATE: readonly FolderTemplateNode[] = [
   {
     name: '02 基础资料',
     category: 'basic_data',
-    children: [{ name: '水文' }, { name: '地质' }, { name: '测绘' }],
+    children: [
+      { name: '水文', discipline: '水文' },
+      { name: '地质', discipline: '地质' },
+      { name: '测绘', discipline: '测绘' },
+    ],
   },
   {
     name: '03 专业设计',
     category: 'design',
-    children: [{ name: '水工' }, { name: '施工' }, { name: '机电' }],
+    children: [
+      { name: '水工', discipline: '水工' },
+      { name: '施工', discipline: '施工' },
+      { name: '机电', discipline: '机电' },
+    ],
   },
   { name: '04 专业提资', category: 'submission' },
   { name: '05 校审成果', category: 'review' },
@@ -278,6 +291,8 @@ export async function ensureProjectFileSpace(
     ...(existingSpace?.category_nodes ?? {}),
   };
 
+  const disciplineNodes: Record<string, string> = {};
+
   async function walkTemplate(
     nodes: readonly FolderTemplateNode[],
     parentId: string,
@@ -294,6 +309,9 @@ export async function ensureProjectFileSpace(
       if (item.category) {
         categoryNodes[item.category] = folder.id;
       }
+      if (item.discipline) {
+        disciplineNodes[item.discipline] = folder.id;
+      }
       if (item.children && item.children.length > 0) {
         await walkTemplate(item.children, folder.id, folder.virtualPath);
       }
@@ -301,54 +319,17 @@ export async function ensureProjectFileSpace(
   }
 
   await walkTemplate(HYDRAULIC_PROJECT_SPACE_TEMPLATE, rootNodeId, rootVirtualPath);
-
-  // Sync directory-level ACL & break-inheritance isolation when explicit project team is provided
-  if (input.isolateMembers !== undefined) {
-    await db.query(`UPDATE fs_nodes SET acl_inherit = $2 WHERE id = $1`, [
-      rootNodeId,
-      !input.isolateMembers,
-    ]);
-  }
-
-  // Always grant project creator / actor lead privileges on the project root subtree
-  await db.query(
-    `INSERT INTO fs_node_acls (node_id, principal_type, principal_id, effect, actions, inherit, created_by_user_id)
-     VALUES ($1, 'user', $2, 'allow', $3::text[], true, $4::uuid)
-     ON CONFLICT (node_id, principal_type, principal_id, effect)
-     DO UPDATE SET actions = EXCLUDED.actions, inherit = true, updated_at = now()`,
-    [rootNodeId, input.actor.id, [...ACL_ROLE_PRESETS.lead], input.actor.id]
-  );
-
-  if (input.memberUserIds && input.memberUserIds.length > 0) {
-    for (const rawMemberId of input.memberUserIds) {
-      const memberId = rawMemberId.trim();
-      if (!memberId || memberId === input.actor.id) continue;
-      await db.query(
-        `INSERT INTO fs_node_acls (node_id, principal_type, principal_id, effect, actions, inherit, created_by_user_id)
-         VALUES ($1, 'user', $2, 'allow', $3::text[], true, $4::uuid)
-         ON CONFLICT (node_id, principal_type, principal_id, effect)
-         DO UPDATE SET actions = EXCLUDED.actions, inherit = true, updated_at = now()`,
-        [rootNodeId, memberId, [...ACL_ROLE_PRESETS.submitter], input.actor.id]
-      );
-    }
-  }
-
-  // Enforce archive write freeze via inherited deny rule on role 'employee' when archived
-  if (nextStatus === 'archived') {
-    await db.query(
-      `INSERT INTO fs_node_acls (node_id, principal_type, principal_id, effect, actions, inherit, created_by_user_id)
-       VALUES ($1, 'role', 'employee', 'deny', $2::text[], true, $3::uuid)
-       ON CONFLICT (node_id, principal_type, principal_id, effect)
-       DO UPDATE SET actions = EXCLUDED.actions, inherit = true, updated_at = now()`,
-      [rootNodeId, [...ARCHIVED_MUTATING_ACTIONS], input.actor.id]
-    );
-  } else {
-    await db.query(
-      `DELETE FROM fs_node_acls
-       WHERE node_id = $1 AND principal_type = 'role' AND principal_id = 'employee' AND effect = 'deny'`,
-      [rootNodeId]
-    );
-  }
+  await applyProjectSpaceRebacAcls(db, {
+    projectId,
+    rootNodeId,
+    status: nextStatus,
+    actor: input.actor,
+    memberUserIds: input.memberUserIds,
+    memberRoles: input.memberRoles,
+    isolateMembers: input.isolateMembers,
+    categoryNodes,
+    disciplineNodes,
+  });
 
   const upserted = await db.query<ProjectSpaceRow>(
     `INSERT INTO fs_project_spaces (

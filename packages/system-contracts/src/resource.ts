@@ -1,5 +1,14 @@
 import { z } from 'zod';
 import { AppIdSchema } from './app.js';
+import {
+  FileAccessTierSchema,
+  FileAclActionSchema,
+  FileGrantSourceTypeSchema,
+  FileSensitivityLevelSchema,
+  type FileAclAction,
+} from './file-permissions.js';
+
+export { FileAclActionSchema, type FileAclAction };
 
 export const ResourceKindSchema = z.enum(['file', 'folder', 'business_object']);
 export type ResourceKind = z.infer<typeof ResourceKindSchema>;
@@ -70,20 +79,6 @@ export const NodeActionSchema = z.enum([
 ]);
 export type NodeAction = z.infer<typeof NodeActionSchema>;
 
-export const FileAclActionSchema = z.enum([
-  'browse',
-  'preview',
-  'download',
-  'upload',
-  'edit',
-  'delete',
-  'share',
-  'submit',
-  'archive',
-  'manage',
-]);
-export type FileAclAction = z.infer<typeof FileAclActionSchema>;
-
 export const FileEditLockSummarySchema = z.object({
   holderUserId: z.uuid(),
   holderLogin: z.string().min(1).max(80),
@@ -133,6 +128,15 @@ export const FileNodeSchema = z.object({
   trashedAt: z.string().datetime().nullable(),
   sharedBy: z.string().max(80).optional(),
   sharePermission: z.enum(['read', 'write']).optional(),
+  grantSourceType: FileGrantSourceTypeSchema.optional(),
+  grantSourceId: z.string().max(192).optional(),
+  pinnedVersionId: z.uuid().nullable().optional(),
+  accessTier: FileAccessTierSchema.optional(),
+  watermark: z.boolean().optional(),
+  watermarkText: z.string().max(240).optional(),
+  sensitivityLevel: FileSensitivityLevelSchema.optional(),
+  noExternalShare: z.boolean().optional(),
+  maxAccessTier: FileAccessTierSchema.optional(),
 });
 export type FileNode = z.infer<typeof FileNodeSchema>;
 

@@ -1,53 +1,60 @@
 import { randomUUID } from 'node:crypto';
+import type { FileGrantSubjectType } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import type { FileApiConfig } from '../config/env.js';
-import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { checkNodeAccess, type FileQueries } from '../auth/scope.js';
-import { createFileSessionGuard, sendError, type AuthenticatedFileSession } from '../auth/session.js';
+import { authorize, type AuthorizationDecision } from '../auth/authorize.js';
 import {
-  ApiErrorEnvelopeSchema,
+  defaultActionsForTier,
+  isExternalGrantTarget,
+  strictestAccessTier,
+  tierAllowsDownload,
+  tierRequiresWatermark,
+} from '../auth/constraints.js';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
+import { ownsPersonalOrChatNode, type FileQueries } from '../auth/scope.js';
+import { createFileSessionGuard, sendError, type AuthenticatedFileSession } from '../auth/session.js';
+import type { FileApiConfig } from '../config/env.js';
+import { ApiErrorEnvelopeSchema, NodeIdParamsSchema, OkResponseSchema } from '../schemas.js';
+import {
   GrantNodeShareBodySchema,
-  NodeIdParamsSchema,
   NodeShareGrantParamsSchema,
   NodeSharesResponseSchema,
-  OkResponseSchema,
   ShareDirectoryQuerySchema,
-} from '../schemas.js';
+} from '../schemas-permissions.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
+import { queryShareDirectoryAndGrants } from './share-queries.js';
 
-interface DirectoryUser {
-  id: string;
-  login: string;
-  displayName: string;
-}
-
-interface ShareGrantRow {
-  id: string;
-  login: string;
-  sharedBy: string;
-  createdAt: Date | string;
-  active: boolean;
-}
-
-async function authorizeSharing(
+async function authorizeGrantListingOrCreation(
   db: FileQueries,
   session: AuthenticatedFileSession,
   id: string,
+  requireCreateShare: boolean,
   request: FastifyRequest,
   reply: FastifyReply
-): Promise<boolean> {
-  const access = await checkNodeAccess(db, session.user, id, 'share');
-  if (access.allowed) return true;
-  sendError(
-    reply,
-    access.reason === 'NOT_FOUND' ? 404 : 403,
-    access.reason ?? 'FORBIDDEN',
-    'Cannot manage sharing for this file',
-    request.id
-  );
-  return false;
+): Promise<AuthorizationDecision | null> {
+  const decision = await authorize(db, session.user, requireCreateShare ? 'share' : 'read', {
+    resourceId: id,
+  });
+  if (!decision.allowed || !decision.node) {
+    sendError(
+      reply,
+      decision.reason === 'NOT_FOUND' ? 404 : 403,
+      decision.reason ?? 'FORBIDDEN',
+      decision.deniedBy?.reason ?? 'Cannot manage grants for this file',
+      request.id
+    );
+    return null;
+  }
+  const canInspectGrants =
+    decision.effectiveActions.has('share') ||
+    decision.effectiveActions.has('manage') ||
+    ownsPersonalOrChatNode(decision.node, session.user);
+  if (!canInspectGrants) {
+    sendError(reply, 403, 'FORBIDDEN', 'Cannot manage grants for this file', request.id);
+    return null;
+  }
+  return decision;
 }
 
 export function registerShareRoutes(
@@ -67,7 +74,7 @@ export function registerShareRoutes(
     {
       schema: {
         tags: ['Shares'],
-        summary: 'Search share recipients and list existing read share grants for a node',
+        summary: 'Search share subjects and list unified grants (share, message, submission) on a node',
         operationId: 'getNodeShares',
         security: [{ sessionCookie: [] }],
         params: NodeIdParamsSchema,
@@ -88,39 +95,25 @@ export function registerShareRoutes(
       const session = request.fileSession;
       if (!session) return;
       const { id } = request.params;
-      if (!(await authorizeSharing(pool, session, id, request, reply))) return;
+      const decision = await authorizeGrantListingOrCreation(pool, session, id, false, request, reply);
+      if (!decision || !decision.node) return;
 
-      const [recipients, grants] = await Promise.all([
-        pool.query<DirectoryUser>(
-          `SELECT u.platform_user_id AS id, u.user_login AS login, s.user_display_name AS "displayName"
-           FROM fs_platform_users u
-           JOIN LATERAL (
-             SELECT user_display_name FROM fs_business_sessions
-             WHERE user_id::text = u.platform_user_id AND user_login = u.user_login
-             ORDER BY created_at DESC LIMIT 1
-           ) s ON true
-           WHERE u.platform_user_id <> $1
-             AND (strpos(lower(u.user_login), lower($2)) > 0 OR strpos(lower(s.user_display_name), lower($2)) > 0 OR $2 = '')
-           ORDER BY u.user_login, u.platform_user_id LIMIT 50`,
-          [session.user.id, request.query.q]
-        ),
-        pool.query<ShareGrantRow>(
-          `SELECT s.id, s.shared_with_login AS login, s.shared_by_login AS "sharedBy",
-                  s.created_at AS "createdAt", (active.id IS NOT NULL) AS active
-           FROM fs_shares s LEFT JOIN fs_readable_shares active ON active.id = s.id
-           WHERE s.node_id = $1 ORDER BY s.created_at DESC`,
-          [id]
-        ),
-      ]);
+      const canManageAllGrants =
+        decision.effectiveActions.has('manage') ||
+        ownsPersonalOrChatNode(decision.node, session.user);
+
+      const directoryAndGrants = await queryShareDirectoryAndGrants({
+        pool,
+        resourceId: id,
+        actorUserId: session.user.id,
+        searchQuery: request.query.q,
+        canManageAllGrants,
+      });
+
       return reply.code(200).send({
-        recipients: recipients.rows,
-        grants: grants.rows.map((row) => ({
-          id: row.id,
-          login: row.login,
-          sharedBy: row.sharedBy,
-          createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
-          active: Boolean(row.active),
-        })),
+        ...directoryAndGrants,
+        canManageAllGrants,
+        policy: decision.policy,
       });
     }
   );
@@ -130,7 +123,7 @@ export function registerShareRoutes(
     {
       schema: {
         tags: ['Shares'],
-        summary: 'Grant read-only share access on a node to a verified Files user',
+        summary: 'Create a unified grant on a file (supports ReBAC subjects, version pinning, and access tiers)',
         operationId: 'grantNodeShare',
         security: [{ sessionCookie: [], csrfToken: [] }],
         params: NodeIdParamsSchema,
@@ -151,35 +144,148 @@ export function registerShareRoutes(
       const session = request.fileSession;
       if (!session) return;
       const { id } = request.params;
-      const { recipientId } = request.body;
+      const body = request.body;
+
+      const subjectType: FileGrantSubjectType = body.subjectType ?? 'user';
+      const subjectId = (body.subjectId ?? body.recipientId ?? '').trim();
 
       const granted = await withFileTransaction(pool, async (db) => {
         await lockNodeLocation(db, id);
-        if (!(await authorizeSharing(db, session, id, request, reply))) return false;
+        const decision = await authorizeGrantListingOrCreation(db, session, id, true, request, reply);
+        if (!decision || !decision.node) return false;
 
-        const { rows: [recipient] } = await db.query<{ user_login: string }>(
-          `SELECT user_login FROM fs_platform_users u WHERE platform_user_id = $1 AND platform_user_id <> $2
-           AND EXISTS (SELECT 1 FROM fs_business_sessions s WHERE s.user_id = $1::text::uuid AND s.user_login = u.user_login)`,
-          [recipientId, session.user.id]
-        );
-        if (!recipient) {
-          sendError(reply, 400, 'INVALID_RECIPIENT', 'Choose a different, verified Files user', request.id);
+        let sharedWithLogin: string | undefined;
+        if (subjectType === 'user') {
+          if (subjectId === session.user.id) {
+            sendError(reply, 400, 'INVALID_RECIPIENT', 'Choose a different, verified Files user', request.id);
+            return false;
+          }
+          const {
+            rows: [recipient],
+          } = await db.query<{ user_login: string }>(
+            `SELECT user_login FROM fs_platform_users u WHERE platform_user_id = $1`,
+            [subjectId]
+          );
+          if (!recipient) {
+            sendError(reply, 400, 'INVALID_RECIPIENT', 'Choose a different, verified Files user', request.id);
+            return false;
+          }
+          sharedWithLogin = recipient.user_login;
+        }
+
+        const nodeWithScope = decision.node as typeof decision.node & {
+          owning_project_id?: string | null;
+          owning_dept_id?: string | null;
+        };
+        if (
+          decision.policy.noExternalShare &&
+          isExternalGrantTarget({
+            locationCategory: decision.node.location_category,
+            resourceProjectId: nodeWithScope.owning_project_id,
+            resourceDeptId: nodeWithScope.owning_dept_id,
+            subjectType,
+            subjectId,
+          })
+        ) {
+          sendError(
+            reply,
+            403,
+            'EXTERNAL_SHARE_BLOCKED',
+            '该文件已设置禁止外发，不能共享给所属项目或部门以外的对象',
+            request.id
+          );
           return false;
         }
 
+        // Enforce non-escalation: effective tier = strictest(requestedTier, granterTier, resourceMaxTier)
+        const cappedByGranter = strictestAccessTier(body.accessTier, decision.effectiveTier);
+        const effectiveTier = strictestAccessTier(cappedByGranter, decision.policy.maxAccessTier);
+        const baseActions = defaultActionsForTier(effectiveTier);
+        if (
+          body.allowReshare &&
+          tierAllowsDownload(effectiveTier) &&
+          decision.effectiveActions.has('share')
+        ) {
+          baseActions.push('share');
+        }
+        const actions = baseActions.filter((act) => decision.effectiveActions.has(act));
+        if (actions.length === 0) {
+          sendError(reply, 403, 'INSUFFICIENT_PERMISSIONS', '当前权限不足以授予该访问档位', request.id);
+          return false;
+        }
+
+        let pinnedVersionId: string | null = null;
+        if (body.pinCurrentVersion) {
+          pinnedVersionId = decision.node.current_version_id ?? null;
+          if (!pinnedVersionId) {
+            const verRes = await db.query<{ id: string }>(
+              `SELECT id FROM fs_file_versions WHERE node_id = $1 ORDER BY version DESC LIMIT 1`,
+              [id]
+            );
+            pinnedVersionId = verRes.rows[0]?.id ?? null;
+          }
+        }
+
+        const grantId = randomUUID();
+        const watermark = tierRequiresWatermark(effectiveTier) || decision.watermark;
+        const sourceId = `share:${subjectType}:${subjectId}:${pinnedVersionId ?? 'latest'}`;
+
         await db.query(
-          `INSERT INTO fs_shares (id, node_id, shared_by_login, shared_by_user_id, shared_with_login, permission, recipient_user_id)
-           VALUES ($1, $2, $3, $4, $5, 'read', $6)
-           ON CONFLICT (node_id, recipient_user_id) DO UPDATE
-           SET permission = 'read', shared_by_login = EXCLUDED.shared_by_login,
-               shared_by_user_id = EXCLUDED.shared_by_user_id,
-               shared_with_login = EXCLUDED.shared_with_login, created_at = now()`,
-          [randomUUID(), id, session.user.login, session.user.id, recipient.user_login, recipientId]
+          `INSERT INTO fs_grants (
+             id, resource_id, version_id, subject_type, subject_id, actions,
+             access_tier, watermark, source_type, source_id,
+             granted_by_user_id, granted_by_login, expires_at, metadata
+           )
+           VALUES ($1, $2, $3::uuid, $4, $5, $6::text[], $7, $8, 'share', $9, $10::uuid, $11, $12::timestamptz, $13::jsonb)
+           ON CONFLICT (
+             resource_id,
+             COALESCE(version_id, '00000000-0000-0000-0000-000000000000'::uuid),
+             subject_type,
+             subject_id,
+             source_type,
+             source_id
+           ) WHERE revoked_at IS NULL
+           DO UPDATE SET
+             actions = EXCLUDED.actions,
+             access_tier = EXCLUDED.access_tier,
+             watermark = EXCLUDED.watermark,
+             granted_by_user_id = EXCLUDED.granted_by_user_id,
+             granted_by_login = EXCLUDED.granted_by_login,
+             expires_at = EXCLUDED.expires_at,
+             granted_at = now()`,
+          [
+            grantId,
+            id,
+            pinnedVersionId,
+            subjectType,
+            subjectId,
+            actions,
+            effectiveTier,
+            watermark,
+            sourceId,
+            session.user.id,
+            session.user.login,
+            body.expiresAt ?? null,
+            JSON.stringify(sharedWithLogin ? { sharedWithLogin } : {}),
+          ]
         );
         await db.query(
           `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-           VALUES ($1, $2, 'files.node.share', 'file', $3, 'success', $4, $5::jsonb)`,
-          [session.user.id, session.user.login, id, request.id, JSON.stringify({ recipientId })]
+           VALUES ($1::uuid, $2, 'files.node.share', 'file', $3, 'success', $4, $5::jsonb)`,
+          [
+            session.user.id,
+            session.user.login,
+            id,
+            request.id,
+            JSON.stringify({
+              subjectType,
+              subjectId,
+              accessTier: effectiveTier,
+              watermark,
+              versionId: pinnedVersionId,
+              expiresAt: body.expiresAt ?? null,
+            }),
+          ]
         );
         return true;
       });
@@ -193,7 +299,7 @@ export function registerShareRoutes(
     {
       schema: {
         tags: ['Shares'],
-        summary: 'Revoke a read share grant on a node',
+        summary: 'Revoke a grant on a node (owners/managers can revoke any grant; sharers can revoke their own)',
         operationId: 'revokeNodeShare',
         security: [{ sessionCookie: [], csrfToken: [] }],
         params: NodeShareGrantParamsSchema,
@@ -216,14 +322,51 @@ export function registerShareRoutes(
 
       const revoked = await withFileTransaction(pool, async (db) => {
         await lockNodeLocation(db, id);
-        if (!(await authorizeSharing(db, session, id, request, reply))) return false;
+        const decision = await authorizeGrantListingOrCreation(db, session, id, false, request, reply);
+        if (!decision || !decision.node) return false;
 
-        const removed = await db.query('DELETE FROM fs_shares WHERE node_id = $1 AND id = $2', [id, grantId]);
-        if (removed.rowCount) {
+        const canManageAll =
+          decision.effectiveActions.has('manage') ||
+          ownsPersonalOrChatNode(decision.node, session.user);
+
+        const removed = await db.query<{ source_type: string }>(
+          `UPDATE fs_grants
+           SET revoked_at = now(), revoked_by_user_id = $3::uuid
+           WHERE resource_id = $1
+             AND id = $2
+             AND revoked_at IS NULL
+             AND ($4::boolean OR granted_by_user_id = $3::uuid)
+           RETURNING source_type`,
+          [id, grantId, session.user.id, canManageAll]
+        );
+
+        if (!removed.rowCount) {
+          // Check whether grant belongs to someone else and caller lacks manage permission
+          const existsOther = await db.query(
+            `SELECT 1 FROM fs_grants WHERE resource_id = $1 AND id = $2 AND revoked_at IS NULL`,
+            [id, grantId]
+          );
+          if (existsOther.rowCount) {
+            sendError(
+              reply,
+              403,
+              'FORBIDDEN',
+              '只有资源所有者、空间管理员或项目负责人可撤销他人创建的授权',
+              request.id
+            );
+            return false;
+          }
+        } else {
           await db.query(
             `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-             VALUES ($1, $2, 'files.node.share.revoke', 'file', $3, 'success', $4, $5::jsonb)`,
-            [session.user.id, session.user.login, id, request.id, JSON.stringify({ grantId })]
+             VALUES ($1::uuid, $2, 'files.node.share.revoke', 'file', $3, 'success', $4, $5::jsonb)`,
+            [
+              session.user.id,
+              session.user.login,
+              id,
+              request.id,
+              JSON.stringify({ grantId, sourceType: removed.rows[0]?.source_type }),
+            ]
           );
         }
         return true;

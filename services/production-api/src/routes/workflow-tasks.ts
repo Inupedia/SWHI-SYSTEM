@@ -9,7 +9,10 @@ import { requireBusinessSession, sendError, verifyTrustedOrigin } from '../auth/
 import type { ProductionApiConfig } from '../config/env.js';
 import type { UpstreamTokenCache } from '../ext/token-cache.js';
 import { AttachmentLinkCommitError } from '../files-bridge/commit-links.js';
-import { publishWorkflowCard } from '../message-bridge/client.js';
+import {
+  publishWorkflowCard,
+  syncProjectPrincipalsToFileApi,
+} from '../message-bridge/client.js';
 import {
   buildTaskWorkflowCard,
   commitWorkflowFiles,
@@ -101,6 +104,61 @@ export function registerWorkflowTaskRoutes(
           session.user.id,
         ]
       );
+
+      const designerId = body.designerUserId ?? session.user.id;
+      const roleSyncTuples = [
+        {
+          principalType: 'project_role' as const,
+          principalId: `${projectId}#member`,
+          userId: designerId,
+          visibleFromSeq: 0,
+          active: true,
+        },
+        {
+          principalType: 'project_role' as const,
+          principalId: `${projectId}#discipline:${body.discipline}`,
+          userId: designerId,
+          visibleFromSeq: 0,
+          active: true,
+        },
+      ];
+      if (body.checkerUserId) {
+        roleSyncTuples.push(
+          {
+            principalType: 'project_role',
+            principalId: `${projectId}#member`,
+            userId: body.checkerUserId,
+            visibleFromSeq: 0,
+            active: true,
+          },
+          {
+            principalType: 'project_role',
+            principalId: `${projectId}#checker`,
+            userId: body.checkerUserId,
+            visibleFromSeq: 0,
+            active: true,
+          }
+        );
+      }
+      if (body.reviewerUserId) {
+        roleSyncTuples.push(
+          {
+            principalType: 'project_role',
+            principalId: `${projectId}#member`,
+            userId: body.reviewerUserId,
+            visibleFromSeq: 0,
+            active: true,
+          },
+          {
+            principalType: 'project_role',
+            principalId: `${projectId}#reviewer`,
+            userId: body.reviewerUserId,
+            visibleFromSeq: 0,
+            active: true,
+          }
+        );
+      }
+      await syncProjectPrincipalsToFileApi(config, roleSyncTuples);
 
       if (proj.conversation_id) {
         await publishWorkflowCard(config, {
@@ -309,6 +367,7 @@ export function registerWorkflowTaskRoutes(
       );
 
       const primaryFile = Array.isArray(task.attachments) ? task.attachments[0]?.ref : undefined;
+
       if (proj.conversation_id) {
         await publishWorkflowCard(config, {
           conversationId: proj.conversation_id,

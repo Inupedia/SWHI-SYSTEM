@@ -29,7 +29,7 @@ const FileIdParamsSchema = z.object({
 
 const FilePreviewParamsSchema = z.object({
   id: z.string().uuid(),
-  representation: z.enum(['office', 'drawing', 'worksheet']),
+  representation: z.enum(['office', 'drawing', 'worksheet', 'pdf', 'image', 'text']),
 });
 
 const ContentQuerySchema = z.object({
@@ -249,7 +249,16 @@ export function registerSystemFilesRoutes(
           );
         }
         applySameOriginEmbedHeaders(reply);
-        for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-disposition', 'etag']) {
+        for (const h of [
+          'content-type',
+          'content-length',
+          'content-range',
+          'accept-ranges',
+          'content-disposition',
+          'etag',
+          'x-swhi-watermark',
+          'x-swhi-access-tier',
+        ]) {
           const val = res.headers.get(h);
           if (val) reply.header(h, val);
         }
@@ -312,7 +321,7 @@ export function registerSystemFilesRoutes(
           );
         }
         applySameOriginEmbedHeaders(reply);
-        for (const h of ['content-type', 'content-length']) {
+        for (const h of ['content-type', 'content-length', 'x-swhi-watermark', 'x-swhi-access-tier']) {
           const val = res.headers.get(h);
           if (val) reply.header(h, val);
         }

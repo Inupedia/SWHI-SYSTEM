@@ -1,11 +1,22 @@
-import type { FileAclAction, NodeAction } from '@swhi/system-contracts';
+import type {
+  FileAccessTier,
+  FileAclAction,
+  FileAclPrincipalType,
+  FileSensitivityLevel,
+  NodeAction,
+} from '@swhi/system-contracts';
 import type { Pool } from 'pg';
+import { authorize, type MatchedGrantSummary } from './authorize.js';
+import { ledDepartmentSubtreeCteSql } from './principals.js';
 
 export type FileQueries = Pick<Pool, 'query'>;
 
 export interface FileActor {
   id: string;
   login: string;
+  displayName?: string;
+  employeeNo?: string | null;
+  clearanceLevel?: FileSensitivityLevel;
   roles?: string[];
 }
 
@@ -26,7 +37,7 @@ export const ALL_FILE_ACL_ACTIONS: readonly FileAclAction[] = [
   'manage',
 ] as const;
 
-const MUTATING_ACL_ACTIONS: ReadonlySet<FileAclAction> = new Set([
+export const MUTATING_ACL_ACTIONS: ReadonlySet<FileAclAction> = new Set([
   'upload',
   'edit',
   'delete',
@@ -44,8 +55,8 @@ export const ACL_ROLE_PRESETS: Record<
 > = {
   viewer: ['browse', 'preview', 'download'],
   reviewer: ['browse', 'preview', 'download'],
-  editor: ['browse', 'preview', 'download', 'upload', 'edit', 'delete'],
-  submitter: ['browse', 'preview', 'download', 'upload', 'edit', 'submit'],
+  editor: ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'share'],
+  submitter: ['browse', 'preview', 'download', 'upload', 'edit', 'share', 'submit'],
   lead: [...ALL_FILE_ACL_ACTIONS],
   restricted: [],
 };
@@ -58,7 +69,7 @@ export interface AncestorAclNode {
 
 export interface NodeAclRule {
   nodeId: string;
-  principalType: 'user' | 'role';
+  principalType: FileAclPrincipalType;
   principalId: string;
   effect: 'allow' | 'deny';
   actions: FileAclAction[];
@@ -73,7 +84,7 @@ export function baselineActionsForPermission(
     return [...ALL_FILE_ACL_ACTIONS];
   }
   if (permission === 'write') {
-    return ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'submit'];
+    return ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'share', 'submit'];
   }
   if (permission === 'read') {
     return ['browse', 'preview', 'download'];
@@ -96,7 +107,6 @@ export function computeEffectiveAclActions(params: {
 }): Set<FileAclAction> {
   const allowed = new Set<FileAclAction>(params.spaceBaseline);
 
-  // Order from highest ancestor (largest depth) down to target node (depth 0)
   const ordered = [...params.ancestors].sort((a, b) => b.depth - a.depth);
   const rulesByNode = new Map<string, NodeAclRule[]>();
   for (const rule of params.rules) {
@@ -114,7 +124,6 @@ export function computeEffectiveAclActions(params: {
     const nodeRules = (rulesByNode.get(ancestor.id) ?? []).filter(
       (rule) => ancestor.depth === 0 || rule.inherit
     );
-    // Apply allow first, then deny (deny always takes precedence at the same level)
     for (const rule of nodeRules) {
       if (rule.effect !== 'allow') continue;
       for (const action of rule.actions) allowed.add(action);
@@ -128,12 +137,10 @@ export function computeEffectiveAclActions(params: {
     }
   }
 
-  // Personal owners and space admins retain 'manage' so folders can never be permanently orphaned
   if (params.isPersonalOwner || params.isSpaceAdmin) {
     allowed.add('manage');
   }
 
-  // Direct read-share grants read capabilities unless explicitly denied directly on the node
   if (params.directlyShared) {
     for (const action of READ_ACTIONS) {
       if (!deniedDirectlyOnTarget.has(action)) {
@@ -142,7 +149,6 @@ export function computeEffectiveAclActions(params: {
     }
   }
 
-  // Read-only mounts/spaces strictly strip all mutating capabilities
   if (params.locationReadOnly) {
     for (const action of MUTATING_ACL_ACTIONS) {
       allowed.delete(action);
@@ -152,26 +158,14 @@ export function computeEffectiveAclActions(params: {
   return allowed;
 }
 
-/**
- * SQL predicate matching a personal-space node owner by immutable UUID first,
- * falling back to legacy login only when `owner_user_id IS NULL`.
- */
 export function personalOwnerMatchSql(alias: string, userIdParam: string, loginParam: string): string {
   return `((${alias}.owner_user_id IS NOT NULL AND ${alias}.owner_user_id = ${userIdParam}::uuid) OR (${alias}.owner_user_id IS NULL AND ${alias}.owner_login = ${loginParam}))`;
 }
 
-/**
- * SQL predicate matching an active space membership row by immutable UUID first,
- * falling back to legacy login only when `user_id IS NULL`.
- */
 export function membershipActorMatchSql(alias: string, userIdParam: string, loginParam: string): string {
   return `((${alias}.user_id IS NOT NULL AND ${alias}.user_id = ${userIdParam}::uuid) OR (${alias}.user_id IS NULL AND ${alias}.user_login = ${loginParam}))`;
 }
 
-/**
- * SQL predicate matching a favorite row by immutable UUID first,
- * falling back to legacy login only when `user_id IS NULL`.
- */
 export function favoriteActorMatchSql(alias: string, userIdParam: string, loginParam: string): string {
   return `((${alias}.user_id IS NOT NULL AND ${alias}.user_id = ${userIdParam}::uuid) OR (${alias}.user_id IS NULL AND ${alias}.user_login = ${loginParam}))`;
 }
@@ -186,6 +180,12 @@ export function isSamePersonalOwner(
   return a.owner_login === b.owner_login;
 }
 
+/**
+ * Resolves space-level baseline permission, supporting:
+ * - `personal` and `chat` (owner-writable for uploads; `chat` non-browsable enforced at browse/authorize)
+ * - explicit `fs_space_memberships`
+ * - ReBAC principal access (`dept` / `dept_lead` downward read on `department` spaces; `project_role` on `project` spaces)
+ */
 export async function resolveLocationPermission(
   db: FileQueries,
   actor: FileActor,
@@ -201,10 +201,27 @@ export async function resolveLocationPermission(
     adapter_kind: string;
     permission: LocationPermission;
   }>(
-    `SELECT l.id, l.name, l.category, l.read_only, l.adapter_kind,
-            CASE WHEN l.category = 'personal' THEN 'write'
-                 WHEN l.read_only AND m.permission IS NOT NULL THEN 'read'
-                 ELSE COALESCE(m.permission, 'none') END AS permission
+    `WITH RECURSIVE ${ledDepartmentSubtreeCteSql('led_depts', '$2')}
+     SELECT l.id, l.name, l.category, l.read_only, l.adapter_kind,
+            CASE
+              WHEN l.category IN ('personal', 'chat') THEN 'write'
+              WHEN l.read_only AND (
+                m.permission IS NOT NULL
+                OR l.category = 'knowledge'
+              ) THEN 'read'
+              WHEN m.permission IS NOT NULL THEN m.permission
+              WHEN l.category = 'department' AND EXISTS (
+                SELECT 1 FROM fs_principal_members pm
+                WHERE pm.user_id = $2::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
+              ) THEN 'read'
+              WHEN l.category = 'department' AND EXISTS (SELECT 1 FROM led_depts) THEN 'read'
+              WHEN l.category = 'project' AND EXISTS (
+                SELECT 1 FROM fs_principal_members pm
+                WHERE pm.user_id = $2::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
+              ) THEN 'read'
+              WHEN l.category = 'knowledge' THEN 'read'
+              ELSE 'none'
+            END AS permission
      FROM fs_locations l
      LEFT JOIN LATERAL (
        SELECT m.permission
@@ -249,6 +266,7 @@ export interface ScopedFileNode {
   sha256: string | null;
   etag: string | null;
   version: number;
+  current_version_id?: string | null;
   owner_login: string;
   owner_user_id?: string | null;
   status: 'active' | 'trashed' | 'missing';
@@ -260,8 +278,12 @@ export interface ScopedFileNode {
   location_adapter_kind: string;
   hidden_by_parent: boolean;
   acl_inherit?: boolean;
+  sensitivity_level?: FileSensitivityLevel;
+  no_external_share?: boolean;
+  max_access_tier?: FileAccessTier;
   membership?: LocationPermission | null;
   directly_shared?: boolean;
+  matched_grants?: MatchedGrantSummary[] | null;
   acl_chain?: AncestorAclNode[] | null;
   acl_rules?: NodeAclRule[] | null;
 }
@@ -274,8 +296,12 @@ export interface NodeAuthority {
   owner_user_id?: string | null;
   membership: LocationPermission | null;
   directly_shared?: boolean;
+  matched_grants?: MatchedGrantSummary[] | null;
   acl_chain?: AncestorAclNode[] | null;
   acl_rules?: NodeAclRule[] | null;
+  sensitivity_level?: FileSensitivityLevel;
+  no_external_share?: boolean;
+  max_access_tier?: FileAccessTier;
 }
 
 export function ownsPersonalNode(
@@ -289,27 +315,55 @@ export function ownsPersonalNode(
   return node.owner_login === actor.login;
 }
 
+export function ownsPersonalOrChatNode(
+  node: Pick<NodeAuthority, 'location_category' | 'owner_login' | 'owner_user_id'>,
+  actor: FileActor
+): boolean {
+  if (node.location_category !== 'personal' && node.location_category !== 'chat') return false;
+  if (node.owner_user_id != null) {
+    return node.owner_user_id === actor.id;
+  }
+  return node.owner_login === actor.login;
+}
+
 export function resolveEffectiveActions(
   node: NodeAuthority,
   actor: FileActor
 ): Set<FileAclAction> {
-  const personal = node.location_category === 'personal';
-  const ownsPersonal = ownsPersonalNode(node, actor);
-  const membership = personal ? null : node.membership;
-  const baseline = baselineActionsForPermission(membership, ownsPersonal);
+  const ownerScoped = node.location_category === 'personal' || node.location_category === 'chat';
+  const owns = ownsPersonalOrChatNode(node, actor);
+  const membership = ownerScoped ? null : node.membership;
+  const baseline = baselineActionsForPermission(membership, owns);
 
   const ancestors = Array.isArray(node.acl_chain) ? node.acl_chain : [];
   const rules = Array.isArray(node.acl_rules) ? node.acl_rules : [];
-
-  return computeEffectiveAclActions({
+  const actions = computeEffectiveAclActions({
     spaceBaseline: baseline,
     ancestors,
     rules,
-    isPersonalOwner: ownsPersonal,
+    isPersonalOwner: owns,
     isSpaceAdmin: membership === 'admin',
     locationReadOnly: Boolean(node.location_read_only),
     directlyShared: Boolean(node.directly_shared),
   });
+
+  if (Array.isArray(node.matched_grants)) {
+    for (const g of node.matched_grants) {
+      for (const act of g.actions) actions.add(act);
+    }
+  }
+  if (node.location_category === 'chat') {
+    actions.delete('browse');
+  }
+  const isManager = owns || membership === 'admin' || actions.has('manage');
+  if (
+    !isManager &&
+    (node.max_access_tier === 'preview_only' || node.max_access_tier === 'preview_only_timed')
+  ) {
+    actions.delete('download');
+    actions.delete('share');
+  }
+  return actions;
 }
 
 export function nodeActions(
@@ -334,7 +388,11 @@ export function nodeActions(
   if (effective.has('browse') || effective.has('preview') || effective.has('download')) {
     actions.push('open', 'favorite');
   }
-  if (node.location_adapter_kind === 'managed_posix' && (effective.has('browse') || effective.has('download'))) {
+  // Preview-only recipients (no 'download') MUST NOT get 'copy', preventing zero-copy exfiltration to personal space!
+  if (
+    node.location_adapter_kind === 'managed_posix' &&
+    (node.kind === 'folder' ? effective.has('browse') && effective.has('download') : effective.has('download'))
+  ) {
     actions.push('copy');
   }
   if (node.kind === 'file') {
@@ -391,91 +449,47 @@ export async function checkNodeAccess(
   {
     allowTrash = false,
     allowHiddenByParent = false,
-  }: { allowTrash?: boolean; allowHiddenByParent?: boolean } = {}
+    allowPinnedMetadataOnLatest = false,
+  }: {
+    allowTrash?: boolean;
+    allowHiddenByParent?: boolean;
+    allowPinnedMetadataOnLatest?: boolean;
+  } = {}
 ): Promise<{
   allowed: boolean;
   reason?: 'NOT_FOUND' | 'FORBIDDEN' | 'READ_ONLY_MOUNT';
   node?: ScopedFileNode;
   effectiveActions?: Set<FileAclAction>;
+  effectiveTier?: FileAccessTier;
+  watermark?: boolean;
+  watermarkText?: string | null;
 }> {
-  const actorRoles = Array.isArray(actor.roles) ? actor.roles : [];
-  const {
-    rows: [node],
-  } = await db.query<
-    ScopedFileNode & {
-      membership: LocationPermission | null;
-      directly_shared: boolean;
-    }
-  >(
-    `WITH RECURSIVE anc AS (
-       SELECT id, parent_id, acl_inherit, 0 AS depth
-       FROM fs_nodes
-       WHERE id = $1
-       UNION ALL
-       SELECT p.id, p.parent_id, p.acl_inherit, anc.depth + 1
-       FROM fs_nodes p
-       JOIN anc ON p.id = anc.parent_id
-     )
-     SELECT n.*, l.category AS location_category, l.read_only AS location_read_only,
-            l.adapter_kind AS location_adapter_kind, m.permission AS membership,
-            CASE WHEN n.parent_id IS NULL THEN false ELSE fs_hidden_by_parent(n.parent_id) END AS hidden_by_parent,
-            EXISTS (SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $2::uuid)
-              AS directly_shared,
-            COALESCE(
-              (SELECT jsonb_agg(jsonb_build_object('id', anc.id, 'depth', anc.depth, 'aclInherit', anc.acl_inherit) ORDER BY anc.depth DESC)
-               FROM anc),
-              '[]'::jsonb
-            ) AS acl_chain,
-            COALESCE(
-              (SELECT jsonb_agg(jsonb_build_object(
-                 'nodeId', a.node_id,
-                 'principalType', a.principal_type,
-                 'principalId', a.principal_id,
-                 'effect', a.effect,
-                 'actions', a.actions,
-                 'inherit', a.inherit
-               ))
-               FROM fs_node_acls a
-               JOIN anc ON anc.id = a.node_id
-               WHERE (a.principal_type = 'user' AND (a.principal_id = $2::text OR a.principal_id = $3))
-                  OR (a.principal_type = 'role' AND a.principal_id = ANY($4::text[]))),
-              '[]'::jsonb
-            ) AS acl_rules
-     FROM fs_nodes n
-     JOIN fs_locations l ON l.id = n.location_id AND l.enabled
-     LEFT JOIN LATERAL (
-       SELECT m.permission
-       FROM fs_space_memberships m
-       WHERE m.location_id = l.id
-         AND m.active
-         AND ${membershipActorMatchSql('m', '$2', '$3')}
-       ORDER BY (m.user_id IS NOT NULL) DESC,
-                CASE m.permission WHEN 'admin' THEN 3 WHEN 'write' THEN 2 ELSE 1 END DESC
-       LIMIT 1
-     ) m ON true
-     WHERE n.id = $1`,
-    [nodeId, actor.id, actor.login, actorRoles]
+  const decision = await authorize(
+    db,
+    actor,
+    required,
+    { resourceId: nodeId },
+    { allowTrash, allowHiddenByParent, allowPinnedMetadataOnLatest }
   );
-
-  if (
-    !node ||
-    (!allowHiddenByParent && node.hidden_by_parent) ||
-    (!allowTrash && node.status === 'trashed')
-  ) {
-    return { allowed: false, reason: 'NOT_FOUND' };
+  if (decision.allowed && decision.node) {
+    return {
+      allowed: true,
+      node: decision.node,
+      effectiveActions: decision.effectiveActions,
+      effectiveTier: decision.effectiveTier,
+      watermark: decision.watermark,
+      watermarkText: decision.watermarkText,
+    };
   }
-
-  const isMutatingRequirement =
-    required === 'write' ||
-    required === 'share' ||
-    MUTATING_ACL_ACTIONS.has(required as FileAclAction);
-  if (isMutatingRequirement && node.location_read_only) {
-    return { allowed: false, reason: 'READ_ONLY_MOUNT' };
-  }
-
-  const effectiveActions = resolveEffectiveActions(node, actor);
-  const allowed = satisfiesRequiredAccess(required, node, effectiveActions);
-  return allowed
-    ? { allowed, node, effectiveActions }
-    : { allowed, reason: 'FORBIDDEN', effectiveActions };
+  const mappedReason =
+    decision.reason === 'READ_ONLY_MOUNT'
+      ? 'READ_ONLY_MOUNT'
+      : decision.reason === 'FORBIDDEN'
+        ? 'FORBIDDEN'
+        : 'NOT_FOUND';
+  return {
+    allowed: false,
+    reason: mappedReason,
+    ...(mappedReason === 'FORBIDDEN' ? { effectiveActions: decision.effectiveActions } : {}),
+  };
 }

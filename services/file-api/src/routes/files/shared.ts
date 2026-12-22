@@ -2,16 +2,24 @@ import type { Pool } from 'pg';
 import type { z } from 'zod';
 import {
   FileNodeSchema,
+  type FileAccessTier,
   type FileEditLockSummary,
+  type FileGrantSourceType,
   type FileNode,
+  type FileSensitivityLevel,
   type FileTag,
 } from '@swhi/system-contracts';
+import type { MatchedGrantSummary } from '../../auth/authorize-query.js';
+import { formatWatermarkText, tierRequiresWatermark } from '../../auth/constraints.js';
+import { activeGrantSubjectMatchSql } from '../../auth/principals.js';
 import {
   membershipActorMatchSql,
   nodeActions,
   ownsPersonalNode,
+  type AncestorAclNode,
   type FileActor,
   type LocationPermission,
+  type NodeAclRule,
 } from '../../auth/scope.js';
 import type { FileEventBus, NodeChangedEvent } from '../../events/node-events.js';
 import { PostgresOutboxEventBus, type OutboxRecordRow } from '../../events/outbox.js';
@@ -60,8 +68,19 @@ export interface RawNodeRow {
   purge_started_at: Date | null;
   is_favorite: boolean;
   tags: FileTag[];
+  acl_chain?: AncestorAclNode[] | null;
+  acl_rules?: NodeAclRule[] | null;
+  matched_grants?: MatchedGrantSummary[] | null;
+  sensitivity_level?: FileSensitivityLevel;
+  no_external_share?: boolean;
+  max_access_tier?: FileAccessTier;
   shared_by_login?: string | null;
   share_permission?: 'read' | 'write' | null;
+  grant_source_type?: FileGrantSourceType | null;
+  grant_source_id?: string | null;
+  pinned_version_id?: string | null;
+  grant_access_tier?: FileAccessTier | null;
+  grant_watermark?: boolean | null;
 }
 
 export async function resolveListingPage(
@@ -130,6 +149,32 @@ function mapRawEditLock(
 
 export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): FileNode {
   const sizeBytes = Number(row.size_bytes ?? 0);
+  const capabilities = nodeActions(row, actor);
+  if (
+    (row.grant_access_tier === 'preview_only' || row.grant_access_tier === 'preview_only_timed') &&
+    !capabilities.includes('manageAcl')
+  ) {
+    const dlIdx = capabilities.indexOf('download');
+    if (dlIdx >= 0) capabilities.splice(dlIdx, 1);
+    const cpIdx = capabilities.indexOf('copy');
+    if (cpIdx >= 0) capabilities.splice(cpIdx, 1);
+    const shIdx = capabilities.indexOf('share');
+    if (shIdx >= 0) capabilities.splice(shIdx, 1);
+  }
+
+  const effectiveTier = row.grant_access_tier ?? row.max_access_tier ?? 'full';
+  const watermark =
+    Boolean(row.grant_watermark) ||
+    (!capabilities.includes('manageAcl') && tierRequiresWatermark(effectiveTier));
+  const watermarkText = watermark
+    ? formatWatermarkText({
+        displayName: actor.displayName,
+        login: actor.login,
+        employeeNo: actor.employeeNo,
+        source: row.grant_source_type ?? 'container',
+      })
+    : undefined;
+
   return FileNodeSchema.parse({
     id: row.id,
     resourceRef: {
@@ -155,16 +200,23 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
     sha256: row.sha256,
     etag: row.etag,
     version: row.version,
-    currentVersionId: row.current_version_id ?? null,
+    currentVersionId: row.pinned_version_id ?? row.current_version_id ?? null,
     editLock: mapRawEditLock(row.edit_lock, actor),
     ownerLogin: row.owner_login,
     isFavorite: Boolean(row.is_favorite),
     tags: row.tags,
-    capabilities: nodeActions(row, actor),
+    capabilities,
     canBrowseLocation:
-      row.location_category === 'personal'
-        ? ownsPersonalNode(row, actor)
-        : row.membership !== null && row.membership !== 'none',
+      row.location_category === 'chat'
+        ? false
+        : row.location_category === 'personal'
+          ? ownsPersonalNode(row, actor)
+          : capabilities.includes('open') &&
+            (row.membership !== null && row.membership !== 'none'
+              ? true
+              : row.location_category === 'department' ||
+                row.location_category === 'project' ||
+                row.location_category === 'knowledge'),
     readOnly: Boolean(row.location_read_only),
     status: row.status,
     createdAt: row.created_at.toISOString(),
@@ -172,6 +224,15 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
     trashedAt: row.trashed_at ? row.trashed_at.toISOString() : null,
     sharedBy: row.shared_by_login ?? undefined,
     sharePermission: row.share_permission ?? undefined,
+    grantSourceType: row.grant_source_type ?? undefined,
+    grantSourceId: row.grant_source_id ?? undefined,
+    pinnedVersionId: row.pinned_version_id ?? undefined,
+    accessTier: effectiveTier,
+    watermark,
+    watermarkText,
+    sensitivityLevel: row.sensitivity_level ?? 'internal',
+    noExternalShare: Boolean(row.no_external_share),
+    maxAccessTier: row.max_access_tier ?? 'full',
   });
 }
 
@@ -186,6 +247,27 @@ export function nodeAuthorityColumns(userIdParameter: string, loginParameter: st
      WHERE v.node_id = n.id
      ORDER BY (v.version = n.version) DESC, v.version DESC
      LIMIT 1) AS current_version_id,
+    (SELECT jsonb_agg(jsonb_build_object(
+       'id', g.id,
+       'versionId', g.version_id,
+       'subjectType', g.subject_type,
+       'subjectId', g.subject_id,
+       'actions', g.actions,
+       'accessTier', g.access_tier,
+       'watermark', g.watermark,
+       'sourceType', g.source_type,
+       'sourceId', g.source_id,
+       'sourceSeq', g.source_seq,
+       'projectId', g.project_id,
+       'grantedByLogin', g.granted_by_login
+     ) ORDER BY g.granted_at DESC)
+     FROM fs_grants g
+     WHERE g.resource_id = n.id
+       AND ${activeGrantSubjectMatchSql({
+         alias: 'g',
+         userIdParam: userIdParameter,
+         loginParam: loginParameter,
+       })}) AS matched_grants,
     (SELECT jsonb_build_object(
        'holderUserId', el.holder_user_id,
        'holderLogin', el.holder_login,

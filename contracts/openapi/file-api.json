@@ -4203,6 +4203,15 @@
                     "node": {
                       "additionalProperties": false,
                       "properties": {
+                        "accessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "canBrowseLocation": {
                           "type": "boolean"
                         },
@@ -4352,6 +4361,20 @@
                           "maxLength": 32,
                           "type": "string"
                         },
+                        "grantSourceId": {
+                          "maxLength": 192,
+                          "type": "string"
+                        },
+                        "grantSourceType": {
+                          "enum": [
+                            "share",
+                            "message",
+                            "submission",
+                            "review",
+                            "delivery"
+                          ],
+                          "type": "string"
+                        },
                         "id": {
                           "maxLength": 160,
                           "minLength": 1,
@@ -4372,6 +4395,15 @@
                           "minLength": 1,
                           "type": "string"
                         },
+                        "maxAccessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "mimeType": {
                           "maxLength": 160,
                           "type": "string"
@@ -4380,6 +4412,9 @@
                           "maxLength": 255,
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "noExternalShare": {
+                          "type": "boolean"
                         },
                         "ownerLogin": {
                           "maxLength": 80,
@@ -4391,6 +4426,18 @@
                             {
                               "maxLength": 160,
                               "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pinnedVersionId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -4462,6 +4509,14 @@
                             "name"
                           ],
                           "type": "object"
+                        },
+                        "sensitivityLevel": {
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
                         },
                         "sha256": {
                           "anyOf": [
@@ -4554,6 +4609,13 @@
                         "virtualPath": {
                           "maxLength": 1024,
                           "minLength": 1,
+                          "type": "string"
+                        },
+                        "watermark": {
+                          "type": "boolean"
+                        },
+                        "watermarkText": {
+                          "maxLength": 240,
                           "type": "string"
                         }
                       },
@@ -6523,7 +6585,10 @@
               "enum": [
                 "office",
                 "drawing",
-                "worksheet"
+                "worksheet",
+                "pdf",
+                "image",
+                "text"
               ],
               "type": "string"
             }
@@ -7200,7 +7265,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Stream a converted preview representation (office PDF, drawing DXF, or worksheet JSON)",
+        "summary": "Stream a controlled preview representation (office PDF, drawing DXF, worksheet JSON, native PDF, image, text)",
         "tags": [
           "Files"
         ]
@@ -7879,7 +7944,10 @@
               "enum": [
                 "office",
                 "drawing",
-                "worksheet"
+                "worksheet",
+                "pdf",
+                "image",
+                "text"
               ],
               "type": "string"
             }
@@ -8613,7 +8681,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Stream a converted preview representation for a specific immutable file versionId",
+        "summary": "Stream a controlled preview representation for a specific immutable file versionId",
         "tags": [
           "Versions"
         ]
@@ -9582,6 +9650,15 @@
                     "node": {
                       "additionalProperties": false,
                       "properties": {
+                        "accessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "canBrowseLocation": {
                           "type": "boolean"
                         },
@@ -9731,6 +9808,20 @@
                           "maxLength": 32,
                           "type": "string"
                         },
+                        "grantSourceId": {
+                          "maxLength": 192,
+                          "type": "string"
+                        },
+                        "grantSourceType": {
+                          "enum": [
+                            "share",
+                            "message",
+                            "submission",
+                            "review",
+                            "delivery"
+                          ],
+                          "type": "string"
+                        },
                         "id": {
                           "maxLength": 160,
                           "minLength": 1,
@@ -9751,6 +9842,15 @@
                           "minLength": 1,
                           "type": "string"
                         },
+                        "maxAccessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "mimeType": {
                           "maxLength": 160,
                           "type": "string"
@@ -9759,6 +9859,9 @@
                           "maxLength": 255,
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "noExternalShare": {
+                          "type": "boolean"
                         },
                         "ownerLogin": {
                           "maxLength": 80,
@@ -9770,6 +9873,18 @@
                             {
                               "maxLength": 160,
                               "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pinnedVersionId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -9841,6 +9956,14 @@
                             "name"
                           ],
                           "type": "object"
+                        },
+                        "sensitivityLevel": {
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
                         },
                         "sha256": {
                           "anyOf": [
@@ -9933,6 +10056,13 @@
                         "virtualPath": {
                           "maxLength": 1024,
                           "minLength": 1,
+                          "type": "string"
+                        },
+                        "watermark": {
+                          "type": "boolean"
+                        },
+                        "watermarkText": {
+                          "maxLength": 240,
                           "type": "string"
                         }
                       },
@@ -9982,6 +10112,15 @@
                     "node": {
                       "additionalProperties": false,
                       "properties": {
+                        "accessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "canBrowseLocation": {
                           "type": "boolean"
                         },
@@ -10131,6 +10270,20 @@
                           "maxLength": 32,
                           "type": "string"
                         },
+                        "grantSourceId": {
+                          "maxLength": 192,
+                          "type": "string"
+                        },
+                        "grantSourceType": {
+                          "enum": [
+                            "share",
+                            "message",
+                            "submission",
+                            "review",
+                            "delivery"
+                          ],
+                          "type": "string"
+                        },
                         "id": {
                           "maxLength": 160,
                           "minLength": 1,
@@ -10151,6 +10304,15 @@
                           "minLength": 1,
                           "type": "string"
                         },
+                        "maxAccessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "mimeType": {
                           "maxLength": 160,
                           "type": "string"
@@ -10159,6 +10321,9 @@
                           "maxLength": 255,
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "noExternalShare": {
+                          "type": "boolean"
                         },
                         "ownerLogin": {
                           "maxLength": 80,
@@ -10170,6 +10335,18 @@
                             {
                               "maxLength": 160,
                               "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pinnedVersionId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -10241,6 +10418,14 @@
                             "name"
                           ],
                           "type": "object"
+                        },
+                        "sensitivityLevel": {
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
                         },
                         "sha256": {
                           "anyOf": [
@@ -10333,6 +10518,13 @@
                         "virtualPath": {
                           "maxLength": 1024,
                           "minLength": 1,
+                          "type": "string"
+                        },
+                        "watermark": {
+                          "type": "boolean"
+                        },
+                        "watermarkText": {
+                          "maxLength": 240,
                           "type": "string"
                         }
                       },
@@ -13214,6 +13406,21 @@
           },
           {
             "in": "query",
+            "name": "sourceType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "share",
+                "message",
+                "submission",
+                "review",
+                "delivery"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "search",
             "required": false,
             "schema": {
@@ -13405,6 +13612,15 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "accessTier": {
+                            "enum": [
+                              "full",
+                              "download_watermarked",
+                              "preview_only",
+                              "preview_only_timed"
+                            ],
+                            "type": "string"
+                          },
                           "canBrowseLocation": {
                             "type": "boolean"
                           },
@@ -13554,6 +13770,20 @@
                             "maxLength": 32,
                             "type": "string"
                           },
+                          "grantSourceId": {
+                            "maxLength": 192,
+                            "type": "string"
+                          },
+                          "grantSourceType": {
+                            "enum": [
+                              "share",
+                              "message",
+                              "submission",
+                              "review",
+                              "delivery"
+                            ],
+                            "type": "string"
+                          },
                           "id": {
                             "maxLength": 160,
                             "minLength": 1,
@@ -13574,6 +13804,15 @@
                             "minLength": 1,
                             "type": "string"
                           },
+                          "maxAccessTier": {
+                            "enum": [
+                              "full",
+                              "download_watermarked",
+                              "preview_only",
+                              "preview_only_timed"
+                            ],
+                            "type": "string"
+                          },
                           "mimeType": {
                             "maxLength": 160,
                             "type": "string"
@@ -13582,6 +13821,9 @@
                             "maxLength": 255,
                             "minLength": 1,
                             "type": "string"
+                          },
+                          "noExternalShare": {
+                            "type": "boolean"
                           },
                           "ownerLogin": {
                             "maxLength": 80,
@@ -13593,6 +13835,18 @@
                               {
                                 "maxLength": 160,
                                 "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pinnedVersionId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                                 "type": "string"
                               },
                               {
@@ -13664,6 +13918,14 @@
                               "name"
                             ],
                             "type": "object"
+                          },
+                          "sensitivityLevel": {
+                            "enum": [
+                              "public",
+                              "internal",
+                              "controlled"
+                            ],
+                            "type": "string"
                           },
                           "sha256": {
                             "anyOf": [
@@ -13756,6 +14018,13 @@
                           "virtualPath": {
                             "maxLength": 1024,
                             "minLength": 1,
+                            "type": "string"
+                          },
+                          "watermark": {
+                            "type": "boolean"
+                          },
+                          "watermarkText": {
+                            "maxLength": 240,
                             "type": "string"
                           }
                         },
@@ -14696,6 +14965,15 @@
                     "node": {
                       "additionalProperties": false,
                       "properties": {
+                        "accessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "canBrowseLocation": {
                           "type": "boolean"
                         },
@@ -14845,6 +15123,20 @@
                           "maxLength": 32,
                           "type": "string"
                         },
+                        "grantSourceId": {
+                          "maxLength": 192,
+                          "type": "string"
+                        },
+                        "grantSourceType": {
+                          "enum": [
+                            "share",
+                            "message",
+                            "submission",
+                            "review",
+                            "delivery"
+                          ],
+                          "type": "string"
+                        },
                         "id": {
                           "maxLength": 160,
                           "minLength": 1,
@@ -14865,6 +15157,15 @@
                           "minLength": 1,
                           "type": "string"
                         },
+                        "maxAccessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "mimeType": {
                           "maxLength": 160,
                           "type": "string"
@@ -14873,6 +15174,9 @@
                           "maxLength": 255,
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "noExternalShare": {
+                          "type": "boolean"
                         },
                         "ownerLogin": {
                           "maxLength": 80,
@@ -14884,6 +15188,18 @@
                             {
                               "maxLength": 160,
                               "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pinnedVersionId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -14955,6 +15271,14 @@
                             "name"
                           ],
                           "type": "object"
+                        },
+                        "sensitivityLevel": {
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
                         },
                         "sha256": {
                           "anyOf": [
@@ -15047,6 +15371,13 @@
                         "virtualPath": {
                           "maxLength": 1024,
                           "minLength": 1,
+                          "type": "string"
+                        },
+                        "watermark": {
+                          "type": "boolean"
+                        },
+                        "watermarkText": {
+                          "maxLength": 240,
                           "type": "string"
                         }
                       },
@@ -15504,6 +15835,15 @@
                     "node": {
                       "additionalProperties": false,
                       "properties": {
+                        "accessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "canBrowseLocation": {
                           "type": "boolean"
                         },
@@ -15653,6 +15993,20 @@
                           "maxLength": 32,
                           "type": "string"
                         },
+                        "grantSourceId": {
+                          "maxLength": 192,
+                          "type": "string"
+                        },
+                        "grantSourceType": {
+                          "enum": [
+                            "share",
+                            "message",
+                            "submission",
+                            "review",
+                            "delivery"
+                          ],
+                          "type": "string"
+                        },
                         "id": {
                           "maxLength": 160,
                           "minLength": 1,
@@ -15673,6 +16027,15 @@
                           "minLength": 1,
                           "type": "string"
                         },
+                        "maxAccessTier": {
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
                         "mimeType": {
                           "maxLength": 160,
                           "type": "string"
@@ -15681,6 +16044,9 @@
                           "maxLength": 255,
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "noExternalShare": {
+                          "type": "boolean"
                         },
                         "ownerLogin": {
                           "maxLength": 80,
@@ -15692,6 +16058,18 @@
                             {
                               "maxLength": 160,
                               "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pinnedVersionId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -15763,6 +16141,14 @@
                             "name"
                           ],
                           "type": "object"
+                        },
+                        "sensitivityLevel": {
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
                         },
                         "sha256": {
                           "anyOf": [
@@ -15855,6 +16241,13 @@
                         "virtualPath": {
                           "maxLength": 1024,
                           "minLength": 1,
+                          "type": "string"
+                        },
+                        "watermark": {
+                          "type": "boolean"
+                        },
+                        "watermarkText": {
+                          "maxLength": 240,
                           "type": "string"
                         }
                       },
@@ -16406,14 +16799,18 @@
                             "type": "string"
                           },
                           "principalId": {
-                            "maxLength": 128,
+                            "maxLength": 192,
                             "minLength": 1,
                             "type": "string"
                           },
                           "principalType": {
                             "enum": [
                               "user",
-                              "role"
+                              "role",
+                              "org_role",
+                              "dept",
+                              "dept_lead",
+                              "project_role"
                             ],
                             "type": "string"
                           },
@@ -16443,6 +16840,40 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "type": "string"
+                    },
+                    "policy": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxAccessTier": {
+                          "default": "full",
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
+                        "noExternalShare": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "sensitivityLevel": {
+                          "default": "internal",
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sensitivityLevel",
+                        "noExternalShare",
+                        "maxAccessTier"
+                      ],
+                      "type": "object"
                     }
                   },
                   "required": [
@@ -16867,14 +17298,18 @@
                           "type": "boolean"
                         },
                         "principalId": {
-                          "maxLength": 128,
+                          "maxLength": 192,
                           "minLength": 1,
                           "type": "string"
                         },
                         "principalType": {
                           "enum": [
                             "user",
-                            "role"
+                            "role",
+                            "org_role",
+                            "dept",
+                            "dept_lead",
+                            "project_role"
                           ],
                           "type": "string"
                         }
@@ -16984,14 +17419,18 @@
                             "type": "string"
                           },
                           "principalId": {
-                            "maxLength": 128,
+                            "maxLength": 192,
                             "minLength": 1,
                             "type": "string"
                           },
                           "principalType": {
                             "enum": [
                               "user",
-                              "role"
+                              "role",
+                              "org_role",
+                              "dept",
+                              "dept_lead",
+                              "project_role"
                             ],
                             "type": "string"
                           },
@@ -17021,6 +17460,40 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "type": "string"
+                    },
+                    "policy": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxAccessTier": {
+                          "default": "full",
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
+                        "noExternalShare": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "sensitivityLevel": {
+                          "default": "internal",
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sensitivityLevel",
+                        "noExternalShare",
+                        "maxAccessTier"
+                      ],
+                      "type": "object"
                     }
                   },
                   "required": [
@@ -17434,6 +17907,11 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "versionId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -22475,6 +22953,465 @@
         ]
       }
     },
+    "/api/v1/nodes/{id}/policy": {
+      "put": {
+        "operationId": "updateNodeSecurityPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "maxAccessTier": {
+                    "enum": [
+                      "full",
+                      "download_watermarked",
+                      "preview_only",
+                      "preview_only_timed"
+                    ],
+                    "type": "string"
+                  },
+                  "noExternalShare": {
+                    "type": "boolean"
+                  },
+                  "sensitivityLevel": {
+                    "enum": [
+                      "public",
+                      "internal",
+                      "controlled"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "nodeId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "policy": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxAccessTier": {
+                          "default": "full",
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
+                        "noExternalShare": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "sensitivityLevel": {
+                          "default": "internal",
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sensitivityLevel",
+                        "noExternalShare",
+                        "maxAccessTier"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "nodeId",
+                    "policy"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "csrfToken": [],
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Configure resource security policy (sensitivity level, external share lock, max access tier)",
+        "tags": [
+          "ACL"
+        ]
+      }
+    },
     "/api/v1/nodes/{id}/relocate": {
       "post": {
         "operationId": "relocateNode",
@@ -23460,16 +24397,68 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
-                    "grants": {
+                    "allGrants": {
+                      "default": [],
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "accessTier": {
+                            "enum": [
+                              "full",
+                              "download_watermarked",
+                              "preview_only",
+                              "preview_only_timed"
+                            ],
+                            "type": "string"
+                          },
+                          "actions": {
+                            "items": {
+                              "enum": [
+                                "browse",
+                                "preview",
+                                "download",
+                                "upload",
+                                "edit",
+                                "delete",
+                                "share",
+                                "submit",
+                                "archive",
+                                "manage"
+                              ],
+                              "type": "string"
+                            },
+                            "maxItems": 16,
+                            "minItems": 1,
+                            "type": "array"
+                          },
                           "active": {
                             "type": "boolean"
                           },
-                          "createdAt": {
+                          "expiresAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "grantedAt": {
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "grantedByLogin": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "grantedByUserId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                             "type": "string"
                           },
                           "id": {
@@ -23477,15 +24466,238 @@
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                             "type": "string"
                           },
+                          "projectId": {
+                            "anyOf": [
+                              {
+                                "maxLength": 128,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resourceId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "revokedAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sourceSeq": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceType": {
+                            "enum": [
+                              "share",
+                              "message",
+                              "submission",
+                              "review",
+                              "delivery"
+                            ],
+                            "type": "string"
+                          },
+                          "subjectId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "subjectLabel": {
+                            "maxLength": 160,
+                            "type": "string"
+                          },
+                          "subjectType": {
+                            "enum": [
+                              "user",
+                              "role",
+                              "org_role",
+                              "dept",
+                              "dept_lead",
+                              "project_role",
+                              "conversation"
+                            ],
+                            "type": "string"
+                          },
+                          "versionId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "versionNumber": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "watermark": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "resourceId",
+                          "versionId",
+                          "subjectType",
+                          "subjectId",
+                          "actions",
+                          "accessTier",
+                          "watermark",
+                          "sourceType",
+                          "sourceId",
+                          "grantedByUserId",
+                          "grantedByLogin",
+                          "grantedAt",
+                          "expiresAt",
+                          "revokedAt",
+                          "active"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "canManageAllGrants": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "grants": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "accessTier": {
+                            "default": "full",
+                            "enum": [
+                              "full",
+                              "download_watermarked",
+                              "preview_only",
+                              "preview_only_timed"
+                            ],
+                            "type": "string"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "canRevoke": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
                           "login": {
-                            "maxLength": 80,
+                            "maxLength": 192,
                             "minLength": 1,
                             "type": "string"
                           },
                           "sharedBy": {
-                            "maxLength": 80,
+                            "maxLength": 120,
                             "minLength": 1,
                             "type": "string"
+                          },
+                          "sourceId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sourceType": {
+                            "default": "share",
+                            "enum": [
+                              "share",
+                              "message",
+                              "submission",
+                              "review",
+                              "delivery"
+                            ],
+                            "type": "string"
+                          },
+                          "subjectId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "subjectType": {
+                            "default": "user",
+                            "enum": [
+                              "user",
+                              "role",
+                              "org_role",
+                              "dept",
+                              "dept_lead",
+                              "project_role",
+                              "conversation"
+                            ],
+                            "type": "string"
+                          },
+                          "versionId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "watermark": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -23493,7 +24705,83 @@
                           "login",
                           "sharedBy",
                           "createdAt",
-                          "active"
+                          "active",
+                          "subjectType",
+                          "sourceType",
+                          "accessTier",
+                          "watermark",
+                          "canRevoke"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "policy": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxAccessTier": {
+                          "default": "full",
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
+                        "noExternalShare": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "sensitivityLevel": {
+                          "default": "internal",
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sensitivityLevel",
+                        "noExternalShare",
+                        "maxAccessTier"
+                      ],
+                      "type": "object"
+                    },
+                    "principals": {
+                      "default": [],
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": {
+                            "maxLength": 160,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "subjectId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "subjectType": {
+                            "enum": [
+                              "user",
+                              "role",
+                              "org_role",
+                              "dept",
+                              "dept_lead",
+                              "project_role",
+                              "conversation"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "subjectType",
+                          "subjectId",
+                          "label"
                         ],
                         "type": "object"
                       },
@@ -23531,7 +24819,10 @@
                   },
                   "required": [
                     "recipients",
-                    "grants"
+                    "principals",
+                    "grants",
+                    "allGrants",
+                    "canManageAllGrants"
                   ],
                   "type": "object"
                 }
@@ -23887,7 +25178,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Search share recipients and list existing read share grants for a node",
+        "summary": "Search share subjects and list unified grants (share, message, submission) on a node",
         "tags": [
           "Shares"
         ]
@@ -23911,6 +25202,32 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "accessTier": {
+                    "default": "full",
+                    "enum": [
+                      "full",
+                      "download_watermarked",
+                      "preview_only",
+                      "preview_only_timed"
+                    ],
+                    "type": "string"
+                  },
+                  "allowReshare": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "expiresAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "permission": {
                     "default": "read",
                     "enum": [
@@ -23918,15 +25235,33 @@
                     ],
                     "type": "string"
                   },
+                  "pinCurrentVersion": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "recipientId": {
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                     "type": "string"
+                  },
+                  "subjectId": {
+                    "maxLength": 192,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "subjectType": {
+                    "enum": [
+                      "user",
+                      "role",
+                      "org_role",
+                      "dept",
+                      "dept_lead",
+                      "project_role",
+                      "conversation"
+                    ],
+                    "type": "string"
                   }
                 },
-                "required": [
-                  "recipientId"
-                ],
                 "type": "object"
               }
             }
@@ -24305,7 +25640,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Grant read-only share access on a node to a verified Files user",
+        "summary": "Create a unified grant on a file (supports ReBAC subjects, version pinning, and access tiers)",
         "tags": [
           "Shares"
         ]
@@ -24708,7 +26043,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Revoke a read share grant on a node",
+        "summary": "Revoke a grant on a node (owners/managers can revoke any grant; sharers can revoke their own)",
         "tags": [
           "Shares"
         ]
@@ -27728,6 +29063,15 @@
                         "metadata": {
                           "additionalProperties": false,
                           "properties": {
+                            "accessTier": {
+                              "enum": [
+                                "full",
+                                "download_watermarked",
+                                "preview_only",
+                                "preview_only_timed"
+                              ],
+                              "type": "string"
+                            },
                             "accessibleViaRetention": {
                               "type": "boolean"
                             },
@@ -27780,7 +29124,10 @@
                                   "enum": [
                                     "office",
                                     "drawing",
-                                    "worksheet"
+                                    "worksheet",
+                                    "pdf",
+                                    "image",
+                                    "text"
                                   ],
                                   "type": "string"
                                 },
@@ -27855,6 +29202,20 @@
                                 {
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "watermark": {
+                              "type": "boolean"
+                            },
+                            "watermarkText": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 240,
                                   "type": "string"
                                 },
                                 {
@@ -28907,6 +30268,556 @@
         "summary": "List business resource links visible to the authenticated user for a file resource",
         "tags": [
           "References"
+        ]
+      }
+    },
+    "/api/v1/resources/{id}/access-explain": {
+      "get": {
+        "operationId": "explainResourceAccess",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "versionId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "actorClearance": {
+                      "enum": [
+                        "public",
+                        "internal",
+                        "controlled"
+                      ],
+                      "type": "string"
+                    },
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "deniedBy": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "constraint": {
+                              "enum": [
+                                "clearance",
+                                "project_archived",
+                                "external_share_blocked",
+                                "access_tier",
+                                "no_grant_or_acl",
+                                "chat_space_non_browsable",
+                                "trashed"
+                              ],
+                              "type": "string"
+                            },
+                            "reason": {
+                              "maxLength": 320,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "constraint",
+                            "reason"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "effectiveActions": {
+                      "items": {
+                        "enum": [
+                          "browse",
+                          "preview",
+                          "download",
+                          "upload",
+                          "edit",
+                          "delete",
+                          "share",
+                          "submit",
+                          "archive",
+                          "manage"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "effectiveTier": {
+                      "enum": [
+                        "full",
+                        "download_watermarked",
+                        "preview_only",
+                        "preview_only_timed"
+                      ],
+                      "type": "string"
+                    },
+                    "policy": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxAccessTier": {
+                          "default": "full",
+                          "enum": [
+                            "full",
+                            "download_watermarked",
+                            "preview_only",
+                            "preview_only_timed"
+                          ],
+                          "type": "string"
+                        },
+                        "noExternalShare": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "sensitivityLevel": {
+                          "default": "internal",
+                          "enum": [
+                            "public",
+                            "internal",
+                            "controlled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sensitivityLevel",
+                        "noExternalShare",
+                        "maxAccessTier"
+                      ],
+                      "type": "object"
+                    },
+                    "resourceId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "versionId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "via": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "actions": {
+                            "items": {
+                              "enum": [
+                                "browse",
+                                "preview",
+                                "download",
+                                "upload",
+                                "edit",
+                                "delete",
+                                "share",
+                                "submit",
+                                "archive",
+                                "manage"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "path": {
+                            "enum": [
+                              "ownership",
+                              "container",
+                              "grant",
+                              "retention"
+                            ],
+                            "type": "string"
+                          },
+                          "principal": {
+                            "maxLength": 220,
+                            "type": "string"
+                          },
+                          "sourceId": {
+                            "maxLength": 192,
+                            "type": "string"
+                          },
+                          "sourceType": {
+                            "enum": [
+                              "share",
+                              "message",
+                              "submission",
+                              "review",
+                              "delivery"
+                            ],
+                            "type": "string"
+                          },
+                          "summary": {
+                            "maxLength": 320,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "summary",
+                          "actions"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "watermark": {
+                      "type": "boolean"
+                    },
+                    "watermarkLabel": {
+                      "anyOf": [
+                        {
+                          "maxLength": 240,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "resourceId",
+                    "versionId",
+                    "allowed",
+                    "effectiveActions",
+                    "effectiveTier",
+                    "watermark",
+                    "watermarkLabel",
+                    "policy",
+                    "actorClearance",
+                    "via",
+                    "deniedBy"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Explain effective permission paths (ownership, container ACL, grants) and active MAC constraints",
+        "tags": [
+          "ACL"
         ]
       }
     },

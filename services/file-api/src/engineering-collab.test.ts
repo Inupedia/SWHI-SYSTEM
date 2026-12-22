@@ -599,10 +599,25 @@ interface MockLink {
   project_id: string | null;
   purpose: 'reference' | 'submission' | 'attachment';
   created_by_user_id: string;
-  authorized_user_ids: string[];
-  authorized_roles: string[];
   metadata: Record<string, unknown>;
   created_at: Date;
+}
+
+interface MockGrant {
+  id: string;
+  resource_id: string;
+  version_id: string | null;
+  subject_type: 'user' | 'role';
+  subject_id: string;
+  actions: Array<'preview' | 'download'>;
+  access_tier: 'full';
+  watermark: boolean;
+  source_type: 'submission' | 'review' | 'delivery';
+  source_id: string;
+  project_id: string | null;
+  granted_by_user_id: string;
+  granted_by_login: string;
+  revoked_at: Date | null;
 }
 
 interface MockEditLock {
@@ -655,6 +670,7 @@ function createStatefulMockPool() {
   const versions = new Map<string, MockVersion>();
   const holds = new Map<string, MockHold>();
   const links = new Map<string, MockLink>();
+  const grants = new Map<string, MockGrant>();
   const editLocks = new Map<string, MockEditLock>();
   const dependencies = new Map<string, MockDependency>();
   const outbox: OutboxRecordRow[] = [];
@@ -672,9 +688,39 @@ function createStatefulMockPool() {
     return false;
   }
 
-  function toScopedNode(node: MockNode, userId: string): ScopedFileNode {
+  function toScopedNode(
+    node: MockNode,
+    userId: string,
+    userLogin = '',
+    roles: string[] = []
+  ): ScopedFileNode & { matched_grants: unknown[] } {
     const loc = locations.get(node.location_id)!;
     const membership = memberships.get(`${node.location_id}:${userId}`) ?? null;
+    const currentVer = [...versions.values()]
+      .filter((v) => v.node_id === node.id)
+      .sort((a, b) => Number(b.version === node.version) - Number(a.version === node.version) || b.version - a.version)[0];
+    const matchedGrants = [...grants.values()]
+      .filter(
+        (g) =>
+          g.resource_id === node.id &&
+          g.revoked_at === null &&
+          ((g.subject_type === 'user' && (g.subject_id === userId || (userLogin && g.subject_id === userLogin))) ||
+            (g.subject_type === 'role' && roles.includes(g.subject_id)))
+      )
+      .map((g) => ({
+        id: g.id,
+        versionId: g.version_id,
+        subjectType: g.subject_type,
+        subjectId: g.subject_id,
+        actions: g.actions,
+        accessTier: g.access_tier,
+        watermark: g.watermark,
+        sourceType: g.source_type,
+        sourceId: g.source_id,
+        sourceSeq: null,
+        projectId: g.project_id,
+        grantedByLogin: g.granted_by_login,
+      }));
     return {
       ...node,
       extension: node.extension ?? '',
@@ -685,8 +731,10 @@ function createStatefulMockPool() {
       location_read_only: loc.read_only,
       location_adapter_kind: loc.adapter_kind,
       membership,
-      directly_shared: false,
+      directly_shared: matchedGrants.length > 0,
       hidden_by_parent: isHiddenByParent(node.parent_id),
+      current_version_id: currentVer?.id ?? null,
+      matched_grants: matchedGrants,
     };
   }
 
@@ -739,12 +787,14 @@ function createStatefulMockPool() {
       return ok(n ? [{ location_id: n.location_id }] : []);
     }
 
-    // checkNodeAccess query
+    // checkNodeAccess / loadAuthorizeNodeRow query
     if (sql.includes('FROM fs_nodes n') && sql.includes('JOIN fs_locations l ON l.id = n.location_id') && sql.includes('WHERE n.id = $1')) {
       const n = nodes.get(String(params[0]));
       if (!n) return ok([]);
       const userId = params[1] ? String(params[1]) : '';
-      return ok([toScopedNode(n, userId)]);
+      const userLogin = params[2] ? String(params[2]) : '';
+      const roles = Array.isArray(params[3]) ? (params[3] as string[]) : [];
+      return ok([toScopedNode(n, userId, userLogin, roles)]);
     }
 
     // Ancestor chain for ACL evaluation
@@ -873,32 +923,46 @@ function createStatefulMockPool() {
       return ok([{ submission_links: String(submissionLinks), pending_holds: String(pendingHolds) }]);
     }
 
-    // Explicit submission link authorization check (P0-1)
-    if (sql.includes('SELECT EXISTS') && sql.includes('FROM fs_resource_links rl')) {
-      const nodeId = String(params[0]);
-      const versionId = String(params[1]);
-      const userId = String(params[2]);
-      const roles = (params[3] as string[]) ?? [];
-      const authorized = [...links.values()].some(
-        (l) =>
-          l.node_id === nodeId &&
-          l.version_id === versionId &&
-          l.purpose === 'submission' &&
-          (l.authorized_user_ids.includes(userId) ||
-            l.authorized_roles.some((r) => roles.includes(r)))
-      );
-      return ok([{ authorized }]);
+    // Unified fs_grants inserts & revocations for submission links
+    if (sql.startsWith('INSERT INTO fs_grants')) {
+      const subjectType = sql.includes("VALUES ($1, $2::uuid, 'role'") ? 'role' : 'user';
+      const grant: MockGrant = {
+        id: crypto.randomUUID(),
+        resource_id: String(params[0]),
+        version_id: (params[1] as string | null) ?? null,
+        subject_type: subjectType,
+        subject_id: String(params[2]),
+        actions: ['preview', 'download'],
+        access_tier: 'full',
+        watermark: false,
+        source_type: params[3] as MockGrant['source_type'],
+        source_id: String(params[4]),
+        project_id: (params[5] as string | null) ?? null,
+        granted_by_user_id: String(params[6]),
+        granted_by_login: String(params[7] ?? 'system'),
+        revoked_at: null,
+      };
+      grants.set(grant.id, grant);
+      return ok([grant]);
+    }
+    if (sql.startsWith('UPDATE fs_grants')) {
+      const sourceId = String(params[0]);
+      for (const g of grants.values()) {
+        if (g.source_id === sourceId && g.revoked_at === null) {
+          g.revoked_at = new Date();
+        }
+      }
+      return ok([]);
     }
 
     // Resource links CRUD
-    if (sql.includes('FROM fs_resource_links WHERE node_id = $1 AND target_type = $2')) {
+    if (sql.includes('FROM fs_resource_links') && sql.includes('target_type = $3')) {
       const found = [...links.values()].find(
         (l) =>
           l.node_id === String(params[0]) &&
-          l.target_type === String(params[1]) &&
-          l.target_id === String(params[2]) &&
-          l.version_id === (params[3] ?? null) &&
-          l.purpose === String(params[4])
+          l.version_id === (params[1] ?? null) &&
+          l.target_type === String(params[2]) &&
+          l.target_id === String(params[3])
       );
       return ok(found ? [found] : []);
     }
@@ -912,9 +976,7 @@ function createStatefulMockPool() {
         project_id: (params[4] as string | null) ?? null,
         purpose: params[5] as MockLink['purpose'],
         created_by_user_id: String(params[6]),
-        authorized_user_ids: (params[7] as string[]) ?? [],
-        authorized_roles: (params[8] as string[]) ?? [],
-        metadata: JSON.parse(String(params[9] ?? '{}')),
+        metadata: JSON.parse(String(params[7] ?? '{}')),
         created_at: new Date(),
       };
       links.set(link.id, link);

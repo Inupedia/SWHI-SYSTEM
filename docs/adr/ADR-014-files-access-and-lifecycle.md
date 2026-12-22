@@ -1,14 +1,13 @@
 # ADR-014 · Files 访问权限与生命周期
 
-- **状态**：已采纳
+- **状态**：部分被 [ADR-031](ADR-031-files-rebac-and-unified-grants.md) 取代
 - **日期**：2026-12-08
-- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)
+- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-031](ADR-031-files-rebac-and-unified-grants.md)
 
 ## 访问权限
 
-- 个人空间按现有所有者边界隔离，企业空间与 NAS 使用显式成员权限。平台管理员同时需要文件空间授权。
-- 个人文件所有者和企业空间管理员可以对托管文件授予只读权限。共享接收人绑定 Platform 用户 UUID。当前选择器从曾通过 Launch Ticket 登录 Files 的人员中查询。共享面板显示当前授权与来源，撤销后停止后续访问。
-- 迁移保留历史共享记录。只有接收人能唯一绑定 UUID、授权者仍有权共享且权限为只读的记录可以继续生效。旧的越权写共享和无法绑定身份的记录可在面板中审查、撤销或重新授予。
+> **现役权威说明**：ReBAC 组织/项目专业/会话主体、统一授权表 `fs_grants`、强制访问约束（MAC）、四档访问权限与服务端水印规范见 [ADR-031](ADR-031-files-rebac-and-unified-grants.md)（旧 `fs_shares` 表已迁移并移除）。以下保留会话核验与响应头基线：
+
 - 每个受保护请求在 Platform API 核验会话。浏览器写接口校验精确 Origin 与 Files 会话绑定的 CSRF 值。开始后持续的流每隔约 5 秒复核 Files 会话、平台会话与节点访问权限。已送达客户端的字节不受后续撤销影响。
 - 文件内容带 `nosniff`、Sandbox CSP 和 `private, no-store`。直接打开只允许已知被动格式 inline。其他类型作为二进制附件，Quick Look 中的文本使用纯文本渲染。
 

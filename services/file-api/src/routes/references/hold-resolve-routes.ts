@@ -221,7 +221,8 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
         if (canDownload) actions.push('download');
         if (canBrowse) actions.push('reveal');
         if (!accessibleViaRetention && node.location_adapter_kind === 'managed_posix') {
-          actions.push('versions', 'copy');
+          actions.push('versions');
+          if (canDownload) actions.push('copy');
         }
         if (canShare) actions.push('share');
 
@@ -250,6 +251,9 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
             previewUrl: previewRep
               ? `/api/v1/files/${node.id}/versions/${ver.id}/preview/${previewRep}`
               : null,
+            accessTier: versionAccess.effectiveTier,
+            watermark: versionAccess.watermark,
+            watermarkText: versionAccess.watermarkText,
           },
           actions,
         });
@@ -300,11 +304,13 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
       const actions: Array<'open' | 'preview' | 'download' | 'reveal' | 'versions' | 'copy' | 'share'> = [
         'open',
       ];
+      const canDownloadLatest = !effective || effective.has('download');
       if (!effective || effective.has('preview')) actions.push('preview');
-      if (!effective || effective.has('download')) actions.push('download');
+      if (canDownloadLatest) actions.push('download');
       if (canBrowse) actions.push('reveal');
       if (node.location_adapter_kind === 'managed_posix') {
-        actions.push('versions', 'copy');
+        actions.push('versions');
+        if (canDownloadLatest) actions.push('copy');
       }
       if (canShare) actions.push('share');
 
@@ -357,6 +363,9 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
           contentUrl: `/api/v1/files/${node.id}/content`,
           previewRepresentation: previewRep,
           previewUrl: previewRep ? `/api/v1/files/${node.id}/preview/${previewRep}` : null,
+          accessTier: access.effectiveTier ?? 'full',
+          watermark: Boolean(access.watermark),
+          watermarkText: access.watermarkText ?? null,
         },
         actions,
       });

@@ -1,7 +1,8 @@
 import {
   ApiErrorEnvelopeSchema,
-  FileAclActionSchema,
+  FileAccessTierSchema,
   FileEditLockSummarySchema,
+  FileGrantSourceTypeSchema,
   FileListResponseSchema,
   FileNodeSchema,
   FileRefSchema,
@@ -17,7 +18,6 @@ import { z } from 'zod';
 
 export {
   ApiErrorEnvelopeSchema,
-  FileAclActionSchema,
   FileEditLockSummarySchema,
   FileListResponseSchema,
   FileNodeSchema,
@@ -129,6 +129,7 @@ export const NodesQuerySchema = z
     imageStep: z.enum(['previous', 'next']).optional(),
     foldersOnly: z.literal('1').optional(),
     view: z.enum(['browse', 'search', 'recent', 'favorites', 'shared', 'trash']).default('browse'),
+    sourceType: FileGrantSourceTypeSchema.optional(),
     search: z.string().max(120).optional(),
     sort: z.enum(['name', 'updated', 'size', 'relevance']).optional(),
     extension: z
@@ -188,6 +189,7 @@ export const RestoreNodeResponseSchema = z.object({
 export const CopyNodeBodySchema = z.object({
   locationId: z.string().min(1).max(80),
   parentId: z.uuid().nullable(),
+  versionId: z.uuid().optional(),
   conflict: ConflictPolicySchema.default('fail'),
 });
 
@@ -222,7 +224,7 @@ export const FileContentQuerySchema = z.object({
 
 export const FilePreviewParamsSchema = z.object({
   id: z.uuid(),
-  representation: z.enum(['office', 'drawing', 'worksheet']),
+  representation: z.enum(['office', 'drawing', 'worksheet', 'pdf', 'image', 'text']),
 });
 
 export const FileVersionContentParamsSchema = z.object({
@@ -238,7 +240,7 @@ export const FileVersionContentQuerySchema = z.object({
 export const FileVersionPreviewParamsSchema = z.object({
   id: z.uuid(),
   versionId: z.uuid(),
-  representation: z.enum(['office', 'drawing', 'worksheet']),
+  representation: z.enum(['office', 'drawing', 'worksheet', 'pdf', 'image', 'text']),
 });
 
 // ---------------------------------------------------------------------------
@@ -282,43 +284,6 @@ export const ReplaceNodeTagsBodySchema = z.object({
 
 export const NodeTagsResponseSchema = z.object({
   tags: z.array(FileTagSchema),
-});
-
-// ---------------------------------------------------------------------------
-// Shares
-// ---------------------------------------------------------------------------
-
-export const ShareDirectoryQuerySchema = z.object({
-  q: z.string().trim().max(80).default(''),
-});
-
-export const ShareDirectoryUserSchema = z.object({
-  id: z.string().min(1).max(128),
-  login: z.string().min(1).max(80),
-  displayName: z.string().min(1).max(120),
-});
-
-export const ShareGrantSchema = z.object({
-  id: z.uuid(),
-  login: z.string().min(1).max(80),
-  sharedBy: z.string().min(1).max(80),
-  createdAt: z.string().datetime(),
-  active: z.boolean(),
-});
-
-export const NodeSharesResponseSchema = z.object({
-  recipients: z.array(ShareDirectoryUserSchema),
-  grants: z.array(ShareGrantSchema),
-});
-
-export const GrantNodeShareBodySchema = z.object({
-  recipientId: z.uuid(),
-  permission: z.literal('read').default('read'),
-});
-
-export const NodeShareGrantParamsSchema = z.object({
-  id: z.uuid(),
-  grantId: z.uuid(),
 });
 
 // ---------------------------------------------------------------------------
@@ -608,8 +573,13 @@ export const ResolvedReferenceMetadataSchema = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   contentUrl: z.string().min(1),
-  previewRepresentation: z.enum(['office', 'drawing', 'worksheet']).nullable(),
+  previewRepresentation: z
+    .enum(['office', 'drawing', 'worksheet', 'pdf', 'image', 'text'])
+    .nullable(),
   previewUrl: z.string().min(1).nullable(),
+  accessTier: FileAccessTierSchema.optional(),
+  watermark: z.boolean().optional(),
+  watermarkText: z.string().max(240).nullable().optional(),
 });
 
 export const ResolveReferenceResponseSchema = z.discriminatedUnion('status', [
@@ -694,38 +664,6 @@ export const DeleteInternalLinkResponseSchema = z.object({
 export const ReleaseInternalSubmissionHoldBodySchema = z.object({
   holdId: z.uuid(),
   actorUserId: z.uuid(),
-});
-
-// ---------------------------------------------------------------------------
-// Directory-level ACL & Permission Inheritance (ADR-025)
-// ---------------------------------------------------------------------------
-
-export const NodeAclEntryInputSchema = z.object({
-  principalType: z.enum(['user', 'role']),
-  principalId: z.string().trim().min(1).max(128),
-  effect: z.enum(['allow', 'deny']),
-  actions: z.array(FileAclActionSchema).min(1).max(16),
-  inherit: z.boolean().default(true),
-});
-
-export const NodeAclEntrySchema = NodeAclEntryInputSchema.extend({
-  id: z.uuid(),
-  nodeId: z.uuid(),
-  createdByUserId: z.uuid(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-});
-
-export const GetNodeAclResponseSchema = z.object({
-  nodeId: z.uuid(),
-  aclInherit: z.boolean(),
-  effectiveActions: z.array(FileAclActionSchema),
-  entries: z.array(NodeAclEntrySchema),
-});
-
-export const PutNodeAclBodySchema = z.object({
-  aclInherit: z.boolean().optional(),
-  entries: z.array(NodeAclEntryInputSchema).max(100),
 });
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ import { StorageError, type StoredObjectResult } from './adapter.js';
 import { propagateUpstreamVersionChange } from './dependencies.js';
 import { assertEditLockAllowsMutation } from './edit-locks.js';
 import { extractExtension, inferMimeType } from './mime.js';
-import { availableSiblingName, lockFileLocation } from './tree.js';
+import { availableSiblingName, lockFileLocation, lockStorageReferences } from './tree.js';
 import { appendFileRevision } from './versions.js';
 
 export interface UploadDestination {
@@ -35,7 +35,8 @@ export async function getUploadDestination(
   if (
     current.location?.adapterKind !== 'managed_posix' ||
     current.location.readOnly ||
-    (current.permission !== 'write' && current.permission !== 'admin')
+    current.permission === 'none' ||
+    (!parentId && current.permission !== 'write' && current.permission !== 'admin')
   ) {
     return null;
   }
@@ -92,13 +93,47 @@ export async function publishManagedUpload(
   target: UploadDestination & { name: string; mime: string; conflict: 'fail' | 'keepBoth' },
   stored: StoredObjectResult,
   requestId: string,
-  outboxSink?: Array<OutboxRecordRow | null>
+  outboxSink?: Array<OutboxRecordRow | null>,
+  dedupAdapter?: {
+    stat: (key: string) => Promise<{ exists: boolean }>;
+    deleteObject: (key: string) => Promise<void>;
+  }
 ): Promise<string | null> {
   const { locationId, parentId, replaceId } = target;
 
+  await lockStorageReferences(db);
   await lockFileLocation(db, locationId);
   const permission = await getUploadDestination(db, session, target);
   if (!permission) return null;
+
+  // Post-receive content-addressed blob reuse (Section 1: full bytes already received & hashed,
+  // so cross-space hash probing is impossible while MinIO/POSIX keeps a single physical blob).
+  let effectiveStorageKey = stored.storageKey;
+  let duplicateKeyToDelete: string | null = null;
+  if (dedupAdapter && stored.sha256 && !stored.storageKey.startsWith('wg-oss/')) {
+    const existingBlob = await db.query<{ storage_key: string }>(
+      `SELECT v.storage_key
+       FROM fs_file_versions v
+       JOIN fs_nodes n ON n.id = v.node_id
+       JOIN fs_locations l ON l.id = n.location_id
+       WHERE v.sha256 = $1
+         AND v.size_bytes = $2
+         AND l.adapter_kind = 'managed_posix'
+         AND v.storage_key <> $3
+         AND n.purge_started_at IS NULL
+       LIMIT 1`,
+      [stored.sha256, stored.sizeBytes, stored.storageKey]
+    );
+    const candidateKey = existingBlob.rows[0]?.storage_key;
+    if (candidateKey) {
+      const candidateStat = await dedupAdapter.stat(candidateKey).catch(() => ({ exists: false }));
+      if (candidateStat.exists) {
+        effectiveStorageKey = candidateKey;
+        duplicateKeyToDelete = stored.storageKey;
+      }
+    }
+  }
+
   let name = target.name;
   let publishedVersionId: string | null = null;
   let publishedVersion = 1;
@@ -113,7 +148,7 @@ export async function publishManagedUpload(
       replaceId,
       { id: session.user.id, login: session.user.login },
       {
-        storage_key: stored.storageKey,
+        storage_key: effectiveStorageKey,
         size_bytes: stored.sizeBytes,
         sha256: stored.sha256,
         etag: stored.etag,
@@ -148,7 +183,7 @@ export async function publishManagedUpload(
           locationId,
           parentId,
           owner:
-            permission.category === 'personal'
+            permission.category === 'personal' || permission.category === 'chat'
               ? { userId: session.user.id, login: session.user.login }
               : null,
         },
@@ -166,7 +201,7 @@ export async function publishManagedUpload(
         parentId,
         name,
         `${permission.parentPath}/${name}`,
-        stored.storageKey,
+        effectiveStorageKey,
         inferMimeType(name, target.mime),
         extractExtension(name),
         stored.sizeBytes,
@@ -219,6 +254,10 @@ export async function publishManagedUpload(
       },
     });
     outboxSink.push(outboxRow);
+  }
+
+  if (duplicateKeyToDelete && dedupAdapter) {
+    await dedupAdapter.deleteObject(duplicateKeyToDelete).catch(() => {});
   }
 
   return replaceId ?? id;

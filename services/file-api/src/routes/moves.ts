@@ -205,7 +205,10 @@ export function registerMoveRoutes(
                  FROM paths p WHERE n.id = p.id`,
                 [id, targetPath, locationId, parentId, name, ownerLogin, ownerUserId]
               );
-              await db.query(`${subtreeSql} DELETE FROM fs_shares WHERE node_id IN (SELECT id FROM subtree)`, [id]);
+              await db.query(
+                `${subtreeSql} UPDATE fs_grants SET revoked_at = now(), revoked_by_user_id = $2::uuid WHERE resource_id IN (SELECT id FROM subtree) AND revoked_at IS NULL`,
+                [id, session.user.id]
+              );
               await db.query(
                 `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
                  VALUES ($1, $2, 'files.node.relocate', $3, $4, 'success', $5, $6::jsonb)`,
