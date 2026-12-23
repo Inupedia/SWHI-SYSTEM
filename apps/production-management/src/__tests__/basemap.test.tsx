@@ -85,3 +85,32 @@ it.each(['', 'configured-key'])('底图切换与授权配置，默认 Key 为 %s
     vi.unstubAllGlobals()
   }
 })
+
+it('地图内滚轮只缩放，到达极限也不滚动页面，地图外保持默认滚动', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const wheel = (target: Element, deltaY: number) => {
+    const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+    act(() => { target.dispatchEvent(event) })
+    return event.defaultPrevented
+  }
+  try {
+    act(() => root.render(<InteractiveMapCanvas objects={[]} basemap={initial}
+      onSelectObject={() => undefined} onOpenBasemapConfig={() => undefined}
+      onQuickBasemapChange={() => undefined} layerOpacityById={new Map()} objectRoute={() => null} />))
+    const map = container.querySelector('[role="application"]')!
+    const close = map.querySelector<HTMLButtonElement>('[aria-label="关闭待定位提示"]')!
+    expect(wheel(close, -100)).toBe(true)
+    expect(map.textContent).toContain('Z13')
+    act(() => close.click())
+    expect(map.textContent).not.toContain('当前筛选下无已定位空间对象')
+    for (let i = 0; i < 10; i++) expect(wheel(map, 100)).toBe(true)
+    expect(map.textContent).toContain('Z4 ')
+    expect(wheel(container, -100)).toBe(false)
+    expect(map.querySelector('[aria-label="关闭待定位提示"]')).toBeNull()
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

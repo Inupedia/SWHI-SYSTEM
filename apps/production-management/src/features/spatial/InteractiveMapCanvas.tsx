@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -12,8 +12,9 @@ import {
   X,
 } from '@swhi/system-ui/icons'
 import { Button, ToneBadge, cn } from '@swhi/system-ui'
-import { GisLegend, ObjectStatus, Status, type DomainSwatch } from '@swhi/system-ui/patterns'
+import { GisLegend, ObjectStatus, type DomainSwatch } from '@swhi/system-ui/patterns'
 import type { BasemapConfig, Project, SpatialObject } from '@/types/domain'
+import { MapEmptyNotice } from './MapEmptyNotice'
 import { useBasemapTiles } from './useBasemapTiles'
 import { extractPoints, featureCentroid, latToWorldY, lngToWorldX, worldXToLng, worldYToLat } from './mapGeometry'
 
@@ -135,10 +136,20 @@ export function InteractiveMapCanvas({
 
   const handlePointerUp = () => setDragging(null)
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    setZoom((z) => Math.max(4, Math.min(18, z + (event.deltaY < 0 ? 1 : -1))))
-  }
+  useLayoutEffect(() => {
+    const node = containerRef.current
+    if (!node) return
+    // React delegates wheel events passively. Cancel scrolling on this map only.
+    function handleWheel(event: WheelEvent) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.deltaY) return
+      const step = event.deltaY < 0 ? 1 : -1
+      setZoom(z => Math.max(4, Math.min(18, z + step)))
+    }
+    node.addEventListener('wheel', handleWheel, { passive: false })
+    return () => node.removeEventListener('wheel', handleWheel)
+  }, [])
 
   const useRealTiles = basemap.serviceType !== '演示底图' && Boolean(basemap.token.trim()) && !tileFailed
 
@@ -154,7 +165,6 @@ export function InteractiveMapCanvas({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onWheel={handleWheel}
       className={cn(
         'relative w-full select-none overflow-hidden rounded-xl border border-border bg-surface-secondary',
         dragging ? 'cursor-grabbing' : 'cursor-grab',
@@ -470,20 +480,7 @@ export function InteractiveMapCanvas({
         </div>
       )}
 
-      {/* Empty Overlay when project has no spatial objects */}
-      {!objects.length && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="rounded-xl border border-border bg-card/90 px-4 py-3 text-center shadow-soft backdrop-blur-sm">
-            <p className="text-control font-medium text-foreground">
-              {activeProject ? `「${activeProject.name}」当前待定位` : '当前筛选下无已定位空间对象'}
-            </p>
-            <p className="mt-0.5 text-supporting text-muted-foreground">
-              无坐标项目不显示虚构点位；可导入 WGS84 GeoJSON 图层或配置底图服务。
-            </p>
-            {activeProject && <Status value={activeProject.status} />}
-          </div>
-        </div>
-      )}
+      {!objects.length && <MapEmptyNotice key={activeProject?.id} project={activeProject} />}
     </div>
   )
 }
