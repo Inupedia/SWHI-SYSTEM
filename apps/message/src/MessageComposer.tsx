@@ -357,7 +357,7 @@ export function MessageComposer({
               data-message-popover="emoji"
               aria-label="选择表情"
               onOpenAutoFocus={(e) => e.preventDefault()}
-              className="grid w-64 grid-cols-6 gap-1 p-2"
+              className="grid w-72 grid-cols-6 gap-1 p-2"
             >
               {QUICK_EMOJIS.map((em) => (
                 <button
@@ -370,9 +370,9 @@ export function MessageComposer({
                     onSetPopover(null);
                   }}
                   aria-label={`表情 ${em}`}
-                  className="flex h-9 items-center justify-center rounded-md text-section-title transition-colors hover:bg-muted"
+                  className="flex h-11 items-center justify-center rounded-md text-section-title transition-colors hover:bg-muted"
                 >
-                  <ThemedEmoji emoji={em} size={24} />
+                  <ThemedEmoji emoji={em} size={26} />
                 </button>
               ))}
             </PopoverContent>

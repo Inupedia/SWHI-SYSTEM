@@ -671,6 +671,8 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
         expect(html).toContain(`data-theme-emoji="${id}"`);
         expect(html).toContain('<img');
         expect(html).toContain('.webp');
+        // Illustrated theme emojis render larger than base default glyph size so artwork details remain legible
+        expect(html).toContain('width:31px');
       }
     }
     const mixed = renderToStaticMarkup(

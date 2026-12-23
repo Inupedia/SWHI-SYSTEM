@@ -21,6 +21,16 @@ export function normalizeCoreEmoji(raw: string): ThemeCoreEmoji | null {
   return THEME_CORE_EMOJI_SET.has(base) ? (base as ThemeCoreEmoji) : null;
 }
 
+export const THEMED_EMOJI_SCALE = 1.4;
+
+/**
+ * Illustrated theme emojis carry fine character artwork (expressions, outfits, props)
+ * and need a larger optical footprint than monochrome/system default Unicode glyphs.
+ */
+export function resolveThemedEmojiSize(baseSize: number): number {
+  return Math.round(baseSize * THEMED_EMOJI_SCALE);
+}
+
 /**
  * Renders a core Unicode chat emoji as the active dynamic theme's character illustration
  * while preserving the underlying standard Unicode text for clipboard/search/accessibility.
@@ -49,6 +59,8 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
     );
   }
 
+  const renderedSize = resolveThemedEmojiSize(size);
+
   return (
     <span
       role="img"
@@ -58,10 +70,10 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
       data-emoji-char={canonicalEmoji}
       className={
         className
-          ? `inline-flex shrink-0 items-center justify-center align-[-0.22em] ${className}`
-          : 'inline-flex shrink-0 items-center justify-center align-[-0.22em]'
+          ? `inline-flex shrink-0 items-center justify-center align-[-0.28em] ${className}`
+          : 'inline-flex shrink-0 items-center justify-center align-[-0.28em]'
       }
-      style={{ width: size, height: size }}
+      style={{ width: renderedSize, height: renderedSize }}
     >
       <img
         src={emojiSrc}
@@ -70,8 +82,8 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
         draggable={false}
         style={{
           display: 'block',
-          width: `${size}px`,
-          height: `${size}px`,
+          width: `${renderedSize}px`,
+          height: `${renderedSize}px`,
           objectFit: 'contain',
           pointerEvents: 'none',
           userSelect: 'none',

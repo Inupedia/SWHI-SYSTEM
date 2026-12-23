@@ -512,6 +512,7 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
     const themedInEditor = container.querySelector<HTMLElement>('[role="textbox"] [data-slot="themed-emoji"]');
     expect(themedInEditor).not.toBeNull();
     expect(themedInEditor?.dataset.themeEmoji).toBe('panda');
+    expect(parseInt(themedInEditor?.style.width ?? '0', 10)).toBeGreaterThanOrEqual(28);
     expect(latestSegments).toEqual([{ kind: 'text', text: '👍' }]);
 
     // Switching theme dynamically updates the emoji already inside the editor!

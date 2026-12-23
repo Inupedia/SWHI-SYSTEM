@@ -8,6 +8,7 @@ import {
   CORE_EMOJI_SPLIT_RE,
   getThemeEmojiSrc,
   normalizeCoreEmoji,
+  resolveThemedEmojiSize,
 } from '@swhi/system-ui/themed-emoji';
 import { formatResourceLabel, getAvatarToneClass, getMonogram, matchesPinyinQuery } from './chat-format';
 import type { ConversationMemberItem } from './api';
@@ -37,17 +38,18 @@ export function createThemedEmojiElement(
   el.dataset.slot = 'themed-emoji';
   el.dataset.themeEmoji = themeId;
   el.dataset.emojiChar = emoji;
-  el.className = 'mx-[1px] inline-flex shrink-0 select-none items-center justify-center align-[-0.22em]';
-  el.style.width = '20px';
-  el.style.height = '20px';
+  const renderedSize = resolveThemedEmojiSize(20);
+  el.className = 'mx-[1px] inline-flex shrink-0 select-none items-center justify-center align-[-0.28em]';
+  el.style.width = `${renderedSize}px`;
+  el.style.height = `${renderedSize}px`;
   const img = document.createElement('img');
   img.src = src;
   img.alt = '';
   img.setAttribute('aria-hidden', 'true');
   img.draggable = false;
   img.style.display = 'block';
-  img.style.width = '20px';
-  img.style.height = '20px';
+  img.style.width = `${renderedSize}px`;
+  img.style.height = `${renderedSize}px`;
   img.style.objectFit = 'contain';
   img.style.pointerEvents = 'none';
   img.style.userSelect = 'none';

@@ -133,14 +133,14 @@ export function MessageRowActions({
               <Button
                 key={em}
                 type="button"
-                size="xs"
+                size="sm"
                 variant="ghost"
                 aria-label={`回应 ${em}`}
                 onClick={() => {
                   onToggleReaction(msg.id, em);
                   setMenuOpen(false);
                 }}
-                className="px-2 text-body"
+                className="px-1.5 text-body"
               >
                 <ThemedEmoji emoji={em} size={20} />
               </Button>

@@ -5,7 +5,11 @@ import {
   type MessageSegment,
 } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
-import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
+import {
+  CORE_EMOJI_SPLIT_RE,
+  normalizeCoreEmoji,
+  renderTextWithThemedEmojis,
+} from '@swhi/system-ui/themed-emoji';
 import { Check, Copy } from '@swhi/system-ui/icons';
 import { InlineResourceToken } from './InlineResourceToken';
 import type { UserProfileLookupItem } from './user-profile-meta';
@@ -81,7 +85,15 @@ function tokenizeInlineMarkdown(text: string): InlineToken[] {
   return tokens;
 }
 
-function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode {
+function isPureCoreEmojiText(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const parts = trimmed.split(CORE_EMOJI_SPLIT_RE).filter((p) => p.trim().length > 0);
+  if (parts.length === 0 || parts.length > 3) return false;
+  return parts.every((p) => Boolean(normalizeCoreEmoji(p)));
+}
+
+function renderInlineNodes(text: string, keyPrefix: string, emojiSize = 22): React.ReactNode {
   const tokens = tokenizeInlineMarkdown(text);
   return tokens.map((tok, idx) => {
     const key = `${keyPrefix}-${idx}`;
@@ -98,13 +110,13 @@ function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode {
     if (tok.kind === 'bold') {
       return (
         <strong key={key} className="font-semibold">
-          {renderTextWithThemedEmojis(tok.value, { keyPrefix: `${key}-b`, size: 22 })}
+          {renderTextWithThemedEmojis(tok.value, { keyPrefix: `${key}-b`, size: emojiSize })}
         </strong>
       );
     }
     return (
       <React.Fragment key={key}>
-        {renderTextWithThemedEmojis(tok.value, { keyPrefix: `${key}-p`, size: 22 })}
+        {renderTextWithThemedEmojis(tok.value, { keyPrefix: `${key}-p`, size: emojiSize })}
       </React.Fragment>
     );
   });
@@ -140,9 +152,11 @@ function splitFencedCodeBlocks(raw: string): BlockNode[] {
 export function SafeMarkdownText({
   text,
   keyPrefix = 'md',
+  emojiSize = 22,
 }: {
   text: string;
   keyPrefix?: string;
+  emojiSize?: number;
 }) {
   if (!text) return null;
   const blocks = splitFencedCodeBlocks(text);
@@ -171,13 +185,13 @@ export function SafeMarkdownText({
                     key={lineKey}
                     className="my-0.5 block border-l-2 border-primary/50 pl-2.5 text-supporting text-muted-foreground"
                   >
-                    {renderInlineNodes(line.slice(2), lineKey)}
+                    {renderInlineNodes(line.slice(2), lineKey, emojiSize)}
                   </span>
                 );
               }
               return (
                 <React.Fragment key={lineKey}>
-                  {renderInlineNodes(line, lineKey)}
+                  {renderInlineNodes(line, lineKey, emojiSize)}
                   {!isLast ? '\n' : null}
                 </React.Fragment>
               );
@@ -211,6 +225,10 @@ export function MessageSegmentsRenderer({
   onResourceClick: (resource: BusinessResourceRef, anchorEl: HTMLElement) => void;
 }) {
   if (Array.isArray(segments) && segments.length > 0) {
+    const isSinglePureEmoji =
+      segments.length === 1 &&
+      segments[0]?.kind === 'text' &&
+      isPureCoreEmojiText(segments[0].text);
     return (
       <span>
         {segments.map((seg, segIdx) => {
@@ -220,6 +238,7 @@ export function MessageSegmentsRenderer({
                 key={`seg-${segIdx}`}
                 text={seg.text}
                 keyPrefix={`seg-${segIdx}`}
+                emojiSize={isSinglePureEmoji ? 36 : 22}
               />
             );
           }
@@ -249,9 +268,17 @@ export function MessageSegmentsRenderer({
     );
   }
 
+  const isBodyPureEmoji = mentions.length === 0 && isPureCoreEmojiText(body);
+
   return (
     <>
-      {body ? <SafeMarkdownText text={body} keyPrefix="body" /> : null}
+      {body ? (
+        <SafeMarkdownText
+          text={body}
+          keyPrefix="body"
+          emojiSize={isBodyPureEmoji ? 36 : 22}
+        />
+      ) : null}
       {mentions.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {mentions.map((r) => (
