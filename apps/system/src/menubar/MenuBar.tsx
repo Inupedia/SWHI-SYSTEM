@@ -36,6 +36,7 @@ export const MenuBar: React.FC = () => {
   const menubarTone = getWallpaperTopTone(themeId, resolvedTheme);
   const [menubarValue, setMenubarValue] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [notifTrigger, setNotifTrigger] = useState<'bell' | 'clock'>('bell');
   const [now, setNow] = useState(() => new Date());
   const barRef = useRef<HTMLElement>(null);
   const menubarPointerOpenRef = useRef(false);
@@ -392,12 +393,12 @@ export const MenuBar: React.FC = () => {
           ref={setNotificationsRef}
           type="button"
           aria-label="通知中心"
-          aria-expanded={activeOverlay === 'notifications'}
+          aria-expanded={activeOverlay === 'notifications' && notifTrigger === 'bell'}
           aria-controls="notification-center-panel"
           data-overlay-trigger="notifications"
           data-testid="menubar-notifications"
-          onClick={() => core.toggleOverlay('notifications')}
-          data-active={activeOverlay === 'notifications' ? 'true' : undefined}
+          onClick={() => { setNotifTrigger('bell'); core.toggleOverlay('notifications'); }}
+          data-active={activeOverlay === 'notifications' && notifTrigger === 'bell' ? 'true' : undefined}
           className={btnClass}
         >
           <BellAnimatedIcon className="size-3.5" triggerKey={unreadCount > 0 ? unreadCount : undefined} aria-hidden="true" />
@@ -410,16 +411,15 @@ export const MenuBar: React.FC = () => {
             </span>
           )}
         </button>
-
         <button
           type="button"
           aria-label="日期与时间"
-          aria-expanded={activeOverlay === 'notifications'}
+          aria-expanded={activeOverlay === 'notifications' && notifTrigger === 'clock'}
           aria-controls="notification-center-panel"
           data-overlay-trigger="notifications"
           data-testid="menubar-clock"
-          onClick={() => core.toggleOverlay('notifications')}
-          data-active={activeOverlay === 'notifications' ? 'true' : undefined}
+          onClick={() => { setNotifTrigger('clock'); core.toggleOverlay('notifications'); }}
+          data-active={activeOverlay === 'notifications' && notifTrigger === 'clock' ? 'true' : undefined}
           className={`${btnClass} tabular`}
         >
           <span className="sm:hidden">{clockTime}</span>
