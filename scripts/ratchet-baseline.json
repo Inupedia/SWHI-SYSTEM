@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "largeSourceFilesOver500": 98,
-  "megaSourceFilesOver1000": 20,
+  "megaSourceFilesOver1000": 19,
   "nonAdrMarkdownCount": 27,
   "gateExemptionCount": 9,
   "deprecatedTagCount": 17,
@@ -60,6 +60,7 @@
     "packages/system-ui/src/patterns/patterns.tsx": 842,
     "packages/system-ui/src/patterns/workspace.tsx": 550,
     "packages/system-ui/src/reui/gantt/gantt-lib.tsx": 695,
+    "packages/system-ui/src/widgets/WidgetRenderers.tsx": 904,
     "scripts/check-design-gates.mjs": 668,
     "scripts/deploy/verify-deploy-regressions.sh": 553,
     "scripts/dev-web-proxy.mjs": 840,
@@ -102,7 +103,6 @@
     "packages/system-ui/src/reui/gantt/gantt-dnd.tsx": 1006,
     "packages/system-ui/src/reui/gantt/gantt-view.tsx": 4566,
     "packages/system-ui/src/reui/gantt/gantt.tsx": 1841,
-    "packages/system-ui/src/widgets/WidgetRenderers.tsx": 1268,
     "scripts/dev-web.mjs": 1111,
     "scripts/sync-legacy-openapi.mjs": 1879,
     "services/app-factory/runner/src/job.ts": 2426

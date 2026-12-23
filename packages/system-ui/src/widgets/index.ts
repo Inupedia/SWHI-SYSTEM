@@ -10,11 +10,13 @@ export {
   type CalendarWidgetTodoItem,
 } from './CalendarWidgetRenderer';
 export {
+  WidgetHeaderAction,
+  type WidgetHeaderActionProps,
+} from './widget-list-chrome';
+export {
   ClockWidgetRenderer,
   StandardWidgetRenderer,
-  WidgetHeaderAction,
   WidgetInvalidFallback,
   type ClockWidgetRendererProps,
   type StandardWidgetRendererProps,
-  type WidgetHeaderActionProps,
 } from './WidgetRenderers';

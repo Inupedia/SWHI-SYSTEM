@@ -1,23 +1,17 @@
 import * as React from 'react';
 import {
-  Activity,
   AlertTriangle,
-  ArrowUpRight,
   CheckCircle2,
   Circle,
   Clock,
   FileText,
-  FolderOpen,
   Layers,
   TrendingUp,
   Zap,
 } from 'lucide-react';
 import type {
-  WidgetActivityData,
   WidgetChartData,
   WidgetData,
-  WidgetFileListData,
-  WidgetListData,
   WidgetMetricData,
   WidgetProgressData,
   WidgetQuickActionsData,
@@ -27,35 +21,12 @@ import type {
   WidgetViewConfig,
 } from '@swhi/system-contracts';
 import { cn } from '../lib/cn';
-import { AnimatedList, AnimatedListItem } from '../primitives/AnimatedList';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
-
-export interface WidgetHeaderActionProps {
-  label: string;
-  onClick: () => void;
-  className?: string;
-}
-
-export function WidgetHeaderAction({ label, onClick, className }: WidgetHeaderActionProps) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          onClick={onClick}
-          className={cn(
-            'touch-target flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary/75 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-            className
-          )}
-        >
-          <ArrowUpRight className="size-3.5" aria-hidden="true" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
+import { WidgetHeaderAction } from './widget-list-chrome';
+import { ListWidgetContent } from './ListWidgetRenderer';
+import {
+  ActivityWidgetContent,
+  FileListWidgetContent,
+} from './FileAndActivityWidgetRenderers';
 
 function toneTextClass(tone: WidgetTone | undefined): string {
   switch (tone) {
@@ -80,19 +51,6 @@ function toneBarClass(tone: WidgetTone | undefined): string {
       return 'bg-danger';
     default:
       return 'bg-primary';
-  }
-}
-
-function tonePillClass(tone: WidgetTone | undefined): string {
-  switch (tone) {
-    case 'positive':
-      return 'bg-success-soft text-success';
-    case 'warning':
-      return 'bg-warning-soft text-warning';
-    case 'danger':
-      return 'bg-danger-soft text-danger';
-    default:
-      return 'bg-primary/15 text-primary';
   }
 }
 
@@ -387,106 +345,6 @@ const MetricWidgetContent: React.FC<{
         {data.unit && <span className="truncate text-caption text-muted-foreground">{data.unit}</span>}
       </div>
       {data.delta && <div className={cn('truncate text-caption', statusTone)}>{data.delta}</div>}
-    </div>
-  );
-};
-
-const ListWidgetContent: React.FC<{
-  data: WidgetListData;
-  size: WidgetSize;
-  viewConfig?: WidgetViewConfig;
-  customTitle?: string;
-  onAction?: (appId: string, route: string) => void;
-}> = ({ data, size, viewConfig, customTitle, onAction }) => {
-  const heading = customTitle || data.heading;
-  const totalCount = data.totalCount ?? data.items.length;
-
-  // Small (1×1) or explicit metric view projection: summary count + top item hint
-  if (size === 'sm' || viewConfig?.renderer === 'metric') {
-    const firstItem = data.items[0];
-    return (
-      <div data-widget-size={size} className="flex h-full min-h-0 flex-col justify-between text-foreground">
-        <div className="flex items-center justify-between gap-1">
-          <span className="truncate text-caption font-semibold text-muted-foreground">{heading}</span>
-          {data.primaryAction && onAction && (
-            <WidgetHeaderAction
-              label={`打开 ${heading}`}
-              onClick={() => onAction(data.primaryAction!.appId, data.primaryAction!.route)}
-            />
-          )}
-        </div>
-        <div className="my-auto flex items-baseline gap-1.5">
-          <span className="text-metric font-semibold leading-none tabular-nums text-foreground">
-            {totalCount}
-          </span>
-          <span className="text-caption text-muted-foreground">项</span>
-        </div>
-        <div className="truncate text-caption text-muted-foreground">
-          {firstItem ? firstItem.title : data.summary || data.emptyText}
-        </div>
-      </div>
-    );
-  }
-
-  const defaultLimit = size === 'lg' ? 6 : 3;
-  const maxItems = viewConfig?.maxItems ?? defaultLimit;
-  const visibleItems = data.items.slice(0, maxItems);
-  const showDetails = size === 'lg' || Boolean(viewConfig?.showDetails);
-
-  return (
-    <div data-widget-size={size} className="flex h-full min-h-0 flex-col text-foreground">
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <span className="truncate text-caption font-semibold text-foreground/90">{heading}</span>
-        <span className="shrink-0 rounded-full bg-secondary/80 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
-          {totalCount}
-        </span>
-      </div>
-
-      {visibleItems.length === 0 ? (
-        <div className="my-auto py-3 text-center text-caption text-muted-foreground">
-          {data.emptyText}
-        </div>
-      ) : (
-        <AnimatedList presence={false} className="min-h-0 flex-1 space-y-1.5 overflow-hidden">
-          {visibleItems.map((item, idx) => {
-            const inner = (
-              <>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-foreground">{item.title}</div>
-                  {showDetails && (item.subtitle || item.meta) && (
-                    <div className="truncate text-caption text-muted-foreground">
-                      {[item.subtitle, item.meta].filter(Boolean).join(' · ')}
-                    </div>
-                  )}
-                </div>
-                {item.badge && (
-                  <span className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-caption font-medium', tonePillClass(item.tone))}>
-                    {item.badge}
-                  </span>
-                )}
-              </>
-            );
-
-            return (
-              <AnimatedListItem key={item.id} layout={false} origin="top-center" index={idx} staggerDelayMs={40} animateExit={false}>
-                {item.action && onAction ? (
-                  <button
-                    type="button"
-                    onClick={() => onAction(item.action!.appId, item.action!.route)}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg bg-secondary/65 px-2.5 py-1.5 text-left text-caption text-foreground transition-colors hover:bg-secondary"
-                  >
-                    {inner}
-                  </button>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-secondary/55 px-2.5 py-1.5 text-caption text-foreground">
-                    {inner}
-                  </div>
-                )}
-              </AnimatedListItem>
-            );
-          })}
-        </AnimatedList>
-      )}
     </div>
   );
 };
@@ -787,140 +645,6 @@ const ProgressWidgetContent: React.FC<{
   );
 };
 
-const FileListWidgetContent: React.FC<{
-  data: WidgetFileListData;
-  size: WidgetSize;
-  viewConfig?: WidgetViewConfig;
-  customTitle?: string;
-  onAction?: (appId: string, route: string) => void;
-}> = ({ data, size, viewConfig, customTitle, onAction }) => {
-  const heading = customTitle || data.heading;
-
-  // Small (1×1) or metric projection: recently accessed count + quick open
-  if (size === 'sm' || viewConfig?.renderer === 'metric') {
-    const topFile = data.files[0];
-    return (
-      <div
-        data-widget-size={size}
-        data-testid="file-list-view-sm"
-        className="flex h-full min-h-0 flex-col justify-between text-foreground"
-      >
-        <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-1 truncate text-caption font-semibold text-muted-foreground">
-            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <span className="truncate">{heading}</span>
-          </span>
-          {data.primaryAction && onAction && (
-            <WidgetHeaderAction
-              label={`打开 ${heading}`}
-              onClick={() => onAction(data.primaryAction!.appId, data.primaryAction!.route)}
-            />
-          )}
-        </div>
-        <div className="my-auto flex items-baseline gap-1.5">
-          <span className="text-metric font-semibold leading-none tabular-nums text-foreground">
-            {data.totalCount}
-          </span>
-          <span className="text-caption text-muted-foreground">份文件</span>
-        </div>
-        <div className="truncate text-caption text-muted-foreground">
-          {topFile ? topFile.name : data.summary || data.emptyText}
-        </div>
-      </div>
-    );
-  }
-
-  const maxItems = viewConfig?.maxItems ?? (size === 'lg' ? 6 : 3);
-  const visibleFiles = data.files.slice(0, maxItems);
-  const showOwner = size === 'lg' && viewConfig?.showOwner !== false;
-  const showModified = size === 'lg' && viewConfig?.showModifiedTime !== false;
-  const showLocation = viewConfig?.showLocation !== false;
-
-  return (
-    <div
-      data-widget-size={size}
-      data-testid={`file-list-view-${size}`}
-      className="flex h-full min-h-0 flex-col text-foreground"
-    >
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-caption font-semibold text-foreground/90">
-          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate">{heading}</span>
-        </span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span className="rounded-full bg-secondary/80 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
-            {data.totalCount}
-          </span>
-          {data.primaryAction && onAction && (
-            <WidgetHeaderAction
-              label={`查看全部 ${heading}`}
-              onClick={() => onAction(data.primaryAction!.appId, data.primaryAction!.route)}
-            />
-          )}
-        </div>
-      </div>
-
-      {visibleFiles.length === 0 ? (
-        <div className="my-auto py-3 text-center text-caption text-muted-foreground">
-          {data.emptyText}
-        </div>
-      ) : (
-        <ul className="min-h-0 flex-1 space-y-1.5 overflow-hidden">
-          {visibleFiles.map((file) => {
-            const metaParts = [
-              showLocation ? file.locationLabel : undefined,
-              showOwner ? file.ownerLabel : undefined,
-              showModified ? file.modifiedLabel || file.sizeLabel : undefined,
-            ].filter(Boolean);
-            const extLabel = file.extension
-              ? file.extension.replace(/^\./, '').toUpperCase().slice(0, 4)
-              : 'DOC';
-
-            const rowContent = (
-              <>
-                <span className="flex h-6 w-8 shrink-0 items-center justify-center rounded-md bg-primary/12 font-mono text-caption font-semibold text-primary">
-                  {extLabel}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-foreground">{file.name}</div>
-                  {size === 'lg' && metaParts.length > 0 && (
-                    <div className="truncate text-caption text-muted-foreground">
-                      {metaParts.join(' · ')}
-                    </div>
-                  )}
-                </div>
-                {size === 'md' && file.locationLabel && (
-                  <span className="max-w-[84px] shrink-0 truncate rounded-md bg-secondary px-1.5 py-0.5 text-caption text-muted-foreground">
-                    {file.locationLabel}
-                  </span>
-                )}
-              </>
-            );
-
-            return (
-              <li key={file.id}>
-                {file.action && onAction ? (
-                  <button
-                    type="button"
-                    onClick={() => onAction(file.action!.appId, file.action!.route)}
-                    className="flex w-full items-center gap-2 rounded-lg bg-secondary/65 px-2 py-1.5 text-left text-caption text-foreground transition-colors hover:bg-secondary"
-                  >
-                    {rowContent}
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-lg bg-secondary/55 px-2 py-1.5 text-caption text-foreground">
-                    {rowContent}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-};
-
 const ChartWidgetContent: React.FC<{
   data: WidgetChartData;
   size: WidgetSize;
@@ -1025,94 +749,6 @@ const ChartWidgetContent: React.FC<{
           <span>{data.points[0]?.label}</span>
           <span>{data.points[data.points.length - 1]?.label}</span>
         </div>
-      )}
-    </div>
-  );
-};
-
-const ActivityWidgetContent: React.FC<{
-  data: WidgetActivityData;
-  size: WidgetSize;
-  viewConfig?: WidgetViewConfig;
-  customTitle?: string;
-  onAction?: (appId: string, route: string) => void;
-}> = ({ data, size, viewConfig, customTitle, onAction }) => {
-  const heading = customTitle || data.heading;
-  const totalCount = data.totalCount ?? data.items.length;
-
-  if (size === 'sm') {
-    const latest = data.items[0];
-    return (
-      <div data-widget-size="sm" className="flex h-full min-h-0 flex-col justify-between text-foreground">
-        <span className="inline-flex items-center gap-1 truncate text-caption font-semibold text-muted-foreground">
-          <Activity className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate">{heading}</span>
-        </span>
-        <div className="my-auto text-metric font-semibold leading-none tabular-nums text-foreground">
-          {totalCount}
-        </div>
-        <div className="truncate text-caption text-muted-foreground">
-          {latest ? `${latest.actor} · ${latest.title}` : data.emptyText}
-        </div>
-      </div>
-    );
-  }
-
-  const maxItems = viewConfig?.maxItems ?? (size === 'lg' ? 6 : 3);
-  const items = data.items.slice(0, maxItems);
-
-  return (
-    <div data-widget-size={size} className="flex h-full min-h-0 flex-col text-foreground">
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 truncate text-caption font-semibold text-foreground/90">
-          <Activity className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate">{heading}</span>
-        </span>
-        <span className="rounded-full bg-secondary/80 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
-          {totalCount}
-        </span>
-      </div>
-
-      {items.length === 0 ? (
-        <div className="my-auto text-center text-caption text-muted-foreground">{data.emptyText}</div>
-      ) : (
-        <ul className="min-h-0 flex-1 space-y-1.5 overflow-hidden">
-          {items.map((entry) => {
-            const inner = (
-              <>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="shrink-0 font-semibold text-foreground">{entry.actor}</span>
-                    <span className="truncate text-foreground/90">{entry.title}</span>
-                  </div>
-                  {size === 'lg' && entry.detail && (
-                    <div className="truncate text-caption text-muted-foreground">{entry.detail}</div>
-                  )}
-                </div>
-                <span className="shrink-0 font-mono text-caption text-muted-foreground">
-                  {entry.timeLabel}
-                </span>
-              </>
-            );
-            return (
-              <li key={entry.id}>
-                {entry.action && onAction ? (
-                  <button
-                    type="button"
-                    onClick={() => onAction(entry.action!.appId, entry.action!.route)}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg bg-secondary/60 px-2.5 py-1.5 text-left text-caption hover:bg-secondary"
-                  >
-                    {inner}
-                  </button>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-secondary/50 px-2.5 py-1.5 text-caption">
-                    {inner}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
       )}
     </div>
   );
