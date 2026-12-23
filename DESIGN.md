@@ -202,11 +202,11 @@ shared_package: "@swhi/system-ui"
 1. **原生默认 macOS 26 + 五套可选主题皮肤（全部支持日/夜浅深双模式）**：
    - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供无限清晰昼/夜双态纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳柴犬（`shiba`，致敬 Inupedia）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**国风锦鲤（`koi`，思源宋体标题 + 朱砂鎏金）**；
    - 切换主题时重置其默认搭配（`mode`、`material`、`density`、`accentColor`），之后用户可独立覆盖；旧版 v1/v2 偏好通过 `migrateLegacyPreferencesInput()` 无损迁移（中性旧主题 `jingwei`/`graphite`/`default` 归入原生 `default`）；
-   - 取消独立静态壁纸库与独立节日覆盖层，原生默认采用纯 SVG 液态玻璃多景深曲面壁纸（全分辨率零模糊），5 套可选主题自带统一手办级日/夜双态 WebP 微缩场景壁纸（3 个可点击热点 `SceneAnchor` 与柔和鼠标视差）。
+   - 取消独立静态壁纸库与独立节日覆盖层，原生默认采用纯 SVG 液态玻璃曲面壁纸（全分辨率零模糊），5 套可选主题自带统一手办级日/夜双态 WebP 静止场景壁纸（3 个可点击热点 `SceneAnchor`，关闭鼠标视差晃动）。
 2. **「默认纯净原生 · 可选皮肤克制 · 业务内区零侵入」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
-   - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 3 项可选皮肤细粒度开关（`immersion`: `frameMascotEnabled` 主题互动装饰、`cursorEnabled` 主题光标与点击微粒、`themedEmojiEnabled` 聊天表情皮肤，在 `default` 原生模式下恒定关闭）；支持控制中心一键切换专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
+   - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 3 项可选皮肤细粒度开关（`immersion`: `cursorEnabled` 独立主题自定义指针开关，关闭即全桌面与应用恢复系统原生指针；`frameMascotEnabled` 主题互动装饰与点击微粒；`themedEmojiEnabled` 聊天表情皮肤，在 `default` 原生模式下恒定关闭）；支持控制中心一键切换主题指针与专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
    - **系统外壳层（L0/L1）**：全系统彻底移除窗口耳朵、角贴与桌面灵宠；保留标准圆形 macOS 交通灯、纯净毛玻璃 Dock 与纯净桌面小组件；原生 `default` 下零附加装饰，切换至 5 套可选主题皮肤时在 L0/L1 启用聚焦窗柔光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；
-   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；原生 `default` 保持系统默认光标与原生 Unicode 表情，切换至可选主题时仅通过 SDK 接收温和主题 Token 与由 `@swhi/system-theme-adapters` 本地查表注入的可信内置 32×32 PNG 硬件光标（严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 的 18 枚常用聊天表情通过 `<ThemedEmoji>` 呈现当前主题透明 WebP 立体表情贴纸，后端数据库仍存标准 Unicode 零侵入；
+   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；原生 `default` 或关闭「使用主题自定义指针」时保持系统默认光标，启用可选主题指针时由 `@swhi/system-theme-adapters` 本地查表注入可信内置高精矢量 SVG 硬件光标（`data:image/svg+xml`，Retina 屏幕清晰无锯齿，严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 的 18 枚常用聊天表情通过 `<ThemedEmoji>` 呈现当前主题透明 WebP 立体表情贴纸，后端数据库仍存标准 Unicode 零侵入；
    - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，6 套内置主题 × 浅/深双色均通过 WCAG AA ≥ 4.5:1 自动化校验。
 3. **跨框架适配（`@swhi/system-theme-adapters`）**：
    - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`cssVarsAdapter` 同步写入 `data-swhi-theme` / `data-swhi-cursor` / `data-swhi-emoji` / `data-swhi-frame-mascot` 及内置光标 CSS 变量（`default` 下自动关闭自定义光标与皮肤标志）；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度。

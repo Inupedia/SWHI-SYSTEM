@@ -158,6 +158,8 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     );
     expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-frame"');
     expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-cursor"');
+    expect(pandaAppearanceHtml).toContain('使用主题自定义指针');
+    expect(pandaAppearanceHtml).toContain('关闭后全桌面与所有应用恢复使用系统原生鼠标指针');
     expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-emoji"');
     expect(pandaAppearanceHtml).not.toContain('data-testid="settings-immersion-pet"');
 

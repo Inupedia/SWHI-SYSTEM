@@ -49,8 +49,6 @@ function createSceneWallpaperComponent(
   const SceneWallpaper: React.FC<ThemeSceneWallpaperProps> = ({
     resolvedTheme,
     anchorPulses,
-    parallaxX = 0,
-    parallaxY = 0,
     reduceMotion = false,
     compact = false,
     onAnchorInteract,
@@ -58,9 +56,6 @@ function createSceneWallpaperComponent(
     const isDark = resolvedTheme === 'dark';
     const daySrc = compact ? wallpapers.dayPreview : wallpapers.day;
     const nightSrc = compact ? wallpapers.nightPreview : wallpapers.night;
-    const canMove = !reduceMotion && !compact;
-    const tx = canMove ? (-parallaxX * 12).toFixed(2) : '0';
-    const ty = canMove ? (-parallaxY * 8).toFixed(2) : '0';
     const layerStyle: React.CSSProperties = {
       position: 'absolute',
       inset: 0,
@@ -70,11 +65,8 @@ function createSceneWallpaperComponent(
       objectPosition: 'center center',
       userSelect: 'none',
       pointerEvents: 'none',
-      transform: canMove ? `translate3d(${tx}px, ${ty}px, 0) scale(1.035)` : 'scale(1)',
-      transition: reduceMotion
-        ? 'opacity 180ms ease'
-        : 'opacity 420ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
-      willChange: canMove ? 'transform, opacity' : 'opacity',
+      transition: reduceMotion ? 'opacity 180ms ease' : 'opacity 420ms ease',
+      willChange: 'opacity',
     };
 
     return (

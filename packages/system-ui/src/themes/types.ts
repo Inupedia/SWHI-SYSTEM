@@ -57,9 +57,6 @@ export interface ThemeSceneWallpaperProps {
   resolvedTheme: 'light' | 'dark';
   /** Monotonic trigger counts keyed by anchorId for live pulse feedback. */
   anchorPulses: Readonly<Record<string, number>>;
-  /** Normalized cursor parallax (-1..1). */
-  parallaxX?: number;
-  parallaxY?: number;
   reduceMotion?: boolean;
   compact?: boolean;
   onAnchorInteract?: (anchor: SceneAnchorDefinition, clientX: number, clientY: number) => void;

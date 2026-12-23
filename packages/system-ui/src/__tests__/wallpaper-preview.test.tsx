@@ -17,6 +17,8 @@ it.each(['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
         isNativeSvg ? 'data-slot="native-svg-wallpaper"' : 'data-slot="raster-scene-wallpaper"'
       );
       expect(desktop).toContain(isNativeSvg ? '<svg' : '<img');
+      expect(desktop).not.toContain('translate3d(');
+      expect(desktop).not.toContain('scale(1.035)');
 
       const preview = renderToStaticMarkup(
         <WallpaperLayer themeId={themeId} resolvedTheme={mode} compact />
@@ -26,6 +28,7 @@ it.each(['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
         isNativeSvg ? 'data-slot="native-svg-wallpaper"' : 'data-slot="raster-scene-wallpaper"'
       );
       expect(preview).toContain(isNativeSvg ? '<svg' : '<img');
+      expect(preview).not.toContain('translate3d(');
     }
   }
 );

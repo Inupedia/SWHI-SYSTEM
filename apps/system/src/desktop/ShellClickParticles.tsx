@@ -25,7 +25,9 @@ const BURST_VECTORS = [
  */
 export const ShellClickParticles: React.FC = () => {
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
-  const cursorEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.cursorEnabled);
+  const frameMascotEnabled = useWorkspaceSnapshot(
+    (s) => s.preferences.immersion.frameMascotEnabled
+  );
   const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const locked = useWorkspaceSnapshot((s) => s.session?.status === 'locked');
@@ -33,7 +35,7 @@ export const ShellClickParticles: React.FC = () => {
   const reduceMotion = systemReduceMotion || prefReduceMotion;
 
   const active =
-    themeId !== 'default' && cursorEnabled && !highContrast && !reduceMotion && !locked;
+    themeId !== 'default' && frameMascotEnabled && !highContrast && !reduceMotion && !locked;
   const [particles, setParticles] = useState<ClickBurstParticle[]>([]);
   const nextIdRef = useRef(0);
 

@@ -156,8 +156,34 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
       {!isNativeTheme && (
         <SettingsGroup title="主题外壳与互动">
           <SettingsRow
+            label="使用主题自定义指针"
+            hint={
+              prefs.accessibility.highContrast
+                ? '高对比度下已自动恢复系统原生指针'
+                : '关闭后全桌面与所有应用恢复使用系统原生鼠标指针'
+            }
+            control={
+              <Switch
+                aria-label="使用主题自定义指针"
+                data-testid="settings-immersion-cursor"
+                checked={prefs.immersion.cursorEnabled}
+                disabled={prefs.accessibility.highContrast}
+                onCheckedChange={(cursorEnabled) =>
+                  onUpdatePreferences((p) => ({
+                    ...p,
+                    immersion: { ...p.immersion, cursorEnabled },
+                  }))
+                }
+              />
+            }
+          />
+          <SettingsRow
             label="主题互动装饰"
-            hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '聚焦窗柔光边、Spotlight 探头与锁屏互动'}
+            hint={
+              prefs.accessibility.highContrast
+                ? '高对比度下已自动暂停'
+                : '聚焦窗柔光边、Spotlight 探头、锁屏互动与点击微粒'
+            }
             control={
               <Switch
                 aria-label="主题互动装饰"
@@ -168,24 +194,6 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                   onUpdatePreferences((p) => ({
                     ...p,
                     immersion: { ...p.immersion, frameMascotEnabled },
-                  }))
-                }
-              />
-            }
-          />
-          <SettingsRow
-            label="主题指针与点击微粒"
-            hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '跨应用窗口同步硬件指针'}
-            control={
-              <Switch
-                aria-label="主题指针与点击微粒"
-                data-testid="settings-immersion-cursor"
-                checked={prefs.immersion.cursorEnabled}
-                disabled={prefs.accessibility.highContrast}
-                onCheckedChange={(cursorEnabled) =>
-                  onUpdatePreferences((p) => ({
-                    ...p,
-                    immersion: { ...p.immersion, cursorEnabled },
                   }))
                 }
               />

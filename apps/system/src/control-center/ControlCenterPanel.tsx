@@ -27,6 +27,7 @@ import {
   Lock,
   Monitor,
   Moon,
+  MousePointer2,
   PanelBottom,
   Settings,
   ShieldCheck,
@@ -186,24 +187,45 @@ export const ControlCenterPanel: React.FC = () => {
 
           <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
-          {/* Focus Mode, Accessibility & Dock Switches */}
+          {/* Focus Mode, Theme Cursor, Accessibility & Dock Switches */}
           <div className="space-y-2.5 text-control">
             {prefs.themeId !== 'default' && (
-              <div className="flex items-center justify-between">
-                <label htmlFor="cc-focus-mode" className="flex cursor-pointer items-center gap-2 font-medium select-none">
-                  <ShieldCheck className="size-4 text-foreground/65" />
-                  专注静默模式
-                </label>
-                <Switch
-                  id="cc-focus-mode"
-                  aria-label="专注静默模式"
-                  data-testid="cc-focus-mode-toggle"
-                  checked={isFocusModeActive(prefs)}
-                  onCheckedChange={(checked) =>
-                    workspace.updatePreferences((p) => toggleFocusModePreferences(p, checked))
-                  }
-                />
-              </div>
+              <>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="cc-theme-cursor" className="flex cursor-pointer items-center gap-2 font-medium select-none">
+                    <MousePointer2 className="size-4 text-foreground/65" />
+                    主题自定义指针
+                  </label>
+                  <Switch
+                    id="cc-theme-cursor"
+                    aria-label="主题自定义指针"
+                    data-testid="cc-theme-cursor-toggle"
+                    checked={prefs.immersion.cursorEnabled && !prefs.accessibility.highContrast}
+                    disabled={prefs.accessibility.highContrast}
+                    onCheckedChange={(cursorEnabled) =>
+                      workspace.updatePreferences((p) => ({
+                        ...p,
+                        immersion: { ...p.immersion, cursorEnabled },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="cc-focus-mode" className="flex cursor-pointer items-center gap-2 font-medium select-none">
+                    <ShieldCheck className="size-4 text-foreground/65" />
+                    专注静默模式
+                  </label>
+                  <Switch
+                    id="cc-focus-mode"
+                    aria-label="专注静默模式"
+                    data-testid="cc-focus-mode-toggle"
+                    checked={isFocusModeActive(prefs)}
+                    onCheckedChange={(checked) =>
+                      workspace.updatePreferences((p) => toggleFocusModePreferences(p, checked))
+                    }
+                  />
+                </div>
+              </>
             )}
 
             <div className="flex items-center justify-between">

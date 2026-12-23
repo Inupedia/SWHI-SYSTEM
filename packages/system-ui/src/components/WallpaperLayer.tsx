@@ -5,7 +5,7 @@ import type { SceneAnchorDefinition } from '../themes/types';
 
 /**
  * Returns the calibrated top-edge contrast tone (`'light'` = dark MenuBar ink, `'dark'` = light MenuBar ink)
- * for a given dynamic theme's day/night interactive scene wallpaper.
+ * for a given dynamic theme's day/night scene wallpaper.
  */
 export function getWallpaperTopTone(
   themeId?: string | null,
@@ -23,7 +23,7 @@ export interface WallpaperLayerProps {
   reduceMotion?: boolean;
   /** Compact preview mode for Settings cards & live preview. */
   compact?: boolean;
-  /** Enable mouse parallax and interactive hotspot clicks (true on live DesktopShell). */
+  /** Enable interactive hotspot clicks (true on live DesktopShell). Wallpaper stays stationary. */
   interactive?: boolean;
   onAnchorInteract?: (anchor: SceneAnchorDefinition, clientX: number, clientY: number) => void;
 }
@@ -31,9 +31,9 @@ export interface WallpaperLayerProps {
 const EMPTY_PULSES: Readonly<Record<string, number>> = {};
 
 /**
- * L0 Interactive Day/Night Scene Wallpaper Host (Theme System v3).
- * Renders native macOS 26 liquid-wave wallpaper or each optional theme's day/night WebP world
- * with smooth pointer parallax and optional hotspot ripples.
+ * L0 Day/Night Scene Wallpaper Host (Theme System v3).
+ * Renders stationary native macOS 26 liquid-glass SVG or each optional theme's day/night WebP world
+ * with smooth opacity crossfades and optional click hotspot ripples (zero pointer parallax).
  */
 export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
   themeId,
@@ -46,39 +46,6 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
 }) => {
   const pack = getThemeVisualPack(themeId);
   const Scene = pack.SceneWallpaper;
-  const [parallax, setParallax] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const rafRef = React.useRef<number | null>(null);
-  const pendingRef = React.useRef<{ x: number; y: number } | null>(null);
-
-  React.useEffect(() => {
-    if (!interactive || reduceMotion || compact || typeof window === 'undefined') {
-      setParallax({ x: 0, y: 0 });
-      return;
-    }
-
-    const onPointerMove = (e: PointerEvent) => {
-      const vw = Math.max(1, window.innerWidth);
-      const vh = Math.max(1, window.innerHeight);
-      const nx = (e.clientX / vw - 0.5) * 2;
-      const ny = (e.clientY / vh - 0.5) * 2;
-      pendingRef.current = { x: nx, y: ny };
-      if (rafRef.current === null) {
-        rafRef.current = window.requestAnimationFrame(() => {
-          rafRef.current = null;
-          if (pendingRef.current) setParallax(pendingRef.current);
-        });
-      }
-    };
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [interactive, reduceMotion, compact]);
 
   return (
     <div
@@ -95,8 +62,6 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
       <Scene
         resolvedTheme={resolvedTheme}
         anchorPulses={anchorPulses}
-        parallaxX={parallax.x}
-        parallaxY={parallax.y}
         reduceMotion={reduceMotion}
         compact={compact}
         onAnchorInteract={interactive ? onAnchorInteract : undefined}
