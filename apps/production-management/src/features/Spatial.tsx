@@ -49,7 +49,7 @@ import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
 import { mockDatabase, ServiceError } from '@/services/production'
-import { InteractiveMapCanvas } from './spatial/InteractiveMapCanvas'
+import { DrawingMap } from './spatial/DrawingMap'
 import { useBasemap } from './spatial/useBasemap'
 import { maskApiToken } from './spatial/basemap'
 import { BasemapConfigDialog } from './spatial/BasemapConfigDialog'
@@ -538,7 +538,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
             <Empty title="请选择项目" />
           ) : indexView === 'objects' ? (
             <ScrollArea className="min-h-0 flex-1 focus-visible:outline-none" contentClassName="flex flex-col gap-3 p-4" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '空间对象工作区' }}>
-              <InteractiveMapCanvas
+              <DrawingMap key={activeProjectStage} layers={projectLayers}
                 objects={visibleObjects}
                 selectedObject={selectedObject}
                 onSelectObject={setSelectedObjectId}

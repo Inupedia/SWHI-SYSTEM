@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -14,9 +14,11 @@ import {
 import { Button, ToneBadge, cn } from '@swhi/system-ui'
 import { GisLegend, ObjectStatus, type DomainSwatch } from '@swhi/system-ui/patterns'
 import type { BasemapConfig, Project, SpatialObject } from '@/types/domain'
+import { useMapPointer } from './useMapPointer'
+import type { Vertex } from './drawingGeometry'
 import { MapEmptyNotice } from './MapEmptyNotice'
 import { useBasemapTiles } from './useBasemapTiles'
-import { extractPoints, featureCentroid, latToWorldY, lngToWorldX, worldXToLng, worldYToLat } from './mapGeometry'
+import { extractPoints, featureCentroid, latToWorldY, lngToWorldX } from './mapGeometry'
 
 const DEFAULT_CENTER: [number, number] = [120.135, 30.23]
 const DEFAULT_ZOOM = 12
@@ -29,7 +31,7 @@ const legendItems: Array<{ id: string; label: string; swatch: DomainSwatch }> = 
 ]
 
 export function InteractiveMapCanvas({
-  objects,
+  objects, onVertex, renderSketches,
   selectedObject,
   onSelectObject,
   activeProject,
@@ -42,6 +44,8 @@ export function InteractiveMapCanvas({
   heightClass = 'h-[360px] lg:h-[420px]',
 }: {
   objects: SpatialObject[]
+  onVertex?: (point: Vertex) => void
+  renderSketches?: (project: (x: number, y: number) => Vertex) => ReactNode
   selectedObject?: SpatialObject
   onSelectObject: (id: string) => void
   activeProject?: Project
@@ -59,7 +63,6 @@ export function InteractiveMapCanvas({
     return first ?? DEFAULT_CENTER
   })
   const [zoom, setZoom] = useState(DEFAULT_ZOOM)
-  const [dragging, setDragging] = useState<{ startX: number; startY: number; worldX: number; worldY: number } | null>(null)
   const [showLegend, setShowLegend] = useState(true)
   const [infoDismissed, setInfoDismissed] = useState(false)
   const [failed, setFailed] = useState<BasemapConfig | null>(null)
@@ -78,6 +81,7 @@ export function InteractiveMapCanvas({
   const centerWorldX = lngToWorldX(center[0], zoom)
   const centerWorldY = latToWorldY(center[1], zoom)
 
+  const { dragging, handlers } = useMapPointer(centerWorldX, centerWorldY, zoom, setCenter, onVertex)
   const toScreen = (lng: number, lat: number): [number, number] => [
     width / 2 + (lngToWorldX(lng, zoom) - centerWorldX),
     height / 2 + (latToWorldY(lat, zoom) - centerWorldY),
@@ -114,28 +118,6 @@ export function InteractiveMapCanvas({
     }
   }
 
-  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest('button, a')) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setDragging({
-      startX: event.clientX,
-      startY: event.clientY,
-      worldX: centerWorldX,
-      worldY: centerWorldY,
-    })
-  }
-
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!dragging) return
-    const dx = event.clientX - dragging.startX
-    const dy = event.clientY - dragging.startY
-    const nextLng = worldXToLng(dragging.worldX - dx, zoom)
-    const nextLat = worldYToLat(dragging.worldY - dy, zoom)
-    setCenter([Math.max(-179, Math.min(179, nextLng)), Math.max(-82, Math.min(82, nextLat))])
-  }
-
-  const handlePointerUp = () => setDragging(null)
-
   useLayoutEffect(() => {
     const node = containerRef.current
     if (!node) return
@@ -159,15 +141,12 @@ export function InteractiveMapCanvas({
   return (
     <div
       ref={containerRef}
+      {...handlers}
       role="application"
       aria-label="项目一张图交互地图工作区"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
       className={cn(
         'relative w-full select-none overflow-hidden rounded-xl border border-border bg-surface-secondary',
-        dragging ? 'cursor-grabbing' : 'cursor-grab',
+        dragging ? 'cursor-grabbing' : onVertex ? 'cursor-crosshair' : 'cursor-grab',
         heightClass,
       )}
     >
@@ -232,6 +211,7 @@ export function InteractiveMapCanvas({
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="xMidYMid slice"
       >
+        <g className={onVertex ? 'pointer-events-none' : undefined}>
         {objects.map((obj) => {
           const isSelected = selectedObject?.id === obj.id
           const opacity = layerOpacityById.get(obj.layerId) ?? 1
@@ -329,6 +309,8 @@ export function InteractiveMapCanvas({
             </g>
           )
         })}
+        </g>
+        {renderSketches?.(toScreen)}
       </svg>
 
       {/* Top-Left Status & Basemap Switcher Bar */}
@@ -480,7 +462,7 @@ export function InteractiveMapCanvas({
         </div>
       )}
 
-      {!objects.length && <MapEmptyNotice key={activeProject?.id} project={activeProject} />}
+      {!objects.length && !renderSketches && <MapEmptyNotice key={activeProject?.id} project={activeProject} />}
     </div>
   )
 }
