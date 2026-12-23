@@ -50,9 +50,17 @@ export const ENGINEERING_SCALES = [
   '中型',
   '小(1)型',
   '小(2)型',
-  '不适用',
-  '待确定',
 ] as const
+
+const PLACEHOLDER_ENGINEERING_SCALES = new Set(['不适用', '待确定'])
+
+export function isPlaceholderEngineeringScale(value: string | null | undefined) {
+  return PLACEHOLDER_ENGINEERING_SCALES.has((value ?? '').trim())
+}
+
+export function keepEnterpriseScaleDictOption(value: string, label: string) {
+  return !isPlaceholderEngineeringScale(value) && !isPlaceholderEngineeringScale(label)
+}
 
 export const CONSTRUCTION_NATURES = [
   '新建',

@@ -1,4 +1,4 @@
-import { lazy, useEffect } from 'react'
+import { lazy, useEffect, useRef } from 'react'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import { AppPage, Button, Failure, SystemUIProvider } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
@@ -49,9 +49,17 @@ function ProjectScopeGate() {
   const ready = useProduction(s => s.directoryReady)
   const error = useProduction(s => s.directoryError)
   const ensureDirectory = useProduction(s => s.ensureDirectory)
+  const refreshDirectory = useProduction(s => s.refreshDirectory)
+  const projectKnown = useProduction(s => Boolean(projectId && s.data?.projects.some((item) => item.id === projectId)))
+  const refreshedMissingProject = useRef('')
   useEffect(() => {
     if (hosted) void ensureDirectory()
   }, [hosted, ensureDirectory])
+  useEffect(() => {
+    if (!hosted || !ready || !projectId || projectKnown || refreshedMissingProject.current === projectId) return
+    refreshedMissingProject.current = projectId
+    void refreshDirectory()
+  }, [hosted, ready, projectId, projectKnown, refreshDirectory])
   if (hosted && !ready) {
     if (error) {
       return (

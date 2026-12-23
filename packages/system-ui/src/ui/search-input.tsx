@@ -67,8 +67,14 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
   ) => {
     const resolvedSize = useControlSize(size);
     const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue);
-    const currentValue = value !== undefined ? value : uncontrolledValue;
+    const committedValue = value !== undefined ? value : uncontrolledValue;
+    const [draftValue, setDraftValue] = React.useState(committedValue);
+    const composingRef = React.useRef(false);
     const innerRef = React.useRef<HTMLInputElement>(null);
+
+    React.useEffect(() => {
+      if (!composingRef.current) setDraftValue(committedValue);
+    }, [committedValue]);
 
     const setRefs = React.useCallback(
       (node: HTMLInputElement | null) => {
@@ -91,6 +97,8 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
     );
 
     const handleClear = React.useCallback(() => {
+      composingRef.current = false;
+      setDraftValue('');
       emitChange('');
       onClear?.();
       innerRef.current?.focus();
@@ -109,12 +117,26 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         <InputGroupInput
           ref={setRefs}
           type="search"
-          value={currentValue}
+          value={draftValue}
           disabled={disabled}
           placeholder={placeholder}
           aria-label={ariaLabel ?? placeholder}
           aria-keyshortcuts={shortcut}
-          onChange={(event) => emitChange(event.target.value)}
+          onCompositionStart={() => {
+            composingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            const next = event.currentTarget.value;
+            setDraftValue(next);
+            emitChange(next);
+          }}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDraftValue(next);
+            if (composingRef.current || ('isComposing' in event.nativeEvent && event.nativeEvent.isComposing)) return;
+            emitChange(next);
+          }}
           onKeyDown={(event) => {
             onKeyDown?.(event);
             if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) {
@@ -122,10 +144,10 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             }
             if (event.key === 'Enter' && onSubmit) {
               event.preventDefault();
-              onSubmit(currentValue);
+              onSubmit(draftValue);
               return;
             }
-            if (event.key === 'Escape' && clearable && currentValue) {
+            if (event.key === 'Escape' && clearable && draftValue) {
               event.preventDefault();
               handleClear();
             }
@@ -136,7 +158,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
           )}
           {...props}
         />
-        {clearable && currentValue && !disabled ? (
+        {clearable && draftValue && !disabled ? (
           <InputGroupAddon align="inline-end">
             <InputGroupButton size="icon-xs" aria-label={clearLabel} onClick={handleClear}>
               <X aria-hidden="true" />

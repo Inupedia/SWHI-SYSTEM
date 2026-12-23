@@ -11,7 +11,7 @@ export function emptyEngineeringForm(): EngineeringArchiveInput {
     engineeringType: '水库工程',
     engineeringSubTypes: [],
     engineeringGrade: '待确定',
-    engineeringScale: '待确定',
+    engineeringScale: '',
     constructionNature: '新建',
     location: '',
     ownerName: '',

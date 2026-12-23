@@ -144,7 +144,7 @@ export function ProjectOverview() {
   const basicsFormRef = useRef<HTMLFormElement>(null)
   const [stageEditor, setStageEditor] = useState<'add' | 'rename' | null>(null)
   const [basicsForm, setBasicsForm] = useState<ProjectBasicsInput>({
-    name: '', type: '', subTypes: [], engineeringGrade: '待确定', engineeringScale: '待确定', constructionNature: '新建',
+    name: '', type: '', subTypes: [], engineeringGrade: '待确定', engineeringScale: '', constructionNature: '新建',
     region: '', basin: '', location: '', customerContactName: '',
     customerContactPhone: '', projectScope: '', managementGoals: '', engineeringTraits: '',
   })
@@ -583,7 +583,7 @@ export function ProjectOverview() {
                   <FormField label="工程规模">
                     <SelectControl
                       label="工程规模"
-                      value={basicsForm.engineeringScale ?? '待确定'}
+                      value={basicsForm.engineeringScale ?? ''}
                       onChange={(engineeringScale) => setBasicsForm({ ...basicsForm, engineeringScale })}
                       options={
                         (enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringScale]?.length ?? 0) > 0

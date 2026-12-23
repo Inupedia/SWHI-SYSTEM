@@ -59,33 +59,17 @@ import { useProjectSetup } from '@/stores/project-setup'
 import { canManageProject, canManageStageTeam } from '@/services/production'
 import { TEAM_ROLES, type TeamAppointmentInput } from '@/services/team'
 import type { TeamRole } from '@/types/domain'
-
-interface CandidateDraft {
-  key: string
-  role: TeamRole
-  personId: string
-  qualificationId: string
-  responsibility: string
-  commitmentNote: string
-}
-
-let candidateSequence = 0
-function emptyCandidate(): CandidateDraft {
-  return {
-    key: `candidate-${++candidateSequence}`,
-    role: '设计',
-    personId: '',
-    qualificationId: '',
-    responsibility: '',
-    commitmentNote: '',
-  }
-}
-
-function currentDate() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
-}
+import { useSystemHostStatus } from '@/integration/host-status'
+import { HostedTeam } from './team/HostedTeam'
+import { currentDate, emptyCandidate, type CandidateDraft } from './team/demo-team-helpers'
 
 export function Team() {
+  const hostedReady = useSystemHostStatus((state) => state.hosted && state.businessAuth === 'authenticated')
+  if (hostedReady) return <HostedTeam />
+  return <DemoTeam />
+}
+
+function DemoTeam() {
   const { projectId = '', stageId = '' } = useParams()
   const production = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)

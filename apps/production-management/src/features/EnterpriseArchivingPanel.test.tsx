@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { SystemUIProvider } from '@swhi/system-ui'
 import { EnterpriseArchivingPanel } from './EnterpriseArchivingPanel'
 import { useSystemHostStatus } from '@/integration/host-status'
@@ -221,9 +222,11 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
 
     await act(async () => {
       root.render(
-        <SystemUIProvider>
-          <EnterpriseArchivingPanel />
-        </SystemUIProvider>,
+        <MemoryRouter>
+          <SystemUIProvider>
+            <EnterpriseArchivingPanel />
+          </SystemUIProvider>
+        </MemoryRouter>,
       )
     })
     await flushAsync()
@@ -290,9 +293,11 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
 
     await act(async () => {
       root.render(
-        <SystemUIProvider>
-          <EnterpriseArchivingPanel />
-        </SystemUIProvider>,
+        <MemoryRouter>
+          <SystemUIProvider>
+            <EnterpriseArchivingPanel />
+          </SystemUIProvider>
+        </MemoryRouter>,
       )
     })
     await flushAsync()
@@ -338,9 +343,11 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
 
     await act(async () => {
       root.render(
-        <SystemUIProvider>
-          <EnterpriseArchivingPanel />
-        </SystemUIProvider>,
+        <MemoryRouter>
+          <SystemUIProvider>
+            <EnterpriseArchivingPanel />
+          </SystemUIProvider>
+        </MemoryRouter>,
       )
     })
     await flushAsync()
@@ -376,9 +383,11 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
 
     await act(async () => {
       root.render(
-        <SystemUIProvider>
-          <EnterpriseArchivingPanel />
-        </SystemUIProvider>,
+        <MemoryRouter>
+          <SystemUIProvider>
+            <EnterpriseArchivingPanel />
+          </SystemUIProvider>
+        </MemoryRouter>,
       )
     })
     await flushAsync()
@@ -405,9 +414,11 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
 
     await act(async () => {
       root.render(
-        <SystemUIProvider>
-          <EnterpriseArchivingPanel />
-        </SystemUIProvider>,
+        <MemoryRouter>
+          <SystemUIProvider>
+            <EnterpriseArchivingPanel />
+          </SystemUIProvider>
+        </MemoryRouter>,
       )
     })
     await flushAsync()
@@ -465,9 +476,11 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
 
     await act(async () => {
       root.render(
-        <SystemUIProvider>
-          <EnterpriseArchivingPanel />
-        </SystemUIProvider>,
+        <MemoryRouter>
+          <SystemUIProvider>
+            <EnterpriseArchivingPanel />
+          </SystemUIProvider>
+        </MemoryRouter>,
       )
     })
     await flushAsync()

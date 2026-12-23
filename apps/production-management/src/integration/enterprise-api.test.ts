@@ -902,6 +902,13 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(mappedDicts[0]?.dictCode).toBe('10')
     expect(mappedDicts[1]?.dictCode).toBe(SNOWFLAKE_ENG_ID)
 
+    const mappedScales = mapDictDataVosToOptions(ENTERPRISE_DICT_TYPES.engineeringScale, [
+      { dictCode: 21, dictType: ENTERPRISE_DICT_TYPES.engineeringScale, dictValue: '中型', dictLabel: '中型', dictSort: 1 },
+      { dictCode: 22, dictType: ENTERPRISE_DICT_TYPES.engineeringScale, dictValue: '不适用', dictLabel: '不适用', dictSort: 2 },
+      { dictCode: 23, dictType: ENTERPRISE_DICT_TYPES.engineeringScale, dictValue: '待确定', dictLabel: '待确定', dictSort: 3 },
+    ] as unknown as Parameters<typeof mapDictDataVosToOptions>[1])
+    expect(mappedScales.map((item) => item.value)).toEqual(['中型'])
+
     const mappedOss = mapSysOssVoToAttachment({
       ossId: 5001,
       originalName: '批复.pdf',

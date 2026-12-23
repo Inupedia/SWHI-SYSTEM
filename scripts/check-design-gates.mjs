@@ -60,7 +60,7 @@ requireIncludes('packages/system-ui/src/patterns/selection-list.tsx', ['onKeyDow
 for (const page of [
   'apps/production-management/src/features/Workbench.tsx',
   'apps/production-management/src/features/Spatial.tsx',
-  'apps/production-management/src/features/Applications.tsx',
+  'apps/production-management/src/features/applications/ApplicationsIndex.tsx',
   'apps/production-management/src/features/Hours.tsx',
   'apps/production-management/src/features/Projects.tsx',
   'apps/production-management/src/features/TaskExecution.tsx',
@@ -458,7 +458,7 @@ for (const tabsRoot of appRoots) {
 for (const primaryEmpty of [
   'apps/production-management/src/features/Projects.tsx',
   'apps/production-management/src/features/TaskExecution.tsx',
-  'apps/production-management/src/features/Applications.tsx',
+  'apps/production-management/src/features/applications/ApplicationsIndex.tsx',
   'apps/production-management/src/features/Workbench.tsx',
   'apps/files/src/App.tsx',
   'apps/files/src/features/local-files/LocalLocationsView.tsx',

@@ -5,6 +5,7 @@ import {
   emptyProjectForm,
   leaderOptionLabel,
 } from './enterprise-archiving-helpers'
+import { ArchiveProjectEnterLink } from './ArchiveProjectEnterLink'
 import { EnterpriseProjectDetails } from './EnterpriseProjectDetails'
 import {
   Button,
@@ -639,15 +640,10 @@ export function EnterpriseArchivingPanel() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`查看项目 ${proj.projectName} 详情`}
-                              onClick={() => void handleInspectProject(proj)}
-                            >
+                            <Button type="button" variant="ghost" size="sm" aria-label={`查看项目 ${proj.projectName} 详情`} onClick={() => void handleInspectProject(proj)}>
                               <Eye size={14} aria-hidden="true" />
                             </Button>
+                            <ArchiveProjectEnterLink projectId={proj.id} projectName={proj.projectName} />
                             {mode === 'enterprise' && (
                               <>
                                 <Button

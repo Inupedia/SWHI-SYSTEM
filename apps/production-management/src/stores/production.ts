@@ -28,6 +28,7 @@ interface State {
   listSource: 'api' | 'mock'
   listLoading: boolean
   ensureDirectory: () => Promise<void>
+  refreshDirectory: () => Promise<void>
   directoryReady: boolean
   directoryError: ServiceError | null
   listError: ServiceError | null
@@ -94,6 +95,7 @@ export const useProduction = create<State>((set, get) => ({
   list: { ids: [], total: 0 },
   serverProjects: null,
   ensureDirectory: async () => {},
+  refreshDirectory: async () => {},
   directoryReady: false,
   directoryError: null,
   listSource: 'mock',
@@ -109,7 +111,7 @@ export const useProduction = create<State>((set, get) => ({
     if (host.hosted) {
       ++queryVersion
       set({ loading: true, data: null, error: null, directoryReady: false, directoryError: null,
-        ensureDirectory: async () => {}, list: { ids: [], total: 0 }, serverProjects: null,
+        ensureDirectory: async () => {}, refreshDirectory: async () => {}, list: { ids: [], total: 0 }, serverProjects: null,
         listSource: 'api', listError: null, listLoading: false, recentIds: [] })
       if (host.businessAuth !== 'authenticated' || !user) {
         clearEnterpriseSnapshot()
@@ -149,6 +151,13 @@ export const useProduction = create<State>((set, get) => ({
         }
         await pending
       }
+      const refreshDirectory = async () => {
+        if (!active()) return
+        if (pending) await pending
+        pending = undefined
+        set({ directoryReady: false, directoryError: null })
+        await ensureDirectory()
+      }
       set((state) => ({
         data: structuredClone(data),
         loading: false,
@@ -157,6 +166,7 @@ export const useProduction = create<State>((set, get) => ({
         snapshotVersion: state.snapshotVersion + 1,
         recentIds: [],
         ensureDirectory,
+        refreshDirectory,
       }))
       return
     }

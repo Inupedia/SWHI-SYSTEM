@@ -318,12 +318,7 @@ function makeId(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-
-/**
- * Browser-only persistence for the demo plan editor. The real system will
- * replace this with the planning API; until then, saving a draft survives a
- * reload without changing the Store/Service boundary used by pages.
- */
+/** Demo plan drafts persist in the browser until the planning API replaces this path. */
 const PLANNING_STORAGE_KEY = 'swhi.planning-state-v1'
 let planningHydrated = false
 
@@ -343,6 +338,7 @@ function readPlanningStorage(): { versions: PlanVersion[]; nodes: PlanNode[] } |
 function hydratePlanningStorage() {
   if (planningHydrated) return
   planningHydrated = true
+  if (Object.isFrozen(mockDatabase)) return
   const stored = readPlanningStorage()
   if (!stored) return
   mockDatabase.planVersions = structuredClone(stored.versions)
@@ -350,7 +346,7 @@ function hydratePlanningStorage() {
 }
 
 export function persistPlanning() {
-  if (typeof window === 'undefined' || !window.localStorage) return
+  if (typeof window === 'undefined' || !window.localStorage || Object.isFrozen(mockDatabase)) return
   try {
     window.localStorage.setItem(PLANNING_STORAGE_KEY, JSON.stringify({
       versions: mockDatabase.planVersions,

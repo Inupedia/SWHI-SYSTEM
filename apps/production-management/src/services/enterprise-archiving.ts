@@ -17,7 +17,7 @@ import {
   CONSTRUCTION_STAGES,
   ENGINEERING_GRADES,
   ENGINEERING_SCALES,
-  ENGINEERING_TYPES,
+  ENGINEERING_TYPES, keepEnterpriseScaleDictOption,
 } from '@/types/dictionaries'
 import type { Project, Stage } from '@/types/domain'
 
@@ -429,7 +429,7 @@ export function mapDictDataVosToOptions(
 ): EnterpriseDictOption[] {
   if (!items || items.length === 0) return []
   return items
-    .filter((item) => Boolean(toIdString(item.dictValue) || toIdString(item.dictLabel)))
+    .filter((item) => Boolean(toIdString(item.dictValue) || toIdString(item.dictLabel)) && (dictType !== ENTERPRISE_DICT_TYPES.engineeringScale || keepEnterpriseScaleDictOption(toIdString(item.dictValue ?? item.dictLabel), toIdString(item.dictLabel ?? item.dictValue))))
     .map((item, index) => ({
       dictCode: toIdString(item.dictCode) || `${dictType}-${index}`,
       dictType: item.dictType ?? dictType,
@@ -550,7 +550,7 @@ export function buildFallbackDictionaries(): Record<string, EnterpriseDictOption
       value: label,
       label,
       sort: idx + 1,
-      isDefault: label === '待确定',
+      isDefault: false,
     })),
     [ENTERPRISE_DICT_TYPES.constructionNature]: CONSTRUCTION_NATURES.map((label, idx) => ({
       dictCode: `fallback-nature-${idx}`,
