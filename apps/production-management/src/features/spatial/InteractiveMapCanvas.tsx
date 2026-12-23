@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -14,72 +14,11 @@ import {
 import { Button, ToneBadge, cn } from '@swhi/system-ui'
 import { GisLegend, ObjectStatus, Status, type DomainSwatch } from '@swhi/system-ui/patterns'
 import type { BasemapConfig, Project, SpatialObject } from '@/types/domain'
+import { useBasemapTiles } from './useBasemapTiles'
+import { extractPoints, featureCentroid, latToWorldY, lngToWorldX, worldXToLng, worldYToLat } from './mapGeometry'
 
-const TILE_SIZE = 256
 const DEFAULT_CENTER: [number, number] = [120.135, 30.23]
 const DEFAULT_ZOOM = 12
-
-function lngToWorldX(lng: number, zoom: number): number {
-  return ((lng + 180) / 360) * TILE_SIZE * Math.pow(2, zoom)
-}
-
-function latToWorldY(lat: number, zoom: number): number {
-  const rad = (Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180
-  return (
-    ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) *
-    TILE_SIZE *
-    Math.pow(2, zoom)
-  )
-}
-
-function worldXToLng(x: number, zoom: number): number {
-  return (x / (TILE_SIZE * Math.pow(2, zoom))) * 360 - 180
-}
-
-function worldYToLat(y: number, zoom: number): number {
-  const n = Math.PI - (2 * Math.PI * y) / (TILE_SIZE * Math.pow(2, zoom))
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))
-}
-
-function extractPoints(geometry: SpatialObject['geometry']): Array<[number, number]> {
-  if (geometry.type === 'Point') return [geometry.coordinates]
-  if (geometry.type === 'LineString') return geometry.coordinates
-  if (geometry.type === 'Polygon') return geometry.coordinates.flat()
-  return []
-}
-
-function featureCentroid(geometry: SpatialObject['geometry']): [number, number] | null {
-  const pts = extractPoints(geometry)
-  if (!pts.length) return null
-  const sum = pts.reduce((acc, [lng, lat]) => [acc[0] + lng, acc[1] + lat], [0, 0])
-  return [sum[0] / pts.length, sum[1] / pts.length]
-}
-
-function tiandituTileUrls(config: BasemapConfig, z: number, x: number, y: number): string[] {
-  if (config.serviceType === '演示底图' || !config.token.trim()) return []
-  const sub = ((x + y) & 7).toString()
-  const tk = encodeURIComponent(config.token.trim())
-  if (config.serviceType === '自定义WMTS' && config.urlTemplate) {
-    return [
-      config.urlTemplate
-        .replace('{s}', sub)
-        .replace('{z}', String(z))
-        .replace('{x}', String(x))
-        .replace('{y}', String(y))
-        .replace('{tk}', tk),
-    ]
-  }
-  const pairs: Record<string, [string, string]> = {
-    天地图矢量: ['vec', 'cva'],
-    天地图影像: ['img', 'cia'],
-    天地图地形: ['ter', 'cta'],
-  }
-  const [base, anno] = pairs[config.serviceType] ?? ['vec', 'cva']
-  return [
-    `https://t${sub}.tianditu.gov.cn/${base}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${base}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&tk=${tk}`,
-    `https://t${sub}.tianditu.gov.cn/${anno}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${anno}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&tk=${tk}`,
-  ]
-}
 
 const legendItems: Array<{ id: string; label: string; swatch: DomainSwatch }> = [
   { id: 'scope', label: '工程范围', swatch: 'water' },
@@ -122,10 +61,19 @@ export function InteractiveMapCanvas({
   const [dragging, setDragging] = useState<{ startX: number; startY: number; worldX: number; worldY: number } | null>(null)
   const [showLegend, setShowLegend] = useState(true)
   const [infoDismissed, setInfoDismissed] = useState(false)
-  const [tileFailed, setTileFailed] = useState(false)
-
-  const width = 820
-  const height = 420
+  const [failed, setFailed] = useState<BasemapConfig | null>(null)
+  const tileFailed = failed === basemap
+  const [{ width, height }, resize] = useState({ width: 820, height: 420 })
+  useLayoutEffect(() => {
+    const node = containerRef.current
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width && height) resize({ width, height })
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
   const centerWorldX = lngToWorldX(center[0], zoom)
   const centerWorldY = latToWorldY(center[1], zoom)
 
@@ -194,32 +142,7 @@ export function InteractiveMapCanvas({
 
   const useRealTiles = basemap.serviceType !== '演示底图' && Boolean(basemap.token.trim()) && !tileFailed
 
-  const tiles = useMemo(() => {
-    if (!useRealTiles) return []
-    const z = Math.round(zoom)
-    const maxTile = Math.pow(2, z)
-    const minTileX = Math.floor((centerWorldX - width / 2) / TILE_SIZE)
-    const maxTileX = Math.floor((centerWorldX + width / 2) / TILE_SIZE)
-    const minTileY = Math.floor((centerWorldY - height / 2) / TILE_SIZE)
-    const maxTileY = Math.floor((centerWorldY + height / 2) / TILE_SIZE)
-    const result: Array<{ key: string; left: number; top: number; urls: string[] }> = []
-    for (let tx = minTileX; tx <= maxTileX; tx += 1) {
-      for (let ty = minTileY; ty <= maxTileY; ty += 1) {
-        if (ty < 0 || ty >= maxTile) continue
-        const wrappedX = ((tx % maxTile) + maxTile) % maxTile
-        const left = width / 2 + (tx * TILE_SIZE - centerWorldX)
-        const top = height / 2 + (ty * TILE_SIZE - centerWorldY)
-        result.push({
-          key: `${z}-${tx}-${ty}`,
-          left,
-          top,
-          urls: tiandituTileUrls(basemap, z, wrappedX, ty),
-        })
-      }
-    }
-    return result
-  }, [basemap, centerWorldX, centerWorldY, useRealTiles, zoom])
-
+  const tiles = useBasemapTiles(basemap, centerWorldX, centerWorldY, zoom, width, height, useRealTiles)
   const selectedRoute = selectedObject ? objectRoute(selectedObject) : null
 
   return (
@@ -244,13 +167,13 @@ export function InteractiveMapCanvas({
           {tiles.map((tile) =>
             tile.urls.map((url, idx) => (
               <img
-                key={`${tile.key}-${idx}`}
+                key={`${basemap.serviceType}-${tile.key}-${idx}`}
                 src={url}
                 alt=""
                 draggable={false}
-                onError={() => setTileFailed(true)}
-                className="absolute size-[256px] max-w-none"
-                style={{ left: `${tile.left}px`, top: `${tile.top}px` }}
+                onError={() => idx === 0 && setFailed(basemap)}
+                className="absolute max-w-none"
+                style={{ left: tile.left, top: tile.top, width: tile.size, height: tile.size }}
               />
             )),
           )}
@@ -404,19 +327,20 @@ export function InteractiveMapCanvas({
           <Compass size={13} className="text-primary" aria-hidden="true" />
           <strong className="font-medium text-foreground">{basemap.serviceName}</strong>
           <ToneBadge tone={useRealTiles ? 'success' : 'warning'}>
-            {useRealTiles ? '实时底图' : tileFailed ? '底图不可达·已降级' : '演示底图'}
+            {useRealTiles ? '实时底图' : tileFailed ? '加载失败，请检查授权或网络' : '演示底图'}
           </ToneBadge>
         </span>
         <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-soft backdrop-blur-sm">
           {(['演示底图', '天地图矢量', '天地图影像', '天地图地形'] as const).map((mode) => (
             <Button
               key={mode}
+              aria-pressed={basemap.serviceType === mode}
               type="button"
               size="xs"
               variant={basemap.serviceType === mode ? 'secondary' : 'ghost'}
               className="px-2 text-caption"
               onClick={() => {
-                setTileFailed(false)
+                setFailed(null)
                 onQuickBasemapChange(mode)
               }}
             >

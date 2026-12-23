@@ -2,7 +2,7 @@ import { classifyEnterpriseApiError } from '@/integration/enterprise-api'
 import { loadMapProjects } from '@/services/enterprise-map'
 import { useSystemHostStatus } from '@/integration/host-status'
 import { useEffect, useState } from 'react'
-import type { BasemapConfig, SpatialObject } from '@/types/domain'
+import type { SpatialObject } from '@/types/domain'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowRight, FileUp, Layers3, MapPin, PanelLeftClose, PanelLeftOpen, Settings } from '@swhi/system-ui/icons'
 import {
@@ -50,7 +50,9 @@ import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
 import { mockDatabase, ServiceError } from '@/services/production'
 import { InteractiveMapCanvas } from './spatial/InteractiveMapCanvas'
-import { BasemapConfigDialog, maskApiToken } from './spatial/BasemapConfigDialog'
+import { useBasemap } from './spatial/useBasemap'
+import { maskApiToken } from './spatial/basemap'
+import { BasemapConfigDialog } from './spatial/BasemapConfigDialog'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
 import { GEOJSON_MAX_FILE_BYTES } from '@/services/spatial'
@@ -232,14 +234,9 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   ).length
   const unlocatedProjectCount = Math.max(0, filteredProjects.length - locatedProjectCount)
   const [listCollapsed, setListCollapsed] = useState(Boolean(onlyProjectId))
-  const [basemapDialogOpen, setBasemapDialogOpen] = useState(false)
-  const [basemap, setBasemap] = useState<BasemapConfig>(() => ({ ...(production?.basemapConfig ?? mockDatabase.basemapConfig) }))
-  const saveBasemap = (next: BasemapConfig) => {
-    if (!enterprise && !Object.isFrozen(mockDatabase)) {
-      mockDatabase.basemapConfig = { ...next }
-    }
-    setBasemap(next)
-  }
+  const { basemap, pending, configure, saveBasemap, switchBasemap } = useBasemap(
+    production?.basemapConfig ?? mockDatabase.basemapConfig, enterprise ? undefined : mockDatabase,
+  )
   const layerProject = (onlyProjectId ?? layerProjectId) || activeProjectId
   const projectLayers = (data?.layers ?? []).filter((layer) => !layer.projectId || layer.projectId === activeProjectId)
   const objects = (data?.objects ?? []).filter((item) => item.projectId === activeProjectId && projectLayers.some((layer) => layer.id === item.layerId && layer.status === '已发布'))
@@ -324,7 +321,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
               type="button"
               variant="outline"
               className="gap-1.5"
-              onClick={() => setBasemapDialogOpen(true)}
+              onClick={() => configure(basemap)}
             >
               <Settings size={14} />
               底图配置（{basemap.serviceType === '演示底图' ? '演示' : maskApiToken(basemap.token)}）
@@ -548,15 +545,8 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                 activeProject={activeProject}
                 activeStageId={activeProjectStage}
                 basemap={basemap}
-                onOpenBasemapConfig={() => setBasemapDialogOpen(true)}
-                onQuickBasemapChange={(serviceType) => {
-                  const next: BasemapConfig = {
-                    ...basemap,
-                    serviceType,
-                    serviceName: serviceType === '演示底图' ? '演示底图（离线示意）' : `${serviceType}服务`,
-                  }
-                  saveBasemap(next)
-                }}
+                onOpenBasemapConfig={() => configure(basemap)}
+                onQuickBasemapChange={switchBasemap}
                 layerOpacityById={
                   new Map(
                     projectLayers.map((layer) => [
@@ -834,12 +824,12 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
           ? '空间对象与项目点位沿用当前账号的企业项目权限。'
           : '空间对象的任务、成果和现场问题链接沿用对应 Service 权限；坐标为 Mock 演示数据，不能用作工程测量或生产定位依据。'}
       </p>
-      <BasemapConfigDialog
-        open={basemapDialogOpen}
-        onOpenChange={setBasemapDialogOpen}
-        value={basemap}
+      {pending && <BasemapConfigDialog
+        open
+        onOpenChange={() => configure(null)}
+        value={pending}
         onSave={saveBasemap}
-      />
+      />}
       {previewObject && (
         <RecordDrawer
           direction="bottom"

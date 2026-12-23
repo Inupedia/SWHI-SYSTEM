@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "largeSourceFilesOver500": 100,
+  "largeSourceFilesOver500": 99,
   "megaSourceFilesOver1000": 20,
   "nonAdrMarkdownCount": 27,
   "gateExemptionCount": 9,
@@ -32,8 +32,7 @@
     "apps/production-management/src/features/progress/ProgressChangeTab.tsx": 587,
     "apps/production-management/src/features/progress/ProgressView.tsx": 556,
     "apps/production-management/src/features/ProjectSpace.tsx": 891,
-    "apps/production-management/src/features/Spatial.tsx": 870,
-    "apps/production-management/src/features/spatial/InteractiveMapCanvas.tsx": 565,
+    "apps/production-management/src/features/Spatial.tsx": 860,
     "apps/production-management/src/features/Team.tsx": 722,
     "apps/production-management/src/features/Workbench.tsx": 784,
     "apps/production-management/src/features/workbench/WorkbenchCalendarPanel.tsx": 860,

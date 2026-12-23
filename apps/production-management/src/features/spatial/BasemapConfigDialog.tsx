@@ -1,3 +1,4 @@
+import { maskApiToken, changeService, tiandituTileUrls } from './basemap'
 import { useState, type FormEvent } from 'react'
 import { Check, RefreshCw, ShieldCheck } from '@swhi/system-ui/icons'
 import {
@@ -28,13 +29,6 @@ const DEFAULT_BASEMAP: BasemapConfig = {
   statusMessage: '尚未配置天地图 API 授权参数，当前使用演示底图维持交互。',
 }
 
-export function maskApiToken(token: string): string {
-  const trimmed = token.trim()
-  if (!trimmed) return '未配置'
-  if (trimmed.length <= 6) return '******'
-  return `${trimmed.slice(0, 3)}***${trimmed.slice(-3)}`
-}
-
 function probeTiandituTile(config: BasemapConfig): Promise<{ ok: boolean; status: BasemapConfig['status']; message: string }> {
   if (config.serviceType === '演示底图') {
     return Promise.resolve({
@@ -50,18 +44,8 @@ function probeTiandituTile(config: BasemapConfig): Promise<{ ok: boolean; status
       message: '请先填写有效的天地图 API 授权参数（tk）。',
     })
   }
-  const layer = config.serviceType === '天地图影像' ? 'img' : config.serviceType === '天地图地形' ? 'ter' : 'vec'
-  const tk = encodeURIComponent(config.token.trim())
-  const url =
-    config.serviceType === '自定义WMTS' && config.urlTemplate
-      ? config.urlTemplate
-          .replace('{s}', '0')
-          .replace('{z}', '4')
-          .replace('{x}', '13')
-          .replace('{y}', '6')
-          .replace('{tk}', tk)
-      : `https://t0.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX=4&TILEROW=6&TILECOL=13&tk=${tk}`
-
+  const [url] = tiandituTileUrls(config, 4, 13, 6)
+  if (!url) return Promise.resolve({ ok: false, status: '服务不可达', message: '请填写瓦片地址。' })
   return new Promise((resolve) => {
     const img = new Image()
     const timer = window.setTimeout(() => {
@@ -128,6 +112,10 @@ export function BasemapConfigDialog({
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
+    if (draft.serviceType !== '演示底图' && !draft.token.trim()) {
+      notify.error('请填写有效的授权参数')
+      return
+    }
     const normalized: BasemapConfig = {
       ...draft,
       serviceName: draft.serviceName.trim() || `${draft.serviceType}底图`,
@@ -195,18 +183,7 @@ export function BasemapConfigDialog({
               label="服务类型"
               value={draft.serviceType}
               onChange={(v) => {
-                const serviceType = v as BasemapConfig['serviceType']
-                setDraft((c) => ({
-                  ...c,
-                  serviceType,
-                  serviceName: serviceType === '演示底图' ? '演示底图（离线示意）' : `${serviceType}服务`,
-                  layerName:
-                    serviceType === '天地图影像'
-                      ? 'img_w + cia_w'
-                      : serviceType === '天地图地形'
-                        ? 'ter_w + cta_w'
-                        : 'vec_w + cva_w',
-                }))
+                setDraft((c) => changeService(c, v as BasemapConfig['serviceType']))
               }}
               options={[
                 { value: '演示底图', label: '演示底图（无需授权）' },
@@ -242,7 +219,7 @@ export function BasemapConfigDialog({
             </FormField>
           </div>
 
-          <FormField
+          {draft.serviceType === '自定义WMTS' && <FormField
             label="服务地址模板（WMTS / XYZ）"
             htmlFor="basemap-url"
             hint="支持 {s}、{z}、{x}、{y}、{tk} 占位符"
@@ -252,16 +229,18 @@ export function BasemapConfigDialog({
               value={draft.urlTemplate}
               onChange={(e) => setDraft((c) => ({ ...c, urlTemplate: e.target.value }))}
               className="font-mono text-supporting"
+              required
             />
-          </FormField>
+          </FormField>}
 
           <FormField
             label="天地图 API 授权参数（tk，掩码保护）"
             htmlFor="basemap-token"
-            hint={`当前摘要：${maskApiToken(draft.token)}；业务列表与日志不回显完整授权参数`}
+            hint={`矢量、影像、地形共用一个天地图浏览器端 Key。当前摘要：${maskApiToken(draft.token)}；业务列表与日志不回显完整授权参数`}
           >
             <Input
               id="basemap-token"
+              required={draft.serviceType !== '演示底图'}
               type="password"
               autoComplete="off"
               value={draft.token}

@@ -26,7 +26,7 @@ import {
   createWorkbenchMeeting,
   listWorkbenchMeetings,
 } from '../services/workbench-calendar'
-import { maskApiToken } from '../features/spatial/BasemapConfigDialog'
+import { maskApiToken } from '../features/spatial/basemap'
 import { ENGINEERING_TYPES } from '../types/dictionaries'
 import type { PlanNode, PlanVersion } from '../types/domain'
 
