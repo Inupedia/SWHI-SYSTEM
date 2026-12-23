@@ -26,6 +26,7 @@ import {
 import { MessageSegmentsRenderer } from './MessageMarkdownContent';
 import { MessageReadReceiptPill } from './MessageReadReceiptPill';
 import { MessageRowActions } from './MessageRowActions';
+import { SystemMessageNotice } from './SystemMessageNotice';
 import type { DisplayMessageItem } from './MessageTimeline';
 import type { FileCardMeta } from './useFileMetadataCache';
 import type { MessageReadReceiptSummary } from './useRealtimePresence';
@@ -104,10 +105,15 @@ export function MessageBubbleRow({
   onDirectMessageUser,
   onMentionUser,
 }: MessageBubbleRowProps) {
+  const isSystem = msg.senderKind === 'system';
   const isAgent = msg.senderKind === 'agent';
   const isStreaming = msg.status === 'streaming';
   const isRecalled = Boolean(msg.recalledAt);
-  const isSelf = !isAgent && Boolean(currentUserId && msg.senderUserId === currentUserId);
+  const isSelf = !isAgent && !isSystem && Boolean(currentUserId && msg.senderUserId === currentUserId);
+
+  if (isSystem) {
+    return <SystemMessageNotice msg={msg} flashed={flashed} onOpenTask={onOpenTask} />;
+  }
   const senderProfile = membersById?.[msg.senderUserId];
   const resolvedAvatar = senderAvatar ?? senderProfile?.avatar;
   const hasSegments = Array.isArray(msg.segments) && msg.segments.length > 0;

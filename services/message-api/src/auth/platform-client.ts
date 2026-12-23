@@ -10,6 +10,7 @@ import {
   type CreateCollaborationTaskInput,
   type RedeemLaunchTicketResponse,
   type ResolvedBusinessResource,
+  type UpdateCollaborationTaskInput,
 } from '@swhi/system-contracts';
 import {
   createBasePlatformAuthClient,
@@ -43,6 +44,21 @@ export interface PlatformAuthClient extends BasePlatformAuthClient {
       participantUserIds?: readonly string[];
     }
   ): Promise<CollaborationTask>;
+  getCollaborationTask?(
+    actor: VerifiedActorContext,
+    taskId: string,
+    options?: { authorizedTaskIds?: readonly string[] }
+  ): Promise<{ item: CollaborationTask; creatorDisplayName: string | null } | null>;
+  updateCollaborationTask?(
+    actor: VerifiedActorContext,
+    taskId: string,
+    patch: UpdateCollaborationTaskInput,
+    options?: { authorizedTaskIds?: readonly string[] }
+  ): Promise<{
+    item: CollaborationTask;
+    previousStatus: CollaborationTask['status'];
+    creatorDisplayName: string | null;
+  } | null>;
   deliverNotifications?(input: {
     recipientUserIds: string[];
     title: string;
@@ -111,6 +127,65 @@ export function createHttpPlatformAuthClient(config: MessageApiConfig): Platform
         throw new Error(`Collaboration task creation failed (HTTP ${res.status})`);
       }
       return CollaborationTaskItemResponseSchema.parse(await res.json()).item;
+    },
+
+    async getCollaborationTask(actor, taskId, options) {
+      const res = await fetch(
+        `${config.platformApiInternalUrl}/api/v1/internal/collaboration/tasks/get`,
+        {
+          method: 'POST',
+          headers: serviceHeaders,
+          body: JSON.stringify({
+            actor,
+            taskId,
+            ...(options?.authorizedTaskIds?.length
+              ? { authorizedTaskIds: options.authorizedTaskIds }
+              : {}),
+          }),
+          signal: AbortSignal.timeout(5_000),
+        }
+      );
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        throw new Error(`Collaboration task fetch failed (HTTP ${res.status})`);
+      }
+      const raw = (await res.json()) as { item: unknown; creatorDisplayName?: string | null };
+      const parsed = CollaborationTaskItemResponseSchema.parse({ item: raw.item });
+      return { item: parsed.item, creatorDisplayName: raw.creatorDisplayName ?? null };
+    },
+
+    async updateCollaborationTask(actor, taskId, patch, options) {
+      const res = await fetch(
+        `${config.platformApiInternalUrl}/api/v1/internal/collaboration/tasks/update`,
+        {
+          method: 'POST',
+          headers: serviceHeaders,
+          body: JSON.stringify({
+            actor,
+            taskId,
+            patch,
+            ...(options?.authorizedTaskIds?.length
+              ? { authorizedTaskIds: options.authorizedTaskIds }
+              : {}),
+          }),
+          signal: AbortSignal.timeout(8_000),
+        }
+      );
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        throw new Error(`Collaboration task update failed (HTTP ${res.status})`);
+      }
+      const raw = (await res.json()) as {
+        item: unknown;
+        previousStatus?: CollaborationTask['status'];
+        creatorDisplayName?: string | null;
+      };
+      const parsed = CollaborationTaskItemResponseSchema.parse({ item: raw.item });
+      return {
+        item: parsed.item,
+        previousStatus: raw.previousStatus ?? parsed.item.status,
+        creatorDisplayName: raw.creatorDisplayName ?? null,
+      };
     },
 
     async deliverNotifications(input) {

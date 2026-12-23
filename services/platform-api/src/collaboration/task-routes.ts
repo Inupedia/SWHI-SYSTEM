@@ -25,6 +25,7 @@ interface TaskRow {
   assignee_user_id: string | null;
   assignee_display_name?: string | null;
   creator_user_id: string;
+  creator_display_name?: string | null;
   due_at: Date | null;
   source_ref: BusinessResourceRef | null;
   linked_resources: BusinessResourceRef[] | null;
@@ -217,6 +218,142 @@ export async function createCollaborationTaskIdempotent(params: {
   });
 }
 
+export async function getCollaborationTaskAuthorized(params: {
+  pool: Pool;
+  taskId: string;
+  actorUserId: string;
+  isAdmin: boolean;
+  authorizedTaskIds?: readonly string[];
+}): Promise<{ task: CollaborationTask; creatorDisplayName: string | null } | null> {
+  const { pool, taskId, actorUserId, isAdmin, authorizedTaskIds } = params;
+  const isVerifiedByBff = Boolean(authorizedTaskIds?.includes(taskId));
+  const queryParams: unknown[] = [taskId];
+  let authClause = '';
+  if (!isAdmin && !isVerifiedByBff) {
+    queryParams.push(actorUserId);
+    authClause = ` AND (t.creator_user_id = $2 OR t.assignee_user_id = $2 OR $2 = ANY(t.participant_user_ids))`;
+  }
+  const { rows } = await pool.query<TaskRow>(
+    `SELECT t.*,
+            au.display_name AS assignee_display_name,
+            cu.display_name AS creator_display_name
+     FROM collab_tasks t
+     LEFT JOIN users au ON au.id = t.assignee_user_id
+     LEFT JOIN users cu ON cu.id = t.creator_user_id
+     WHERE t.id = $1${authClause}`,
+    queryParams
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    task: mapTaskRow(row),
+    creatorDisplayName: row.creator_display_name ?? null,
+  };
+}
+
+export async function updateCollaborationTaskAuthorized(params: {
+  pool: Pool;
+  taskId: string;
+  actorUserId: string;
+  isAdmin: boolean;
+  authorizedTaskIds?: readonly string[];
+  body: z.infer<typeof UpdateCollaborationTaskInputSchema>;
+  correlationId: string;
+}): Promise<{
+  task: CollaborationTask;
+  previousStatus: CollaborationTask['status'];
+  creatorDisplayName: string | null;
+} | null> {
+  const { pool, taskId, actorUserId, isAdmin, authorizedTaskIds, body, correlationId } = params;
+  const existing = await getCollaborationTaskAuthorized({
+    pool,
+    taskId,
+    actorUserId,
+    isAdmin,
+    authorizedTaskIds,
+  });
+  if (!existing) return null;
+
+  const sets: string[] = ['updated_at = now()'];
+  const sqlParams: unknown[] = [taskId];
+  if (body.title !== undefined) {
+    sqlParams.push(body.title);
+    sets.push(`title = $${sqlParams.length}`);
+  }
+  if (body.description !== undefined) {
+    sqlParams.push(body.description);
+    sets.push(`description = $${sqlParams.length}`);
+  }
+  if (body.status !== undefined) {
+    sqlParams.push(body.status);
+    sets.push(`status = $${sqlParams.length}`);
+  }
+  if (body.priority !== undefined) {
+    sqlParams.push(body.priority);
+    sets.push(`priority = $${sqlParams.length}`);
+  }
+  if (body.assigneeUserId !== undefined) {
+    sqlParams.push(body.assigneeUserId);
+    sets.push(`assignee_user_id = $${sqlParams.length}`);
+  }
+  if (body.dueAt !== undefined) {
+    sqlParams.push(body.dueAt);
+    sets.push(`due_at = $${sqlParams.length}`);
+  }
+
+  const isVerifiedByBff = Boolean(authorizedTaskIds?.includes(taskId));
+  let authClause = '';
+  if (!isAdmin && !isVerifiedByBff) {
+    sqlParams.push(actorUserId);
+    authClause = ` AND (creator_user_id = $${sqlParams.length} OR assignee_user_id = $${sqlParams.length} OR $${sqlParams.length} = ANY(participant_user_ids))`;
+  }
+
+  const { rows } = await pool.query<TaskRow>(
+    `UPDATE collab_tasks SET ${sets.join(', ')} WHERE id = $1${authClause} RETURNING *`,
+    sqlParams
+  );
+  if (rows.length === 0) return null;
+
+  const refreshed = await getCollaborationTaskAuthorized({
+    pool,
+    taskId,
+    actorUserId,
+    isAdmin: true,
+  });
+  const task = refreshed?.task ?? mapTaskRow(rows[0]!);
+  if (body.status !== undefined || body.assigneeUserId !== undefined) {
+    await enqueueCollabEvent(pool, {
+      eventType:
+        body.status === 'done'
+          ? 'task.completed'
+          : body.status !== undefined
+            ? 'task.status_changed'
+            : 'task.assigned',
+      actorId: actorUserId,
+      projectId: task.projectId,
+      resource: {
+        v: 1,
+        type: 'task',
+        id: task.id,
+        provider: 'system.collaboration',
+        ...(task.projectId ? { projectId: task.projectId } : {}),
+        label: task.title,
+      },
+      payload: {
+        previousStatus: existing.task.status,
+        status: task.status,
+        assigneeUserId: task.assigneeUserId,
+      },
+      correlationId,
+    });
+  }
+  return {
+    task,
+    previousStatus: existing.task.status,
+    creatorDisplayName: refreshed?.creatorDisplayName ?? existing.creatorDisplayName,
+  };
+}
+
 export function registerCollaborationTaskRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -331,68 +468,18 @@ export function registerCollaborationTaskRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, true);
       if (!session) return;
-      const isAdmin = session.user.roles.includes('platform_admin');
-      const body = request.body;
-      const sets: string[] = ['updated_at = now()'];
-      const params: unknown[] = [request.params.id];
-
-      if (body.title !== undefined) {
-        params.push(body.title);
-        sets.push(`title = $${params.length}`);
-      }
-      if (body.description !== undefined) {
-        params.push(body.description);
-        sets.push(`description = $${params.length}`);
-      }
-      if (body.status !== undefined) {
-        params.push(body.status);
-        sets.push(`status = $${params.length}`);
-      }
-      if (body.priority !== undefined) {
-        params.push(body.priority);
-        sets.push(`priority = $${params.length}`);
-      }
-      if (body.assigneeUserId !== undefined) {
-        params.push(body.assigneeUserId);
-        sets.push(`assignee_user_id = $${params.length}`);
-      }
-      if (body.dueAt !== undefined) {
-        params.push(body.dueAt);
-        sets.push(`due_at = $${params.length}`);
-      }
-
-      let authClause = '';
-      if (!isAdmin) {
-        params.push(session.user.id);
-        authClause = ` AND (creator_user_id = $${params.length} OR assignee_user_id = $${params.length} OR $${params.length} = ANY(participant_user_ids))`;
-      }
-
-      const { rows } = await pool.query<TaskRow>(
-        `UPDATE collab_tasks SET ${sets.join(', ')} WHERE id = $1${authClause} RETURNING *`,
-        params
-      );
-      if (rows.length === 0) {
+      const updated = await updateCollaborationTaskAuthorized({
+        pool,
+        taskId: request.params.id,
+        actorUserId: session.user.id,
+        isAdmin: session.user.roles.includes('platform_admin'),
+        body: request.body,
+        correlationId: request.id,
+      });
+      if (!updated) {
         return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found or access denied', request.id);
       }
-      const task = mapTaskRow(rows[0]!);
-      if (body.status === 'done' || body.assigneeUserId !== undefined) {
-        await enqueueCollabEvent(pool, {
-          eventType: body.status === 'done' ? 'task.completed' : 'task.assigned',
-          actorId: session.user.id,
-          projectId: task.projectId,
-          resource: {
-            v: 1,
-            type: 'task',
-            id: task.id,
-            provider: 'system.collaboration',
-            ...(task.projectId ? { projectId: task.projectId } : {}),
-            label: task.title,
-          },
-          payload: { status: task.status, assigneeUserId: task.assigneeUserId },
-          correlationId: request.id,
-        });
-      }
-      return reply.code(200).send({ item: task });
+      return reply.code(200).send({ item: updated.task });
     }
   );
 }

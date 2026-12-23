@@ -55,7 +55,7 @@ export interface MessageUtilityModalsProps {
   onConvertToTask: (msg: MessageItem, payload: CreateChatTaskPayload) => Promise<string | null>;
   onCreateTodoMessage: (
     payload: CreateChatTaskPayload,
-    opts?: { assigneeLabel?: string }
+    opts?: { assigneeLabel?: string; clearDraft?: boolean }
   ) => Promise<{ messageId: string; taskId: string } | null>;
   onSelectSearchHit: (hit: GlobalMessageSearchHit) => void;
   onPreviewFile: (ref: FileRef) => void;
@@ -233,8 +233,14 @@ export function MessageUtilityModals({
           const assigneeLabel = payload.assigneeUserId
             ? members.find((m) => m.userId === payload.assigneeUserId)?.displayName
             : undefined;
-          const result = await onCreateTodoMessage(payload, { assigneeLabel });
+          const result = await onCreateTodoMessage(payload, {
+            assigneeLabel,
+            clearDraft: Boolean(state.initialTitle || state.initialAssigneeUserId),
+          });
           if (!result) return false;
+          if (state.initialTitle || state.initialAssigneeUserId) {
+            editorRef.current?.loadSegments([]);
+          }
           ui.setRightPane({ kind: 'task', taskId: result.taskId, sourceMessageId: result.messageId });
           return true;
         }}

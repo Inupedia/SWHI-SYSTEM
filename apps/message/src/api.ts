@@ -3,6 +3,7 @@ import type {
   BusinessResourceRef,
   BusinessResourceSearchQuery,
   BusinessResourceSearchResult,
+  CollaborationTask,
   ConversationAssetKind,
   ConversationMemberKind,
   ConversationNotifyLevel,
@@ -17,6 +18,7 @@ import type {
   MessageSegment,
   ResolvedBusinessResource,
   ServerConversationDraft,
+  UpdateCollaborationTaskInput,
   UpdateConversationInfoInput,
   UpdateConversationMemberSettingsInput,
   UpsertConversationDraftInput,
@@ -415,6 +417,36 @@ export async function saveConversationDraft(
     )
   );
   return res.item;
+}
+
+export interface CollaborationTaskDetailResponse {
+  item: CollaborationTask;
+  creatorDisplayName: string | null;
+  sourceConversationId: string | null;
+  sourceMessageId: string | null;
+  expired: boolean;
+}
+
+export async function fetchCollaborationTaskDetail(
+  taskId: string
+): Promise<CollaborationTaskDetailResponse> {
+  return mapHttpError(
+    httpClient.requestJson<CollaborationTaskDetailResponse>(
+      `/api/v1/collaboration/tasks/${encodeURIComponent(taskId)}`
+    )
+  );
+}
+
+export async function updateCollaborationTask(
+  taskId: string,
+  patch: UpdateCollaborationTaskInput
+): Promise<CollaborationTaskDetailResponse> {
+  return mapHttpError(
+    httpClient.requestJson<CollaborationTaskDetailResponse>(
+      `/api/v1/collaboration/tasks/${encodeURIComponent(taskId)}`,
+      { method: 'PATCH', body: patch }
+    )
+  );
 }
 
 export async function uploadMessageAttachment(

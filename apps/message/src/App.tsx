@@ -36,6 +36,7 @@ import {
 import { MessageUtilityModals } from './MessageUtilityModals';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import { ResponsiveRightDetailPanel } from './RightDetailPanel';
+import { extractDraftTodoDefaults } from './slash-commands';
 import { useFileMetadataCache } from './useFileMetadataCache';
 import { useMessageShortcuts } from './useMessageShortcuts';
 import { useMessageSpotlight } from './useMessageSpotlight';
@@ -220,9 +221,10 @@ export function App() {
     fileMetaByKey,
     currentUserId,
     onClose: () => ui.setRightPane(null),
-    onJumpToMessage: (mid: string) => {
+    onJumpToMessage: (mid: string, cid?: string) => {
       ui.setRightPane(null);
-      timelineRef.current?.scrollToMessage(mid);
+      if (cid && cid !== ws.activeConvId) ws.handleJumpToConversationMessage(cid, mid);
+      else timelineRef.current?.scrollToMessage(mid);
     },
     onPreviewFile: ws.previewFile,
     onReloadMembers: () => (activeConv ? ws.loadMembersForConversation(activeConv.id) : Promise.resolve()),
@@ -446,7 +448,7 @@ export function App() {
                   onForwardSelected={() => ws.openForwardDialogForSelected(ws.activeConfirmed)}
                   onExitSelectionMode={ws.exitSelectionMode}
                   onOpenResourcePicker={(initialType) => ui.openResourcePicker(initialType)}
-                  onOpenTodoDialog={() => ui.openSlashTodoDialog()}
+                  onOpenTodoDialog={() => ui.openSlashTodoDialog(extractDraftTodoDefaults(ws.activeDraft.segments))}
                   onPickFiles={() => void ws.handlePickFiles()}
                   onPasteFileRefs={ws.handleAttachFileRefs}
                   onUploadFiles={(files) => void ws.handleUploadFiles(files)}

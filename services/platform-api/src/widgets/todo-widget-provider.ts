@@ -139,6 +139,9 @@ export function createSystemTodosWidgetProvider(
       } else if (item.priority === 'high') {
         badge = '高优';
         tone = 'warning';
+      } else if (item.status === 'in_progress') {
+        badge = '进行中';
+        tone = 'positive';
       }
 
       const subtitle = due.label ? `${item.sourceLabel} · ${due.label}` : item.sourceLabel;

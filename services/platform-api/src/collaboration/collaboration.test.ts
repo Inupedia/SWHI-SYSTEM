@@ -113,6 +113,10 @@ function makeMockPool() {
       if (sql.includes('FROM collab_tasks') && sql.includes('ILIKE')) {
         return { rows: tasks };
       }
+      if (sql.includes('FROM collab_tasks t') && sql.includes('WHERE t.id = $1')) {
+        const row = tasks.find((t) => t.id === params[0]);
+        return { rows: row ? [row] : [] };
+      }
       if (sql.includes('INSERT INTO collab_tasks')) {
         const id = '44444444-4444-4444-8444-444444444444';
         const row = {

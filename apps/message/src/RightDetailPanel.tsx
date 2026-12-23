@@ -5,7 +5,6 @@ import type {
   ConversationSummary,
   FileRef,
   MessageItem,
-  ResolvedBusinessResource,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import {
@@ -25,20 +24,18 @@ import {
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   Bot,
-  CheckSquare,
-  Clock,
-  MessageSquare,
   ShieldAlert,
   Terminal,
   X,
 } from '@swhi/system-ui/icons';
-import { resolveResources, type ConversationMemberItem } from './api';
+import type { ConversationMemberItem } from './api';
 import {
   fileRefKey,
   formatMessageClock,
   formatMessageSummary,
 } from './chat-format';
 import { GroupMembersContent } from './GroupMembersDrawer';
+import { TaskDetailPane } from './TaskDetailPane';
 import type { FileCardMeta } from './useFileMetadataCache';
 
 export type RightPaneState =
@@ -60,7 +57,7 @@ export interface RightDetailPanelProps {
   currentUserId: string | null;
   inSheet?: boolean;
   onClose: () => void;
-  onJumpToMessage: (messageId: string) => void;
+  onJumpToMessage: (messageId: string, conversationId?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
   onReloadMembers: () => Promise<void>;
   onLeftGroup: (conversationId: string) => void;
@@ -140,36 +137,10 @@ export function RightDetailPanel({
   onOpenAssetsHub,
 }: RightDetailPanelProps) {
   const [query, setQuery] = useState('');
-  const [resolvedTask, setResolvedTask] = useState<ResolvedBusinessResource | null>(null);
-  const [taskLoading, setTaskLoading] = useState(false);
 
   useEffect(() => {
     setQuery('');
   }, [pane?.kind, conversation?.id]);
-
-  useEffect(() => {
-    if (pane?.kind !== 'task') {
-      setResolvedTask(null);
-      return;
-    }
-    let cancelled = false;
-    setTaskLoading(true);
-    void resolveResources([
-      { v: 1, type: 'task', id: pane.taskId, provider: 'system.collaboration' },
-    ])
-      .then((items) => {
-        if (!cancelled) setResolvedTask(items[0] ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setResolvedTask(null);
-      })
-      .finally(() => {
-        if (!cancelled) setTaskLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pane]);
 
   const sharedFiles = useMemo(() => {
     const map = new Map<string, { ref: FileRef; sender: string; createdAt: string }>();
@@ -346,48 +317,11 @@ export function RightDetailPanel({
           </ScrollArea>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col gap-4 p-5">
-          {taskLoading ? (
-            <p className="py-8 text-center text-supporting text-muted-foreground">
-              加载任务详情...
-            </p>
-          ) : resolvedTask && resolvedTask.status === 'available' ? (
-            <>
-              <div className="flex items-center justify-between text-supporting text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                  <CheckSquare className="size-4 text-violet-600 dark:text-violet-300" />
-                  协作任务
-                </span>
-                <Clock className="size-4" />
-              </div>
-              <h3 className="text-body font-semibold leading-relaxed text-foreground">
-                {resolvedTask.title}
-              </h3>
-              {resolvedTask.subtitle ? (
-                <p className="text-supporting text-muted-foreground">{resolvedTask.subtitle}</p>
-              ) : null}
-              <div className="h-px bg-border" />
-              {pane.sourceMessageId ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onJumpToMessage(pane.sourceMessageId!)}
-                  className="justify-start"
-                >
-                  <MessageSquare className="mr-2 size-4 text-muted-foreground" />
-                  回到原消息
-                </Button>
-              ) : null}
-            </>
-          ) : (
-            <div className="space-y-2 py-8 text-center">
-              <p className="text-control font-medium text-foreground">无权访问或任务不存在</p>
-              <p className="text-supporting text-muted-foreground">
-                任务 ID：{pane.taskId.slice(0, 8)}
-              </p>
-            </div>
-          )}
-        </div>
+        <TaskDetailPane
+          taskId={pane.taskId}
+          sourceMessageId={pane.sourceMessageId}
+          onJumpToMessage={onJumpToMessage}
+        />
       )}
     </aside>
   );

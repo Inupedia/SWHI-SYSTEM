@@ -17,6 +17,7 @@ import type { ActiveMessagePopover } from '../popover-types';
 import { RichMessageEditor } from '../RichMessageEditor';
 import {
   buildTodoMessageSegments,
+  extractDraftTodoDefaults,
   filterSlashCommands,
   parseTodoSlashSegments,
 } from '../slash-commands';
@@ -166,6 +167,65 @@ describe('slash-commands parser & filtering', () => {
     }
   });
 
+  it('supports composable trailing and post-mention /todo commands with @assignee and file tokens', () => {
+    const aliceRef = {
+      v: 1 as const,
+      type: 'user' as const,
+      id: ALICE.userId,
+      provider: 'system.platform',
+      label: '林知夏',
+    };
+    const fileRef = {
+      v: 1 as const,
+      type: 'file' as const,
+      id: 'f-1',
+      provider: 'files',
+      label: '施工总平面.pdf',
+    };
+
+    // Pattern 1: @林知夏 把某某文档看了，/todo
+    const trailing = parseTodoSlashSegments([
+      { kind: 'resource', resource: aliceRef },
+      { kind: 'text', text: ' 把 ' },
+      { kind: 'resource', resource: fileRef },
+      { kind: 'text', text: ' 看了，/todo' },
+    ]);
+    expect(trailing).toEqual({
+      mode: 'inline',
+      title: '把 施工总平面.pdf 看了',
+      assigneeUserId: ALICE.userId,
+      displaySegments: [
+        { kind: 'text', text: '[待办] ' },
+        { kind: 'resource', resource: aliceRef },
+        { kind: 'text', text: ' 把 ' },
+        { kind: 'resource', resource: fileRef },
+        { kind: 'text', text: ' 看了' },
+      ],
+    });
+
+    // Pattern 2: @林知夏 /todo 复核图纸
+    const postMention = parseTodoSlashSegments([
+      { kind: 'resource', resource: aliceRef },
+      { kind: 'text', text: ' /todo 复核图纸' },
+    ]);
+    expect(postMention?.mode).toBe('inline');
+    if (postMention?.mode === 'inline') {
+      expect(postMention.title).toBe('复核图纸');
+      expect(postMention.assigneeUserId).toBe(ALICE.userId);
+    }
+
+    // Pattern 3: Draft defaults for /todo dialog composition
+    expect(
+      extractDraftTodoDefaults([
+        { kind: 'resource', resource: aliceRef },
+        { kind: 'text', text: ' 把某某文档看了' },
+      ])
+    ).toEqual({
+      initialTitle: '把某某文档看了',
+      initialAssigneeUserId: ALICE.userId,
+    });
+  });
+
   it('does not trigger on normal messages or mid-sentence /todo', () => {
     expect(parseTodoSlashSegments([{ kind: 'text', text: '今天讨论一下 /todo 功能' }])).toBeNull();
     expect(parseTodoSlashSegments([{ kind: 'text', text: '/todolater 不会触发' }])).toBeNull();
@@ -240,9 +300,9 @@ describe('RichMessageEditor /todo popover & CreateTaskDialog', () => {
       textbox.dispatchEvent(new Event('input', { bubbles: true }));
     };
 
-    // Mid-sentence slash should NOT open slash popover
+    // POSIX paths must NOT open slash popover
     act(() => {
-      setCaretText('参考路径 /todo');
+      setCaretText('参考路径 src/todo');
     });
     expect(document.querySelector('[data-message-popover="slash"]')).toBeNull();
 
@@ -303,6 +363,17 @@ describe('RichMessageEditor /todo popover & CreateTaskDialog', () => {
       appBtn.click();
     });
     expect(onOpenResourcePicker).toHaveBeenCalledWith('app');
+    // Composable mid-sentence `/` trigger after text/punctuation (e.g. `@林知夏 把某某文档看了，/todo`)
+    act(() => {
+      setCaretText('把某某文档看了，/file');
+    });
+    expect(document.querySelector('[data-testid="slash-command-file"]')).toBeTruthy();
+
+    // URLs / POSIX paths must NOT trigger slash menu
+    act(() => {
+      setCaretText('参考 https://example.com/todo');
+    });
+    expect(document.querySelector('[data-testid="slash-command-todo"]')).toBeNull();
   });
 
   it('submits structured payload from CreateTaskDialog in slash-todo mode', async () => {

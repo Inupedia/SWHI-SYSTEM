@@ -91,11 +91,13 @@ export function filterSlashCommands(query: string): SlashCommandDefinition[] {
   );
 }
 
-const SLASH_TOKEN_PATTERN = /^(\s*)\/([A-Za-z0-9_\u4e00-\u9fa5-]{0,20})$/u;
+const SLASH_TOKEN_ANYWHERE_PATTERN =
+  /(^|[\s，,。；;：！!？?（([【])\/([A-Za-z0-9_\u4e00-\u9fa5-]{0,20})$/u;
 
 /**
- * Matches a `/command` trigger at the start of the editor or at the start of a new line,
- * so URLs or file paths mid-sentence never falsely open the slash command menu.
+ * Matches a composable `/command` trigger at the start of a line, after whitespace/punctuation,
+ * or immediately after an inline resource/@mention token — while never triggering inside URLs
+ * (`https://...`) or POSIX paths (`src/app`).
  */
 export function matchSlashRangeInEditor(ed: HTMLElement, r: Range | null): MentionMatch | null {
   if (!r || !r.collapsed) return null;
@@ -108,46 +110,24 @@ export function matchSlashRangeInEditor(ed: HTMLElement, r: Range | null): Menti
   if (!node || node.nodeType !== Node.TEXT_NODE || pos <= 0) return null;
 
   const before = (node.textContent ?? '').slice(0, pos);
-  const lastNewline = before.lastIndexOf('\n');
-  if (lastNewline >= 0) {
-    const linePrefix = before.slice(lastNewline + 1);
-    const match = SLASH_TOKEN_PATTERN.exec(linePrefix);
-    if (!match) return null;
-    const matchedRange = r.cloneRange();
-    matchedRange.setStart(node, lastNewline + 1 + match[1]!.length);
-    return { range: matchedRange, query: match[2]! };
-  }
-
-  // No newline in current text node: ensure nothing non-whitespace precedes it on the current line.
-  const prefixRange = document.createRange();
-  prefixRange.setStart(ed, 0);
-  prefixRange.setEnd(node, 0);
-  const fragment = prefixRange.cloneContents();
-  const prevNodes = Array.from(fragment.childNodes);
-  for (let i = prevNodes.length - 1; i >= 0; i -= 1) {
-    const prev = prevNodes[i]!;
-    if (prev.nodeType === Node.ELEMENT_NODE) {
-      const el = prev as HTMLElement;
-      if (el.tagName === 'BR' || el.tagName === 'DIV' || el.tagName === 'P') break;
-      return null;
-    }
-    if (prev.nodeType === Node.TEXT_NODE) {
-      const txt = prev.textContent ?? '';
-      const nl = txt.lastIndexOf('\n');
-      if (nl >= 0) {
-        if (txt.slice(nl + 1).trim().length > 0) return null;
-        break;
-      }
-      if (txt.trim().length > 0) return null;
-    }
-  }
-
-  const match = SLASH_TOKEN_PATTERN.exec(before);
+  const match = SLASH_TOKEN_ANYWHERE_PATTERN.exec(before);
   if (!match) return null;
 
-  const leadingWsLen = match[1]!.length;
+  const slashIdx = match.index + match[1]!.length;
+  // When `/` is at offset 0 of a text node, ensure the immediately preceding text (if any) isn't
+  // an ASCII path/URL character (inline resource elements like `@user` are always valid boundaries).
+  if (slashIdx === 0) {
+    const prev = node.previousSibling;
+    if (prev && prev.nodeType === Node.TEXT_NODE) {
+      const prevTxt = prev.textContent ?? '';
+      if (prevTxt.length > 0 && /[A-Za-z0-9_./:-]$/.test(prevTxt)) {
+        return null;
+      }
+    }
+  }
+
   const matchedRange = r.cloneRange();
-  matchedRange.setStart(node, leadingWsLen);
+  matchedRange.setStart(node, slashIdx);
   return { range: matchedRange, query: match[2]! };
 }
 
@@ -163,48 +143,37 @@ export type TodoSlashParseResult =
       displaySegments: MessageSegment[];
     };
 
-const TODO_COMMAND_PREFIX = /^\s*\/todo(?=$|[\s:：])[:：\s]*/i;
+const TODO_COMMAND_TOKEN_RE = /(^|[\s，,。；;：！!？?])\/todo(?=$|[\s，,。；;：:！!？?])/iu;
 
 function isAssigneeUserResource(ref: BusinessResourceRef): boolean {
   return ref.type === 'user' && ref.id !== MENTION_ALL_USER_ID;
 }
 
-/**
- * Detects whether draft segments start with `/todo`.
- * - `/todo` (or `/todo @user` without title) -> `{ mode: 'empty', assigneeUserId }` (opens modal)
- * - `/todo <title> [@assignee]` -> `{ mode: 'inline', title, assigneeUserId, displaySegments }`
- */
-export function parseTodoSlashSegments(
-  segments: readonly MessageSegment[]
-): TodoSlashParseResult | null {
-  let firstNonEmptyIdx = -1;
-  for (let i = 0; i < segments.length; i += 1) {
-    const seg = segments[i]!;
-    if (seg.kind === 'text' && seg.text.trim() === '') continue;
-    firstNonEmptyIdx = i;
-    break;
+function hasOnlyWhitespacePunctuationOrUsers(
+  segments: readonly MessageSegment[],
+  extraText: string
+): boolean {
+  if (extraText.replace(/[\s，,。；;：:！!？?]+/g, '').length > 0) return false;
+  for (const seg of segments) {
+    if (seg.kind === 'text') {
+      if (seg.text.replace(/[\s，,。；;：:！!？?]+/g, '').length > 0) return false;
+    } else if (seg.kind === 'code') {
+      return false;
+    } else if (seg.resource.type !== 'user') {
+      return false;
+    }
   }
-  if (firstNonEmptyIdx === -1) return null;
+  return true;
+}
 
-  const firstSeg = segments[firstNonEmptyIdx]!;
-  if (firstSeg.kind !== 'text') return null;
-
-  const match = TODO_COMMAND_PREFIX.exec(firstSeg.text);
-  if (!match) return null;
-
-  const remainderText = firstSeg.text.slice(match[0].length);
-  const tailSegments: MessageSegment[] = [];
-  if (remainderText.length > 0) {
-    tailSegments.push({ kind: 'text', text: remainderText });
-  }
-  for (let i = firstNonEmptyIdx + 1; i < segments.length; i += 1) {
-    tailSegments.push(segments[i]!);
-  }
-
+function extractTitleAndAssignee(segments: readonly MessageSegment[]): {
+  title: string;
+  assigneeUserId?: string;
+} {
   let assigneeUserId: string | undefined;
   const titleParts: string[] = [];
 
-  for (const seg of tailSegments) {
+  for (const seg of segments) {
     if (seg.kind === 'text') {
       titleParts.push(seg.text);
     } else if (seg.kind === 'resource') {
@@ -216,20 +185,124 @@ export function parseTodoSlashSegments(
     }
   }
 
-  const rawTitle = titleParts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const title = titleParts
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[，,。；;：:\s]+/, '')
+    .replace(/[，,。；;：:\s]+$/, '')
+    .trim()
+    .slice(0, 200);
+
+  return assigneeUserId ? { title, assigneeUserId } : { title };
+}
+
+/**
+ * Extracts initial title & assignee from the current composer draft (for `/todo 弹窗`
+ * or toolbar button composition, e.g., `@林知夏 把某某文档看了` + click Todo).
+ */
+export function extractDraftTodoDefaults(segments: readonly MessageSegment[]): {
+  initialTitle?: string;
+  initialAssigneeUserId?: string;
+} {
+  const cleaned = segments.map((seg) =>
+    seg.kind === 'text'
+      ? { ...seg, text: seg.text.replace(TODO_COMMAND_TOKEN_RE, '$1') }
+      : seg
+  );
+  const { title, assigneeUserId } = extractTitleAndAssignee(cleaned);
+  return {
+    ...(title ? { initialTitle: title } : {}),
+    ...(assigneeUserId ? { initialAssigneeUserId: assigneeUserId } : {}),
+  };
+}
+
+/**
+ * Detects composable `/todo` commands in draft segments:
+ * - Leading: `/todo 核对图纸 [@负责人]` or `@负责人 /todo 核对图纸`
+ * - Trailing: `@负责人 把某某文档看了 /todo` or `把某某文档看了，/todo @负责人`
+ * - Empty: `/todo` or `/todo @负责人` -> `{ mode: 'empty', assigneeUserId }`
+ * Ignores mid-sentence mentions like `今天讨论一下 /todo 功能`.
+ */
+export function parseTodoSlashSegments(
+  segments: readonly MessageSegment[]
+): TodoSlashParseResult | null {
+  let matchSegIdx = -1;
+  let matchExec: RegExpExecArray | null = null;
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i]!;
+    if (seg.kind !== 'text') continue;
+    const m = TODO_COMMAND_TOKEN_RE.exec(seg.text);
+    if (m) {
+      matchSegIdx = i;
+      matchExec = m;
+      break;
+    }
+  }
+  if (matchSegIdx === -1 || !matchExec) return null;
+
+  const targetText = (segments[matchSegIdx] as Extract<MessageSegment, { kind: 'text' }>).text;
+  const delimLen = matchExec[1]!.length;
+  const cmdStart = matchExec.index + delimLen;
+  const cmdEnd = cmdStart + 5; // "/todo".length
+  const beforeCmd = targetText.slice(0, cmdStart);
+  const afterCmd = targetText.slice(cmdEnd);
+
+  const segsBefore = segments.slice(0, matchSegIdx);
+  const segsAfter = segments.slice(matchSegIdx + 1);
+
+  const isLeading = hasOnlyWhitespacePunctuationOrUsers(segsBefore, beforeCmd);
+  const isTrailing = hasOnlyWhitespacePunctuationOrUsers(segsAfter, afterCmd);
+  if (!isLeading && !isTrailing) return null;
+
+  const cleanedBefore = isTrailing
+    ? beforeCmd.replace(/[，,。；;：:\s]+$/, '')
+    : beforeCmd;
+  const cleanedAfter = isLeading
+    ? afterCmd.replace(/^[:：\s]+/, '')
+    : afterCmd.replace(/^[，,。；;：:\s]+/, '');
+
+  const joinedReplacement =
+    cleanedBefore && cleanedAfter && !/\s$/.test(cleanedBefore) && !/^\s/.test(cleanedAfter)
+      ? `${cleanedBefore} ${cleanedAfter}`
+      : `${cleanedBefore}${cleanedAfter}`;
+
+  const cleanedSegments: MessageSegment[] = [];
+  for (let i = 0; i < segments.length; i += 1) {
+    if (i === matchSegIdx) {
+      if (joinedReplacement.length > 0) {
+        cleanedSegments.push({ kind: 'text', text: joinedReplacement });
+      }
+    } else {
+      cleanedSegments.push(segments[i]!);
+    }
+  }
+
+  // Trim dangling whitespace-only text segments at boundaries
+  while (cleanedSegments[0]?.kind === 'text' && cleanedSegments[0].text.trim() === '') {
+    cleanedSegments.shift();
+  }
+  while (
+    cleanedSegments.length > 0 &&
+    cleanedSegments[cleanedSegments.length - 1]?.kind === 'text' &&
+    (cleanedSegments[cleanedSegments.length - 1] as Extract<MessageSegment, { kind: 'text' }>).text.trim() === ''
+  ) {
+    cleanedSegments.pop();
+  }
+
+  const { title: rawTitle, assigneeUserId } = extractTitleAndAssignee(cleanedSegments);
   if (!rawTitle) {
     return assigneeUserId ? { mode: 'empty', assigneeUserId } : { mode: 'empty' };
   }
 
   const displaySegments: MessageSegment[] = [];
-  if (tailSegments[0]?.kind === 'text') {
+  if (cleanedSegments[0]?.kind === 'text') {
     displaySegments.push({
       kind: 'text',
-      text: `[待办] ${tailSegments[0].text.replace(/^\s+/, '')}`,
+      text: `[待办] ${cleanedSegments[0].text.replace(/^\s+/, '')}`,
     });
-    displaySegments.push(...tailSegments.slice(1));
+    displaySegments.push(...cleanedSegments.slice(1));
   } else {
-    displaySegments.push({ kind: 'text', text: '[待办] ' }, ...tailSegments);
+    displaySegments.push({ kind: 'text', text: '[待办] ' }, ...cleanedSegments);
   }
 
   return {

@@ -15,6 +15,7 @@ import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import { insertOutboxStreamEvent } from '../events/outbox.js';
+import { registerCollaborationTaskBffRoutes } from './collaboration-task-bff.js';
 
 const CreateTaskFromMessageBodySchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -32,6 +33,7 @@ export function registerCollaborationBffRoutes(
   platformClient: PlatformAuthClient,
   eventBus: MessageEventBus
 ): void {
+  registerCollaborationTaskBffRoutes(app, pool, config, platformClient, eventBus);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   typedApp.post(

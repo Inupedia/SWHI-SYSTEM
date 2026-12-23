@@ -3,6 +3,7 @@ import {
   BusinessResourceRefSchema,
   BusinessResourceSearchQuerySchema,
   CreateCollaborationTaskInputSchema,
+  UpdateCollaborationTaskInputSchema,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -16,7 +17,11 @@ import {
   resolveUnifiedResources,
   searchUnifiedResourcesWithStatus,
 } from './resource-aggregator.js';
-import { createCollaborationTaskIdempotent } from './task-routes.js';
+import {
+  createCollaborationTaskIdempotent,
+  getCollaborationTaskAuthorized,
+  updateCollaborationTaskAuthorized,
+} from './task-routes.js';
 
 const InternalActorSchema = z.object({
   userId: z.string().uuid(),
@@ -151,6 +156,78 @@ export function registerInternalCollaborationRoutes(
         correlationId: request.id,
       });
       return reply.code(created ? 201 : 200).send({ item: task });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/internal/collaboration/tasks/get',
+    {
+      schema: {
+        hide: true,
+        body: z.object({
+          actor: InternalActorSchema,
+          taskId: z.string().uuid(),
+          authorizedTaskIds: z.array(z.string().uuid()).max(20).optional(),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const svc = authenticateService(request, config.serviceCredentials);
+      if (!svc) {
+        return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
+      }
+      const found = await getCollaborationTaskAuthorized({
+        pool,
+        taskId: request.body.taskId,
+        actorUserId: request.body.actor.userId,
+        isAdmin: request.body.actor.roles.includes('platform_admin'),
+        authorizedTaskIds: request.body.authorizedTaskIds,
+      });
+      if (!found) {
+        return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found or access denied', request.id);
+      }
+      return reply.code(200).send({
+        item: found.task,
+        creatorDisplayName: found.creatorDisplayName,
+      });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/internal/collaboration/tasks/update',
+    {
+      schema: {
+        hide: true,
+        body: z.object({
+          actor: InternalActorSchema,
+          taskId: z.string().uuid(),
+          authorizedTaskIds: z.array(z.string().uuid()).max(20).optional(),
+          patch: UpdateCollaborationTaskInputSchema,
+        }),
+      },
+    },
+    async (request, reply) => {
+      const svc = authenticateService(request, config.serviceCredentials);
+      if (!svc) {
+        return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
+      }
+      const updated = await updateCollaborationTaskAuthorized({
+        pool,
+        taskId: request.body.taskId,
+        actorUserId: request.body.actor.userId,
+        isAdmin: request.body.actor.roles.includes('platform_admin'),
+        authorizedTaskIds: request.body.authorizedTaskIds,
+        body: request.body.patch,
+        correlationId: request.id,
+      });
+      if (!updated) {
+        return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found or access denied', request.id);
+      }
+      return reply.code(200).send({
+        item: updated.task,
+        previousStatus: updated.previousStatus,
+        creatorDisplayName: updated.creatorDisplayName,
+      });
     }
   );
 }
