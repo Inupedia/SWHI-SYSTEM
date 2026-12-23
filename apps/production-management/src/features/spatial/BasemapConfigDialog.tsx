@@ -1,4 +1,4 @@
-import { maskApiToken, changeService, tiandituTileUrls } from './basemap'
+import { maskApiToken, changeService, tiandituTileUrls, withDefaultToken } from './basemap'
 import { useState, type FormEvent } from 'react'
 import { Check, RefreshCw, ShieldCheck } from '@swhi/system-ui/icons'
 import {
@@ -26,7 +26,7 @@ const DEFAULT_BASEMAP: BasemapConfig = {
   token: '',
   isDefault: true,
   status: '未配置',
-  statusMessage: '尚未配置天地图 API 授权参数，当前使用演示底图维持交互。',
+  statusMessage: '当前使用演示底图，选择在线底图后可测试连接。',
 }
 
 function probeTiandituTile(config: BasemapConfig): Promise<{ ok: boolean; status: BasemapConfig['status']; message: string }> {
@@ -157,7 +157,7 @@ export function BasemapConfigDialog({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => setDraft(DEFAULT_BASEMAP)}
+                onClick={() => setDraft(withDefaultToken(DEFAULT_BASEMAP))}
               >
                 恢复默认
               </Button>

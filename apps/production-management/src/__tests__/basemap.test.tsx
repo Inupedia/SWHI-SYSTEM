@@ -35,7 +35,8 @@ it('不向自定义服务转发天地图授权，无授权时不请求瓦片', (
   expect(tiandituTileUrls(changeService({ ...initial, token: ' ' }, '天地图影像'), 4, 13, 6)).toEqual([])
 })
 
-it('点击未授权服务先进入配置，取消保留原图，授权后可连续切换', () => {
+it.each(['', 'configured-key'])('底图切换与授权配置，默认 Key 为 %s', (key) => {
+  vi.stubEnv('VITE_TIANDITU_TOKEN', key)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -45,6 +46,7 @@ it('点击未授权服务先进入配置，取消保留原图，授权后可连�
       <InteractiveMapCanvas objects={[]} onSelectObject={() => undefined} basemap={basemap}
         onOpenBasemapConfig={() => configure(basemap)} onQuickBasemapChange={switchBasemap}
         layerOpacityById={new Map()} objectRoute={() => null} />
+      <output>{basemap.token}</output>
       {pending && <>
         <button onClick={() => configure(null)}>取消</button>
         <button onClick={() => {
@@ -61,11 +63,15 @@ it('点击未授权服务先进入配置，取消保留原图，授权后可连�
   }
   try {
     act(() => root.render(<MapTest />))
-    click('影像')
-    click('取消')
-    expect(container.querySelector('[aria-pressed=true]')?.textContent).toBe('演示底图')
+    expect(container.querySelector('output')?.textContent).toBe(key)
+    if (!key) {
+      click('影像')
+      click('取消')
+      expect(container.querySelector('[aria-pressed=true]')?.textContent).toBe('演示底图')
+    }
     click('地形')
-    click('授权天地图地形')
+    if (!key) click('授权天地图地形')
+    else expect(container.textContent).not.toContain('授权天地图地形')
     expect(container.querySelector('img')?.src).toContain('/ter_w/')
     click('矢量')
     expect(container.querySelector('img')?.src).toContain('/vec_w/')
@@ -75,6 +81,7 @@ it('点击未授权服务先进入配置，取消保留原图，授权后可连�
     expect(container.querySelector('img')).toBeNull()
   } finally {
     act(() => root.unmount())
+    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   }
 })

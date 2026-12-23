@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { BasemapConfig } from '@/types/domain'
-import { changeService } from './basemap'
+import { changeService, withDefaultToken } from './basemap'
 
 export function useBasemap(initial: BasemapConfig, preview?: { basemapConfig: BasemapConfig }) {
-  const [basemap, setBasemap] = useState(initial)
+  const [basemap, setBasemap] = useState(() => withDefaultToken(initial))
   const [pending, configure] = useState<BasemapConfig | null>(null)
   function saveBasemap(next: BasemapConfig) {
+    next = withDefaultToken(next)
     if (preview && !Object.isFrozen(preview)) preview.basemapConfig = { ...next }
     setBasemap(next)
   }
