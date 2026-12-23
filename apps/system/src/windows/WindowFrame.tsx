@@ -60,6 +60,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   const overviewHovered = inLiveOverview && missionControl.hoveredId === win.id;
 
   const [dirtyDialogOpen, setDirtyDialogOpen] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   const isMinimized = win.mode === 'minimized';
@@ -88,6 +89,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
         width: Math.min(840, workArea.width - 48),
         height: Math.min(560, workArea.height - 48),
       },
+    frameRef,
     sectionRef,
     onFocus: () => core.focusWindow(win.id),
     onUnmaximizeDrag: (nextBounds) => core.restoreWindow(win.id, { bounds: nextBounds }),
@@ -141,6 +143,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     <>
       {/* Layer 1: Window Geometry + GPU Drag + inert isolation when minimized */}
       <motion.div
+        ref={frameRef}
         inert={isMinimized || undefined}
         className={
           // Keep the maximized inset while minimized-from-maximized so the flight's first frame

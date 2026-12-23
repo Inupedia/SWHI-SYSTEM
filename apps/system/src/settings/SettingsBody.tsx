@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, EASE_APPLE, motion, pickTransition } from '@swhi/system-ui/motion';
-import { AppShellNavItem, Button, ScrollArea, SidebarContent } from '@swhi/system-ui';
+import { AppShellNavItem, Button, ScrollArea, SidebarContent, StageTransition } from '@swhi/system-ui';
 import type { MinimizeEffect } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
 import {
@@ -273,17 +272,7 @@ export function SettingsBody({
         contentClassName={stackedNav ? 'p-4' : 'p-6'}
       >
         <section className="@container/settings min-w-0" aria-label={`系统设置：${activeTabMeta.label}`}>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={tab}
-              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-              transition={pickTransition(reduceMotion, {
-                duration: 0.14,
-                ease: EASE_APPLE,
-              })}
-            >
+          <StageTransition transitionKey={tab} reduceMotion={reduceMotion}>
               {tab === 'appearance' && (
                 <AppearanceSettingsTab
                   prefs={prefs}
@@ -354,8 +343,7 @@ export function SettingsBody({
                   capabilities={capabilities}
                 />
               )}
-            </motion.div>
-          </AnimatePresence>
+          </StageTransition>
         </section>
       </ScrollArea>
     </div>

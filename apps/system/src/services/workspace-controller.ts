@@ -40,6 +40,7 @@ import {
   type PendingDeepLink,
 } from './pending-deep-link';
 import { PlatformApiClient, PlatformApiError } from './platform-api-client';
+import { didAppearancePreferencesChange, didDockViewportPreferencesChange } from './preferences-diff';
 import { resetSpotlightWindowExecutors } from '../spotlight/command-dispatcher';
 import {
   FILES_WORKSPACE_APP_ID,
@@ -682,27 +683,20 @@ export class WorkspaceController {
   }
 
   updatePreferences(updater: (prev: UserPreferences) => UserPreferences): void {
-    const next = updater(this.state.preferences);
-    const snapshot = this.resolveAndApplyTheme(next);
-    const viewport = this.runtime.lifecycle.getViewportSize();
-    this.core.updateViewport(computeWorkArea(viewport, next.dock));
+    const prev = this.state.preferences;
+    const next = updater(prev);
+    const snapshot = didAppearancePreferencesChange(prev, next) ? this.resolveAndApplyTheme(next) : this.state.themeSnapshot;
+    if (didDockViewportPreferencesChange(prev, next)) {
+      this.core.updateViewport(computeWorkArea(this.runtime.lifecycle.getViewportSize(), next.dock));
+    }
     this.patchState({
-      preferences: next,
-      resolvedTheme: snapshot.resolvedTheme,
-      themeSnapshot: snapshot,
+      preferences: next, resolvedTheme: snapshot.resolvedTheme, themeSnapshot: snapshot,
       preferencesSync: this.state.online ? 'saving' : 'unsynced',
       preferencesError: this.state.online ? null : '离线状态，待恢复联网后同步',
     });
-
     if (this.state.session?.status !== 'authenticated') return;
-
-    if (this.saveTimer !== null) {
-      window.clearTimeout(this.saveTimer);
-    }
-    this.saveTimer = window.setTimeout(() => {
-      this.saveTimer = null;
-      void this.flushPreferences();
-    }, 500);
+    if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => { this.saveTimer = null; void this.flushPreferences(); }, 500);
   }
 
   async flushPreferences(): Promise<void> {

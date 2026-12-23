@@ -72,6 +72,7 @@ export const SettingsWindow: React.FC = () => {
     computeDefaultSettingsBounds(workArea)
   );
 
+  const frameRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const prevOpenRef = useRef(open);
   const settingsOpenerRef = useRef<HTMLElement | null>(null);
@@ -150,6 +151,7 @@ export const SettingsWindow: React.FC = () => {
     minHeight: SETTINGS_MIN_HEIGHT,
     getWorkArea: () => core.getState().workArea,
     getRestoreBounds: () => normalBounds,
+    frameRef,
     sectionRef,
     onFocus: () => core.focusSettings(),
     onUnmaximizeDrag: (nextBounds) => {
@@ -213,6 +215,7 @@ export const SettingsWindow: React.FC = () => {
     <AnimatePresence>
       {open && (
         <motion.div
+          ref={frameRef}
           key="settings-root"
           inert={minimized || undefined}
           className={maximized && !inLiveOverview ? 'p-1.5' : undefined}

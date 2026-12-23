@@ -21,11 +21,14 @@ export interface FileEventsOptions {
   onInvalidate: () => void;
   /** Debounce window (ms) for coalescing burst events (defaults to 250ms). */
   debounceMs?: number;
+  /** Minimum interval (ms) before a healthy-SSE window focus triggers a full directory refetch. */
+  focusCooldownMs?: number;
   /** Optional custom EventSource factory for deterministic testing. */
   createEventSource?: (url: string) => EventSource;
 }
 
 export const DEFAULT_FILE_EVENTS_DEBOUNCE_MS = 250;
+export const DEFAULT_FILE_EVENTS_FOCUS_COOLDOWN_MS = 15_000;
 
 export function parseNodeChangedEventData(raw: string): NodeChangedWireEvent | null {
   try {
@@ -79,6 +82,7 @@ export function useFileEvents({
   section,
   onInvalidate,
   debounceMs = DEFAULT_FILE_EVENTS_DEBOUNCE_MS,
+  focusCooldownMs = DEFAULT_FILE_EVENTS_FOCUS_COOLDOWN_MS,
   createEventSource,
 }: FileEventsOptions): void {
   const sectionRef = useRef(section);
@@ -95,9 +99,11 @@ export function useFileEvents({
     let closed = false;
     let debounceTimer: number | undefined;
     let disconnected = false;
+    let lastReconciledAt = Date.now();
 
     const scheduleRefresh = () => {
       if (closed) return;
+      lastReconciledAt = Date.now();
       window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(() => {
         debounceTimer = undefined;
@@ -114,6 +120,11 @@ export function useFileEvents({
     };
 
     const handleFocus = () => {
+      // Avoid redundant directory refetches every time the user drags the desktop window titlebar
+      // and clicks back into Files while SSE is connected and recently synchronized.
+      if (!disconnected && Date.now() - lastReconciledAt < focusCooldownMs) {
+        return;
+      }
       scheduleRefresh();
     };
 
@@ -175,5 +186,5 @@ export function useFileEvents({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [active, createEventSource, debounceMs, owner]);
+  }, [active, createEventSource, debounceMs, focusCooldownMs, owner]);
 }

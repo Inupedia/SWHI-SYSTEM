@@ -531,41 +531,30 @@ export function createWindowCommands(
 
     updateViewport(workArea) {
       const state = store.getState();
+      const sameBounds = (a: WindowBounds | undefined, b: WindowBounds | undefined) =>
+        a === b || (Boolean(a && b) && a!.x === b!.x && a!.y === b!.y && a!.width === b!.width && a!.height === b!.height);
+      let windowsChanged = false;
       const nextWindows: Record<WindowId, WindowInstance> = {};
 
       for (const [id, win] of Object.entries(state.windows)) {
-        if (win.mode === 'maximized') {
-          nextWindows[id] = {
-            ...win,
-            bounds: getMaximizedBounds(workArea),
-            restoreBounds: win.restoreBounds
-              ? clampWindowBounds(win.restoreBounds, workArea, {
-                  minWidth: win.minWidth,
-                  minHeight: win.minHeight,
-                })
-              : undefined,
-          };
+        const minSize = { minWidth: win.minWidth, minHeight: win.minHeight };
+        const nextBounds =
+          win.mode === 'maximized'
+            ? getMaximizedBounds(workArea)
+            : clampWindowBounds(win.bounds, workArea, minSize);
+        const nextRestore = win.restoreBounds
+          ? clampWindowBounds(win.restoreBounds, workArea, minSize)
+          : undefined;
+        if (sameBounds(win.bounds, nextBounds) && sameBounds(win.restoreBounds, nextRestore)) {
+          nextWindows[id] = win;
         } else {
-          nextWindows[id] = {
-            ...win,
-            bounds: clampWindowBounds(win.bounds, workArea, {
-              minWidth: win.minWidth,
-              minHeight: win.minHeight,
-            }),
-            restoreBounds: win.restoreBounds
-              ? clampWindowBounds(win.restoreBounds, workArea, {
-                  minWidth: win.minWidth,
-                  minHeight: win.minHeight,
-                })
-              : undefined,
-          };
+          windowsChanged = true;
+          nextWindows[id] = { ...win, bounds: nextBounds, restoreBounds: nextRestore };
         }
       }
 
-      store.setState({
-        workArea,
-        windows: nextWindows,
-      });
+      if (sameBounds(state.workArea, workArea) && !windowsChanged) return ok(undefined);
+      store.setState({ workArea, windows: windowsChanged ? nextWindows : state.windows });
       return ok(undefined);
     },
 

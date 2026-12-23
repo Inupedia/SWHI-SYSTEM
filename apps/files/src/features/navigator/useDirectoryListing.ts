@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FileListResponse, FileNode } from '@swhi/system-contracts';
 import { fetchNodes, type ListNodesParams } from '../../api';
+import { DirectoryListingCache } from './directoryCache';
 
 interface DirectoryState extends FileListResponse {
   key: string;
+  owner: string;
   firstPage: number;
   lastPage: number;
   cursorMode: boolean;
@@ -13,6 +15,7 @@ interface DirectoryState extends FileListResponse {
 
 const selectionPageConcurrency = 4;
 const maxCursorRefreshBatches = 3;
+const SKELETON_DELAY_MS = 160;
 
 export function mergeUniqueNodes(
   existing: ReadonlyArray<FileNode>,
@@ -32,10 +35,14 @@ export function useDirectoryListing(
   query: ListNodesParams | null,
   ownerKey?: string | null
 ) {
-  const key = query ? JSON.stringify({ owner: ownerKey ?? '', query }) : '';
+  const owner = ownerKey ?? '';
+  const key = query ? JSON.stringify({ owner, query }) : '';
+  const cacheRef = useRef<DirectoryListingCache<DirectoryState>>(new DirectoryListingCache());
+  cacheRef.current.syncOwner(owner || null);
   const [state, setState] = useState<DirectoryState>();
   const stateRef = useRef<DirectoryState | undefined>(state);
   stateRef.current = state;
+  const [skeletonKey, setSkeletonKey] = useState<string>('');
   const [activity, setActivity] = useState<{
     key: string;
     loading: boolean;
@@ -45,6 +52,17 @@ export function useDirectoryListing(
   const current = useRef<{ generation: number; controller?: AbortController }>({ generation: 0 });
   const committedKey = useRef(key);
   const collection = useRef<AbortController | null>(null);
+
+  const commitState = useCallback(
+    (updater: (previous: DirectoryState | undefined) => DirectoryState) => {
+      setState((previous) => {
+        const next = updater(previous);
+        cacheRef.current.set(next.owner || null, next.key, next);
+        return next;
+      });
+    },
+    []
+  );
 
   const parseQuery = (serialized: string): ListNodesParams =>
     (JSON.parse(serialized) as { query: ListNodesParams }).query;
@@ -77,11 +95,12 @@ export function useDirectoryListing(
           controller.signal
         );
         if (!isCurrent()) return;
-        setState((previous) => {
+        commitState((previous) => {
           if (mode === 'reset' || previous?.key !== key) {
             return {
               ...result,
               key,
+              owner,
               firstPage: result.page,
               lastPage: result.page,
               cursorMode: false,
@@ -92,6 +111,7 @@ export function useDirectoryListing(
           return {
             ...result,
             key,
+            owner,
             firstPage: Math.min(previous.firstPage, result.page),
             lastPage: Math.max(previous.lastPage, result.page),
             cursorMode: false,
@@ -147,11 +167,12 @@ export function useDirectoryListing(
           controller.signal
         );
         if (!isCurrent()) return;
-        setState((previous) => {
+        commitState((previous) => {
           if (mode === 'reset' || previous?.key !== key) {
             return {
               ...result,
               key,
+              owner,
               firstPage: 1,
               lastPage: 1,
               cursorMode: true,
@@ -162,6 +183,7 @@ export function useDirectoryListing(
           return {
             ...result,
             key,
+            owner,
             firstPage: 1,
             lastPage: 1,
             cursorMode: true,
@@ -210,6 +232,15 @@ export function useDirectoryListing(
       current.current = { generation: current.current.generation + 1 };
     };
   }, [key, loadCursor, loadOffset]);
+
+  // Delay skeleton reveal on uncached navigations so fast responses swap seamlessly in-place.
+  useEffect(() => {
+    setSkeletonKey('');
+    if (!key) return;
+    if (stateRef.current?.key === key || cacheRef.current.get(owner || null, key)) return;
+    const timer = window.setTimeout(() => setSkeletonKey(key), SKELETON_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [key, owner]);
 
   const collectAll = useCallback(async () => {
     if (!key || committedKey.current !== key) return [];
@@ -322,16 +353,17 @@ export function useDirectoryListing(
           cursor = res.nextCursor;
         }
         if (!isCurrent() || !lastResult) return;
-        setState({
+        commitState(() => ({
           ...lastResult,
           key,
+          owner,
           firstPage: 1,
           lastPage: 1,
           cursorMode: true,
           nextCursor: lastResult.nextCursor ?? null,
           loadedBatches: fetchedBatches,
           items: combined,
-        });
+        }));
         setActivity({ key, loading: false, loadingMore: false, error: null });
       } catch (err) {
         if (isCurrent()) {
@@ -383,16 +415,17 @@ export function useDirectoryListing(
       const totalPages = Math.max(1, Math.ceil(lastResult.total / lastResult.pageSize));
       const clampedFirst = Math.min(existing.firstPage, totalPages);
       const clampedLast = Math.min(existing.lastPage, totalPages);
-      setState({
+      commitState(() => ({
         ...lastResult,
         key,
+        owner,
         firstPage: clampedFirst,
         lastPage: clampedLast,
         cursorMode: false,
         nextCursor: lastResult.nextCursor ?? null,
         loadedBatches: fetched.length,
         items: mergeUniqueNodes([], combined),
-      });
+      }));
       setActivity({ key, loading: false, loadingMore: false, error: null });
     } catch (err) {
       if (isCurrent()) {
@@ -408,18 +441,30 @@ export function useDirectoryListing(
     }
   }, [key, loadCursor, loadOffset]);
 
-  const listing = state?.key === key ? state : undefined;
+  const exactListing = state?.key === key ? state : undefined;
+  const cachedListing = !exactListing && key ? cacheRef.current.get(owner || null, key) : undefined;
+  const error = activity?.key === key ? activity.error : null;
+  const loading = Boolean(key) && (activity?.key !== key || activity.loading);
+  const keepPrevious =
+    !exactListing &&
+    !cachedListing &&
+    !error &&
+    Boolean(key) &&
+    skeletonKey !== key &&
+    state?.owner === owner;
+  const listing = exactListing ?? cachedListing ?? (keepPrevious ? state : undefined);
+  const paginationListing = exactListing ?? cachedListing;
   const loadPrevious =
-    listing && !listing.cursorMode && listing.firstPage > 1
-      ? () => loadOffset(listing.firstPage - 1, 'previous')
+    paginationListing && !paginationListing.cursorMode && paginationListing.firstPage > 1
+      ? () => loadOffset(paginationListing.firstPage - 1, 'previous')
       : undefined;
-  const loadNext = listing
-    ? listing.cursorMode
-      ? listing.nextCursor
-        ? () => loadCursor('next', listing.nextCursor!)
+  const loadNext = paginationListing
+    ? paginationListing.cursorMode
+      ? paginationListing.nextCursor
+        ? () => loadCursor('next', paginationListing.nextCursor!)
         : undefined
-      : listing.lastPage * listing.pageSize < listing.total
-        ? () => loadOffset(listing.lastPage + 1, 'next')
+      : paginationListing.lastPage * paginationListing.pageSize < paginationListing.total
+        ? () => loadOffset(paginationListing.lastPage + 1, 'next')
         : undefined
     : undefined;
 
@@ -427,10 +472,11 @@ export function useDirectoryListing(
     listing,
     collectAll,
     findAdjacentImage,
-    loading: Boolean(key) && (activity?.key !== key || activity.loading),
+    loading,
+    showSkeleton: Boolean(key) && !listing && loading && !error && skeletonKey === key,
     loadingMore: Boolean(key) && activity?.key === key && activity.loadingMore,
     hasMore: Boolean(loadNext),
-    error: activity?.key === key ? activity.error : null,
+    error,
     refresh,
     focusNode: useCallback((id: string) => loadOffset(1, 'reset', id), [loadOffset]),
     loadPrevious,

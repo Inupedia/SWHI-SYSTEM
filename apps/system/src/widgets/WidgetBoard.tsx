@@ -245,24 +245,18 @@ export const WidgetBoard: React.FC = () => {
     return base;
   }, [drawerDrag, drawerDropPosition, gridConfig, placedLayout, previewLayout]);
 
-  const addTilePosition = useMemo(
-    () => findWidgetAddTilePosition(displayLayout, gridConfig),
-    [displayLayout, gridConfig]
-  );
-
-  const addTileRect = useMemo(
-    () => gridPositionToPixelRect(addTilePosition, 'sm', gridConfig),
-    [addTilePosition, gridConfig]
-  );
-
-  const boardBounds = useMemo(
+  // Keep DOM order stable by instanceId so crossing another widget's reading order never invokes DOM insertBefore mid-flight.
+  const stableDisplayLayout = useMemo(
     () =>
-      computeWidgetBoardBounds(
-        [...displayLayout, { x: addTilePosition.x, y: addTilePosition.y, columns: 1, rows: 1 }],
-        gridConfig
+      [...displayLayout].sort((a, b) =>
+        a.item.instanceId === DRAWER_PREVIEW_INSTANCE_ID ? 1 : b.item.instanceId === DRAWER_PREVIEW_INSTANCE_ID ? -1 : a.item.instanceId.localeCompare(b.item.instanceId)
       ),
-    [addTilePosition.x, addTilePosition.y, displayLayout, gridConfig]
+    [displayLayout]
   );
+
+  const addTilePosition = useMemo(() => findWidgetAddTilePosition(displayLayout, gridConfig), [displayLayout, gridConfig]);
+  const addTileRect = useMemo(() => gridPositionToPixelRect(addTilePosition, 'sm', gridConfig), [addTilePosition, gridConfig]);
+  const boardBounds = useMemo(() => computeWidgetBoardBounds([...displayLayout, { x: addTilePosition.x, y: addTilePosition.y, columns: 1, rows: 1 }], gridConfig), [addTilePosition.x, addTilePosition.y, displayLayout, gridConfig]);
 
   const commitPlacedLayout = useCallback(
     (nextPlaced: readonly PlacedWidgetLayout[]) => {
@@ -793,7 +787,7 @@ export const WidgetBoard: React.FC = () => {
         }}
       >
         <AnimatePresence initial={false}>
-          {displayLayout.map((slot) => {
+          {stableDisplayLayout.map((slot) => {
             const { item, size } = slot;
             const def = catalogById.get(item.widgetId);
             if (!def) return null;

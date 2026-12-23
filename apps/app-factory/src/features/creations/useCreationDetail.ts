@@ -72,12 +72,26 @@ export function useCreationDetail(
   const loadedIdRef = useRef<string | null>(null);
   const activeCreationRef = useRef<string | null>(null);
   const cancelKeyRef = useRef<{ jobId: string; key: string } | null>(null);
+  const cacheRef = useRef(
+    new Map<
+      string,
+      {
+        creation: FactoryCreationDetail;
+        job: FactoryJobSnapshot | null;
+        events: JobEvent[];
+        cursor: number;
+      }
+    >()
+  );
 
   useEffect(() => {
     activeCreationRef.current = creationId;
   }, [creationId]);
 
   useEffect(() => {
+    if (!enabled) {
+      cacheRef.current.clear();
+    }
     if (!enabled || !creationId) {
       loadedIdRef.current = null;
       setCreation(null);
@@ -96,12 +110,20 @@ export function useCreationDetail(
     const controller = new AbortController();
     if (loadedIdRef.current !== creationId) {
       loadedIdRef.current = creationId;
-      setCreation(null);
-      setJob(null);
-      setEvents([]);
+      const cached = cacheRef.current.get(creationId);
+      if (cached) {
+        setCreation(cached.creation);
+        setJob(cached.job);
+        setEvents(cached.events);
+        cursorRef.current = cached.cursor;
+      } else {
+        setCreation(null);
+        setJob(null);
+        setEvents([]);
+        cursorRef.current = 0;
+      }
       setCancelError(null);
       setCancellingJobId(null);
-      cursorRef.current = 0;
     }
     setLoading(true);
     setError(null);
@@ -112,6 +134,7 @@ export function useCreationDetail(
 
       const targetJobId = detail.activeJob?.id ?? detail.latestJob?.id ?? null;
       if (!targetJobId) {
+        cacheRef.current.set(creationId, { creation: detail, job: null, events: [], cursor: 0 });
         setCreation(detail);
         setJob(null);
         setEvents([]);
@@ -124,9 +147,16 @@ export function useCreationDetail(
         fetchJobEventsToTail(targetJobId, 0, controller.signal),
       ]);
       if (disposed) return;
+      const slicedEvents = page.events.slice(-MAX_STORED_EVENTS);
+      cacheRef.current.set(creationId, {
+        creation: detail,
+        job: snapshot,
+        events: slicedEvents,
+        cursor: page.nextAfter,
+      });
       setCreation(detail);
       setJob(snapshot);
-      setEvents(page.events.slice(-MAX_STORED_EVENTS));
+      setEvents(slicedEvents);
       cursorRef.current = page.nextAfter;
       setPollError(null);
     };
