@@ -170,7 +170,7 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
   it('reactively switches themed emojis across sidebar, bubble, quoted reply, reply/edit banners, and history panel', async () => {
     const listeners = new Set<(next: SdkThemeState) => void>();
     const makePayload = (
-      themeId: 'default' | 'panda' | 'shiba',
+      themeId: 'default' | 'panda' | 'tianyuan',
       revision: number
     ): SdkThemeState => ({
       tokenVersion: THEME_TOKEN_VERSION,
@@ -193,7 +193,7 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
     });
     const defaultPayload = makePayload('default', 1);
     const pandaPayload = makePayload('panda', 2);
-    const shibaPayload = makePayload('shiba', 3);
+    const tianyuanPayload = makePayload('tianyuan', 3);
 
     const client: ThemeClientLike = {
       theme: {
@@ -351,28 +351,28 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
       container.querySelector('[data-testid="history-wrap"] [data-theme-emoji="panda"]')
     ).not.toBeNull();
 
-    // Live switch Host `theme.changed` -> shiba: every surface updates with zero stale panda nodes
+    // Live switch Host `theme.changed` -> tianyuan: every surface updates with zero stale panda nodes
     await act(async () => {
-      listeners.forEach((fn) => fn(shibaPayload));
+      listeners.forEach((fn) => fn(tianyuanPayload));
       await Promise.resolve();
     });
 
-    expect(document.documentElement.getAttribute('data-swhi-theme')).toBe('shiba');
+    expect(document.documentElement.getAttribute('data-swhi-theme')).toBe('tianyuan');
     expect(container.querySelectorAll('[data-theme-emoji="panda"]').length).toBe(0);
     expect(
-      container.querySelector('[data-testid="sidebar-wrap"] [data-theme-emoji="shiba"]')
+      container.querySelector('[data-testid="sidebar-wrap"] [data-theme-emoji="tianyuan"]')
     ).not.toBeNull();
     expect(
-      container.querySelectorAll('[data-testid="bubble-wrap"] [data-theme-emoji="shiba"]').length
+      container.querySelectorAll('[data-testid="bubble-wrap"] [data-theme-emoji="tianyuan"]').length
     ).toBeGreaterThanOrEqual(5);
     expect(
-      container.querySelector('[data-testid="composer-reply-wrap"] [data-theme-emoji="shiba"]')
+      container.querySelector('[data-testid="composer-reply-wrap"] [data-theme-emoji="tianyuan"]')
     ).not.toBeNull();
     expect(
-      container.querySelector('[data-testid="composer-edit-wrap"] [data-theme-emoji="shiba"]')
+      container.querySelector('[data-testid="composer-edit-wrap"] [data-theme-emoji="tianyuan"]')
     ).not.toBeNull();
     expect(
-      container.querySelector('[data-testid="history-wrap"] [data-theme-emoji="shiba"]')
+      container.querySelector('[data-testid="history-wrap"] [data-theme-emoji="tianyuan"]')
     ).not.toBeNull();
   });
 
@@ -517,11 +517,11 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
 
     // Switching theme dynamically updates the emoji already inside the editor!
     await act(async () => {
-      document.documentElement.setAttribute('data-theme-id', 'shiba');
+      document.documentElement.setAttribute('data-theme-id', 'tianyuan');
       await Promise.resolve();
     });
     expect(
       container.querySelector<HTMLElement>('[role="textbox"] [data-slot="themed-emoji"]')?.dataset.themeEmoji
-    ).toBe('shiba');
+    ).toBe('tianyuan');
   });
 });

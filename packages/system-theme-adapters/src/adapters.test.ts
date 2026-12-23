@@ -255,7 +255,7 @@ describe('@swhi/system-theme-adapters v3', () => {
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(fake.attrs.get('data-swhi-theme')).toBe('shiba');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('tianyuan');
     expect(fake.styles.get('--swhi-radius-md')).toBe('14px');
 
     const rev2 = engine.toSdkPayload(

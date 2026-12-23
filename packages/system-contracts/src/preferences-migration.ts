@@ -2,7 +2,7 @@ import type { BuiltinThemeId } from './theme.js';
 
 export const LEGACY_THEME_ID_MAP: Readonly<Record<string, BuiltinThemeId>> = {
   // v1 legacy IDs
-  warm: 'shiba',
+  warm: 'tianyuan',
   'qing-shan': 'jiangtun',
   'spring-festival': 'red-panda',
   'mid-autumn': 'red-panda',
@@ -15,8 +15,9 @@ export const LEGACY_THEME_ID_MAP: Readonly<Record<string, BuiltinThemeId>> = {
   graphite: 'default',
   qingshan: 'jiangtun',
   command: 'cyber-cat',
-  // Retired v3 koi skin -> red-panda
+  // Retired v3 koi & shiba skins -> Chinese-element equivalents
   koi: 'red-panda',
+  shiba: 'tianyuan',
 };
 
 export interface MigratedThemeIdentity {

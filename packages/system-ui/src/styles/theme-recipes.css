@@ -44,28 +44,28 @@ html[data-swhi-theme="panda"]:not([data-high-contrast="true"]) .swhi-dock-glass 
 }
 
 /* ======================================================================== */
-/*  2. 暖阳柴犬 (shiba) — Warm Cream Journal & Energetic Amber               */
+/*  2. 暖阳阿黄 (tianyuan) — Warm Osmanthus Courtyard & Honey Amber          */
 /* ======================================================================== */
 
-html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) [data-slot="card"],
-html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) .surface-frame,
-html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+html[data-swhi-theme="tianyuan"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="tianyuan"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="tianyuan"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
   border-color: color-mix(in oklab, var(--primary) 18%, var(--border));
   box-shadow: var(--shadow-card);
 }
 
-html[data-swhi-theme="shiba"] [data-slot="button"],
-html[data-swhi-theme="shiba"] [data-slot="input"],
-html[data-swhi-theme="shiba"] [data-slot="input-group"],
-html[data-swhi-theme="shiba"] [data-slot="select-trigger"] {
+html[data-swhi-theme="tianyuan"] [data-slot="button"],
+html[data-swhi-theme="tianyuan"] [data-slot="input"],
+html[data-swhi-theme="tianyuan"] [data-slot="input-group"],
+html[data-swhi-theme="tianyuan"] [data-slot="select-trigger"] {
   border-radius: var(--swhi-radius-md, 14px);
 }
 
-html[data-swhi-theme="shiba"] [data-slot="app-shell-nav-item"] {
+html[data-swhi-theme="tianyuan"] [data-slot="app-shell-nav-item"] {
   border-radius: var(--swhi-radius-lg, 16px);
 }
 
-html[data-swhi-theme="shiba"]:not([data-high-contrast="true"]) .swhi-dock-glass {
+html[data-swhi-theme="tianyuan"]:not([data-high-contrast="true"]) .swhi-dock-glass {
   border-radius: var(--swhi-radius-dock, 26px);
   box-shadow:
     var(--swhi-dock-shadow),

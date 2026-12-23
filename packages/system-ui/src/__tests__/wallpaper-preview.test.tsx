@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 
-it.each(['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'red-panda'] as const)(
+it.each(['default', 'panda', 'tianyuan', 'jiangtun', 'cyber-cat', 'red-panda'] as const)(
   'renders interactive day/night scene wallpapers cleanly for %s',
   (themeId) => {
     const isNativeSvg = themeId === 'default';

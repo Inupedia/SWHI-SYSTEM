@@ -5,7 +5,7 @@ export const THEME_TOKEN_VERSION = 3 as const;
 export const BUILTIN_THEME_IDS = [
   'default',
   'panda',
-  'shiba',
+  'tianyuan',
   'jiangtun',
   'cyber-cat',
   'red-panda',

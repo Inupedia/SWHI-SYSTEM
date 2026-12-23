@@ -152,7 +152,7 @@ shared_package: "@swhi/system-ui"
 | **`sm`** *(工具栏与页头默认)* | `--control-height-sm` (`--swhi-control-height-sm`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
 | **`default`** *(表单与主 CTA)* | `--control-height` (`--swhi-control-height`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **`44px`** (`2.75rem`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
 
-圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（默认 macOS 26 `10/12px`、竹韵熊猫圆润 `12/14px`、暖阳柴犬舒朗 `14/16px`、沧澜江豚流线 `14/16px`、赛博机甲猫切角 `6/8px`、丹枫小熊猫雅致 `10/12px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
+圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（默认 macOS 26 `10/12px`、竹韵熊猫圆润 `12/14px`、暖阳阿黄舒朗 `14/16px`、沧澜江豚流线 `14/16px`、赛博机甲猫切角 `6/8px`、丹枫小熊猫雅致 `10/12px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
 
 所有核心交互控件均接入 `useControlSize()` 并锁定外盒精确高度与统一 `border-input` 描边对比度；放在 `<PageToolbar>` 或 `<PageHeader actions>` 内时无需手工传入 `size` 或 `h-*`：
 
@@ -200,7 +200,7 @@ shared_package: "@swhi/system-ui"
 为让系统外观突破单纯换色换壁纸，实现搜狗输入法皮肤式的全维感官联动，同时严守**「只换系统外壳、绝不侵入业务应用内容区」**的工程边界，主题系统演进至 v3（详见 [ADR-033](docs/adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md)）：
 
 1. **原生默认 macOS 26 + 五套可选主题皮肤（全部支持日/夜浅深双模式）**：
-   - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供无限清晰昼/夜双态纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳柴犬（`shiba`，致敬 Inupedia）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**丹枫小熊猫（`red-panda`，思源宋体标题 + 朱砂丹枫）**；
+   - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供无限清晰昼/夜双态纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳阿黄（`tianyuan`，中华田园犬与金桂青瓦小院）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**丹枫小熊猫（`red-panda`，思源宋体标题 + 朱砂丹枫）**；
    - 切换主题时重置其默认搭配（`mode`、`material`、`density`、`accentColor`），之后用户可独立覆盖；旧版 v1/v2 偏好通过 `migrateLegacyPreferencesInput()` 无损迁移（中性旧主题 `jingwei`/`graphite`/`default` 归入原生 `default`）；
    - 取消独立静态壁纸库与独立节日覆盖层，原生默认采用纯 SVG 液态玻璃曲面壁纸（全分辨率零模糊），5 套可选主题自带统一手办级日/夜双态 WebP 静止场景壁纸（3 个可点击热点 `SceneAnchor`，关闭鼠标视差晃动）。
 2. **「默认纯净原生 · 可选皮肤克制 · 业务内区零侵入」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：

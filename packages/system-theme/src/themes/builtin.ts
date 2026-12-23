@@ -4,7 +4,7 @@ import { DEFAULT_THEME } from './packages/default.js';
 import { JIANGTUN_THEME } from './packages/jiangtun.js';
 import { RED_PANDA_THEME } from './packages/red-panda.js';
 import { PANDA_THEME } from './packages/panda.js';
-import { SHIBA_THEME } from './packages/shiba.js';
+import { TIANYUAN_THEME } from './packages/tianyuan.js';
 
 export {
   ACCENT_COLOR_PRESETS,
@@ -28,7 +28,7 @@ export {
 export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
   DEFAULT_THEME,
   PANDA_THEME,
-  SHIBA_THEME,
+  TIANYUAN_THEME,
   JIANGTUN_THEME,
   CYBER_CAT_THEME,
   RED_PANDA_THEME,

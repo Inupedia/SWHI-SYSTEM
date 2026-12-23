@@ -139,7 +139,7 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     // Default native macOS 26 theme + 5 optional skins appear once; native default hides skin toggles
     expect(appearanceHtml.match(/data-testid="settings-skin-default"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-panda"/g)?.length).toBe(1);
-    expect(appearanceHtml.match(/data-testid="settings-skin-shiba"/g)?.length).toBe(1);
+    expect(appearanceHtml.match(/data-testid="settings-skin-tianyuan"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-jiangtun"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-cyber-cat"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-red-panda"/g)?.length).toBe(1);

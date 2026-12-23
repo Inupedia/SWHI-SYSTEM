@@ -3,7 +3,7 @@ import { CYBER_CAT_THEME_EMOJIS } from './cyber-cat/emojis';
 import { JIANGTUN_THEME_EMOJIS } from './jiangtun/emojis';
 import { RED_PANDA_THEME_EMOJIS } from './red-panda/emojis';
 import { PANDA_THEME_EMOJIS } from './panda/emojis';
-import { SHIBA_THEME_EMOJIS } from './shiba/emojis';
+import { TIANYUAN_THEME_EMOJIS } from './tianyuan/emojis';
 import type { ThemeCoreEmoji } from './types';
 
 /**
@@ -15,7 +15,7 @@ export const THEME_EMOJI_ASSETS: Readonly<
 > = {
   default: null,
   panda: PANDA_THEME_EMOJIS,
-  shiba: SHIBA_THEME_EMOJIS,
+  tianyuan: TIANYUAN_THEME_EMOJIS,
   jiangtun: JIANGTUN_THEME_EMOJIS,
   'cyber-cat': CYBER_CAT_THEME_EMOJIS,
   'red-panda': RED_PANDA_THEME_EMOJIS,

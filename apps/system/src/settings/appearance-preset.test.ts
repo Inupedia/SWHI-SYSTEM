@@ -13,7 +13,7 @@ import {
 
 const nativeDefault = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'default')!;
 const panda = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'panda')!;
-const shiba = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'shiba')!;
+const tianyuan = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'tianyuan')!;
 const cyberCat = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'cyber-cat')!;
 
 describe('Theme System v3 appearance bundles', () => {
@@ -35,9 +35,9 @@ describe('Theme System v3 appearance bundles', () => {
 
   it('applies an optional themed bundle defaults and detects user overrides as customized', () => {
     const base = UserPreferencesSchema.parse({});
-    const applied = applyThemeBundle(base, shiba);
+    const applied = applyThemeBundle(base, tianyuan);
 
-    expect(applied.themeId).toBe('shiba');
+    expect(applied.themeId).toBe('tianyuan');
     expect(applied.material).toBe('liquid-glass');
     expect(applied.density).toBe('comfortable');
     expect(applied.accentColor).toBe('theme');
@@ -46,16 +46,16 @@ describe('Theme System v3 appearance bundles', () => {
       cursorEnabled: true,
       themedEmojiEnabled: true,
     });
-    expect(isThemeCustomized(applied, shiba)).toBe(false);
+    expect(isThemeCustomized(applied, tianyuan)).toBe(false);
 
     const customDensity = { ...applied, density: 'compact' as const };
-    expect(isThemeCustomized(customDensity, shiba)).toBe(true);
+    expect(isThemeCustomized(customDensity, tianyuan)).toBe(true);
 
     const cursorPaused = {
       ...applied,
       immersion: { ...applied.immersion, cursorEnabled: false },
     };
-    expect(isThemeCustomized(cursorPaused, shiba)).toBe(true);
+    expect(isThemeCustomized(cursorPaused, tianyuan)).toBe(true);
   });
 
   it('defaults Cyber-Cat to dark mode and frosted/compact while preserving accessibility', () => {

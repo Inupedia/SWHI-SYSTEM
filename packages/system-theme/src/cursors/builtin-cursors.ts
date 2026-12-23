@@ -132,7 +132,7 @@ const THEME_CURSOR_SPECS: Readonly<Record<Exclude<BuiltinThemeId, 'default'>, Cu
       '<path d="M16.5 23.4 C18.5 21.4 21.6 21.1 24.1 22.7 C22.1 24.6 19 25 16.5 23.4 Z" fill="#34d399"/>' +
       '</g>',
   },
-  shiba: {
+  tianyuan: {
     arrowFillStart: '#d97706',
     arrowFillEnd: '#9a4308',
     arrowHalo: '#fffdf7',
@@ -142,13 +142,14 @@ const THEME_CURSOR_SPECS: Readonly<Record<Exclude<BuiltinThemeId, 'default'>, Cu
     handOuterHalo: '#fffdf7',
     cuffFill: '#d97706',
     cuffHighlight: '#fef3c7',
-    // Refined miniature shiba paw emblem
+    // Crisp 4-petal golden Chinese osmanthus blossom emblem
     badgeSvg:
-      '<g stroke="#fffdf7" stroke-width="2" paint-order="stroke fill">' +
-      '<ellipse cx="20.6" cy="21.9" rx="2.6" ry="2" fill="#d97706"/>' +
-      '<circle cx="17.6" cy="18.8" r="1.2" fill="#f59e0b"/>' +
-      '<circle cx="20.6" cy="17.7" r="1.25" fill="#f59e0b"/>' +
-      '<circle cx="23.6" cy="18.9" r="1.2" fill="#f59e0b"/>' +
+      '<g stroke="#fffdf7" stroke-width="1.8" stroke-linejoin="round" paint-order="stroke fill">' +
+      '<ellipse cx="21" cy="18.3" rx="1.45" ry="2" fill="#f59e0b"/>' +
+      '<ellipse cx="21" cy="23.5" rx="1.45" ry="2" fill="#f59e0b"/>' +
+      '<ellipse cx="18.4" cy="20.9" rx="2" ry="1.45" fill="#fbbf24"/>' +
+      '<ellipse cx="23.6" cy="20.9" rx="2" ry="1.45" fill="#fbbf24"/>' +
+      '<circle cx="21" cy="20.9" r="1.05" fill="#b45309" stroke="none"/>' +
       '</g>',
   },
   jiangtun: {
@@ -215,7 +216,7 @@ export const BUILTIN_THEME_CURSORS: Readonly<Record<BuiltinThemeId, ThemeHardwar
     grabbing: 'grabbing',
   },
   panda: createThemeCursorSet('panda', THEME_CURSOR_SPECS.panda),
-  shiba: createThemeCursorSet('shiba', THEME_CURSOR_SPECS.shiba),
+  tianyuan: createThemeCursorSet('tianyuan', THEME_CURSOR_SPECS.tianyuan),
   jiangtun: createThemeCursorSet('jiangtun', THEME_CURSOR_SPECS.jiangtun),
   'cyber-cat': createThemeCursorSet('cyber-cat', THEME_CURSOR_SPECS['cyber-cat']),
   'red-panda': createThemeCursorSet('red-panda', THEME_CURSOR_SPECS['red-panda']),

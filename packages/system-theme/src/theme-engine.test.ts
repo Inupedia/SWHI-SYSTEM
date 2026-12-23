@@ -18,7 +18,7 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(BUILTIN_THEME_PACKAGES.map((p) => p.manifest.id)).toEqual([
       'default',
       'panda',
-      'shiba',
+      'tianyuan',
       'jiangtun',
       'cyber-cat',
       'red-panda',
@@ -33,7 +33,7 @@ describe('@swhi/system-theme v3 engine', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const nativeDefault = engine.resolve({ resolvedTheme: 'light', themeId: 'default', density: 'regular' });
     const panda = engine.resolve({ resolvedTheme: 'light', themeId: 'panda', density: 'regular' });
-    const shiba = engine.resolve({ resolvedTheme: 'light', themeId: 'shiba', density: 'comfortable' });
+    const tianyuan = engine.resolve({ resolvedTheme: 'light', themeId: 'tianyuan', density: 'comfortable' });
     const jiangtun = engine.resolve({ resolvedTheme: 'light', themeId: 'jiangtun', density: 'regular' });
     const cyberCat = engine.resolve({ resolvedTheme: 'dark', themeId: 'cyber-cat', density: 'compact' });
     const redPanda = engine.resolve({ resolvedTheme: 'light', themeId: 'red-panda', density: 'regular' });
@@ -45,7 +45,7 @@ describe('@swhi/system-theme v3 engine', () => {
       themedEmojiEnabled: false,
     });
     expect(panda.tokens['--swhi-radius-md']).toBe('12px');
-    expect(shiba.tokens['--swhi-radius-md']).toBe('14px');
+    expect(tianyuan.tokens['--swhi-radius-md']).toBe('14px');
     expect(jiangtun.tokens['--swhi-radius-md']).toBe('14px');
     expect(cyberCat.tokens['--swhi-radius-md']).toBe('6px');
     expect(redPanda.tokens['--swhi-radius-md']).toBe('10px');
@@ -55,7 +55,7 @@ describe('@swhi/system-theme v3 engine', () => {
 
     expect(cyberCat.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.compact['--swhi-control-height']);
     expect(panda.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.regular['--swhi-control-height']);
-    expect(shiba.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.comfortable['--swhi-control-height']);
+    expect(tianyuan.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.comfortable['--swhi-control-height']);
 
     expect(cyberCat.tokens['--swhi-motion-press']).toBe('65ms');
     expect(redPanda.tokens['--swhi-motion-press']).toBe('130ms');
@@ -160,7 +160,7 @@ describe('@swhi/system-theme v3 engine', () => {
       skinId: 'default',
       presetId: null,
     }) as Record<string, unknown>;
-    expect(migratedV1.themeId).toBe('shiba');
+    expect(migratedV1.themeId).toBe('tianyuan');
     expect('skinId' in migratedV1).toBe(false);
     expect('presetId' in migratedV1).toBe(false);
 
@@ -170,6 +170,7 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'qingshan' }).themeId).toBe('jiangtun');
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'xuanzhi' }).themeId).toBe('red-panda');
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'koi' }).themeId).toBe('red-panda');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'shiba' }).themeId).toBe('tianyuan');
   });
 
   it('blocks CSS url() injection in sanitizeThemeTokens', () => {
@@ -195,7 +196,7 @@ describe('@swhi/system-theme v3 engine', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'shiba',
+      themeId: 'tianyuan',
       density: 'comfortable',
       fontScale: 'large',
       immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: false },

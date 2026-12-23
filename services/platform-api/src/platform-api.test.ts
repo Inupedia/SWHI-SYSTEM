@@ -420,7 +420,7 @@ describePg('Platform API — Real PostgreSQL Integration & Security Tests (T04-T
       headers: { origin: ORIGIN, cookie: aliceCookie, 'x-csrf-token': aliceCsrf },
       payload: {
         expectedRevision: 1,
-        preferences: { ...prefData.preferences, theme: 'light', themeId: 'shiba' },
+        preferences: { ...prefData.preferences, theme: 'light', themeId: 'tianyuan' },
       },
     });
     expect(putOk.statusCode).toBe(200);

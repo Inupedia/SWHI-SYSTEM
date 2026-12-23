@@ -612,7 +612,7 @@ describe('@swhi/system-ui widget material tokens', () => {
   });
 
   it('derives wallpaper-adaptive MenuBar ink tones across all 5 dynamic themes and day/night modes', () => {
-    for (const id of ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'red-panda'] as const) {
+    for (const id of ['default', 'panda', 'tianyuan', 'jiangtun', 'cyber-cat', 'red-panda'] as const) {
       expect(getWallpaperTopTone(id, 'light')).toBe('light');
       expect(getWallpaperTopTone(id, 'dark')).toBe('dark');
     }
@@ -642,7 +642,7 @@ describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
 
 describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token sanitization', () => {
   it('registers native macOS 26 default plus 5 themed packs with 18 bespoke chat emojis each', () => {
-    const ids = ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'red-panda'] as const;
+    const ids = ['default', 'panda', 'tianyuan', 'jiangtun', 'cyber-cat', 'red-panda'] as const;
     expect(Object.keys(THEME_VISUAL_PACKS)).toEqual(ids);
     expect(Object.keys(THEME_EMOJI_ASSETS)).toEqual(ids);
     expect(THEME_VISUAL_PACKS.default.isNative).toBe(true);
@@ -698,10 +698,10 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
       React.createElement(
         'div',
         null,
-        renderTextWithThemedEmojis('喝杯☕\uFE0F赞👍\uFE0F', { themeId: 'shiba', enabled: true })
+        renderTextWithThemedEmojis('喝杯☕\uFE0F赞👍\uFE0F', { themeId: 'tianyuan', enabled: true })
       )
     );
-    expect(vs16Mixed).toContain('data-theme-emoji="shiba"');
+    expect(vs16Mixed).toContain('data-theme-emoji="tianyuan"');
     expect(vs16Mixed).toContain('data-emoji-char="☕"');
     expect(vs16Mixed).toContain('</span>赞<span');
     expect(vs16Mixed).not.toContain('</span>\uFE0F');
@@ -737,7 +737,7 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
   it('wires signature recipes for all 5 dynamic themes without breaking solid stage surfaces', () => {
     const recipes = fs.readFileSync(path.resolve(__dirname, '../styles/theme-recipes.css'), 'utf8');
     expect(recipes).toContain('html[data-swhi-theme="panda"]');
-    expect(recipes).toContain('html[data-swhi-theme="shiba"]');
+    expect(recipes).toContain('html[data-swhi-theme="tianyuan"]');
     expect(recipes).toContain('html[data-swhi-theme="jiangtun"]');
     expect(recipes).toContain('html[data-swhi-theme="cyber-cat"]');
     expect(recipes).toContain('html[data-swhi-theme="red-panda"]');
@@ -807,7 +807,7 @@ describe('@swhi/system-ui appearance polish regressions', () => {
     expect(spotlightHtml).toContain('data-slot="theme-spotlight-aura"');
 
     const authCoverHtml = renderToStaticMarkup(
-      React.createElement(ThemeAuthMascot, { themeId: 'shiba', mode: 'cover', enabled: true })
+      React.createElement(ThemeAuthMascot, { themeId: 'tianyuan', mode: 'cover', enabled: true })
     );
     expect(authCoverHtml).toContain('data-auth-mode="cover"');
 

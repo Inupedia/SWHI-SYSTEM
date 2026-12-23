@@ -43,7 +43,7 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
-  /** Theme System v3 theme ID (`default` native macOS 26, plus optional themed skins `panda`, `shiba`, `jiangtun`, `cyber-cat`, `red-panda`). */
+  /** Theme System v3 theme ID (`default` native macOS 26, plus optional themed skins `panda`, `tianyuan`, `jiangtun`, `cyber-cat`, `red-panda`). */
   themeId: ThemeIdSchema.default('default'),
   /** Independent accent color override ('theme' follows the active theme package). */
   accentColor: AccentColorIdSchema.default('theme'),
