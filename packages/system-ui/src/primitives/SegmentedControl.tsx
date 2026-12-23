@@ -3,12 +3,18 @@ import { cva } from 'class-variance-authority';
 import * as m from 'motion/react-m';
 import { cn } from '../lib/cn.js';
 import { motionTransitions } from '../motion/tokens.js';
+import { useEffectiveReduceMotion } from '../provider.js';
 import { useControlSize, type ControlSize } from '../ui/control-size.js';
 import { nextRadioIndex } from '../ui/radio-group.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.js';
+import {
+  measureOffsetWithin,
+  useIsomorphicLayoutEffect,
+  type LocalPillRect,
+} from './local-pill.js';
 
 export const segmentedControlVariants = cva(
-  'items-center gap-0.5 border border-border/80 bg-foreground/[0.055] shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.08] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]',
+  'relative items-center gap-0.5 border border-border/80 bg-foreground/[0.055] shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.08] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]',
   {
     variants: {
       size: {
@@ -79,15 +85,86 @@ export function SegmentedControl<T extends string>({
   const resolvedSize = useControlSize(explicitSize);
   const innerRadius = INNER_RADIUS_BY_SIZE[resolvedSize];
   const innerPadding = INNER_PADDING_BY_SIZE[resolvedSize];
-  const indicatorId = React.useId();
+  const reduced = useEffectiveReduceMotion();
+  const trackRef = React.useRef<HTMLDivElement | null>(null);
   const buttonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  const activeIndex = Math.max(
-    0,
-    options.findIndex((opt) => opt.value === value)
+  const matchedIndex = options.findIndex((opt) => opt.value === value);
+  const activeIndex = Math.max(0, matchedIndex);
+  const prevValueRef = React.useRef<T>(value);
+  const [pillState, setPillState] = React.useState<{
+    rect: LocalPillRect;
+    animate: boolean;
+  } | null>(null);
+
+  const readActiveRect = React.useCallback((): LocalPillRect | null => {
+    if (matchedIndex < 0) return null;
+    const track = trackRef.current;
+    const activeButton = buttonRefs.current[matchedIndex];
+    if (!track || !activeButton) return null;
+    return measureOffsetWithin(activeButton, track);
+  }, [matchedIndex]);
+
+  useIsomorphicLayoutEffect(() => {
+    const valueChanged = prevValueRef.current !== value;
+    prevValueRef.current = value;
+
+    const nextRect = readActiveRect();
+    if (!nextRect) {
+      setPillState(null);
+      return;
+    }
+
+    setPillState((prev) => {
+      if (
+        prev !== null &&
+        prev.rect.left === nextRect.left &&
+        prev.rect.top === nextRect.top &&
+        prev.rect.width === nextRect.width &&
+        prev.rect.height === nextRect.height
+      ) {
+        return prev;
+      }
+      return {
+        rect: nextRect,
+        animate: valueChanged && prev !== null && !reduced,
+      };
+    });
+  }, [value, matchedIndex, options.length, resolvedSize, fullWidth, reduced, readActiveRect]);
+
+  React.useEffect(() => {
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    const syncWithoutAnimation = () => {
+      const nextRect = readActiveRect();
+      if (!nextRect) return;
+      setPillState((prev) => {
+        if (
+          prev !== null &&
+          prev.rect.left === nextRect.left &&
+          prev.rect.top === nextRect.top &&
+          prev.rect.width === nextRect.width &&
+          prev.rect.height === nextRect.height
+        ) {
+          return prev;
+        }
+        return { rect: nextRect, animate: false };
+      });
+    };
+    const observer = new ResizeObserver(syncWithoutAnimation);
+    observer.observe(track);
+    const activeButton = matchedIndex >= 0 ? buttonRefs.current[matchedIndex] : null;
+    if (activeButton) observer.observe(activeButton);
+    return () => observer.disconnect();
+  }, [matchedIndex, options.length, readActiveRect]);
+
+  const pillSurfaceClass = cn(
+    'pointer-events-none border border-black/[0.06] bg-card shadow-soft dark:border-white/[0.12] dark:bg-white/[0.16] dark:shadow-[0_1px_2px_rgb(0_0_0/0.28),inset_0_0.5px_0_rgb(255_255_255/0.12)]',
+    innerRadius
   );
 
   return (
     <div
+      ref={trackRef}
       role="radiogroup"
       aria-label={ariaLabel}
       data-slot="segmented-control"
@@ -98,6 +175,21 @@ export function SegmentedControl<T extends string>({
         className
       )}
     >
+      {pillState && (
+        <m.span
+          aria-hidden="true"
+          data-slot="segmented-control-pill"
+          initial={false}
+          animate={{
+            x: pillState.rect.left,
+            y: pillState.rect.top,
+            width: pillState.rect.width,
+            height: pillState.rect.height,
+          }}
+          transition={pillState.animate ? motionTransitions.selection : { duration: 0 }}
+          className={cn('absolute left-0 top-0 z-0', pillSurfaceClass)}
+        />
+      )}
       {options.map((opt, index) => {
         const active = opt.value === value;
         const tabStop = index === activeIndex;
@@ -126,22 +218,17 @@ export function SegmentedControl<T extends string>({
               }
             }}
             className={cn(
-              'app-press relative inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'app-press relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               innerRadius,
               opt.iconOnly ? innerPadding.iconOnly : innerPadding.text,
               active ? 'text-foreground' : 'text-foreground/65 hover:text-foreground'
             )}
           >
-            {active && (
-              <m.span
+            {active && !pillState && (
+              <span
                 aria-hidden="true"
                 data-slot="segmented-control-pill"
-                layoutId={`segmented-pill-${indicatorId}`}
-                transition={motionTransitions.selection}
-                className={cn(
-                  'pointer-events-none absolute inset-0 border border-black/[0.06] bg-card shadow-soft dark:border-white/[0.12] dark:bg-white/[0.16] dark:shadow-[0_1px_2px_rgb(0_0_0/0.28),inset_0_0.5px_0_rgb(255_255_255/0.12)]',
-                  innerRadius
-                )}
+                className={cn('absolute inset-0', pillSurfaceClass)}
               />
             )}
             <span className="relative z-10 inline-flex items-center justify-center gap-1.5">

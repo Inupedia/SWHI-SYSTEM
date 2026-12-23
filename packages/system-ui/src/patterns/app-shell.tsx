@@ -2,9 +2,8 @@ import * as React from 'react';
 import type { UserAvatarSpec } from '@swhi/system-contracts';
 import { Slot, Slottable } from '@radix-ui/react-slot';
 import { ChevronDown, ChevronLeft, Menu } from 'lucide-react';
-import * as m from 'motion/react-m';
 import { cn } from '../lib/cn';
-import { motionTransitions } from '../lib/motion';
+import { LocalSlidingPill } from '../primitives/local-pill';
 import { Button } from '../ui/button';
 import { ScrollArea } from '../ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet';
@@ -481,7 +480,7 @@ export interface AppShellNavItemProps {
 }
 
 /**
- * Canonical macOS 26 sidebar navigation row with Production Management spring layoutId active pill,
+ * Canonical macOS 26 sidebar navigation row with container-relative spring active pill,
  * uniform 40px (min-h-10) height, 14px text-control typography, optional `asChild`
  * link composition, expanded/collapsed count pill, and collapsed Radix Tooltip.
  */
@@ -538,11 +537,9 @@ export function AppShellNavItem(props: AppShellNavItemProps) {
     ) : null;
 
   const activePill = active ? (
-    <m.span
-      layoutId={resolvedIndicatorGroup}
-      transition={motionTransitions.selection}
+    <LocalSlidingPill
+      group={resolvedIndicatorGroup}
       className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
-      aria-hidden="true"
     />
   ) : null;
 

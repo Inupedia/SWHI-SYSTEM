@@ -55,7 +55,7 @@
     "packages/system-core/src/spotlight/index.ts": 603,
     "packages/system-core/src/widgets/layout.ts": 507,
     "packages/system-core/src/windows/commands.ts": 578,
-    "packages/system-ui/src/patterns/app-shell.tsx": 953,
+    "packages/system-ui/src/patterns/app-shell.tsx": 950,
     "packages/system-ui/src/patterns/page.tsx": 620,
     "packages/system-ui/src/patterns/patterns.tsx": 842,
     "packages/system-ui/src/patterns/workspace.tsx": 550,

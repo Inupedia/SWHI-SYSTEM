@@ -468,7 +468,7 @@ const ListWidgetContent: React.FC<{
             );
 
             return (
-              <AnimatedListItem key={item.id} layout="position" origin="top-center" index={idx} staggerDelayMs={40} animateExit={false}>
+              <AnimatedListItem key={item.id} layout={false} origin="top-center" index={idx} staggerDelayMs={40} animateExit={false}>
                 {item.action && onAction ? (
                   <button
                     type="button"
