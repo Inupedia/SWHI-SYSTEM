@@ -266,17 +266,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       }
     };
 
-    const latestOwnConfirmedId =
-      [...messages]
-        .reverse()
-        .find(
-          (m) =>
-            Boolean(currentUserId && m.senderUserId === currentUserId) &&
-            (m.senderKind ?? 'user') === 'user' &&
-            !m.recalledAt &&
-            !m.sendState
-        )?.id ?? null;
-
     return (
       <div
         ref={scrollerRef}
@@ -311,12 +300,8 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
 
           {messages.map((msg, idx) => {
             const prev = idx > 0 ? messages[idx - 1] : null;
-            const next = idx < messages.length - 1 ? messages[idx + 1] : null;
             const showDate = !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
             const grouped = Boolean(prev && !showDate && shouldGroupWithPrevious(prev, msg));
-            const nextGrouped = Boolean(
-              next && isSameCalendarDay(msg.createdAt, next.createdAt) && shouldGroupWithPrevious(msg, next)
-            );
             const quoted = msg.replyToMessageId ? msgById.get(msg.replyToMessageId) : undefined;
             const isOwnConfirmed =
               Boolean(currentUserId && msg.senderUserId === currentUserId) &&
@@ -332,7 +317,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                     members,
                   })
                 : null;
-            const readReceiptPersistent = msg.id === latestOwnConfirmedId || !nextGrouped;
             return (
               <React.Fragment key={msg.id}>
                 {showDate ? (
@@ -357,7 +341,6 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   fileMetaByKey={fileMetaByKey}
                   reactions={reactionsByMsg[msg.id]}
                   readReceipt={readReceipt}
-                  readReceiptPersistent={readReceiptPersistent}
                   avatarByUserId={avatarByUserId}
                   onToggleReaction={onToggleReaction}
                   onJumpToMessage={scrollToMessage}

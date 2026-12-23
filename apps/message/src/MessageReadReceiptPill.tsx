@@ -14,31 +14,24 @@ import type { MessageReadReceiptSummary } from './useRealtimePresence';
 
 export interface MessageReadReceiptPillProps {
   receipt: MessageReadReceiptSummary;
-  persistent: boolean;
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
 }
 
 export function MessageReadReceiptPill({
   receipt,
-  persistent,
   avatarByUserId,
 }: MessageReadReceiptPillProps) {
   const [open, setOpen] = useState(false);
   const hasReaders = receipt.readCount > 0;
   const Icon = hasReaders ? CheckCheck : Check;
-  const visibilityClass =
-    persistent || open
-      ? 'opacity-100'
-      : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100';
 
   if (!receipt.interactive) {
     return (
       <span
         data-testid="message-read-receipt"
         className={cn(
-          'inline-flex select-none items-center gap-1 px-1 text-caption transition-opacity tabular',
-          receipt.allRead ? 'text-primary dark:text-blue-200' : 'text-muted-foreground',
-          visibilityClass
+          'inline-flex select-none items-center gap-1 px-1 text-caption tabular',
+          receipt.allRead ? 'text-primary dark:text-blue-200' : 'text-muted-foreground'
         )}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -57,13 +50,12 @@ export function MessageReadReceiptPill({
           aria-label={`查看已读状态：${receipt.label}`}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption transition-all hover:bg-muted focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary tabular',
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary tabular',
             receipt.allRead
               ? 'font-medium text-primary dark:text-blue-200'
               : hasReaders
                 ? 'text-foreground/80'
-                : 'text-muted-foreground',
-            visibilityClass
+                : 'text-muted-foreground'
           )}
         >
           <Icon className="size-3.5 shrink-0" aria-hidden="true" />

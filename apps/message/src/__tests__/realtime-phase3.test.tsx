@@ -328,4 +328,103 @@ describe('Phase 3 Typing indicator & group/direct Read Receipts popover', () => 
     expect(popoverEl?.textContent).toContain('未读 (1)');
     expect(popoverEl?.textContent).toContain('周远');
   });
+
+  it('keeps unread/read receipt visibly shown on every consecutive grouped own message (not only the last one)', () => {
+    const members: ConversationMemberItem[] = [
+      {
+        userId: USER_SELF,
+        displayName: '许言',
+        role: 'owner',
+        memberKind: 'user',
+        lastReadSeq: 12,
+        joinedAt: '2026-12-20T09:00:00.000Z',
+      },
+      {
+        userId: USER_LIN,
+        displayName: '林知夏',
+        role: 'member',
+        memberKind: 'user',
+        lastReadSeq: 10,
+        joinedAt: '2026-12-20T09:00:00.000Z',
+      },
+    ];
+    const burst: MessageItem[] = [
+      {
+        id: 'msg-10',
+        seq: 10,
+        conversationId: CONV_TARGET,
+        senderUserId: USER_SELF,
+        senderDisplayName: '许言',
+        body: '第一条消息',
+        mentions: [],
+        attachments: [],
+        linkedTaskId: null,
+        createdAt: '2026-12-22T10:20:00.000Z',
+      },
+      {
+        id: 'msg-11',
+        seq: 11,
+        conversationId: CONV_TARGET,
+        senderUserId: USER_SELF,
+        senderDisplayName: '许言',
+        body: '第二条消息',
+        mentions: [],
+        attachments: [],
+        linkedTaskId: null,
+        createdAt: '2026-12-22T10:20:15.000Z',
+      },
+      {
+        id: 'msg-12',
+        seq: 12,
+        conversationId: CONV_TARGET,
+        senderUserId: USER_SELF,
+        senderDisplayName: '许言',
+        body: '第三条消息',
+        mentions: [],
+        attachments: [],
+        linkedTaskId: null,
+        createdAt: '2026-12-22T10:20:30.000Z',
+      },
+    ];
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <SystemUIProvider>
+          <MessageTimeline
+            conversationId={CONV_TARGET}
+            conversationName="林知夏"
+            conversationKind="direct"
+            members={members}
+            currentUserId={USER_SELF}
+            messages={burst}
+            hasMore={false}
+            fileMetaByKey={{}}
+            reactionsByMsg={{}}
+            onToggleReaction={() => {}}
+            onLoadOlder={() => {}}
+            onReply={() => {}}
+            onConvertToTask={() => {}}
+            onOpenTask={() => {}}
+            onPreviewFile={() => {}}
+            onRetrySend={() => {}}
+            onEditFailed={() => {}}
+            onDiscardFailed={() => {}}
+            onMentionUser={() => {}}
+            onDirectMessageUser={() => {}}
+            onNearBottomChange={() => {}}
+            onReachedBottom={() => {}}
+          />
+        </SystemUIProvider>
+      );
+    });
+
+    const receipts = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-testid="message-read-receipt"]')
+    );
+    expect(receipts.map((el) => el.textContent)).toEqual(['已读', '未读', '未读']);
+    for (const el of receipts) {
+      expect(el.className).not.toContain('opacity-0');
+    }
+  });
 });

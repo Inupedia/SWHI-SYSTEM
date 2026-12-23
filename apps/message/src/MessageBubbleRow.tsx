@@ -47,7 +47,6 @@ export interface MessageBubbleRowProps {
   fileMetaByKey: Record<string, FileCardMeta>;
   reactions?: Record<string, number>;
   readReceipt?: MessageReadReceiptSummary | null;
-  readReceiptPersistent?: boolean;
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onJumpToMessage: (messageId: string) => void;
@@ -84,7 +83,6 @@ export function MessageBubbleRow({
   fileMetaByKey,
   reactions,
   readReceipt,
-  readReceiptPersistent = false,
   avatarByUserId,
   onToggleReaction,
   onJumpToMessage,
@@ -407,7 +405,6 @@ export function MessageBubbleRow({
         {isSelf && !isRecalled && !isStreaming && !msg.sendState && readReceipt ? (
           <MessageReadReceiptPill
             receipt={readReceipt}
-            persistent={readReceiptPersistent}
             avatarByUserId={avatarByUserId}
           />
         ) : null}
