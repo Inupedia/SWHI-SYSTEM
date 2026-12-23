@@ -29,7 +29,7 @@ build_and_upload_web_local() {
 
   local remote_release_dir="${REMOTE_DIR}/runtime/web/${app}/releases/${release_id}"
   log_info "Uploading static bundle (${dist_rel}) -> ${SSH_HOST}:${remote_release_dir} ..."
-  ssh "$SSH_HOST" "mkdir -p '${REMOTE_DIR}/runtime/web/${app}/releases/${release_id}' '${REMOTE_DIR}/runtime/web/${app}/shared-assets'"
+  ssh -n "$SSH_HOST" "mkdir -p '${REMOTE_DIR}/runtime/web/${app}/releases/${release_id}' '${REMOTE_DIR}/runtime/web/${app}/shared-assets'"
   rsync -az --delete "${dist_abs}/" "${SSH_HOST}:${remote_release_dir}/"
 }
 

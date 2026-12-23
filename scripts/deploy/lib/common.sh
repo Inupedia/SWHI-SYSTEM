@@ -269,7 +269,7 @@ PY
   return 2
 }
 
-# List canonical web app keys (prefers infra/apps.catalog.json, falls back to 4 official apps).
+# List canonical web app keys (prefers infra/apps.catalog.json, falls back to official apps).
 web_app_keys() {
   local out rc=0
   out="$(_query_apps_catalog "keys")" || rc=$?
@@ -277,7 +277,7 @@ web_app_keys() {
     printf '%s\n' "$out"
     return 0
   fi
-  printf '%s\n' "system" "production-management" "files" "app-factory" "dev-diagnostics"
+  printf '%s\n' "system" "production-management" "files" "app-factory" "dev-diagnostics" "message"
 }
 
 # Normalize user-facing app aliases to canonical runtime/web/<app> directory names.
@@ -308,6 +308,7 @@ normalize_web_app() {
     dev-diagnostics|diagnostics|diagnostics-web)
       printf 'dev-diagnostics'
       ;;
+    message|msg|im|message-web) printf 'message' ;;
     *)
       return 1
       ;;
@@ -331,6 +332,7 @@ web_app_pkg() {
     files) printf '@swhi/files' ;;
     app-factory) printf '@swhi/app-factory' ;;
     dev-diagnostics) printf '@swhi/dev-diagnostics' ;;
+    message) printf '@swhi/message' ;;
     *) return 1 ;;
   esac
 }
@@ -352,6 +354,7 @@ web_app_dist_rel() {
     files) printf 'apps/files/dist' ;;
     app-factory) printf 'apps/app-factory/dist' ;;
     dev-diagnostics) printf 'apps/dev-diagnostics/dist' ;;
+    message) printf 'apps/message/dist' ;;
     *) return 1 ;;
   esac
 }
@@ -384,6 +387,7 @@ web_app_port() {
     files) printf '%s' "${FILES_HTTP_PORT:-${FILES_PORT:-3083}}" ;;
     app-factory) printf '%s' "${FACTORY_HTTP_PORT:-${FACTORY_PORT:-3085}}" ;;
     dev-diagnostics) printf '%s' "${DIAGNOSTICS_HTTP_PORT:-${DIAGNOSTICS_PORT:-3086}}" ;;
+    message) printf '%s' "${MESSAGE_HTTP_PORT:-${MESSAGE_PORT:-3087}}" ;;
     *) return 1 ;;
   esac
 }
@@ -405,6 +409,7 @@ web_app_module() {
     files) printf 'files' ;;
     app-factory) printf 'factory' ;;
     dev-diagnostics) printf 'core' ;;
+    message) printf 'message' ;;
     *) return 1 ;;
   esac
 }
@@ -421,7 +426,7 @@ web_app_health_path() {
   fi
 
   case "$app" in
-    system|production-management|files|app-factory) printf '/health/ready' ;;
+    system|production-management|files|app-factory|dev-diagnostics|message) printf '/health/ready' ;;
     *) return 1 ;;
   esac
 }
@@ -433,7 +438,7 @@ sync_source_to_remote() {
     return 0
   fi
   log_step "Syncing source changes to ${SSH_HOST}:${REMOTE_DIR} ..."
-  ssh "$SSH_HOST" "mkdir -p '$REMOTE_DIR'"
+  ssh -n "$SSH_HOST" "mkdir -p '$REMOTE_DIR'"
   rsync -az --delete \
     --exclude='.git' \
     --exclude='.github' \
@@ -479,9 +484,9 @@ cleanup_deploy_tmp() {
     rm -f "$ENTERPRISE_ENV_TMP_LOCAL"
   fi
   if [[ -n "${FACTORY_KEY_TMP_REMOTE:-}" && -n "${SSH_HOST:-}" ]]; then
-    ssh "$SSH_HOST" "rm -f '${FACTORY_KEY_TMP_REMOTE}'" >/dev/null 2>&1 || true
+    ssh -n "$SSH_HOST" "rm -f '${FACTORY_KEY_TMP_REMOTE}'" >/dev/null 2>&1 || true
   fi
   if [[ -n "${ENTERPRISE_ENV_TMP_REMOTE:-}" && -n "${SSH_HOST:-}" ]]; then
-    ssh "$SSH_HOST" "rm -f '${ENTERPRISE_ENV_TMP_REMOTE}'" >/dev/null 2>&1 || true
+    ssh -n "$SSH_HOST" "rm -f '${ENTERPRISE_ENV_TMP_REMOTE}'" >/dev/null 2>&1 || true
   fi
 }

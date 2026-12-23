@@ -293,10 +293,14 @@ case "$MODE" in
     exit 0
     ;;
   frontends)
+    frontend_apps=()
     while IFS= read -r app_key; do
       [[ -z "$app_key" ]] && continue
-      release_web_app "$app_key" 0
+      frontend_apps+=("$app_key")
     done < <(web_app_keys)
+    for app_key in "${frontend_apps[@]}"; do
+      release_web_app "$app_key" 0
+    done
     exit 0
     ;;
 esac
