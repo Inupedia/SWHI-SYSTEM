@@ -2,6 +2,12 @@ import wallpaperDay from '../../assets/themes/shiba/wallpapers/day.webp';
 import wallpaperNight from '../../assets/themes/shiba/wallpapers/night.webp';
 import wallpaperDayPreview from '../../assets/themes/shiba/wallpapers/day-preview.webp';
 import wallpaperNightPreview from '../../assets/themes/shiba/wallpapers/night-preview.webp';
+import spotlightPeek from '../../assets/themes/shiba/shell/spotlight-peek.webp';
+import authIdle from '../../assets/themes/shiba/shell/auth-idle.webp';
+import authCover from '../../assets/themes/shiba/shell/auth-cover.webp';
+import authPeek from '../../assets/themes/shiba/shell/auth-peek.webp';
+import authHappy from '../../assets/themes/shiba/shell/auth-happy.webp';
+import authConfused from '../../assets/themes/shiba/shell/auth-confused.webp';
 import menubarEmblem from '../../assets/themes/shiba/shell/menubar-emblem.webp';
 import clickParticle from '../../assets/themes/shiba/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
@@ -24,6 +30,12 @@ export const SHIBA_THEME_PACK: ThemeVisualPack = createRasterThemePack({
     nightPreview: wallpaperNightPreview,
   },
   shell: {
+    spotlightPeek,
+    authIdle,
+    authCover,
+    authPeek,
+    authHappy,
+    authConfused,
     menubarEmblem,
     clickParticle,
   },

@@ -136,7 +136,7 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(appearanceHtml).not.toContain('data-testid="settings-reduce-transparency"');
     expect(appearanceHtml).not.toContain('辅助功能');
 
-    // Default native macOS 26 theme + 5 optional skins appear once; native default hides skin toggles & character preview
+    // Default native macOS 26 theme + 5 optional skins appear once; native default hides skin toggles
     expect(appearanceHtml.match(/data-testid="settings-skin-default"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-panda"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-shiba"/g)?.length).toBe(1);
@@ -146,10 +146,9 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(appearanceHtml).toContain('data-testid="settings-density-compact"');
     expect(appearanceHtml).not.toContain('data-testid="settings-immersion-pet"');
     expect(appearanceHtml).not.toContain('data-testid="settings-immersion-frame"');
-    expect(appearanceHtml).not.toContain('data-testid="appearance-character-preview"');
     expect(appearanceHtml).not.toContain('data-testid="settings-preset-');
 
-    // Optional themed skin exposes the 3 granular immersion switches + interactive 2.5D character preview
+    // Optional themed skin exposes the 3 granular immersion switches (and zero desktop pet toggle)
     const pandaAppearanceHtml = renderToStaticMarkup(
       <AppearanceSettingsTab
         prefs={UserPreferencesSchema.parse({ themeId: 'panda' })}
@@ -162,25 +161,7 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(pandaAppearanceHtml).toContain('使用主题自定义指针');
     expect(pandaAppearanceHtml).toContain('关闭后全桌面与所有应用恢复使用系统原生鼠标指针');
     expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-emoji"');
-    expect(pandaAppearanceHtml).toContain('data-testid="appearance-character-preview"');
-    expect(pandaAppearanceHtml).toContain('data-testid="preview-theme-mascot"');
-    expect(pandaAppearanceHtml).toContain('data-testid="appearance-mascot-blink"');
-    expect(pandaAppearanceHtml).toContain('data-testid="appearance-mascot-nod"');
-    expect(pandaAppearanceHtml).toContain('data-testid="appearance-mascot-happy"');
     expect(pandaAppearanceHtml).not.toContain('data-testid="settings-immersion-pet"');
-
-    // Disabling frameMascotEnabled or enabling highContrast suppresses the preview character
-    const mutedPandaHtml = renderToStaticMarkup(
-      <AppearanceSettingsTab
-        prefs={UserPreferencesSchema.parse({
-          themeId: 'panda',
-          immersion: { frameMascotEnabled: false, cursorEnabled: true, themedEmojiEnabled: true },
-        })}
-        resolvedTheme="light"
-        onUpdatePreferences={() => {}}
-      />
-    );
-    expect(mutedPandaHtml).not.toContain('data-testid="appearance-character-preview"');
 
     const a11yHtml = renderToStaticMarkup(
       <AccessibilitySettingsTab

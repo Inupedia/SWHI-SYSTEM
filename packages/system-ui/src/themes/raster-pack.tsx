@@ -1,17 +1,10 @@
 import * as React from 'react';
 import type { BuiltinThemeId } from '@swhi/system-contracts';
-import {
-  ThemeBotAvatar,
-  type ThemeBotAction,
-  type ThemeBotExpression,
-  type ThemedAvatarId,
-} from './ThemeBotAvatar';
 import type {
   SceneAnchorDefinition,
   ThemeAuthPeekProps,
   ThemeClickParticleProps,
   ThemeMenubarEmblemProps,
-  ThemePreviewPeekProps,
   ThemeSceneWallpaperProps,
   ThemeSpotlightPeekProps,
   ThemeVisualPack,
@@ -25,12 +18,18 @@ export interface WallpaperAssetSet {
 }
 
 export interface RasterThemeAssetConfig {
-  id: ThemedAvatarId;
+  id: BuiltinThemeId;
   anchors: readonly SceneAnchorDefinition[];
   /** Soft RGB triplet for subtle aura/ripple tints (e.g. "21, 122, 84"). */
   accentRgb: string;
   wallpapers: WallpaperAssetSet;
   shell: {
+    spotlightPeek: string;
+    authIdle: string;
+    authCover: string;
+    authPeek: string;
+    authHappy: string;
+    authConfused: string;
     menubarEmblem: string;
     clickParticle: string;
   };
@@ -172,7 +171,6 @@ export function createNativeThemePack(config: {
     SceneWallpaper: config.SceneWallpaper,
     SpotlightPeek: EmptySlot,
     AuthPeek: EmptySlot,
-    PreviewMascot: EmptySlot,
     DockChrome: EmptySlot,
     SpotlightAura: EmptySlot,
     MenubarEmblem: EmptySlot,
@@ -181,124 +179,90 @@ export function createNativeThemePack(config: {
 }
 
 /**
- * Shared ThemeVisualPack factory for optional themed skins (Theme System v3).
- * Uses lazy-loaded 2.5D WebGL `@bot-avatar/react` 3D spherical animal heads for
- * Spotlight, Login/LockScreen, and Settings Live Preview while preserving strict
- * L0/L1 spatial restraint (zero window ears, zero desktop pet, clean frosted Dock).
+ * Shared pure-image ThemeVisualPack factory for optional themed skins (Theme System v3).
+ * Enforces strict spatial restraint: zero window ears, zero desktop pet, clean frosted Dock,
+ * and standard circular macOS traffic lights.
  */
 export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisualPack {
   const { id, anchors, accentRgb, wallpapers, shell } = config;
   const SceneWallpaper = createSceneWallpaperComponent(id, wallpapers, anchors, accentRgb);
 
   const SpotlightPeek: React.FC<ThemeSpotlightPeekProps> = ({
+    gazeX,
+    gazeY,
     mood,
     reduceMotion = false,
   }) => {
-    const prevMoodRef = React.useRef(mood);
-    const [cue, setCue] = React.useState<{ action?: ThemeBotAction; key: number }>({ key: 0 });
-
-    React.useEffect(() => {
-      const prev = prevMoodRef.current;
-      prevMoodRef.current = mood;
-      if (prev === mood) return;
-      if (mood === 'found') {
-        setCue((c) => ({ action: 'nod', key: c.key + 1 }));
-      } else if (mood === 'empty') {
-        setCue((c) => ({ action: 'shake', key: c.key + 1 }));
-      }
-    }, [mood]);
-
-    const expression: ThemeBotExpression =
-      mood === 'found' ? 'happy' : mood === 'empty' ? 'confused' : 'neutral';
+    const src =
+      mood === 'found'
+        ? shell.authHappy
+        : mood === 'empty'
+          ? shell.authConfused
+          : shell.spotlightPeek;
+    const shiftX = reduceMotion ? 0 : Math.max(-6, Math.min(6, gazeX * 5));
+    const shiftY = reduceMotion ? 0 : Math.max(-3, Math.min(3, gazeY * 2.5));
+    const tilt = reduceMotion ? 0 : Math.max(-4, Math.min(4, gazeX * 3));
 
     return (
-      <ThemeBotAvatar
-        themeId={id}
-        fallbackSrc={shell.menubarEmblem}
-        size={104}
-        track="page"
-        idle={[10, -6]}
-        expression={expression}
-        action={cue.action}
-        actionKey={cue.key > 0 ? cue.key : undefined}
-        reduceMotion={reduceMotion}
-        interactive
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{
+          display: 'block',
+          width: '124px',
+          height: '86px',
+          objectFit: 'contain',
+          objectPosition: 'center bottom',
+          pointerEvents: 'none',
+          userSelect: 'none',
+          transform: `translate3d(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg)`,
+          transition: reduceMotion ? 'none' : 'transform 140ms ease-out',
+          filter: 'drop-shadow(0 6px 12px rgba(0, 0, 0, 0.20))',
+        }}
       />
     );
   };
 
   const AuthPeek: React.FC<ThemeAuthPeekProps> = ({
     mode,
+    gazeX = 0,
     reduceMotion = false,
   }) => {
-    const prevModeRef = React.useRef(mode);
-    const [cue, setCue] = React.useState<{ action?: ThemeBotAction; key: number }>({ key: 0 });
-
-    React.useEffect(() => {
-      const prev = prevModeRef.current;
-      prevModeRef.current = mode;
-      if (prev === mode) return;
-      if (mode === 'happy') {
-        setCue((c) => ({ action: 'happy', key: c.key + 1 }));
-      } else if (mode === 'confused') {
-        setCue((c) => ({ action: 'shake', key: c.key + 1 }));
-      } else if (mode === 'peek') {
-        setCue((c) => ({ action: 'blink', key: c.key + 1 }));
-      }
-    }, [mode]);
-
-    const expression: ThemeBotExpression =
+    const src =
       mode === 'cover'
-        ? 'shy'
+        ? shell.authCover
         : mode === 'peek'
-          ? 'peek'
+          ? shell.authPeek
           : mode === 'happy'
-            ? 'happy'
+            ? shell.authHappy
             : mode === 'confused'
-              ? 'confused'
-              : 'neutral';
-
-    const pose: [number, number] | undefined =
-      mode === 'cover'
-        ? [-36, -8]
-        : mode === 'peek'
-          ? [0, 10]
-          : undefined;
+              ? shell.authConfused
+              : shell.authIdle;
+    const shiftX = reduceMotion || mode === 'cover' ? 0 : Math.max(-5, Math.min(5, gazeX * 4));
 
     return (
-      <ThemeBotAvatar
-        themeId={id}
-        fallbackSrc={shell.menubarEmblem}
-        size={128}
-        track="page"
-        idle={[8, -6]}
-        pose={pose}
-        expression={expression}
-        blink={mode === 'cover' ? 'off' : undefined}
-        action={cue.action}
-        actionKey={cue.key > 0 ? cue.key : undefined}
-        reduceMotion={reduceMotion}
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{
+          display: 'block',
+          width: '156px',
+          height: '108px',
+          objectFit: 'contain',
+          objectPosition: 'center bottom',
+          pointerEvents: 'none',
+          userSelect: 'none',
+          transform: `translateX(${shiftX.toFixed(1)}px)`,
+          transition: reduceMotion ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+          filter: 'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.20))',
+        }}
       />
     );
   };
-
-  const PreviewMascot: React.FC<ThemePreviewPeekProps> = ({
-    size = 88,
-    reduceMotion = false,
-    avatarRef,
-  }) => (
-    <ThemeBotAvatar
-      themeId={id}
-      fallbackSrc={shell.menubarEmblem}
-      size={size}
-      track="page"
-      idle={[12, -8]}
-      expression="neutral"
-      reduceMotion={reduceMotion}
-      interactive
-      avatarRef={avatarRef}
-    />
-  );
 
   const DockChrome: React.FC = () => (
     <div
@@ -367,7 +331,6 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     SceneWallpaper,
     SpotlightPeek,
     AuthPeek,
-    PreviewMascot,
     DockChrome,
     SpotlightAura,
     MenubarEmblem,

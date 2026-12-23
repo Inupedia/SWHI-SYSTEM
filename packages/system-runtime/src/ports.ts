@@ -1,4 +1,4 @@
-import type { BuiltinThemeId, ThemeMode, UserPreferences } from '@swhi/system-contracts';
+import type { ThemeMode, UserPreferences } from '@swhi/system-contracts';
 
 export class RuntimeError extends Error {
   readonly code: 'NOT_SUPPORTED' | 'PERMISSION_DENIED' | 'INVALID_URL' | 'STORAGE_ERROR';
@@ -35,8 +35,6 @@ export interface PreferenceCachePort {
   clearUserPreferences(userId?: string): void;
   readDeviceTheme(): ThemeMode | null;
   writeDeviceTheme(theme: ThemeMode): void;
-  readDeviceThemeId(): BuiltinThemeId | null;
-  writeDeviceThemeId(themeId: string): void;
 }
 
 export interface ClipboardPort {

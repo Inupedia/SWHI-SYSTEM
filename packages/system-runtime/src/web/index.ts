@@ -1,4 +1,4 @@
-import { BuiltinThemeIdSchema, type BuiltinThemeId, type ThemeMode } from '@swhi/system-contracts';
+import type { ThemeMode } from '@swhi/system-contracts';
 import {
   RuntimeError,
   type CachedPreferencesRecord,
@@ -8,7 +8,6 @@ import {
 } from '../ports.js';
 
 const DEVICE_THEME_KEY = 'swhi:device:theme:v1';
-const DEVICE_THEME_ID_KEY = 'swhi:device:theme-id:v1';
 const USER_PREFS_PREFIX = 'swhi:prefs:v1:';
 const BROADCAST_CHANNEL_NAME = 'swhi:system:sync:v1';
 
@@ -128,23 +127,6 @@ export function createWebRuntime(): SystemRuntime {
         if (!store) return;
         try {
           store.setItem(DEVICE_THEME_KEY, theme);
-        } catch {
-          // Ignore
-        }
-      },
-      readDeviceThemeId(): BuiltinThemeId | null {
-        const store = safeStorage();
-        if (!store) return null;
-        const parsed = BuiltinThemeIdSchema.safeParse(store.getItem(DEVICE_THEME_ID_KEY));
-        return parsed.success ? parsed.data : null;
-      },
-      writeDeviceThemeId(themeId: string): void {
-        const parsed = BuiltinThemeIdSchema.safeParse(themeId);
-        if (!parsed.success) return;
-        const store = safeStorage();
-        if (!store) return;
-        try {
-          store.setItem(DEVICE_THEME_ID_KEY, parsed.data);
         } catch {
           // Ignore
         }

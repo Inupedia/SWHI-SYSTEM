@@ -526,12 +526,6 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@bot-avatar/core':
-        specifier: ^0.2.0
-        version: 0.2.0
-      '@bot-avatar/react':
-        specifier: ^0.2.0
-        version: 0.2.0(react@19.3.1)
       '@date-fns/tz':
         specifier: ^1.5.0
         version: 1.5.0
@@ -934,14 +928,6 @@ packages:
   '@bcoe/v8-coverage@1.0.2':
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
     engines: {node: '>=18'}
-
-  '@bot-avatar/core@0.2.0':
-    resolution: {integrity: sha512-iNvr5aeajLO+B4HrDuqyORFLplqhPj06VWhcbQEmOf8NW4G5eIaA3TffHuxdPXXuB9DzGn8/LNTFpIVrSXwh5w==}
-
-  '@bot-avatar/react@0.2.0':
-    resolution: {integrity: sha512-Wj9h1pTRhcZPwlLTcNmzxO+g+masHwSFVb6xAhTUvveSKN27wAjSGBtY54eKJRotP0e8z+5x9wJnLk/kKkfVbQ==}
-    peerDependencies:
-      react: '>=18'
 
   '@csstools/color-helpers@5.1.0':
     resolution: {integrity: sha512-S11EXWJyy0Mz5SYvRmY8nJYTFFd1LCNV+7cXyAgQtOOuzb4EsgfqDufL+9esx72/eLhsRdGZwaldu/h+E4t4BA==}
@@ -4409,13 +4395,6 @@ snapshots:
       '@types/react': 19.3.3
 
   '@bcoe/v8-coverage@1.0.2': {}
-
-  '@bot-avatar/core@0.2.0': {}
-
-  '@bot-avatar/react@0.2.0(react@19.3.1)':
-    dependencies:
-      '@bot-avatar/core': 0.2.0
-      react: 19.3.1
 
   '@csstools/color-helpers@5.1.0': {}
 

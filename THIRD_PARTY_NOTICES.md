@@ -64,7 +64,6 @@ Npm dependencies retain their upstream licenses. The workspace dependency versio
 
 ### UI & Animation Primitives
 
-- **`@bot-avatar/core` & `@bot-avatar/react`** (`0.2.0`, consumed exclusively by `@swhi/system-ui/desktop-themes`) — MIT License, Copyright (c) Jaciezyt (https://github.com/Jaciezyt/bot-avatar). Powers the 2.5D WebGL head/eye-tracking shader for SWHI System's original 3D theme character packs (no demo character assets from the upstream repository are included).
 - **`@animate-ui/react`** (`2.4.6`, consumed by `@swhi/system-ui`) — MIT + Commons Clause License Condition, Copyright (c) 2025 Elliot Sutton. Used as part of the SWHI System application UI library; components are not sold or redistributed standalone.
 
 ```text

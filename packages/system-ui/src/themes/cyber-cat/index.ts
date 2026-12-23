@@ -2,6 +2,12 @@ import wallpaperDay from '../../assets/themes/cyber-cat/wallpapers/day.webp';
 import wallpaperNight from '../../assets/themes/cyber-cat/wallpapers/night.webp';
 import wallpaperDayPreview from '../../assets/themes/cyber-cat/wallpapers/day-preview.webp';
 import wallpaperNightPreview from '../../assets/themes/cyber-cat/wallpapers/night-preview.webp';
+import spotlightPeek from '../../assets/themes/cyber-cat/shell/spotlight-peek.webp';
+import authIdle from '../../assets/themes/cyber-cat/shell/auth-idle.webp';
+import authCover from '../../assets/themes/cyber-cat/shell/auth-cover.webp';
+import authPeek from '../../assets/themes/cyber-cat/shell/auth-peek.webp';
+import authHappy from '../../assets/themes/cyber-cat/shell/auth-happy.webp';
+import authConfused from '../../assets/themes/cyber-cat/shell/auth-confused.webp';
 import menubarEmblem from '../../assets/themes/cyber-cat/shell/menubar-emblem.webp';
 import clickParticle from '../../assets/themes/cyber-cat/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
@@ -24,6 +30,12 @@ export const CYBER_CAT_THEME_PACK: ThemeVisualPack = createRasterThemePack({
     nightPreview: wallpaperNightPreview,
   },
   shell: {
+    spotlightPeek,
+    authIdle,
+    authCover,
+    authPeek,
+    authHappy,
+    authConfused,
     menubarEmblem,
     clickParticle,
   },

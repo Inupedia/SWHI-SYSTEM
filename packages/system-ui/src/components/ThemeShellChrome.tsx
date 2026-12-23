@@ -1,5 +1,4 @@
 import * as React from 'react';
-import type { BotAvatarElement } from '@bot-avatar/core';
 import { getThemeVisualPack } from '../themes/registry';
 import type {
   ThemeAuthPeekProps,
@@ -108,7 +107,7 @@ export const ThemeSpotlightChrome: React.FC<ThemeSpotlightChromeProps> = ({
         aria-hidden="true"
         data-slot="theme-spotlight-peek"
         data-theme-skin={pack.id}
-        className="pointer-events-none absolute -top-[88px] left-1/2 z-20 -translate-x-1/2"
+        className="pointer-events-none absolute -top-16 left-1/2 z-20 -translate-x-1/2"
       >
         <Peek gazeX={gazeX} gazeY={gazeY} mood={mood} reduceMotion={reduceMotion} />
       </div>
@@ -167,64 +166,12 @@ export const ThemeAuthMascot: React.FC<ThemeAuthMascotProps> = ({
       data-testid="auth-theme-mascot"
       data-theme-skin={pack.id}
       data-auth-mode={mode}
-      className="pointer-events-none -mb-2 flex justify-center overflow-visible"
+      className="pointer-events-none -mb-3 flex justify-center overflow-visible"
     >
       <AuthPeek mode={mode} gazeX={gazeX} reduceMotion={reduceMotion} />
     </div>
   );
 };
-
-export type ThemePreviewMascotAction = 'blink' | 'nod' | 'happy';
-
-export interface ThemePreviewMascotHandle {
-  play: (action: ThemePreviewMascotAction) => void;
-}
-
-export interface ThemePreviewMascotProps {
-  themeId?: string | null;
-  size?: number;
-  enabled?: boolean;
-  reduceMotion?: boolean;
-  highContrast?: boolean;
-}
-
-export const ThemePreviewMascot = React.forwardRef<
-  ThemePreviewMascotHandle,
-  ThemePreviewMascotProps
->(function ThemePreviewMascot(
-  { themeId, size = 88, enabled = true, reduceMotion = false, highContrast = false },
-  ref
-) {
-  const avatarRef = React.useRef<BotAvatarElement | null>(null);
-
-  React.useImperativeHandle(
-    ref,
-    () => ({
-      play: (action) => {
-        const el = avatarRef.current;
-        if (el && typeof el.play === 'function') {
-          void el.play(reduceMotion ? 'blink' : action);
-        }
-      },
-    }),
-    [reduceMotion]
-  );
-
-  if (!enabled || highContrast) return null;
-  const pack = getThemeVisualPack(themeId);
-  if (pack.isNative) return null;
-  const Preview = pack.PreviewMascot;
-
-  return (
-    <div
-      data-testid="preview-theme-mascot"
-      data-theme-skin={pack.id}
-      className="flex shrink-0 items-center justify-center overflow-visible"
-    >
-      <Preview size={size} reduceMotion={reduceMotion} avatarRef={avatarRef} />
-    </div>
-  );
-});
 
 export const ThemeClickParticleGlyph: React.FC<{ themeId?: string | null; size?: number }> = ({
   themeId,
