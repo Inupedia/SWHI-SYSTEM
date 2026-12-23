@@ -7663,8 +7663,6 @@ export interface operations {
                                 /** @default true */
                                 frameMascotEnabled: boolean;
                                 /** @default true */
-                                petEnabled: boolean;
-                                /** @default true */
                                 themedEmojiEnabled: boolean;
                             };
                             launchpad: {
@@ -7681,7 +7679,7 @@ export interface operations {
                              * @enum {string}
                              */
                             theme: "light" | "dark" | "system";
-                            /** @default panda */
+                            /** @default default */
                             themeId: string;
                             widgets: {
                                 /**
@@ -7862,8 +7860,6 @@ export interface operations {
                             /** @default true */
                             frameMascotEnabled?: boolean;
                             /** @default true */
-                            petEnabled?: boolean;
-                            /** @default true */
                             themedEmojiEnabled?: boolean;
                         };
                         /** @default {} */
@@ -7881,7 +7877,7 @@ export interface operations {
                          * @enum {string}
                          */
                         theme?: "light" | "dark" | "system";
-                        /** @default panda */
+                        /** @default default */
                         themeId?: string;
                         /** @default {} */
                         widgets?: {
@@ -8012,8 +8008,6 @@ export interface operations {
                                 /** @default true */
                                 frameMascotEnabled: boolean;
                                 /** @default true */
-                                petEnabled: boolean;
-                                /** @default true */
                                 themedEmojiEnabled: boolean;
                             };
                             launchpad: {
@@ -8030,7 +8024,7 @@ export interface operations {
                              * @enum {string}
                              */
                             theme: "light" | "dark" | "system";
-                            /** @default panda */
+                            /** @default default */
                             themeId: string;
                             widgets: {
                                 /**

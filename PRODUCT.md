@@ -23,7 +23,7 @@ web
 ## Positioning
 
 - **统一协议而非强绑技术栈**：参考桌面操作系统与 VS Code 宿主思路，通过独立 Origin iframe 沙箱、版本化 `MessageChannel` SDK（`@swhi/system-sdk`）、DTCG 主题协议（`--swhi-*` + 跨框架适配器）与统一 VFS 资源契约容纳 React、Vue、原生 HTML、GIS 及历史业务系统。
-- **水利工程业务语义优先**：全维动态主题皮肤与桌宠互动严格限定在系统外壳与渲染装饰层，防洪预警、险情/正常状态及水文 GIS 语义始终独立受保护，不因换肤产生安全误判。
+- **水利工程业务语义优先**：可选主题皮肤严格限定在系统外壳与渲染装饰层（默认采用无皮肤修饰的原生 macOS 26 外观），防洪预警、险情/正常状态及水文 GIS 语义始终独立受保护，不因换肤产生安全误判。
 - **真实能力边界**：所有认证、权限、文件存储、偏好与通知均以真实服务端数据库与逐用户隔离为准，不以虚假设备仿真或前端假状态替代真实业务能力。
 
 ## Operating Context
@@ -39,7 +39,7 @@ web
 
 - **桌面宿主与内核**：`packages/system-core` 无头状态机 + `apps/system` 桌面外壳（本地与企业账号登录 ADR-022 / 服务端锁屏、顶栏、Dock 3.0、Launchpad、Spotlight `⌘K`、控制中心、系统设置、多窗口管理、Mission Control、桌面小组件与通知中心）。
 - **跨源应用宿主与 SDK**：`EmbeddedAppHost` + `HostRpcBridge` 强制校验 `event.source`、精确 `event.origin`、nonce、协议版本与单次握手；支持 `active / idle / unloaded` 三态生命周期，切换主题不重挂载 iframe；SDK 涵盖窗口、主题、导航、会话权限（`session.getPermissions()`）、Spotlight 命令、跨应用文件协议（`client.files.*`）及 App Factory 专用预览/目录刷新扩展。
-- **平台级全维动态主题引擎与适配器**：`@swhi/system-theme`（Theme System v3：五大灵宠动态世界、DTCG 规范、WCAG AA 校验、`ui/shell/status/domain` 权限分层、内置硬件光标集）与 `@swhi/system-theme-adapters`（跨源 iframe 配色、硬件指针与表情标志同步、Element Plus / Ant Design / GIS 自定义适配），支持破界窗口外壳、智能双栖桌宠、分层互动壁纸与四项独立专注开关（ADR-033）。
+- **平台级主题引擎与适配器**：`@swhi/system-theme`（Theme System v3：默认原生 macOS 26 + 五套可选皮肤主题、DTCG 规范、WCAG AA 校验、`ui/shell/status/domain` 权限分层、内置硬件光标集）与 `@swhi/system-theme-adapters`（跨源 iframe 配色、硬件指针与表情标志同步、Element Plus / Ant Design / GIS 自定义适配），支持按需开关皮肤互动与一键专注模式（ADR-033）。
 - **纵向业务与企业上游适配**：生产项目管理（`apps/production-management` + `services/production-api` + `@swhi/api-client`），落地 ADR-023 企业上游 Token 受控桥接与白名单 BFF 代理；宿主模式强制走企业真实接口，离线 `!hosted` 演示模式保留供外协团队 UI 对照。
 - **统一文件资源底座**：`apps/files` + `services/file-api` + `packages/file-service-core` + `services/file-preview`（无网 Office 预览沙箱），支持企业 `wg_oss`、内网 S3/MinIO 与 POSIX 托管存储热切换、项目独立空间（`fs_project_spaces`）与提资保留锁、分片续传、备份恢复核验、企业 NAS/SMB/WebDAV 挂载，以及基于 `client.files.*` 的跨应用选文/预览/定位闭环（ADR-013 / ADR-025 / ADR-027）。
 - **即时通讯与协同底座**：`apps/message` + `services/message-api`，支持私聊、部门群与项目群会话（置顶、免打扰分级、归档、群公告）、结构化分段消息（`@成员`、群主 `@所有人`、代码块、任务引用、锁定版本文件附件）、消息编辑与跨会话转发、按免打扰过滤的跨应用通知投递、Todo/Widget 聚合与宿主 Dock 未读角标、基于 Outbox + `LISTEN/NOTIFY` 与 `Last-Event-ID` 补发的多实例 SSE 实时流、正在输入指示与群聊/单聊实时已读回执、跨会话全局检索与文件/链接/任务聚合视图、跨设备草稿同步、快捷键面板、消息转协同任务及智能体四层预留扩展位（ADR-028 / ADR-029 / ADR-030）。
@@ -61,7 +61,7 @@ web
 
 - **品牌分工**：桌面界面与关于页统一署名 **InupediaOS**（Designed & Developed by Inupedia）；工程仓库、平台 API、SDK 协议与企业业务生态统一使用 **SWHI System**（`@swhi/*`）。
 - **文案气质**：克制、直接、去教学化——用清晰的控件标签、实时预览与真实状态值表达信息，不在界面中堆砌面向开发者的架构宣传语或自明项解释段落。
-- **资产合规**：动态场景壁纸、灵宠多态角色、窗口顶角耳饰、32×32 PNG 光标与 18 枚主题立体表情贴纸均采用统一美术规范的自产透明 WebP/PNG 图像资产，开源字体按许可自托管（见 `THIRD_PARTY_NOTICES.md`），不引入未授权第三方版权素材。
+- **资产合规**：日/夜场景壁纸、Spotlight 与锁屏互动角色、32×32 PNG 光标与 18 枚主题立体表情贴纸均采用统一美术规范的自产透明 WebP/PNG 图像资产，开源字体按许可自托管（见 `THIRD_PARTY_NOTICES.md`），不引入未授权第三方版权素材。
 
 ## Evidence on Hand
 

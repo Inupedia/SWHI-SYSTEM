@@ -5,7 +5,7 @@ import {
   SettingsGroup,
   SettingsRow,
   Switch,
-  ThemeMascotActor,
+  ThemeMenubarEmblemBadge,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -26,7 +26,7 @@ import {
   SURFACE_MATERIAL_OPTIONS,
   defaultThemeRegistry,
 } from '@swhi/system-theme';
-import { Check, RotateCcw, Sparkles } from '@swhi/system-ui/icons';
+import { Check, Monitor, RotateCcw, Sparkles } from '@swhi/system-ui/icons';
 import { applyThemeBundle, isThemeCustomized } from './appearance-preset';
 import { AppearanceLivePreview } from './AppearanceLivePreview';
 
@@ -42,6 +42,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
   onUpdatePreferences,
 }) => {
   const activePkg = defaultThemeRegistry.get(prefs.themeId);
+  const isNativeTheme = Boolean(activePkg.manifest.world.isNative || activePkg.manifest.id === 'default');
   const showCustomBanner = isThemeCustomized(prefs, activePkg);
 
   return (
@@ -72,12 +73,13 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
         </div>
       )}
 
-      {/* Full-Dimensional Dynamic Theme Gallery (5 interactive mascot worlds) */}
-      <SettingsGroup title="全维动态主题">
+      {/* Theme Gallery: native macOS 26 `default` + 5 optional themed skins */}
+      <SettingsGroup title="系统主题">
         <div className="p-4">
           <div className="grid grid-cols-1 gap-3 @[26rem]/settings:grid-cols-2 @[40rem]/settings:grid-cols-3">
             {BUILTIN_THEME_PACKAGES.map((pkg) => {
               const active = prefs.themeId === pkg.manifest.id;
+              const isCardNative = Boolean(pkg.manifest.world.isNative || pkg.manifest.id === 'default');
               const cardMode: 'light' | 'dark' = pkg.manifest.world.defaultMode ?? resolvedTheme;
 
               return (
@@ -95,7 +97,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                       : 'border-border hover:brightness-[1.03]'
                   }`}
                 >
-                  <div className="relative flex min-h-[108px] flex-col justify-between overflow-hidden p-2.5">
+                  <div className="relative flex min-h-[104px] flex-col justify-between overflow-hidden p-2.5">
                     <WallpaperLayer
                       themeId={pkg.manifest.id}
                       resolvedTheme={cardMode}
@@ -121,14 +123,12 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                           style={{ backgroundColor: pkg.manifest.swatches.secondary }}
                         />
                       </div>
-                      <div className="-mb-1 -mr-1 shrink-0 drop-shadow-md">
-                        <ThemeMascotActor
-                          themeId={pkg.manifest.id}
-                          state="idle"
-                          facing="left"
-                          size={44}
-                          reduceMotion={prefs.accessibility.reduceMotion}
-                        />
+                      <div className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/30 backdrop-blur-sm">
+                        {isCardNative ? (
+                          <Monitor size={15} className="text-white" aria-hidden="true" />
+                        ) : (
+                          <ThemeMenubarEmblemBadge themeId={pkg.manifest.id} enabled size={20} />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -152,80 +152,64 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
         </div>
       </SettingsGroup>
 
-      {/* Granular Dynamic Immersion Switches */}
-      <SettingsGroup title="动态外壳与互动">
-        <SettingsRow
-          label="桌面灵宠"
-          hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : activePkg.manifest.world.mascotName}
-          control={
-            <Switch
-              aria-label="桌面灵宠"
-              data-testid="settings-immersion-pet"
-              checked={prefs.immersion.petEnabled}
-              disabled={prefs.accessibility.highContrast}
-              onCheckedChange={(petEnabled) =>
-                onUpdatePreferences((p) => ({
-                  ...p,
-                  immersion: { ...p.immersion, petEnabled },
-                }))
-              }
-            />
-          }
-        />
-        <SettingsRow
-          label="破界窗框与角色挂件"
-          hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '窗口轮廓、Spotlight 探头与锁屏互动'}
-          control={
-            <Switch
-              aria-label="破界窗框与角色挂件"
-              data-testid="settings-immersion-frame"
-              checked={prefs.immersion.frameMascotEnabled}
-              disabled={prefs.accessibility.highContrast}
-              onCheckedChange={(frameMascotEnabled) =>
-                onUpdatePreferences((p) => ({
-                  ...p,
-                  immersion: { ...p.immersion, frameMascotEnabled },
-                }))
-              }
-            />
-          }
-        />
-        <SettingsRow
-          label="主题指针与点击微粒"
-          hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '跨应用窗口同步硬件指针'}
-          control={
-            <Switch
-              aria-label="主题指针与点击微粒"
-              data-testid="settings-immersion-cursor"
-              checked={prefs.immersion.cursorEnabled}
-              disabled={prefs.accessibility.highContrast}
-              onCheckedChange={(cursorEnabled) =>
-                onUpdatePreferences((p) => ({
-                  ...p,
-                  immersion: { ...p.immersion, cursorEnabled },
-                }))
-              }
-            />
-          }
-        />
-        <SettingsRow
-          label="聊天表情主题换肤"
-          hint="即时通讯表情面板、气泡与回应实时切换"
-          control={
-            <Switch
-              aria-label="聊天表情主题换肤"
-              data-testid="settings-immersion-emoji"
-              checked={prefs.immersion.themedEmojiEnabled}
-              onCheckedChange={(themedEmojiEnabled) =>
-                onUpdatePreferences((p) => ({
-                  ...p,
-                  immersion: { ...p.immersion, themedEmojiEnabled },
-                }))
-              }
-            />
-          }
-        />
-      </SettingsGroup>
+      {/* Granular Immersion Switches (only for optional themed skins; hidden on native macOS 26 default) */}
+      {!isNativeTheme && (
+        <SettingsGroup title="主题外壳与互动">
+          <SettingsRow
+            label="主题互动装饰"
+            hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '聚焦窗柔光边、Spotlight 探头与锁屏互动'}
+            control={
+              <Switch
+                aria-label="主题互动装饰"
+                data-testid="settings-immersion-frame"
+                checked={prefs.immersion.frameMascotEnabled}
+                disabled={prefs.accessibility.highContrast}
+                onCheckedChange={(frameMascotEnabled) =>
+                  onUpdatePreferences((p) => ({
+                    ...p,
+                    immersion: { ...p.immersion, frameMascotEnabled },
+                  }))
+                }
+              />
+            }
+          />
+          <SettingsRow
+            label="主题指针与点击微粒"
+            hint={prefs.accessibility.highContrast ? '高对比度下已自动暂停' : '跨应用窗口同步硬件指针'}
+            control={
+              <Switch
+                aria-label="主题指针与点击微粒"
+                data-testid="settings-immersion-cursor"
+                checked={prefs.immersion.cursorEnabled}
+                disabled={prefs.accessibility.highContrast}
+                onCheckedChange={(cursorEnabled) =>
+                  onUpdatePreferences((p) => ({
+                    ...p,
+                    immersion: { ...p.immersion, cursorEnabled },
+                  }))
+                }
+              />
+            }
+          />
+          <SettingsRow
+            label="聊天表情主题换肤"
+            hint="即时通讯表情面板、气泡与回应实时切换"
+            control={
+              <Switch
+                aria-label="聊天表情主题换肤"
+                data-testid="settings-immersion-emoji"
+                checked={prefs.immersion.themedEmojiEnabled}
+                onCheckedChange={(themedEmojiEnabled) =>
+                  onUpdatePreferences((p) => ({
+                    ...p,
+                    immersion: { ...p.immersion, themedEmojiEnabled },
+                  }))
+                }
+              />
+            }
+          />
+        </SettingsGroup>
+      )}
 
       {/* Core User-Overridable Appearance Dimensions */}
       <SettingsGroup title="基础外观">

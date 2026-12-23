@@ -87,6 +87,19 @@ describe('@swhi/system-theme-adapters v3', () => {
     expect(fake.styles.get('--swhi-font-display')).toContain('SWHI Noto Serif SC');
     expect(fake.styles.get('--swhi-cursor-default')).toContain('data:image/png;base64,');
 
+    // Native macOS 26 `default` clears custom cursor/emoji/frame-mascot skin flags
+    const nativeSnap = engine.resolve({
+      resolvedTheme: 'light',
+      themeId: 'default',
+      material: 'liquid-glass',
+    });
+    adapter.apply(nativeSnap, { isHosted: true });
+    expect(fake.attrs.get('data-swhi-theme')).toBe('default');
+    expect(fake.attrs.get('data-swhi-cursor')).toBe('off');
+    expect(fake.attrs.get('data-swhi-emoji')).toBe('off');
+    expect(fake.attrs.get('data-swhi-frame-mascot')).toBe('off');
+    expect(fake.styles.has('--swhi-cursor-default')).toBe(false);
+
     adapter.dispose?.();
     expect(fake.styles.size).toBe(0);
   });

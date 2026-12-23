@@ -18,7 +18,7 @@ export function getWallpaperTopTone(
 export interface WallpaperLayerProps {
   themeId?: string | null;
   resolvedTheme: 'light' | 'dark';
-  /** Monotonic pulse map keyed by anchorId (driven by user clicks & desktop pet arrivals). */
+  /** Monotonic pulse map keyed by anchorId (driven by user clicks on themed wallpapers). */
   anchorPulses?: Readonly<Record<string, number>>;
   reduceMotion?: boolean;
   /** Compact preview mode for Settings cards & live preview. */
@@ -32,8 +32,8 @@ const EMPTY_PULSES: Readonly<Record<string, number>> = {};
 
 /**
  * L0 Interactive Day/Night Scene Wallpaper Host (Theme System v3).
- * Renders each dynamic theme's bespoke day/night interactive WebP scene world with
- * pointer parallax and clickable hotspot anchors shared with the Desktop Pet.
+ * Renders native macOS 26 liquid-wave wallpaper or each optional theme's day/night WebP world
+ * with smooth pointer parallax and optional hotspot ripples.
  */
 export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
   themeId,

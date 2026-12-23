@@ -788,7 +788,7 @@ async function startDualOriginServers(): Promise<MockServers> {
     material: 'liquid-glass',
     density: 'regular',
     fontScale: 'default',
-    immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
+    immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
     dock: {
       pinnedAppIds: ['im.message'],
       iconSize: 56,

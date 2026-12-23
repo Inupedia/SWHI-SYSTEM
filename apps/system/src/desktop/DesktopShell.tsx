@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
@@ -22,15 +22,13 @@ import { MenuBar } from '../menubar/MenuBar';
 import { MissionControlProvider } from '../mission-control/MissionControlContext';
 import { MissionControlOverlay } from '../mission-control/MissionControlOverlay';
 import { NotificationCenterPanel } from '../notifications/NotificationCenterPanel';
-import { DesktopPetStage } from '../pet/DesktopPetStage';
-import { ShellClickParticles } from '../pet/ShellClickParticles';
-import { desktopPetStageBus } from '../pet/pet-stage-bus';
 import { SettingsWindow } from '../settings/SettingsWindow';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { SpotlightOverlay } from '../spotlight/SpotlightOverlay';
 import { AppSwitcherOverlay } from '../switcher/AppSwitcherOverlay';
 import { WidgetBoard } from '../widgets/WidgetBoard';
 import { WindowLayer } from '../windows/WindowLayer';
+import { ShellClickParticles } from './ShellClickParticles';
 
 export const DesktopShell: React.FC = () => {
   const core = useSystemCore();
@@ -43,11 +41,7 @@ export const DesktopShell: React.FC = () => {
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
-  const petStage = useSyncExternalStore(
-    desktopPetStageBus.subscribe,
-    desktopPetStageBus.getSnapshot,
-    desktopPetStageBus.getSnapshot
-  );
+  const [anchorPulses, setAnchorPulses] = useState<Record<string, number>>({});
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const windows = useSystemSelector((s) => s.windows);
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
@@ -183,18 +177,11 @@ export const DesktopShell: React.FC = () => {
       <WallpaperLayer
         themeId={themeId}
         resolvedTheme={resolvedTheme}
-        anchorPulses={petStage.anchorPulses}
+        anchorPulses={anchorPulses}
         reduceMotion={reduceMotion}
         interactive={!locked}
-        onAnchorInteract={(anchor, clientX, clientY) => {
-          desktopPetStageBus.triggerWallpaperAnchor({
-            anchorId: anchor.id,
-            label: anchor.label,
-            actionLabel: anchor.actionLabel,
-            x: clientX,
-            y: clientY,
-            source: 'user',
-          });
+        onAnchorInteract={(anchor) => {
+          setAnchorPulses((prev) => ({ ...prev, [anchor.id]: (prev[anchor.id] ?? 0) + 1 }));
         }}
       />
 
@@ -288,10 +275,7 @@ export const DesktopShell: React.FC = () => {
         </ShellErrorBoundary>
       </main>
 
-      {/* Dual-Habitat Interactive Desktop Pet & Shell Click Particles */}
-      <ShellErrorBoundary areaLabel="桌面灵宠">
-        <DesktopPetStage />
-      </ShellErrorBoundary>
+      {/* Optional Themed-Skin Click Particles (silent on native default theme) */}
       <ShellClickParticles />
 
       {/* Window Layer + Real-Window Mission Control Coordinator */}

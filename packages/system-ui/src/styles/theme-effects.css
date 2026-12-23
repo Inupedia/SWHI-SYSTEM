@@ -1,7 +1,7 @@
-/* InupediaOS Theme System v3 — Dynamic Shell Skin, Pet Physics & Click FX
- * Strictly confined to L0 Desktop scene & L1 Shell chrome.
+/* InupediaOS Theme System v3 — Subtle Shell Rim & Click FX
+ * Strictly confined to L0 Desktop scene & L1 Shell chrome for optional themed skins.
  * Pure GPU-composited animations (transform, opacity, @property angle).
- * Automatically silenced under reduceMotion, prefers-reduced-motion, and highContrast.
+ * Automatically silenced on `default` theme, reduceMotion, prefers-reduced-motion, and highContrast.
  */
 
 @property --swhi-fx-angle {
@@ -18,10 +18,6 @@
   z-index: 25;
   overflow: visible;
   transition: opacity 220ms ease;
-}
-
-.swhi-theme-frame-fx[data-focused='false'] {
-  opacity: 0.62;
 }
 
 .swhi-theme-frame-ring {
@@ -50,24 +46,6 @@
   animation: swhi-fx-rim-spin 14s linear infinite;
 }
 
-.swhi-theme-frame-fx[data-focused='false'] .swhi-theme-frame-ring {
-  animation-play-state: paused;
-  opacity: 0.25;
-}
-
-.swhi-widget-perch-squash {
-  animation: swhi-widget-squash 380ms cubic-bezier(0.22, 1.28, 0.36, 1) 1;
-}
-
-.swhi-pet-float {
-  animation: swhi-pet-bob 3.2s ease-in-out infinite;
-}
-
-.swhi-pet-drag-sway {
-  animation: swhi-pet-sway 0.55s ease-in-out infinite alternate;
-  transform-origin: 50% 10%;
-}
-
 .swhi-click-particle {
   position: fixed;
   pointer-events: none;
@@ -83,40 +61,6 @@
 @keyframes swhi-fx-rim-spin {
   to {
     --swhi-fx-angle: 360deg;
-  }
-}
-
-@keyframes swhi-widget-squash {
-  0% {
-    transform: translateY(0) scale(1, 1);
-  }
-  38% {
-    transform: translateY(3px) scale(1.012, 0.985);
-  }
-  72% {
-    transform: translateY(-1px) scale(0.996, 1.004);
-  }
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-}
-
-@keyframes swhi-pet-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes swhi-pet-sway {
-  0% {
-    transform: rotate(-7deg);
-  }
-  100% {
-    transform: rotate(7deg);
   }
 }
 
@@ -144,15 +88,9 @@
 }
 
 html[data-reduce-motion='true'] .swhi-theme-frame-ring,
-html[data-reduce-motion='true'] .swhi-widget-perch-squash,
-html[data-reduce-motion='true'] .swhi-pet-float,
-html[data-reduce-motion='true'] .swhi-pet-drag-sway,
 html[data-reduce-motion='true'] .swhi-click-particle,
 html[data-reduce-motion='true'] .swhi-anchor-pulse,
 .swhi-reduce-motion .swhi-theme-frame-ring,
-.swhi-reduce-motion .swhi-widget-perch-squash,
-.swhi-reduce-motion .swhi-pet-float,
-.swhi-reduce-motion .swhi-pet-drag-sway,
 .swhi-reduce-motion .swhi-click-particle,
 .swhi-reduce-motion .swhi-anchor-pulse {
   animation: none !important;
@@ -160,9 +98,6 @@ html[data-reduce-motion='true'] .swhi-anchor-pulse,
 
 @media (prefers-reduced-motion: reduce) {
   .swhi-theme-frame-ring,
-  .swhi-widget-perch-squash,
-  .swhi-pet-float,
-  .swhi-pet-drag-sway,
   .swhi-click-particle,
   .swhi-anchor-pulse {
     animation: none !important;

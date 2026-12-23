@@ -186,9 +186,9 @@ export const PANDA_THEME: ThemePackage = {
     id: 'panda',
     version: '3.0.0',
     name: '竹韵熊猫',
-    badge: '默认',
+    badge: '竹韵',
     tagline: '水墨黑白与翠竹清韵 · 滚滚相伴',
-    description: '高对比水墨黑白与嫩竹绿，配备滚滚熊猫桌宠、破界耳爪窗框、竹笋光标与熊猫表情',
+    description: '高对比水墨黑白与嫩竹绿，配备翠竹互动场景、Spotlight 探头、竹笋光标与熊猫表情',
     world: {
       mascotName: '滚滚熊猫',
       sceneName: '翠竹晴岚 / 月夜竹影',

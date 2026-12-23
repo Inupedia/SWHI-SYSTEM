@@ -32,7 +32,8 @@ export const ShellClickParticles: React.FC = () => {
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
 
-  const active = cursorEnabled && !highContrast && !reduceMotion && !locked;
+  const active =
+    themeId !== 'default' && cursorEnabled && !highContrast && !reduceMotion && !locked;
   const [particles, setParticles] = useState<ClickBurstParticle[]>([]);
   const nextIdRef = useRef(0);
 

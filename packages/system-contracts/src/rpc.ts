@@ -207,8 +207,8 @@ export const SdkThemePayloadSchema = z.object({
   revision: z.number().int().min(1).default(1),
   /** Effective color mode resolved by Host (respecting theme supportedModes constraints). */
   resolvedTheme: z.enum(['light', 'dark']),
-  /** Active dynamic theme package ID. */
-  themeId: ThemeIdSchema.default('panda'),
+  /** Active theme package ID (`default` native macOS 26 or optional themed skin). */
+  themeId: ThemeIdSchema.default('default'),
   /** Independent accent selection ('theme' follows themeId). */
   accentColor: AccentColorIdSchema.default('theme'),
   /** Optional custom 6-digit hex accent color. */

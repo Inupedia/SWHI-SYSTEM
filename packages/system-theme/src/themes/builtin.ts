@@ -1,5 +1,6 @@
 import type { ThemePackage } from '../schema/dtcg.js';
 import { CYBER_CAT_THEME } from './packages/cyber-cat.js';
+import { DEFAULT_THEME } from './packages/default.js';
 import { JIANGTUN_THEME } from './packages/jiangtun.js';
 import { KOI_THEME } from './packages/koi.js';
 import { PANDA_THEME } from './packages/panda.js';
@@ -25,6 +26,7 @@ export {
 } from './builder.js';
 
 export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
+  DEFAULT_THEME,
   PANDA_THEME,
   SHIBA_THEME,
   JIANGTUN_THEME,

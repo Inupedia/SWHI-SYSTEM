@@ -27,7 +27,7 @@ const hasPlatformBaseline = fs.existsSync(PLATFORM_BASELINE_DIR);
 
 interface Variant {
   id: string;
-  themeId?: 'panda' | 'shiba' | 'jiangtun' | 'cyber-cat' | 'koi';
+  themeId?: 'default' | 'panda' | 'shiba' | 'jiangtun' | 'cyber-cat' | 'koi';
   theme: 'light' | 'dark';
   material: 'liquid-glass' | 'frosted' | 'solid';
   fontScale?: 'compact' | 'large';
@@ -35,11 +35,12 @@ interface Variant {
 }
 
 const SURFACE_VARIANTS: Variant[] = [
-  { id: 'light-glass', themeId: 'panda', theme: 'light', material: 'liquid-glass' },
-  { id: 'dark-glass', themeId: 'panda', theme: 'dark', material: 'liquid-glass' },
-  { id: 'light-frosted', themeId: 'panda', theme: 'light', material: 'frosted' },
-  { id: 'dark-solid', themeId: 'panda', theme: 'dark', material: 'solid' },
-  { id: 'light-high-contrast', themeId: 'panda', theme: 'light', material: 'liquid-glass', highContrast: true },
+  { id: 'light-glass', themeId: 'default', theme: 'light', material: 'liquid-glass' },
+  { id: 'dark-glass', themeId: 'default', theme: 'dark', material: 'liquid-glass' },
+  { id: 'light-frosted', themeId: 'default', theme: 'light', material: 'frosted' },
+  { id: 'dark-solid', themeId: 'default', theme: 'dark', material: 'solid' },
+  { id: 'light-high-contrast', themeId: 'default', theme: 'light', material: 'liquid-glass', highContrast: true },
+  { id: 'panda-light', themeId: 'panda', theme: 'light', material: 'liquid-glass' },
   { id: 'shiba-light', themeId: 'shiba', theme: 'light', material: 'liquid-glass' },
   { id: 'jiangtun-light', themeId: 'jiangtun', theme: 'light', material: 'liquid-glass' },
   { id: 'cyber-cat-dark', themeId: 'cyber-cat', theme: 'dark', material: 'frosted' },
@@ -66,7 +67,7 @@ async function applyVariant(page: Page, variant: Variant) {
   await page.getByTestId('dock-settings').click();
   await expect(page.getByTestId('settings-window')).toBeVisible();
   await page.getByTestId('settings-tab-appearance').click();
-  await page.getByTestId(`settings-skin-${variant.themeId ?? 'panda'}`).click();
+  await page.getByTestId(`settings-skin-${variant.themeId ?? 'default'}`).click();
   await page.getByTestId(`settings-theme-${variant.theme}`).click();
   await page.getByTestId(`settings-material-${variant.material}`).click();
   await page.getByTestId(`settings-font-scale-${variant.fontScale ?? 'default'}`).click();
@@ -83,7 +84,7 @@ async function applyVariant(page: Page, variant: Variant) {
 async function captureSurfaces(page: Page, variant: Variant) {
   const variantId = variant.id;
   await expect(page.locator('html')).toHaveAttribute('data-theme', variant.theme);
-  await expect(page.locator('html')).toHaveAttribute('data-swhi-theme', variant.themeId ?? 'panda');
+  await expect(page.locator('html')).toHaveAttribute('data-swhi-theme', variant.themeId ?? 'default');
   // Park the pointer and drop transient focus so hover/focus tooltips and focus
   // rings never leak into a baseline. Focus behaviour is covered by the quality spec.
   await page.mouse.move(8, 8);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const THEME_TOKEN_VERSION = 3 as const;
 
 export const BUILTIN_THEME_IDS = [
+  'default',
   'panda',
   'shiba',
   'jiangtun',
@@ -22,7 +23,6 @@ export const ControlDensitySchema = z.enum(['compact', 'regular', 'comfortable']
 export type ControlDensity = z.infer<typeof ControlDensitySchema>;
 
 export const ThemeImmersionPreferencesSchema = z.object({
-  petEnabled: z.boolean().default(true),
   frameMascotEnabled: z.boolean().default(true),
   cursorEnabled: z.boolean().default(true),
   themedEmojiEnabled: z.boolean().default(true),

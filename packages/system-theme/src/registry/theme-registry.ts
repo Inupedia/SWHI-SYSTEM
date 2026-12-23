@@ -3,7 +3,7 @@ import type { ThemePackage } from '../schema/dtcg.js';
 import { BUILTIN_THEME_PACKAGES } from '../themes/builtin.js';
 import { validateThemePackage } from '../validation/validator.js';
 
-export const DEFAULT_THEME_ID = 'panda' as const;
+export const DEFAULT_THEME_ID = 'default' as const;
 
 export class ThemeRegistry {
   private readonly packages = new Map<string, ThemePackage>();

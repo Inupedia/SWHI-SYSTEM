@@ -22933,17 +22933,12 @@
                               "default": true,
                               "type": "boolean"
                             },
-                            "petEnabled": {
-                              "default": true,
-                              "type": "boolean"
-                            },
                             "themedEmojiEnabled": {
                               "default": true,
                               "type": "boolean"
                             }
                           },
                           "required": [
-                            "petEnabled",
                             "frameMascotEnabled",
                             "cursorEnabled",
                             "themedEmojiEnabled"
@@ -22987,7 +22982,7 @@
                           "type": "string"
                         },
                         "themeId": {
-                          "default": "panda",
+                          "default": "default",
                           "pattern": "^[a-z][a-z0-9-]{1,47}$",
                           "type": "string"
                         },
@@ -23465,10 +23460,6 @@
                             "default": true,
                             "type": "boolean"
                           },
-                          "petEnabled": {
-                            "default": true,
-                            "type": "boolean"
-                          },
                           "themedEmojiEnabled": {
                             "default": true,
                             "type": "boolean"
@@ -23510,7 +23501,7 @@
                         "type": "string"
                       },
                       "themeId": {
-                        "default": "panda",
+                        "default": "default",
                         "pattern": "^[a-z][a-z0-9-]{1,47}$",
                         "type": "string"
                       },
@@ -23827,17 +23818,12 @@
                               "default": true,
                               "type": "boolean"
                             },
-                            "petEnabled": {
-                              "default": true,
-                              "type": "boolean"
-                            },
                             "themedEmojiEnabled": {
                               "default": true,
                               "type": "boolean"
                             }
                           },
                           "required": [
-                            "petEnabled",
                             "frameMascotEnabled",
                             "cursorEnabled",
                             "themedEmojiEnabled"
@@ -23881,7 +23867,7 @@
                           "type": "string"
                         },
                         "themeId": {
-                          "default": "panda",
+                          "default": "default",
                           "pattern": "^[a-z][a-z0-9-]{1,47}$",
                           "type": "string"
                         },

@@ -346,7 +346,7 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
           accentColor: 'theme',
           material: 'liquid-glass',
           density: 'regular',
-          immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
+          immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
           reducedMotion: false,
           reducedTransparency: false,
           highContrast: false,

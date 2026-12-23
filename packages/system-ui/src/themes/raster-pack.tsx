@@ -7,38 +7,26 @@ import type {
   ThemeCoreEmoji,
   ThemeDockChromeProps,
   ThemeEmojiGlyphProps,
-  ThemeMascotRigProps,
   ThemeMenubarEmblemProps,
   ThemeSceneWallpaperProps,
   ThemeSpotlightAuraProps,
   ThemeSpotlightPeekProps,
-  ThemeTrafficLightProps,
   ThemeVisualPack,
-  ThemeWidgetFrameProps,
-  ThemeWindowChromeSkinProps,
 } from './types';
+
+export interface WallpaperAssetSet {
+  day: string;
+  night: string;
+  dayPreview: string;
+  nightPreview: string;
+}
 
 export interface RasterThemeAssetConfig {
   id: BuiltinThemeId;
   anchors: readonly SceneAnchorDefinition[];
   /** Soft RGB triplet for subtle aura/ripple tints (e.g. "21, 122, 84"). */
   accentRgb: string;
-  wallpapers: {
-    day: string;
-    night: string;
-    dayPreview: string;
-    nightPreview: string;
-  };
-  pet: {
-    idle: string;
-    walk1: string;
-    walk2: string;
-    sit: string;
-    happy: string;
-    sleep: string;
-    dragged: string;
-    interact: string;
-  };
+  wallpapers: WallpaperAssetSet;
   shell: {
     spotlightPeek: string;
     authIdle: string;
@@ -46,28 +34,18 @@ export interface RasterThemeAssetConfig {
     authPeek: string;
     authHappy: string;
     authConfused: string;
-    windowEarLeft: string;
-    windowEarRight: string;
     menubarEmblem: string;
     clickParticle: string;
   };
   emojis: Readonly<Record<ThemeCoreEmoji, string>>;
 }
 
-const TRAFFIC_COLORS: Readonly<Record<ThemeTrafficLightProps['kind'], string>> = {
-  close: 'var(--swhi-traffic-red, #ff5f57)',
-  minimize: 'var(--swhi-traffic-yellow, #febc2e)',
-  maximize: 'var(--swhi-traffic-green, #28c840)',
-};
-
-/**
- * Shared pure-image ThemeVisualPack factory (Theme System v3).
- * Replaces all hand-coded SVG art with unified high-craft raster assets and enforces
- * spatial restraint: clean frosted Dock, clean standard traffic lights, and focused-window-only corner caps.
- */
-export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisualPack {
-  const { id, anchors, accentRgb, wallpapers, pet, shell, emojis } = config;
-
+function createSceneWallpaperComponent(
+  id: BuiltinThemeId,
+  wallpapers: WallpaperAssetSet,
+  anchors: readonly SceneAnchorDefinition[],
+  accentRgb: string
+): React.FC<ThemeSceneWallpaperProps> {
   const SceneWallpaper: React.FC<ThemeSceneWallpaperProps> = ({
     resolvedTheme,
     anchorPulses,
@@ -135,7 +113,7 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
           />
         ) : null}
 
-        {!compact && onAnchorInteract
+        {!compact && onAnchorInteract && anchors.length > 0
           ? anchors.map((anchor) => {
               const pulse = anchorPulses[anchor.id] ?? 0;
               return (
@@ -185,71 +163,47 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     );
   };
 
-  const MascotRig: React.FC<ThemeMascotRigProps> = ({
-    state,
-    facing,
-    gazeX = 0,
-    gazeY = 0,
-    happy = false,
-    size = 104,
-    reduceMotion = false,
-  }) => {
-    const [walkFrame, setWalkFrame] = React.useState(0);
-    const isMoving = state === 'walk' || state === 'climb';
+  return SceneWallpaper;
+}
 
-    React.useEffect(() => {
-      if (!isMoving || reduceMotion) {
-        setWalkFrame(0);
-        return;
-      }
-      const timer = window.setInterval(() => {
-        setWalkFrame((prev) => (prev === 0 ? 1 : 0));
-      }, 260);
-      return () => window.clearInterval(timer);
-    }, [isMoving, reduceMotion]);
+const EmptySlot: React.FC = () => null;
 
-    let src = pet.idle;
-    if (state === 'dragged') src = pet.dragged;
-    else if (state === 'sleep') src = pet.sleep;
-    else if (happy || state === 'alert') src = pet.happy;
-    else if (state === 'interact') src = pet.interact;
-    else if (isMoving) src = walkFrame === 0 ? pet.walk1 : pet.walk2;
-    else if (state === 'perch') src = pet.sit;
+const NativeEmojiFallback: React.FC<ThemeEmojiGlyphProps> = ({ emoji }) => (
+  <span className="inline-block leading-none">{emoji}</span>
+);
 
-    const flipX = facing === 'left' ? -1 : 1;
-    const tiltDeg = reduceMotion ? 0 : Math.max(-5, Math.min(5, gazeX * 3.5));
-    const shiftY = reduceMotion ? 0 : Math.max(-2, Math.min(2, gazeY * 2));
-
-    return (
-      <div
-        aria-hidden="true"
-        data-slot="theme-mascot-sprite"
-        data-mascot-state={state}
-        style={{
-          position: 'relative',
-          width: `${size}px`,
-          height: `${size}px`,
-          pointerEvents: 'none',
-          userSelect: 'none',
-        }}
-      >
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            objectPosition: 'center bottom',
-            transform: `scaleX(${flipX}) translateY(${shiftY.toFixed(1)}px) rotate(${(tiltDeg * flipX).toFixed(1)}deg)`,
-            transition: reduceMotion ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
-            filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.22))',
-          }}
-        />
-      </div>
-    );
+/**
+ * Native skinless macOS 26 (Tahoe / Liquid Glass) theme visual pack.
+ * Renders pure day/night liquid-wave wallpaper with zero mascot overlays, zero ear decorations,
+ * standard OS cursors, and native Unicode emojis.
+ */
+export function createNativeThemePack(config: {
+  id: BuiltinThemeId;
+  wallpapers: WallpaperAssetSet;
+}): ThemeVisualPack {
+  return {
+    id: config.id,
+    isNative: true,
+    anchors: [],
+    SceneWallpaper: createSceneWallpaperComponent(config.id, config.wallpapers, [], '10, 95, 214'),
+    SpotlightPeek: EmptySlot,
+    AuthPeek: EmptySlot,
+    DockChrome: EmptySlot,
+    SpotlightAura: EmptySlot,
+    MenubarEmblem: EmptySlot,
+    ClickParticle: EmptySlot,
+    EmojiGlyph: NativeEmojiFallback,
   };
+}
+
+/**
+ * Shared pure-image ThemeVisualPack factory for optional themed skins (Theme System v3).
+ * Enforces strict spatial restraint: zero window ears, zero desktop pet, clean frosted Dock,
+ * and standard circular macOS traffic lights.
+ */
+export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisualPack {
+  const { id, anchors, accentRgb, wallpapers, shell, emojis } = config;
+  const SceneWallpaper = createSceneWallpaperComponent(id, wallpapers, anchors, accentRgb);
 
   const SpotlightPeek: React.FC<ThemeSpotlightPeekProps> = ({
     gazeX,
@@ -328,63 +282,6 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     );
   };
 
-  // Spatial Restraint: ONLY lightweight sculpted top-corner ears on focused, non-maximized windows.
-  // Zero bottom brackets, zero disembodied paws, zero cluttered chrome on unfocused windows.
-  const WindowChromeSkin: React.FC<ThemeWindowChromeSkinProps> = ({
-    focused,
-    maximized,
-    compact = false,
-  }) => {
-    if (!focused || maximized) return null;
-    const earSize = compact ? 24 : 38;
-    const offsetTop = compact ? -14 : -22;
-    const offsetSide = compact ? -3 : -4;
-    const commonStyle: React.CSSProperties = {
-      position: 'absolute',
-      top: `${offsetTop}px`,
-      width: `${earSize}px`,
-      height: `${earSize}px`,
-      objectFit: 'contain',
-      pointerEvents: 'none',
-      userSelect: 'none',
-      filter: 'drop-shadow(0 3px 6px rgba(0, 0, 0, 0.18))',
-    };
-
-    return (
-      <div
-        aria-hidden="true"
-        data-slot="window-focused-ears"
-        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
-      >
-        <img
-          src={shell.windowEarLeft}
-          alt=""
-          draggable={false}
-          style={{ ...commonStyle, left: `${offsetSide}px` }}
-        />
-        <img
-          src={shell.windowEarRight}
-          alt=""
-          draggable={false}
-          style={{ ...commonStyle, right: `${offsetSide}px` }}
-        />
-      </div>
-    );
-  };
-
-  // Clean restrained circular macOS traffic lights (zero gimmicky paw/hexagon traffic buttons).
-  const TrafficLight: React.FC<ThemeTrafficLightProps> = ({ kind, focused }) => (
-    <span
-      aria-hidden="true"
-      className="block size-3 rounded-full"
-      style={{
-        background: focused ? TRAFFIC_COLORS[kind] : 'var(--swhi-traffic-inactive, #9ca3af)',
-        boxShadow: focused ? 'inset 0 1px 1px rgba(255, 255, 255, 0.35)' : undefined,
-      }}
-    />
-  );
-
-  // Spatial Restraint: Pure frosted glass Dock tray (ZERO ears, ZERO protruding sticks).
   const DockChrome: React.FC<ThemeDockChromeProps> = () => (
     <div
       aria-hidden="true"
@@ -411,23 +308,6 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
       }}
     />
   );
-
-  // Spatial Restraint: Pure frosted widget card (ZERO corner stickers; subtle rim glow only when pet perches).
-  const WidgetFrame: React.FC<ThemeWidgetFrameProps> = ({ petPerched = false }) => {
-    if (!petPerched) return null;
-    return (
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          borderRadius: 'inherit',
-          pointerEvents: 'none',
-          boxShadow: `inset 0 0 0 1.5px rgba(${accentRgb}, 0.36)`,
-        }}
-      />
-    );
-  };
 
   const MenubarEmblem: React.FC<ThemeMenubarEmblemProps> = ({ size = 16 }) => (
     <img
@@ -484,14 +364,10 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     id,
     anchors,
     SceneWallpaper,
-    MascotRig,
     SpotlightPeek,
     AuthPeek,
-    WindowChromeSkin,
-    TrafficLight,
     DockChrome,
     SpotlightAura,
-    WidgetFrame,
     MenubarEmblem,
     ClickParticle,
     EmojiGlyph,

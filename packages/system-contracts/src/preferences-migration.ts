@@ -2,18 +2,17 @@ import type { BuiltinThemeId } from './theme.js';
 
 export const LEGACY_THEME_ID_MAP: Readonly<Record<string, BuiltinThemeId>> = {
   // v1 legacy IDs
-  default: 'panda',
   warm: 'shiba',
   'qing-shan': 'jiangtun',
   'spring-festival': 'koi',
   'mid-autumn': 'koi',
   'dragon-boat': 'jiangtun',
   'national-day': 'koi',
-  'new-year': 'panda',
-  // v2 static workstation IDs -> v3 dynamic world equivalents
-  jingwei: 'panda',
+  'new-year': 'default',
+  // v2 static workstation IDs -> v3 canonical equivalents
+  jingwei: 'default',
   xuanzhi: 'koi',
-  graphite: 'panda',
+  graphite: 'default',
   qingshan: 'jiangtun',
   command: 'cyber-cat',
 };
@@ -23,7 +22,7 @@ export interface MigratedThemeIdentity {
 }
 
 /**
- * Maps any v1 or v2 themeId/skinId onto a canonical v3 dynamic ThemeId.
+ * Maps any v1 or v2 themeId/skinId onto a canonical v3 ThemeId (defaulting to native macOS 26 `default`).
  */
 export function migrateLegacyThemeIdentity(input: {
   themeId?: string | null;
@@ -37,16 +36,17 @@ export function migrateLegacyThemeIdentity(input: {
       ? rawThemeId
       : rawSkinId && rawSkinId !== 'default'
         ? rawSkinId
-        : rawThemeId ?? 'panda';
+        : rawThemeId ?? 'default';
 
   const mappedThemeId = LEGACY_THEME_ID_MAP[candidate] ?? candidate;
   return { themeId: mappedThemeId };
 }
 
 /**
- * One-time migration for stored JSONB or cached v1/v2 UserPreferences objects.
- * Translates legacy `themeId` / `skinId` / `presetId` into v3 dynamic themes, strips obsolete
- * `wallpaperId` and `festiveOverlay` fields, and preserves dock, widgets, accessibility, and windowRestore.
+ * One-time migration for stored JSONB or cached v1/v2/early-v3 UserPreferences objects.
+ * Translates legacy `themeId` / `skinId` / `presetId` into canonical v3 themes, strips obsolete
+ * `wallpaperId`, `festiveOverlay`, and `immersion.petEnabled` fields, and preserves dock, widgets,
+ * accessibility, and windowRestore.
  */
 export function migrateLegacyPreferencesInput(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -67,6 +67,12 @@ export function migrateLegacyPreferencesInput(raw: unknown): unknown {
 
   if (rawThemeId !== undefined || rawSkinId !== undefined || rawPresetId !== undefined) {
     next.themeId = themeId;
+  }
+
+  if (next.immersion && typeof next.immersion === 'object' && !Array.isArray(next.immersion)) {
+    const imm = { ...(next.immersion as Record<string, unknown>) };
+    delete imm.petEnabled;
+    next.immersion = imm;
   }
 
   delete next.skinId;

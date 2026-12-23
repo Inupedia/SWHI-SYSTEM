@@ -149,7 +149,11 @@ export const NotificationCenterPanel: React.FC = () => {
           {/* Action Toolbar */}
           <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-2 text-control">
             <span className="inline-flex items-center gap-1.5 font-semibold">
-              <ThemeMenubarEmblemBadge themeId={themeId} enabled={frameMascotEnabled && !highContrast} size={15} />
+              <ThemeMenubarEmblemBadge
+                themeId={themeId}
+                enabled={themeId !== 'default' && frameMascotEnabled && !highContrast}
+                size={15}
+              />
               <span>通知中心 {unreadCount > 0 ? `(${unreadCount})` : ''}</span>
             </span>
             <div className="flex items-center gap-1">

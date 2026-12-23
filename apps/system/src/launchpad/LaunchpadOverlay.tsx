@@ -398,7 +398,7 @@ export const LaunchpadOverlay: React.FC = () => {
               transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
               className="mx-auto flex w-full max-w-sm shrink-0 items-center gap-2"
             >
-              {frameMascotEnabled && !highContrast && (
+              {themeId !== 'default' && frameMascotEnabled && !highContrast && (
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 backdrop-blur-md">
                   <ThemeMenubarEmblemBadge themeId={themeId} enabled size={20} />
                 </span>

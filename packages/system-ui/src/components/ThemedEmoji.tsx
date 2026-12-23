@@ -31,7 +31,8 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
   const isEnabled = enabled ?? domTheme.emojiEnabled;
   const activeThemeId = themeId ?? domTheme.themeId;
 
-  if (!isEnabled || !THEME_CORE_EMOJI_SET.has(emoji)) {
+  const pack = getThemeVisualPack(activeThemeId);
+  if (!isEnabled || pack.isNative || !THEME_CORE_EMOJI_SET.has(emoji)) {
     return (
       <span
         data-slot="themed-emoji-native"
@@ -42,7 +43,6 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
     );
   }
 
-  const pack = getThemeVisualPack(activeThemeId);
   const Glyph = pack.EmojiGlyph;
 
   return (

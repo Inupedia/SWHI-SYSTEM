@@ -611,7 +611,7 @@ describe('@swhi/system-ui widget material tokens', () => {
   });
 
   it('derives wallpaper-adaptive MenuBar ink tones across all 5 dynamic themes and day/night modes', () => {
-    for (const id of ['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const) {
+    for (const id of ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const) {
       expect(getWallpaperTopTone(id, 'light')).toBe('light');
       expect(getWallpaperTopTone(id, 'dark')).toBe('dark');
     }
@@ -640,10 +640,20 @@ describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
 });
 
 describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token sanitization', () => {
-  it('registers all 5 full-dimensional theme packs with interactive scene anchors and 18 bespoke chat emojis each', () => {
-    const ids = ['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const;
+  it('registers native macOS 26 default plus 5 themed packs with 18 bespoke chat emojis each', () => {
+    const ids = ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const;
     expect(Object.keys(THEME_VISUAL_PACKS)).toEqual(ids);
+    expect(THEME_VISUAL_PACKS.default.isNative).toBe(true);
+    expect(THEME_VISUAL_PACKS.default.anchors).toEqual([]);
+
+    const nativeEmojiHtml = renderToStaticMarkup(
+      React.createElement(ThemedEmoji, { emoji: '👍', themeId: 'default', enabled: true, size: 22 })
+    );
+    expect(nativeEmojiHtml).toContain('data-slot="themed-emoji-native"');
+    expect(nativeEmojiHtml).not.toContain('<img');
+
     for (const id of ids) {
+      if (id === 'default') continue;
       const pack = THEME_VISUAL_PACKS[id];
       expect(pack.anchors.length).toBeGreaterThanOrEqual(3);
       for (const emoji of THEME_CORE_EMOJIS) {
@@ -706,18 +716,42 @@ describe('@swhi/system-ui appearance polish regressions', () => {
     expect(sidebarSource).toContain("edgeStyle = 'none'");
   });
 
-  it('renders sculpted shell chrome, Spotlight peek, and Auth peek mascots while respecting highContrast and immersion switches', () => {
+  it('renders ear-free shell chrome, Spotlight peek, and Auth peek only for optional themed skins while keeping default skinless', () => {
+    // Native macOS 26 `default` renders zero themed shell chrome, Spotlight peek, or Auth mascot
+    expect(
+      renderToStaticMarkup(
+        React.createElement(ThemeWindowChrome, { themeId: 'default', focused: true, enabled: true })
+      )
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        React.createElement(ThemeSpotlightChrome, {
+          themeId: 'default',
+          gazeX: 0,
+          gazeY: 0,
+          mood: 'idle',
+          enabled: true,
+        })
+      )
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        React.createElement(ThemeAuthMascot, { themeId: 'default', mode: 'cover', enabled: true })
+      )
+    ).toBe('');
+
     const pandaFrame = renderToStaticMarkup(
       React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: true, enabled: true })
     );
     expect(pandaFrame).toContain('data-theme-skin="panda"');
-    expect(pandaFrame).toContain('data-slot="window-focused-ears"');
-    expect(pandaFrame).toContain('<img');
+    expect(pandaFrame).toContain('swhi-theme-frame-ring');
+    expect(pandaFrame).not.toContain('window-focused-ears');
+    expect(pandaFrame).not.toContain('<img');
 
     const unfocusedFrame = renderToStaticMarkup(
       React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: false, enabled: true })
     );
-    expect(unfocusedFrame).not.toContain('data-slot="window-focused-ears"');
+    expect(unfocusedFrame).toBe('');
 
     const spotlightHtml = renderToStaticMarkup(
       React.createElement(ThemeSpotlightChrome, {

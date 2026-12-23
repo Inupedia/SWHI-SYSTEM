@@ -7,7 +7,6 @@ export interface ActiveThemeDomState {
   emojiEnabled: boolean;
   frameMascotEnabled: boolean;
   cursorEnabled: boolean;
-  petEnabled: boolean;
   highContrast: boolean;
   reduceMotion: boolean;
 }
@@ -17,33 +16,33 @@ const VALID_THEMES = new Set<string>(BUILTIN_THEME_IDS);
 function readDomThemeState(): ActiveThemeDomState {
   if (typeof document === 'undefined') {
     return {
-      themeId: 'panda',
+      themeId: 'default',
       resolvedTheme: 'dark',
-      emojiEnabled: true,
-      frameMascotEnabled: true,
-      cursorEnabled: true,
-      petEnabled: true,
+      emojiEnabled: false,
+      frameMascotEnabled: false,
+      cursorEnabled: false,
       highContrast: false,
       reduceMotion: false,
     };
   }
   const root = document.documentElement;
-  const rawId = root.getAttribute('data-swhi-theme') ?? root.getAttribute('data-theme-id') ?? 'panda';
-  const themeId: BuiltinThemeId = VALID_THEMES.has(rawId) ? (rawId as BuiltinThemeId) : 'panda';
+  const rawId = root.getAttribute('data-swhi-theme') ?? root.getAttribute('data-theme-id') ?? 'default';
+  const themeId: BuiltinThemeId = VALID_THEMES.has(rawId) ? (rawId as BuiltinThemeId) : 'default';
   const resolvedTheme =
     root.getAttribute('data-theme') === 'light' || !root.classList.contains('dark')
       ? 'light'
       : 'dark';
   const highContrast = root.getAttribute('data-high-contrast') === 'true';
   const reduceMotion = root.getAttribute('data-reduce-motion') === 'true';
+  const isNative = themeId === 'default';
 
   return {
     themeId,
     resolvedTheme,
-    emojiEnabled: root.getAttribute('data-swhi-emoji') !== 'off',
-    frameMascotEnabled: !highContrast && root.getAttribute('data-swhi-frame-mascot') !== 'off',
-    cursorEnabled: !highContrast && root.getAttribute('data-swhi-cursor') !== 'off',
-    petEnabled: !highContrast && root.getAttribute('data-swhi-pet') !== 'off',
+    emojiEnabled: !isNative && root.getAttribute('data-swhi-emoji') !== 'off',
+    frameMascotEnabled:
+      !isNative && !highContrast && root.getAttribute('data-swhi-frame-mascot') !== 'off',
+    cursorEnabled: !isNative && !highContrast && root.getAttribute('data-swhi-cursor') !== 'off',
     highContrast,
     reduceMotion,
   };
@@ -51,7 +50,7 @@ function readDomThemeState(): ActiveThemeDomState {
 
 /**
  * Observes `document.documentElement` theme attributes written by `@swhi/system-theme-adapters`.
- * Enables zero-boilerplate reactive skinning (e.g. themed chat emojis, window controls) inside
+ * Enables zero-boilerplate reactive skinning (e.g. themed chat emojis) inside
  * both the host shell and cross-origin embedded app iframes.
  */
 export function useActiveThemeMeta(): ActiveThemeDomState {
@@ -67,7 +66,6 @@ export function useActiveThemeMeta(): ActiveThemeDomState {
         prev.emojiEnabled === next.emojiEnabled &&
         prev.frameMascotEnabled === next.frameMascotEnabled &&
         prev.cursorEnabled === next.cursorEnabled &&
-        prev.petEnabled === next.petEnabled &&
         prev.highContrast === next.highContrast &&
         prev.reduceMotion === next.reduceMotion
           ? prev
@@ -87,7 +85,6 @@ export function useActiveThemeMeta(): ActiveThemeDomState {
         'data-swhi-emoji',
         'data-swhi-frame-mascot',
         'data-swhi-cursor',
-        'data-swhi-pet',
         'data-high-contrast',
         'data-reduce-motion',
       ],

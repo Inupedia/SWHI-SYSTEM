@@ -29,7 +29,6 @@ export function normalizeSdkThemeToSnapshot(
   const migrated = migrateLegacyThemeIdentity({ themeId: raw.themeId });
   const effectiveThemeId = migrated.themeId;
   const immersion = {
-    petEnabled: raw.immersion?.petEnabled ?? DEFAULT_THEME_IMMERSION.petEnabled,
     frameMascotEnabled:
       raw.immersion?.frameMascotEnabled ?? DEFAULT_THEME_IMMERSION.frameMascotEnabled,
     cursorEnabled: raw.immersion?.cursorEnabled ?? DEFAULT_THEME_IMMERSION.cursorEnabled,
@@ -95,7 +94,6 @@ function buildDedupFingerprint(snapshot: ResolvedThemeSnapshot): string {
     snapshot.material,
     snapshot.density,
     snapshot.fontScale,
-    snapshot.immersion.petEnabled ? '1' : '0',
     snapshot.immersion.frameMascotEnabled ? '1' : '0',
     snapshot.immersion.cursorEnabled ? '1' : '0',
     snapshot.immersion.themedEmojiEnabled ? '1' : '0',

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 
-it.each(['panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
+it.each(['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const)(
   'renders interactive day/night pure-image scene wallpapers cleanly for %s',
   (themeId) => {
     for (const mode of ['light', 'dark'] as const) {

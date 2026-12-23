@@ -188,7 +188,7 @@ export const KOI_THEME: ThemePackage = {
     name: '国风锦鲤',
     badge: '国潮',
     tagline: '云锦丹砂与青绿荷塘 · 鎏金瑞鲤',
-    description: '东方国潮雅韵与思源宋体标题，配备鎏金瑞鲤桌宠、祥云玉佩窗框、金锋光标与瑞兽表情',
+    description: '东方国潮雅韵与思源宋体标题，配备青绿荷塘互动场景、锦鲤探头、金锋光标与国风表情',
     world: {
       mascotName: '鎏金瑞鲤',
       sceneName: '青绿荷塘 / 琉璃金池',

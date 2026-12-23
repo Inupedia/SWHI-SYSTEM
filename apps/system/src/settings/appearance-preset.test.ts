@@ -11,12 +11,29 @@ import {
   toggleReduceTransparencyPreferences,
 } from './appearance-preset';
 
+const nativeDefault = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'default')!;
 const panda = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'panda')!;
 const shiba = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'shiba')!;
 const cyberCat = BUILTIN_THEME_PACKAGES.find((pkg) => pkg.manifest.id === 'cyber-cat')!;
 
-describe('Theme System v3 dynamic appearance bundles', () => {
-  it('applies a dynamic theme bundle defaults and detects user overrides as customized', () => {
+describe('Theme System v3 appearance bundles', () => {
+  it('defaults to skinless macOS 26 default theme and disables immersion decorations when applied', () => {
+    const base = UserPreferencesSchema.parse({});
+    expect(base.themeId).toBe('default');
+
+    const appliedDefault = applyThemeBundle(base, nativeDefault);
+    expect(appliedDefault.themeId).toBe('default');
+    expect(appliedDefault.material).toBe('liquid-glass');
+    expect(appliedDefault.density).toBe('regular');
+    expect(appliedDefault.immersion).toEqual({
+      frameMascotEnabled: false,
+      cursorEnabled: false,
+      themedEmojiEnabled: false,
+    });
+    expect(isThemeCustomized(appliedDefault, nativeDefault)).toBe(false);
+  });
+
+  it('applies an optional themed bundle defaults and detects user overrides as customized', () => {
     const base = UserPreferencesSchema.parse({});
     const applied = applyThemeBundle(base, shiba);
 
@@ -25,7 +42,6 @@ describe('Theme System v3 dynamic appearance bundles', () => {
     expect(applied.density).toBe('comfortable');
     expect(applied.accentColor).toBe('theme');
     expect(applied.immersion).toEqual({
-      petEnabled: true,
       frameMascotEnabled: true,
       cursorEnabled: true,
       themedEmojiEnabled: true,
@@ -35,11 +51,11 @@ describe('Theme System v3 dynamic appearance bundles', () => {
     const customDensity = { ...applied, density: 'compact' as const };
     expect(isThemeCustomized(customDensity, shiba)).toBe(true);
 
-    const petPaused = {
+    const cursorPaused = {
       ...applied,
-      immersion: { ...applied.immersion, petEnabled: false },
+      immersion: { ...applied.immersion, cursorEnabled: false },
     };
-    expect(isThemeCustomized(petPaused, shiba)).toBe(true);
+    expect(isThemeCustomized(cursorPaused, shiba)).toBe(true);
   });
 
   it('defaults Cyber-Cat to dark mode and frosted/compact while preserving accessibility', () => {
@@ -64,19 +80,19 @@ describe('Theme System v3 dynamic appearance bundles', () => {
   });
 
   it('toggles one-click Focus Mode cleanly while preserving themed emoji preference', () => {
-    const base = UserPreferencesSchema.parse({});
+    const base = applyThemeBundle(UserPreferencesSchema.parse({}), panda);
     expect(isFocusModeActive(base)).toBe(false);
 
     const focused = toggleFocusModePreferences(base, true);
     expect(isFocusModeActive(focused)).toBe(true);
-    expect(focused.immersion.petEnabled).toBe(false);
     expect(focused.immersion.frameMascotEnabled).toBe(false);
     expect(focused.immersion.cursorEnabled).toBe(false);
     expect(focused.immersion.themedEmojiEnabled).toBe(true);
 
     const restored = toggleFocusModePreferences(focused, false);
     expect(isFocusModeActive(restored)).toBe(false);
-    expect(restored.immersion.petEnabled).toBe(true);
+    expect(restored.immersion.frameMascotEnabled).toBe(true);
+    expect(restored.immersion.cursorEnabled).toBe(true);
   });
 
   it('toggles reduceTransparency non-destructively without overwriting frosted material', () => {

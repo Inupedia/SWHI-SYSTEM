@@ -142,12 +142,13 @@ export const ControlCenterPanel: React.FC = () => {
 
           <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
-          {/* Quick 5-Theme Dynamic World Switcher */}
+          {/* Quick 6-Theme Switcher: native macOS 26 default + 5 themed skins */}
           <div>
-            <div className="mb-2 text-supporting font-semibold text-foreground/80">全维动态主题</div>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="mb-2 text-supporting font-semibold text-foreground/80">系统主题</div>
+            <div className="grid grid-cols-6 gap-1.5">
               {BUILTIN_THEME_PACKAGES.map((pkg) => {
                 const active = prefs.themeId === pkg.manifest.id;
+                const isNative = Boolean(pkg.manifest.world.isNative || pkg.manifest.id === 'default');
                 return (
                   <Tooltip key={pkg.manifest.id}>
                     <TooltipTrigger asChild>
@@ -169,7 +170,11 @@ export const ControlCenterPanel: React.FC = () => {
                           background: `linear-gradient(135deg, ${pkg.manifest.swatches.primary}, ${pkg.manifest.swatches.secondary})`,
                         }}
                       >
-                        <ThemeMenubarEmblemBadge themeId={pkg.manifest.id} enabled size={22} />
+                        {isNative ? (
+                          <Monitor size={18} className="text-white" aria-hidden="true" />
+                        ) : (
+                          <ThemeMenubarEmblemBadge themeId={pkg.manifest.id} enabled size={22} />
+                        )}
                       </motion.button>
                     </TooltipTrigger>
                     <TooltipContent>{pkg.manifest.name}</TooltipContent>
@@ -183,21 +188,23 @@ export const ControlCenterPanel: React.FC = () => {
 
           {/* Focus Mode, Accessibility & Dock Switches */}
           <div className="space-y-2.5 text-control">
-            <div className="flex items-center justify-between">
-              <label htmlFor="cc-focus-mode" className="flex cursor-pointer items-center gap-2 font-medium select-none">
-                <ShieldCheck className="size-4 text-foreground/65" />
-                专注静默模式
-              </label>
-              <Switch
-                id="cc-focus-mode"
-                aria-label="专注静默模式"
-                data-testid="cc-focus-mode-toggle"
-                checked={isFocusModeActive(prefs)}
-                onCheckedChange={(checked) =>
-                  workspace.updatePreferences((p) => toggleFocusModePreferences(p, checked))
-                }
-              />
-            </div>
+            {prefs.themeId !== 'default' && (
+              <div className="flex items-center justify-between">
+                <label htmlFor="cc-focus-mode" className="flex cursor-pointer items-center gap-2 font-medium select-none">
+                  <ShieldCheck className="size-4 text-foreground/65" />
+                  专注静默模式
+                </label>
+                <Switch
+                  id="cc-focus-mode"
+                  aria-label="专注静默模式"
+                  data-testid="cc-focus-mode-toggle"
+                  checked={isFocusModeActive(prefs)}
+                  onCheckedChange={(checked) =>
+                    workspace.updatePreferences((p) => toggleFocusModePreferences(p, checked))
+                  }
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between">
               <label htmlFor="cc-reduce-motion" className="flex cursor-pointer items-center gap-2 font-medium select-none">

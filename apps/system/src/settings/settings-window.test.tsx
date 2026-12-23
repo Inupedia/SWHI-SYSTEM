@@ -136,15 +136,30 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(appearanceHtml).not.toContain('data-testid="settings-reduce-transparency"');
     expect(appearanceHtml).not.toContain('辅助功能');
 
-    // Every v3 dynamic theme appears once in the unified gallery + density & immersion controls exist
+    // Default native macOS 26 theme + 5 optional skins appear once; native default hides skin toggles
+    expect(appearanceHtml.match(/data-testid="settings-skin-default"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-panda"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-shiba"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-jiangtun"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-cyber-cat"/g)?.length).toBe(1);
     expect(appearanceHtml.match(/data-testid="settings-skin-koi"/g)?.length).toBe(1);
     expect(appearanceHtml).toContain('data-testid="settings-density-compact"');
-    expect(appearanceHtml).toContain('data-testid="settings-immersion-pet"');
+    expect(appearanceHtml).not.toContain('data-testid="settings-immersion-pet"');
+    expect(appearanceHtml).not.toContain('data-testid="settings-immersion-frame"');
     expect(appearanceHtml).not.toContain('data-testid="settings-preset-');
+
+    // Optional themed skin exposes the 3 granular immersion switches (and zero desktop pet toggle)
+    const pandaAppearanceHtml = renderToStaticMarkup(
+      <AppearanceSettingsTab
+        prefs={UserPreferencesSchema.parse({ themeId: 'panda' })}
+        resolvedTheme="light"
+        onUpdatePreferences={() => {}}
+      />
+    );
+    expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-frame"');
+    expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-cursor"');
+    expect(pandaAppearanceHtml).toContain('data-testid="settings-immersion-emoji"');
+    expect(pandaAppearanceHtml).not.toContain('data-testid="settings-immersion-pet"');
 
     const a11yHtml = renderToStaticMarkup(
       <AccessibilitySettingsTab

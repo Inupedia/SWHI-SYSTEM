@@ -14,8 +14,9 @@ import {
 } from './index.js';
 
 describe('@swhi/system-theme v3 engine', () => {
-  it('validates all 5 built-in dynamic world DTCG theme packages cleanly', () => {
+  it('validates native macOS 26 default and all 5 optional themed DTCG packages cleanly', () => {
     expect(BUILTIN_THEME_PACKAGES.map((p) => p.manifest.id)).toEqual([
+      'default',
       'panda',
       'shiba',
       'jiangtun',
@@ -28,14 +29,21 @@ describe('@swhi/system-theme v3 engine', () => {
     }
   });
 
-  it('differentiates shape, typography, density, motion, and hardware cursors across all 5 themes', () => {
+  it('differentiates shape, typography, density, motion, and hardware cursors across themes', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
+    const nativeDefault = engine.resolve({ resolvedTheme: 'light', themeId: 'default', density: 'regular' });
     const panda = engine.resolve({ resolvedTheme: 'light', themeId: 'panda', density: 'regular' });
     const shiba = engine.resolve({ resolvedTheme: 'light', themeId: 'shiba', density: 'comfortable' });
     const jiangtun = engine.resolve({ resolvedTheme: 'light', themeId: 'jiangtun', density: 'regular' });
     const cyberCat = engine.resolve({ resolvedTheme: 'dark', themeId: 'cyber-cat', density: 'compact' });
     const koi = engine.resolve({ resolvedTheme: 'light', themeId: 'koi', density: 'regular' });
 
+    expect(nativeDefault.tokens['--swhi-radius-md']).toBe('10px');
+    expect(nativeDefault.immersion).toEqual({
+      frameMascotEnabled: false,
+      cursorEnabled: false,
+      themedEmojiEnabled: false,
+    });
     expect(panda.tokens['--swhi-radius-md']).toBe('12px');
     expect(shiba.tokens['--swhi-radius-md']).toBe('14px');
     expect(jiangtun.tokens['--swhi-radius-md']).toBe('14px');
@@ -52,11 +60,19 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(cyberCat.tokens['--swhi-motion-press']).toBe('65ms');
     expect(koi.tokens['--swhi-motion-press']).toBe('130ms');
 
-    // All 5 themes support both light and dark modes (including Cyber-Cat light holo mode)
+    // All themes support both light and dark modes (including Cyber-Cat light holo mode)
     const cyberLight = engine.resolve({ resolvedTheme: 'light', themeId: 'cyber-cat' });
     expect(cyberLight.resolvedTheme).toBe('light');
 
+    expect(getBuiltinThemeCursors('default')).toEqual({
+      default: 'auto',
+      pointer: 'pointer',
+      grab: 'grab',
+      grabbing: 'grabbing',
+    });
+
     for (const pkg of BUILTIN_THEME_PACKAGES) {
+      if (pkg.manifest.id === 'default') continue;
       const cursors = getBuiltinThemeCursors(pkg.manifest.id);
       expect(cursors.default).toContain('data:image/png;base64,');
       expect(cursors.pointer).toContain('data:image/png;base64,');
@@ -114,7 +130,6 @@ describe('@swhi/system-theme v3 engine', () => {
       highContrast: true,
     });
 
-    expect(snap.immersion.petEnabled).toBe(false);
     expect(snap.immersion.frameMascotEnabled).toBe(false);
     expect(snap.immersion.cursorEnabled).toBe(false);
     expect(snap.tokens['--swhi-color-status-danger']).toBe(
@@ -125,17 +140,19 @@ describe('@swhi/system-theme v3 engine', () => {
     );
   });
 
-  it('migrates legacy v1 and v2 theme IDs cleanly and strips obsolete wallpaper/festive fields', () => {
+  it('migrates legacy v1 and v2 theme IDs cleanly and strips obsolete wallpaper/festive/pet fields', () => {
     const migratedV2 = migrateLegacyPreferencesInput({
       themeId: 'command',
       wallpaperId: 'wp-command',
       festiveOverlay: { mode: 'auto', festivalId: null },
+      immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
       fontScale: 'large',
     }) as Record<string, unknown>;
     expect(migratedV2.themeId).toBe('cyber-cat');
     expect(migratedV2.fontScale).toBe('large');
     expect('wallpaperId' in migratedV2).toBe(false);
     expect('festiveOverlay' in migratedV2).toBe(false);
+    expect('petEnabled' in (migratedV2.immersion as Record<string, unknown>)).toBe(false);
 
     const migratedV1 = migrateLegacyPreferencesInput({
       themeId: 'warm',
@@ -147,7 +164,8 @@ describe('@swhi/system-theme v3 engine', () => {
     expect('presetId' in migratedV1).toBe(false);
 
     const engine = new ThemeEngine(new ThemeRegistry());
-    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'jingwei' }).themeId).toBe('panda');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'default' }).themeId).toBe('default');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'jingwei' }).themeId).toBe('default');
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'qingshan' }).themeId).toBe('jiangtun');
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'xuanzhi' }).themeId).toBe('koi');
   });
@@ -178,7 +196,7 @@ describe('@swhi/system-theme v3 engine', () => {
       themeId: 'shiba',
       density: 'comfortable',
       fontScale: 'large',
-      immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: false },
+      immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: false },
     });
 
     const fullPayload = engine.toSdkPayload(snap, { support: 'full' });

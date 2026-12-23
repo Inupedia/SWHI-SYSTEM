@@ -16,7 +16,6 @@ import {
   TableHeader,
   TableRow,
   ThemeDockChrome,
-  ThemeMascotActor,
   ThemeMenubarEmblemBadge,
   ThemeWindowChrome,
   ThemedEmoji,
@@ -152,17 +151,6 @@ function DesktopScene({
                   ))}
                 </div>
               </div>
-              {prefs.immersion.petEnabled && !highContrast && (
-                <div className="shrink-0">
-                  <ThemeMascotActor
-                    themeId={prefs.themeId}
-                    state="perch"
-                    facing="left"
-                    size={52}
-                    reduceMotion={reduceMotion}
-                  />
-                </div>
-              )}
             </div>
           </div>
           <ThemeWindowChrome

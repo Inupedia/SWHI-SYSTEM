@@ -2,22 +2,12 @@ import wallpaperDay from '../../assets/themes/koi/wallpapers/day.webp';
 import wallpaperNight from '../../assets/themes/koi/wallpapers/night.webp';
 import wallpaperDayPreview from '../../assets/themes/koi/wallpapers/day-preview.webp';
 import wallpaperNightPreview from '../../assets/themes/koi/wallpapers/night-preview.webp';
-import petIdle from '../../assets/themes/koi/pet/pet-idle.webp';
-import petWalk1 from '../../assets/themes/koi/pet/pet-walk-1.webp';
-import petWalk2 from '../../assets/themes/koi/pet/pet-walk-2.webp';
-import petSit from '../../assets/themes/koi/pet/pet-sit.webp';
-import petHappy from '../../assets/themes/koi/pet/pet-happy.webp';
-import petSleep from '../../assets/themes/koi/pet/pet-sleep.webp';
-import petDragged from '../../assets/themes/koi/pet/pet-dragged.webp';
-import petInteract from '../../assets/themes/koi/pet/pet-interact.webp';
 import spotlightPeek from '../../assets/themes/koi/shell/spotlight-peek.webp';
 import authIdle from '../../assets/themes/koi/shell/auth-idle.webp';
 import authCover from '../../assets/themes/koi/shell/auth-cover.webp';
 import authPeek from '../../assets/themes/koi/shell/auth-peek.webp';
 import authHappy from '../../assets/themes/koi/shell/auth-happy.webp';
 import authConfused from '../../assets/themes/koi/shell/auth-confused.webp';
-import windowEarLeft from '../../assets/themes/koi/shell/window-ear-left.webp';
-import windowEarRight from '../../assets/themes/koi/shell/window-ear-right.webp';
 import menubarEmblem from '../../assets/themes/koi/shell/menubar-emblem.webp';
 import clickParticle from '../../assets/themes/koi/shell/click-particle.webp';
 import emojiThumbsUp from '../../assets/themes/koi/emojis/thumbs-up.webp';
@@ -44,7 +34,7 @@ import type { SceneAnchorDefinition, ThemeVisualPack } from '../types';
 export const KOI_SCENE_ANCHORS = [
   { id: 'lotus-pond', label: '翠荷莲池', xPct: 0.18, yPct: 0.66, actionLabel: '戏荷荡漪' },
   { id: 'river-lantern', label: '朱砂荷灯', xPct: 0.53, yPct: 0.70, actionLabel: '点亮河灯' },
-  { id: 'jade-bridge', label: '白玉拱桥', xPct: 0.82, yPct: 0.64, actionLabel: '鱼跃龙门' },
+  { id: 'jade-bridge', label: '白玉拱桥', xPct: 0.82, yPct: 0.64, actionLabel: '映月拱桥' },
 ] as const satisfies readonly SceneAnchorDefinition[];
 
 export const KOI_THEME_PACK: ThemeVisualPack = createRasterThemePack({
@@ -57,16 +47,6 @@ export const KOI_THEME_PACK: ThemeVisualPack = createRasterThemePack({
     dayPreview: wallpaperDayPreview,
     nightPreview: wallpaperNightPreview,
   },
-  pet: {
-    idle: petIdle,
-    walk1: petWalk1,
-    walk2: petWalk2,
-    sit: petSit,
-    happy: petHappy,
-    sleep: petSleep,
-    dragged: petDragged,
-    interact: petInteract,
-  },
   shell: {
     spotlightPeek,
     authIdle,
@@ -74,8 +54,6 @@ export const KOI_THEME_PACK: ThemeVisualPack = createRasterThemePack({
     authPeek,
     authHappy,
     authConfused,
-    windowEarLeft,
-    windowEarRight,
     menubarEmblem,
     clickParticle,
   },

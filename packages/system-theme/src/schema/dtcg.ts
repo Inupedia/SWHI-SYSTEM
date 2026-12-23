@@ -53,6 +53,8 @@ export interface DtcgTokenGroup {
 }
 
 export const ThemeWorldMetaSchema = z.object({
+  /** True for the skinless native macOS 26 `default` theme (no mascots, custom cursors, or themed emojis). */
+  isNative: z.boolean().optional(),
   mascotName: z.string().min(1).max(24),
   sceneName: z.string().min(1).max(40),
   defaultMode: z.enum(['light', 'dark']).optional(),
@@ -115,7 +117,7 @@ export interface ThemePackage {
 
 export const ThemeResolutionInputSchema = z.object({
   resolvedTheme: z.enum(['light', 'dark']),
-  themeId: ThemeIdSchema.default('panda'),
+  themeId: ThemeIdSchema.default('default'),
   accentColor: AccentColorIdSchema.default('theme'),
   customAccentHex: CustomAccentHexSchema.nullable().optional(),
   material: SurfaceMaterialSchema.default('liquid-glass'),

@@ -43,8 +43,8 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
-  /** Theme System v3 full-dimensional dynamic theme ID (`panda`, `shiba`, `jiangtun`, `cyber-cat`, `koi`). */
-  themeId: ThemeIdSchema.default('panda'),
+  /** Theme System v3 theme ID (`default` native macOS 26, plus optional themed skins `panda`, `shiba`, `jiangtun`, `cyber-cat`, `koi`). */
+  themeId: ThemeIdSchema.default('default'),
   /** Independent accent color override ('theme' follows the active theme package). */
   accentColor: AccentColorIdSchema.default('theme'),
   /** Custom 6-digit hex accent used when accentColor === 'custom'. */
@@ -54,7 +54,7 @@ export const UserPreferencesSchema = z.object({
   /** Control & surface density tier (defaults to theme personality, user-overridable). */
   density: ControlDensitySchema.default('regular'),
   fontScale: FontScaleSchema.default('default'),
-  /** Granular dynamic immersion toggles (desktop pet, window frame mascots, hardware cursor, chat emojis). */
+  /** Granular themed-skin toggles (shell interaction accents, hardware cursor, chat emojis). */
   immersion: ThemeImmersionPreferencesSchema.prefault({}),
   dock: z
     .object({

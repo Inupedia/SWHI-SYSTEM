@@ -187,7 +187,7 @@ export const SHIBA_THEME: ThemePackage = {
     name: '暖阳柴犬',
     badge: 'Inupedia',
     tagline: '奶油暖橘与草坪晴空 · 元气豆柴',
-    description: '呼应 Inupedia 品牌的治愈暖橘手账风，配备元气豆柴桌宠、尖耳肉垫窗框与柴犬表情',
+    description: '呼应 Inupedia 品牌的治愈暖橘手账风，配备草坪晴空场景、Spotlight 探头、柴犬光标与表情',
     world: {
       mascotName: '元气豆柴',
       sceneName: '晴空草坪 / 星空篝火',

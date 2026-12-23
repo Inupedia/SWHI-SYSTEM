@@ -63,12 +63,18 @@ export class ThemeEngine {
       ? parsed.resolvedTheme
       : (supportedModes[0] ?? 'dark');
 
-    const immersion = {
-      petEnabled: parsed.immersion.petEnabled && !parsed.highContrast,
-      frameMascotEnabled: parsed.immersion.frameMascotEnabled && !parsed.highContrast,
-      cursorEnabled: parsed.immersion.cursorEnabled && !parsed.highContrast,
-      themedEmojiEnabled: parsed.immersion.themedEmojiEnabled,
-    };
+    const isNativeTheme = Boolean(pkg.manifest.world.isNative || pkg.manifest.id === 'default');
+    const immersion = isNativeTheme
+      ? {
+          frameMascotEnabled: false,
+          cursorEnabled: false,
+          themedEmojiEnabled: false,
+        }
+      : {
+          frameMascotEnabled: parsed.immersion.frameMascotEnabled && !parsed.highContrast,
+          cursorEnabled: parsed.immersion.cursorEnabled && !parsed.highContrast,
+          themedEmojiEnabled: parsed.immersion.themedEmojiEnabled,
+        };
 
     const cacheKey = JSON.stringify({
       resolvedTheme: effectiveMode,
@@ -204,7 +210,6 @@ export class ThemeEngine {
         density: 'regular',
         immersion: {
           ...DEFAULT_THEME_IMMERSION,
-          petEnabled: false,
           frameMascotEnabled: false,
           cursorEnabled: false,
           themedEmojiEnabled: false,
@@ -230,7 +235,6 @@ export class ThemeEngine {
         density: 'regular',
         immersion: {
           ...DEFAULT_THEME_IMMERSION,
-          petEnabled: false,
           frameMascotEnabled: false,
           cursorEnabled: false,
           themedEmojiEnabled: false,

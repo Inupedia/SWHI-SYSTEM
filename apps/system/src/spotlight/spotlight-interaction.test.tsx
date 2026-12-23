@@ -100,7 +100,7 @@ function createReactiveMockWorkspace(
       accentColor: 'theme' as const,
       material: 'liquid-glass' as const,
       density: 'regular' as const,
-      immersion: { petEnabled: true, frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
+      immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
       reducedMotion: false,
       reducedTransparency: false,
       highContrast: false,

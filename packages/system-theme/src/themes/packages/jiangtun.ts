@@ -187,7 +187,7 @@ export const JIANGTUN_THEME: ThemePackage = {
     name: '沧澜江豚',
     badge: '灵水',
     tagline: '清透碧浪与微笑水灵 · 致敬水利',
-    description: '清润碧海青蓝玻璃质感，配备微笑江豚桌宠、浪花背鳍窗框、水滴波纹光标与水灵表情',
+    description: '清润碧海青蓝玻璃质感，配备江澜互动场景、Spotlight 探头、水滴波纹光标与江豚表情',
     world: {
       mascotName: '微笑江豚',
       sceneName: '晴江碧浪 / 星渊荧光海',

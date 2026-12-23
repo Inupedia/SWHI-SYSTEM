@@ -127,7 +127,7 @@ export const MenuBar: React.FC = () => {
                 menubarPointerOpenRef.current = false;
               }}
             >
-              {frameMascotEnabled && !highContrast ? (
+              {themeId !== 'default' && frameMascotEnabled && !highContrast ? (
                 <ThemeMenubarEmblemBadge themeId={themeId} enabled size={15} />
               ) : (
                 <BrandLogo className="size-3.5 shrink-0" />

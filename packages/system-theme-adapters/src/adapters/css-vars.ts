@@ -104,12 +104,13 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
         root.setAttribute('data-swhi-cursor', 'off');
         root.setAttribute('data-swhi-emoji', 'off');
         root.setAttribute('data-swhi-frame-mascot', 'off');
-        root.setAttribute('data-swhi-pet', 'off');
         return;
       }
 
       const isHosted = detectHosted(context);
+      const isNativeTheme = snapshot.themeId === 'default';
       const cursorActive =
+        !isNativeTheme &&
         snapshot.immersion.cursorEnabled &&
         !snapshot.highContrast &&
         snapshot.supportLevel !== 'mode';
@@ -124,14 +125,15 @@ export function cssVarsAdapter(options: CssVarsAdapterOptions = {}): ThemeAdapte
       root.setAttribute('data-density', snapshot.density);
       root.setAttribute('data-font-scale', snapshot.fontScale);
       root.setAttribute('data-swhi-cursor', cursorActive ? 'on' : 'off');
-      root.setAttribute('data-swhi-emoji', snapshot.immersion.themedEmojiEnabled ? 'on' : 'off');
       root.setAttribute(
-        'data-swhi-frame-mascot',
-        snapshot.immersion.frameMascotEnabled && !snapshot.highContrast ? 'on' : 'off'
+        'data-swhi-emoji',
+        !isNativeTheme && snapshot.immersion.themedEmojiEnabled ? 'on' : 'off'
       );
       root.setAttribute(
-        'data-swhi-pet',
-        snapshot.immersion.petEnabled && !snapshot.highContrast ? 'on' : 'off'
+        'data-swhi-frame-mascot',
+        !isNativeTheme && snapshot.immersion.frameMascotEnabled && !snapshot.highContrast
+          ? 'on'
+          : 'off'
       );
       root.setAttribute('data-reduce-motion', String(snapshot.reducedMotion));
       root.setAttribute('data-reduce-transparency', String(snapshot.reducedTransparency));
