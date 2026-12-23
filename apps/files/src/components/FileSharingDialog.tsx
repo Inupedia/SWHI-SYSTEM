@@ -17,7 +17,13 @@ import {
   Switch,
   ToneBadge,
 } from '@swhi/system-ui';
-import { fetchFileSharing, revokeNodeShare, shareNode, type FileSharing } from '../api';
+import {
+  fetchFileSharing,
+  revokeNodeShare,
+  shareNode,
+  updateNodeShare,
+  type FileSharing,
+} from '../api';
 import {
   formatAccessTierLabel,
   formatGrantSourceLabel,
@@ -38,6 +44,13 @@ const ACCESS_TIER_OPTIONS: Array<{ value: FileAccessTier; label: string }> = [
   { value: 'download_watermarked', label: '下载留痕（预览与下载均带水印）' },
   { value: 'preview_only', label: '仅在线预览（禁止下载·带水印）' },
   { value: 'preview_only_timed', label: '限时仅预览（到期自动失效·带水印）' },
+];
+
+const INLINE_GRANT_TIER_OPTIONS: Array<{ value: FileAccessTier; label: string }> = [
+  { value: 'full', label: '完全访问' },
+  { value: 'download_watermarked', label: '下载带水印' },
+  { value: 'preview_only', label: '仅预览·带水印' },
+  { value: 'preview_only_timed', label: '限时仅预览（7天）' },
 ];
 
 const EXPIRY_PRESET_OPTIONS = [
@@ -150,6 +163,23 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
         revokedAt: null,
         active: g.active,
       }));
+  const canEditByGrantId = new Map(
+    (sharing?.grants ?? []).map((g) => [g.id, g.canRevoke ?? true])
+  );
+
+  const changeGrantTier = (grantId: string, nextTier: FileAccessTier) => {
+    const expiresAt =
+      nextTier === 'preview_only_timed'
+        ? new Date(Date.now() + 7 * 24 * 3_600_000).toISOString()
+        : null;
+    void save(() =>
+      updateNodeShare(node.id, grantId, {
+        accessTier: nextTier,
+        ...(nextTier === 'full' ? { allowReshare: true } : { allowReshare: false }),
+        expiresAt,
+      })
+    );
+  };
 
   return (
     <Dialog
@@ -160,10 +190,8 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>共享与授权「{node.name}」</DialogTitle>
-          <DialogDescription>
-            支持向同事、部门、项目专业角色授予不同访问档位；物理存储零拷贝，权限统一汇入授权中心。
-          </DialogDescription>
+          <DialogTitle>共享与授权</DialogTitle>
+          <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
         {error && (
           <p role="alert" className="text-control text-danger">
@@ -332,47 +360,67 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                 </div>
                 <ScrollArea className="max-h-56">
                   <ul aria-label="共享授权" className="divide-y">
-                    {allGrants.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 py-2 text-control"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate font-medium">
-                              {formatUserDisplayName(item.subjectLabel, item.subjectId, item.subjectLabel || item.subjectId)}
-                            </span>
-                            <ToneBadge tone="neutral">
-                              {formatGrantSourceLabel(item.sourceType) ?? '共享'}
-                            </ToneBadge>
-                            {item.accessTier !== 'full' && (
-                              <ToneBadge tone="warning">
-                                {formatAccessTierLabel(item.accessTier)}
-                              </ToneBadge>
-                            )}
-                            {item.versionNumber && (
-                              <ToneBadge tone="brand">固定 V{item.versionNumber}</ToneBadge>
-                            )}
-                          </div>
-                          <div className="truncate text-caption text-muted-foreground">
-                            {formatUserDisplayName(item.grantedByDisplayName, item.grantedByLogin)} 授予
-                            {item.expiresAt
-                              ? ` · 到期 ${new Date(item.expiresAt).toLocaleDateString('zh-CN')}`
-                              : ''}
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={loading || saving}
-                          aria-label={`撤销 ${item.subjectLabel || item.subjectId} 的共享`}
-                          onClick={() => void save(() => revokeNodeShare(node.id, item.id))}
+                    {allGrants.map((item) => {
+                      const canManageItem =
+                        Boolean(sharing.canManageAllGrants) ||
+                        (canEditByGrantId.get(item.id) ?? true);
+                      return (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2 text-control"
                         >
-                          撤销
-                        </Button>
-                      </li>
-                    ))}
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate font-medium">
+                                {formatUserDisplayName(item.subjectLabel, item.subjectId, item.subjectLabel || item.subjectId)}
+                              </span>
+                              <ToneBadge tone="neutral">
+                                {formatGrantSourceLabel(item.sourceType) ?? '共享'}
+                              </ToneBadge>
+                              {!canManageItem && item.accessTier !== 'full' && (
+                                <ToneBadge tone="warning">
+                                  {formatAccessTierLabel(item.accessTier)}
+                                </ToneBadge>
+                              )}
+                              {item.versionNumber && (
+                                <ToneBadge tone="brand">固定 V{item.versionNumber}</ToneBadge>
+                              )}
+                            </div>
+                            <div className="truncate text-caption text-muted-foreground">
+                              {formatUserDisplayName(item.grantedByDisplayName, item.grantedByLogin)} 授予
+                              {item.expiresAt
+                                ? ` · 到期 ${new Date(item.expiresAt).toLocaleDateString('zh-CN')}`
+                                : ''}
+                            </div>
+                          </div>
+                          {canManageItem && (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <SelectControl
+                                label={`变更 ${item.subjectLabel || item.subjectId} 的访问权限`}
+                                width="compact"
+                                controlSize="xs"
+                                value={item.accessTier}
+                                disabled={loading || saving}
+                                onChange={(val) =>
+                                  changeGrantTier(item.id, val as FileAccessTier)
+                                }
+                                options={INLINE_GRANT_TIER_OPTIONS}
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={loading || saving}
+                                aria-label={`撤销 ${item.subjectLabel || item.subjectId} 的共享`}
+                                onClick={() => void save(() => revokeNodeShare(node.id, item.id))}
+                              >
+                                撤销
+                              </Button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </ScrollArea>
               </div>

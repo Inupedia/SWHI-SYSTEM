@@ -2,11 +2,43 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-contracts';
 import { Button, cn, ScrollArea, ToneBadge, UserAvatar } from '@swhi/system-ui';
-import { Bot, Building2, CheckSquare, CornerDownLeft, PanelRight, Users, X } from '@swhi/system-ui/icons';
+import {
+  AppWindow,
+  Bot,
+  Briefcase,
+  Building2,
+  CheckSquare,
+  Code2,
+  CornerDownLeft,
+  ListTodo,
+  PanelRight,
+  Paperclip,
+  Users,
+  X,
+} from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
-import type { SlashCommandDefinition } from './slash-commands';
+import type { SlashCommandDefinition, SlashCommandId } from './slash-commands';
+
+function renderSlashCommandIcon(id: SlashCommandId) {
+  switch (id) {
+    case 'code':
+      return <Code2 className="size-3.5" />;
+    case 'file':
+      return <Paperclip className="size-3.5" />;
+    case 'task':
+      return <ListTodo className="size-3.5" />;
+    case 'app':
+      return <AppWindow className="size-3.5" />;
+    case 'project':
+      return <Briefcase className="size-3.5" />;
+    case 'todo':
+    case 'todo-dialog':
+    default:
+      return <CheckSquare className="size-3.5" />;
+  }
+}
 import { UserProfileHoverCard } from './UserProfileHoverCard';
 import { parseMemberProfileMeta } from './user-profile-meta';
 
@@ -59,7 +91,7 @@ export function EditorPopovers({
     : null;
 
   const slashPos = slashOpen
-    ? computeFloatingCoords(activePopover.anchor, 340, height || 180, { preferAbove: true })
+    ? computeFloatingCoords(activePopover.anchor, 340, height || 280, { preferAbove: true })
     : null;
 
   const tokenMenuPos = editingToken
@@ -215,44 +247,46 @@ export function EditorPopovers({
               没有匹配的快捷指令
             </div>
           ) : (
-            <div className="space-y-0.5">
-              {slashCommands.map((cmd, i) => {
-                const active = i === pickIndex;
-                return (
-                  <button
-                    key={cmd.id}
-                    type="button"
-                    data-ui-surface="custom-trigger"
-                    data-testid={`slash-command-${cmd.id}`}
-                    role="option"
-                    aria-selected={active}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => onHoverIndex(i)}
-                    onClick={() => onChooseSlashCommand?.(cmd)}
-                    className={cn(
-                      'flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
-                      active
-                        ? 'bg-primary/12 text-primary dark:text-blue-200'
-                        : 'text-foreground hover:bg-muted/70'
-                    )}
-                  >
-                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200">
-                      <CheckSquare className="size-3.5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="font-mono text-control font-semibold">{cmd.command}</span>
-                        <span className="truncate text-caption text-muted-foreground">{cmd.usage}</span>
+            <ScrollArea className="max-h-64">
+              <div className="space-y-0.5">
+                {slashCommands.map((cmd, i) => {
+                  const active = i === pickIndex;
+                  return (
+                    <button
+                      key={cmd.id}
+                      type="button"
+                      data-ui-surface="custom-trigger"
+                      data-testid={`slash-command-${cmd.id}`}
+                      role="option"
+                      aria-selected={active}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => onHoverIndex(i)}
+                      onClick={() => onChooseSlashCommand?.(cmd)}
+                      className={cn(
+                        'flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
+                        active
+                          ? 'bg-primary/12 text-primary dark:text-blue-200'
+                          : 'text-foreground hover:bg-muted/70'
+                      )}
+                    >
+                      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        {renderSlashCommandIcon(cmd.id)}
                       </span>
-                      <span className="mt-0.5 block truncate text-caption text-muted-foreground">
-                        {cmd.description}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className="font-mono text-control font-semibold">{cmd.command}</span>
+                          <span className="truncate text-caption text-muted-foreground">{cmd.usage}</span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-caption text-muted-foreground">
+                          {cmd.description}
+                        </span>
                       </span>
-                    </span>
-                    {active ? <CornerDownLeft className="mt-1 size-3.5 shrink-0" /> : null}
-                  </button>
-                );
-              })}
-            </div>
+                      {active ? <CornerDownLeft className="mt-1 size-3.5 shrink-0" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </ScrollArea>
           )}
         </div>
       ) : null}

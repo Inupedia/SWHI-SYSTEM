@@ -10,9 +10,12 @@ import React, {
 import {
   MENTION_ALL_USER_ID,
   type BusinessResourceRef,
+  type BusinessResourceType,
+  type FileRef,
   type MessageSegment,
 } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
+import { useActiveThemeMeta } from '@swhi/system-ui/themed-emoji';
 import type { ConversationMemberItem } from './api';
 import { EditorPopovers } from './EditorPopovers';
 import {
@@ -27,12 +30,20 @@ import {
   findAdjacentTokenForDelete,
   getCaretAnchorBox,
   getEditorSelectionRange,
+  insertCodeBlockIntoRange,
   insertPayloadIntoRange,
   matchAtRangeInEditor,
   readSegmentsFromDom,
   removeTokenNodeInEditor,
+  syncEditorThemedEmojisInPlace,
+  type EditorEmojiTheme,
   type MentionMatch,
 } from './rich-editor-dom';
+import {
+  dispatchComposerClipboardPaste,
+  executeSlashCommandSelection,
+  handleRichEditorKeyDown,
+} from './rich-editor-handlers';
 import {
   filterSlashCommands,
   matchSlashRangeInEditor,
@@ -43,6 +54,7 @@ export interface RichMessageEditorHandle {
   focus: () => void;
   insertResource: (resource: BusinessResourceRef) => void;
   insertText: (text: string) => void;
+  insertCodeBlock: () => void;
   triggerAtMention: () => void;
   loadSegments: (segments: MessageSegment[]) => void;
 }
@@ -59,6 +71,10 @@ export interface RichMessageEditorProps {
   onSegmentsChange: (segments: MessageSegment[]) => void;
   onSubmit: () => void;
   onOpenSlashTodoDialog?: () => void;
+  onPickFiles?: () => void;
+  onOpenResourcePicker?: (initialType?: BusinessResourceType | 'all') => void;
+  onPasteFileRefs?: (refs: FileRef[], names: string[]) => void;
+  onUploadFiles?: (files: File[]) => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
 }
 
@@ -76,10 +92,22 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       onSegmentsChange,
       onSubmit,
       onOpenSlashTodoDialog,
+      onPickFiles,
+      onOpenResourcePicker,
+      onPasteFileRefs,
+      onUploadFiles,
       onInspectResource,
     },
     ref
   ) {
+    const domTheme = useActiveThemeMeta();
+    const emojiTheme = useMemo<EditorEmojiTheme>(
+      () => ({ themeId: domTheme.themeId, enabled: domTheme.emojiEnabled }),
+      [domTheme.themeId, domTheme.emojiEnabled]
+    );
+    const emojiThemeRef = useRef(emojiTheme);
+    emojiThemeRef.current = emojiTheme;
+
     const editorRef = useRef<HTMLDivElement>(null);
     const lastRangeRef = useRef<Range | null>(null);
     const composingRef = useRef(false);
@@ -195,12 +223,31 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
             ? lastRangeRef.current
             : endRange());
         if (!r) return;
-        insertPayloadIntoRange(r, payload, currentUserId);
+        insertPayloadIntoRange(r, payload, currentUserId, emojiThemeRef.current);
         selectRange(r);
         ed.normalize();
         emitChange();
       },
       [currentUserId, disarmToken, emitChange, endRange, getEditorRange, onSetPopover, removeTokenEl, selectRange]
+    );
+
+    const insertCodeBlockAtRange = useCallback(
+      (overrideRange?: Range | null) => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        disarmToken();
+        const r =
+          overrideRange ??
+          getEditorRange() ??
+          (lastRangeRef.current && ed.contains(lastRangeRef.current.commonAncestorContainer)
+            ? lastRangeRef.current
+            : endRange());
+        if (!r) return;
+        insertCodeBlockIntoRange(r);
+        selectRange(r);
+        emitChange();
+      },
+      [disarmToken, emitChange, endRange, getEditorRange, selectRange]
     );
 
     const chooseMember = useCallback(
@@ -228,14 +275,15 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         const range = slashMatchRef.current?.range ?? null;
         slashMatchRef.current = null;
         onSetPopover(null);
-        if (cmd.id === 'todo-dialog') {
-          if (range) insertNodeAtRange('', range);
-          onOpenSlashTodoDialog?.();
-          return;
-        }
-        insertNodeAtRange('/todo ', range);
+        executeSlashCommandSelection(cmd, range, {
+          insertCodeBlockAtRange,
+          insertNodeAtRange,
+          onPickFiles,
+          onOpenResourcePicker,
+          onOpenSlashTodoDialog,
+        });
       },
-      [insertNodeAtRange, onOpenSlashTodoDialog, onSetPopover]
+      [insertCodeBlockAtRange, insertNodeAtRange, onOpenResourcePicker, onOpenSlashTodoDialog, onPickFiles, onSetPopover]
     );
 
     useImperativeHandle(
@@ -252,6 +300,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         },
         insertResource: (resource) => insertNodeAtRange(resource),
         insertText: (text) => insertNodeAtRange(text),
+        insertCodeBlock: () => insertCodeBlockAtRange(),
         triggerAtMention() {
           const ed = editorRef.current;
           if (!ed) return;
@@ -281,20 +330,15 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           lastRangeRef.current = null;
           mentionMatchRef.current = null;
           slashMatchRef.current = null;
-          ed.replaceChildren(...buildDomNodesFromSegments(segments, currentUserId));
+          ed.replaceChildren(...buildDomNodesFromSegments(segments, currentUserId, emojiThemeRef.current));
         },
       }),
-      [
-        currentUserId,
-        disarmToken,
-        endRange,
-        getEditorRange,
-        insertNodeAtRange,
-        onSetPopover,
-        refreshMentionState,
-        selectRange,
-      ]
+      [currentUserId, disarmToken, endRange, getEditorRange, insertCodeBlockAtRange, insertNodeAtRange, onSetPopover, refreshMentionState, selectRange]
     );
+
+    useEffect(() => {
+      if (editorRef.current) syncEditorThemedEmojisInPlace(editorRef.current, emojiTheme);
+    }, [emojiTheme]);
 
     useEffect(() => {
       const ed = editorRef.current;
@@ -418,81 +462,29 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
             refreshMentionState();
           }}
           onPaste={(e) => {
+            if (
+              dispatchComposerClipboardPaste(e, {
+                disabled: disableSlashCommands,
+                onUploadFiles,
+                onPasteFileRefs,
+              })
+            ) {
+              return;
+            }
             e.preventDefault();
-            const text = e.clipboardData.getData('text/plain');
+            const text = e.clipboardData?.getData('text/plain') ?? '';
             if (text) insertNodeAtRange(text);
             refreshMentionState();
           }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || composingRef.current || e.keyCode === 229) return;
-            if (mentionOpen || slashOpen) {
-              const listLen = mentionOpen ? candidates.length : slashCommands.length;
-              if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && listLen > 0) {
-                e.preventDefault();
-                setPickIndex(
-                  (prev) => (prev + (e.key === 'ArrowDown' ? 1 : -1) + listLen) % listLen
-                );
-                return;
-              }
-              if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && listLen > 0)) {
-                e.preventDefault();
-                if (mentionOpen) {
-                  if (candidates[pickIndex]) chooseMember(candidates[pickIndex]!);
-                  else onSetPopover(null);
-                } else if (slashCommands[pickIndex]) {
-                  chooseSlashCommand(slashCommands[pickIndex]!);
-                } else {
-                  onSetPopover(null);
-                }
-                return;
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                onSetPopover(null);
-                return;
-              }
-            }
-            if (
-              (e.key === 'Backspace' || e.key === 'Delete') &&
-              handleTwoStepDelete(e, e.key === 'Backspace')
-            ) {
-              return;
-            }
-            if (
-              armedTokenRef.current &&
-              editorRef.current?.contains(armedTokenRef.current) &&
-              e.key.length === 1 &&
-              !e.ctrlKey &&
-              !e.metaKey &&
-              !e.altKey
-            ) {
-              e.preventDefault();
-              removeTokenEl(armedTokenRef.current);
-              insertNodeAtRange(e.key);
-              refreshMentionState();
-              return;
-            }
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (e.shiftKey) {
-                if (mentionOpen) onSetPopover(null);
-                insertNodeAtRange('\n');
-              } else {
-                onSubmit();
-              }
-              return;
-            }
-            if (e.key === 'Escape') {
-              if (editingToken) {
-                e.stopPropagation();
-                onSetPopover(null);
-              } else if (armedTokenRef.current) {
-                e.stopPropagation();
-                disarmToken();
-              }
-            }
-          }}
+          onKeyDown={(e) =>
+            handleRichEditorKeyDown(e, {
+              composing: composingRef.current, mentionOpen, slashOpen, candidates, slashCommands,
+              pickIndex, setPickIndex, chooseMember, chooseSlashCommand, onSetPopover,
+              handleTwoStepDelete, armedToken: armedTokenRef.current, editorEl: editorRef.current,
+              removeTokenEl, insertNodeAtRange, refreshMentionState, onSubmit,
+              editingToken: Boolean(editingToken), disarmToken,
+            })
+          }
         />
       </div>
     );

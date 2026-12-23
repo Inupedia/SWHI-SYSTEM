@@ -1,5 +1,9 @@
 import { useCallback, useState } from 'react';
-import { MENTION_ALL_USER_ID, type ConversationAssetKind } from '@swhi/system-contracts';
+import {
+  MENTION_ALL_USER_ID,
+  type BusinessResourceType,
+  type ConversationAssetKind,
+} from '@swhi/system-contracts';
 import type { ConversationFilterTab } from './ConversationSidebar';
 import type { NewConversationDialogMode } from './messageSpotlight';
 import type { DisplayMessageItem } from './MessageTimeline';
@@ -22,6 +26,7 @@ export type TaskDialogState =
 
 export function useMessageUiOverlays() {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerInitialType, setPickerInitialType] = useState<BusinessResourceType | 'all'>('all');
   const [newConvState, setNewConvState] = useState<{
     open: boolean;
     mode: NewConversationDialogMode;
@@ -43,6 +48,12 @@ export function useMessageUiOverlays() {
   const [showScrollLatest, setShowScrollLatest] = useState(false);
   const [taskDialogState, setTaskDialogState] = useState<TaskDialogState>(null);
   const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
+
+  const openResourcePicker = useCallback((initialType: BusinessResourceType | 'all' = 'all') => {
+    setActivePopover(null);
+    setPickerInitialType(initialType);
+    setPickerOpen(true);
+  }, []);
 
   const openConvertTaskDialog = useCallback((msg: DisplayMessageItem) => {
     setActivePopover(null);
@@ -138,6 +149,8 @@ export function useMessageUiOverlays() {
   return {
     pickerOpen,
     setPickerOpen,
+    pickerInitialType,
+    openResourcePicker,
     newConvState,
     setNewConvState,
     globalSearchState,

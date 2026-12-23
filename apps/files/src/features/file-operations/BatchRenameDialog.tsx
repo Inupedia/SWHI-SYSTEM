@@ -53,7 +53,7 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
       <DialogContent className="sm:max-w-lg" hideCloseButton={busy}>
         <DialogHeader>
           <DialogTitle>批量重命名</DialogTitle>
-          <DialogDescription>逐项预览新名称，重名项目需要单独处理。</DialogDescription>
+          <DialogDescription>共 {items.length} 项</DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void submit(event)} className="space-y-3">
           <SelectControl

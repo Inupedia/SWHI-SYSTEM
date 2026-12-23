@@ -305,7 +305,6 @@ requireIncludes('apps/files/src/App.tsx', [
   'aria-label="页面操作"',
   'aria-label="浏览工具"',
   '<FileContextMenu',
-  '<SideInspectorPanel',
   '<DropOverlay',
   '<StageTransition',
 ]);

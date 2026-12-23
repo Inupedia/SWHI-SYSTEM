@@ -215,10 +215,8 @@ export function NodePermissionsDialog({
     >
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>权限来源与安全策略「{node.name}」</DialogTitle>
-          <DialogDescription>
-            查看当前访问生效链路（所有权 ∪ 容器目录规则 ∪ 统一授权 ∩ 强制约束），或调整节点安全策略与目录 ACL。
-          </DialogDescription>
+          <DialogTitle>权限与安全策略</DialogTitle>
+          <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
 
         {error && (

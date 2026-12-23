@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
-import type { FileNode } from '@swhi/system-contracts';
+import { serializeFilesForClipboard, type FileNode } from '@swhi/system-contracts';
 import { notify as notifyToast } from '@swhi/system-ui';
+import { writeTextToSystemClipboard } from './fileClipboard';
 import {
   copyNode,
   createFolder,
@@ -120,7 +121,15 @@ export function useFileOperations({
     const transferable = items.filter((node) => node.capabilities.includes(mode));
     if (!transferable.length) return;
     setClipboard({ mode, items: transferable });
-    notify(mode === 'copy' ? `已复制 ${transferable.length} 项` : `已剪切 ${transferable.length} 项`);
+    if (mode === 'copy') {
+      const payload = serializeFilesForClipboard(transferable);
+      if (payload) void writeTextToSystemClipboard(payload);
+    }
+    notify(
+      mode === 'copy'
+        ? `已复制 ${transferable.length} 项（可粘贴到目录或即时通讯）`
+        : `已剪切 ${transferable.length} 项`
+    );
   }, [notify]);
 
   const transferFiles = useCallback(async (

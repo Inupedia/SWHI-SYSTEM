@@ -8,14 +8,23 @@ import {
   cn,
 } from '@swhi/system-ui';
 import {
+  ClipboardPaste,
   Copy,
   Download,
   Eye,
+  FileArchive,
+  Files,
+  FolderInput,
   FolderOpen,
+  FolderOutput,
   Info,
+  Link2,
   MapPin,
   Pencil,
+  Pin,
+  PinOff,
   RotateCcw,
+  Scissors,
   Share2,
   Star,
   Trash2,
@@ -144,22 +153,29 @@ export function FileContextMenu({
         </ContextMenuItem>
       )}
       {node.kind === 'folder' && node.capabilities.includes('open') && (
-        <ContextMenuItem onSelect={() => onToggleShortcut(node, !hasShortcut)}>
+        <ContextMenuItem onSelect={() => onToggleShortcut(node, !hasShortcut)} className="gap-2">
+          {hasShortcut ? <PinOff className="size-4" /> : <Pin className="size-4" />}
           {hasShortcut ? '移除文件夹快捷方式' : '添加文件夹快捷方式'}
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />
       {node.capabilities.includes('copy') && (
-        <ContextMenuItem onSelect={() => onCopyOrCut(selection, 'copy')}>
+        <ContextMenuItem onSelect={() => onCopyOrCut(selection, 'copy')} className="gap-2">
+          <Copy className="size-4" />
           复制<ContextMenuShortcut>Ctrl/Cmd+C</ContextMenuShortcut>
         </ContextMenuItem>
       )}
       {node.capabilities.includes('move') && (
         <>
-          <ContextMenuItem onSelect={() => onCopyOrCut(selection, 'move')}>
+          <ContextMenuItem onSelect={() => onCopyOrCut(selection, 'move')} className="gap-2">
+            <Scissors className="size-4" />
             剪切<ContextMenuShortcut>Ctrl/Cmd+X</ContextMenuShortcut>
           </ContextMenuItem>
-          <ContextMenuItem onSelect={() => onMoveDialog(selection.filter((item) => item.capabilities.includes('move')))}>
+          <ContextMenuItem
+            onSelect={() => onMoveDialog(selection.filter((item) => item.capabilities.includes('move')))}
+            className="gap-2"
+          >
+            <FolderInput className="size-4" />
             移动到…
           </ContextMenuItem>
         </>
@@ -168,17 +184,22 @@ export function FileContextMenu({
         node.capabilities.includes('createChild') &&
         (clipboard.mode === 'copy' ||
           canDropItemsAt(clipboard.items, { locationId: node.locationId, parentId: node.id }, node.virtualPath)) && (
-        <ContextMenuItem onSelect={() => onPasteInto({ locationId: node.locationId, parentId: node.id }, node.virtualPath)}>
+        <ContextMenuItem
+          onSelect={() => onPasteInto({ locationId: node.locationId, parentId: node.id }, node.virtualPath)}
+          className="gap-2"
+        >
+          <ClipboardPaste className="size-4" />
           粘贴到此目录
         </ContextMenuItem>
       )}
       {node.capabilities.includes('copy') && currentDestination && canWriteHere && (
-        <ContextMenuItem onSelect={() => onDuplicate(selection)}>
+        <ContextMenuItem onSelect={() => onDuplicate(selection)} className="gap-2">
+          <Files className="size-4" />
           创建副本
         </ContextMenuItem>
       )}
       <ContextMenuItem className="gap-2" onSelect={() => onCopyResourceRef(node)}>
-        <Copy className="size-4" />
+        <Link2 className="size-4" />
         复制资源引用
       </ContextMenuItem>
       {node.capabilities.includes('share') && (
@@ -199,9 +220,15 @@ export function FileContextMenu({
         currentDestination &&
         canWriteHere && (
         <>
-          <ContextMenuItem onSelect={() => onCompress(selection)}>压缩为 ZIP…</ContextMenuItem>
+          <ContextMenuItem onSelect={() => onCompress(selection)} className="gap-2">
+            <FileArchive className="size-4" />
+            压缩为 ZIP…
+          </ContextMenuItem>
           {!multiSelected && node.kind === 'file' && node.extension === 'zip' && (
-            <ContextMenuItem onSelect={() => onExtract(node)}>解压 ZIP…</ContextMenuItem>
+            <ContextMenuItem onSelect={() => onExtract(node)} className="gap-2">
+              <FolderOutput className="size-4" />
+              解压 ZIP…
+            </ContextMenuItem>
           )}
         </>
       )}

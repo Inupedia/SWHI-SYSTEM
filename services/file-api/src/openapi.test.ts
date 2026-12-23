@@ -229,7 +229,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(64);
+      expect(operations).toHaveLength(65);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');

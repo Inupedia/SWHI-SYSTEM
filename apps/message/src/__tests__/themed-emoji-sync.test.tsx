@@ -17,6 +17,7 @@ import { SystemUIProvider } from '@swhi/system-ui';
 import { ConversationSidebarList } from '../ConversationSidebar';
 import { MessageBubbleRow } from '../MessageBubbleRow';
 import { MessageComposer } from '../MessageComposer';
+import type { RichMessageEditorHandle } from '../RichMessageEditor';
 import type { DisplayMessageItem } from '../MessageTimeline';
 import { RightDetailPanel } from '../RightDetailPanel';
 
@@ -464,5 +465,62 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
     } finally {
       Object.defineProperty(window, 'parent', { configurable: true, value: origParent });
     }
+  });
+
+  it('renders inserted emojis as themed graphics inside RichMessageEditor and updates live on theme switch while keeping Unicode segments', async () => {
+    const editorRef = React.createRef<RichMessageEditorHandle>();
+    let latestSegments: unknown[] = [];
+    document.documentElement.setAttribute('data-theme-id', 'panda');
+    document.documentElement.setAttribute('data-swhi-emoji', 'on');
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <SystemUIProvider>
+          <MessageComposer
+            editorRef={editorRef}
+            disabled={false}
+            canSend
+            currentUserId="11111111-1111-4111-8111-111111111111"
+            members={[]}
+            attachments={[]}
+            fileMetaByKey={{}}
+            replyTarget={null}
+            unseenBelowCount={0}
+            showScrollToLatest={false}
+            activePopover={null}
+            onSetPopover={vi.fn()}
+            onSegmentsChange={(segs) => {
+              latestSegments = segs;
+            }}
+            onRemoveAttachment={vi.fn()}
+            onPreviewAttachment={vi.fn()}
+            onCancelReply={vi.fn()}
+            onOpenResourcePicker={vi.fn()}
+            onPickFiles={vi.fn()}
+            onSend={vi.fn()}
+            onScrollToLatest={vi.fn()}
+          />
+        </SystemUIProvider>
+      );
+    });
+
+    await act(async () => {
+      editorRef.current?.insertText('👍');
+    });
+
+    const themedInEditor = container.querySelector<HTMLElement>('[role="textbox"] [data-slot="themed-emoji"]');
+    expect(themedInEditor).not.toBeNull();
+    expect(themedInEditor?.dataset.themeEmoji).toBe('panda');
+    expect(latestSegments).toEqual([{ kind: 'text', text: '👍' }]);
+
+    // Switching theme dynamically updates the emoji already inside the editor!
+    await act(async () => {
+      document.documentElement.setAttribute('data-theme-id', 'shiba');
+      await Promise.resolve();
+    });
+    expect(
+      container.querySelector<HTMLElement>('[role="textbox"] [data-slot="themed-emoji"]')?.dataset.themeEmoji
+    ).toBe('shiba');
   });
 });

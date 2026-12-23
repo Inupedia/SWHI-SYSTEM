@@ -71,14 +71,9 @@ export function FileInspector({
 }: FileInspectorProps) {
   const canManageVersions = node.capabilities.includes('version');
   const canViewVersions =
-    node.kind === 'file' &&
-    node.status === 'active' &&
-    Boolean(isManagedLocation ?? (canManageVersions || node.capabilities.includes('copy')));
+    node.kind === 'file' && node.status === 'active' && Boolean(isManagedLocation ?? (canManageVersions || node.capabilities.includes('copy')));
   const canViewLinks = node.kind === 'file' && node.status === 'active';
-  const canCheckout =
-    node.kind === 'file' &&
-    node.status === 'active' &&
-    node.capabilities.includes('checkout');
+  const canCheckout = node.kind === 'file' && node.status === 'active' && node.capabilities.includes('checkout');
   const canTag = node.capabilities.includes('tag');
 
   const [versions, setVersions] = useState<FileVersion[]>([]);
@@ -162,25 +157,33 @@ export function FileInspector({
           ? 'min-h-0 flex-1 text-control'
           : 'max-h-80 w-full shrink-0 border-t border-border bg-card text-control lg:max-h-none lg:w-72 lg:border-s lg:border-t-0'
       }
-      contentClassName="p-4"
+      contentClassName={embedded ? 'pe-2' : 'p-4'}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <FileGlyph kind={node.kind} extension={node.extension} className="size-7 shrink-0" />
-          <div className="min-w-0">
-            <div className="truncate font-medium" title={node.name}>{node.name}</div>
-            <span className="text-caption text-muted-foreground">
-              {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
-            </span>
+      {!embedded && (
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <FileGlyph kind={node.kind} extension={node.extension} className="size-7 shrink-0" />
+            <div className="min-w-0">
+              <div className="truncate font-medium" title={node.name}>{node.name}</div>
+              <span className="text-caption text-muted-foreground">
+                {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
+              </span>
+            </div>
           </div>
+          {onClose && (
+            <IconButton type="button" variant="ghost" size="xs" aria-label="关闭属性面板" onClick={onClose}>
+              <X className="size-4" />
+            </IconButton>
+          )}
         </div>
-        {onClose && (
-          <IconButton type="button" variant="ghost" size="xs" aria-label="关闭属性面板" onClick={onClose}>
-            <X className="size-4" />
-          </IconButton>
+      )}
+      <dl className={embedded ? 'space-y-2' : 'mt-4 space-y-2'}>
+        {embedded && (
+          <div>
+            <dt className="text-caption text-muted-foreground">大小</dt>
+            <dd className="tabular">{node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}</dd>
+          </div>
         )}
-      </div>
-      <dl className="mt-4 space-y-2">
         <div>
           <dt className="text-caption text-muted-foreground">所在位置</dt>
           <dd className="break-all">
@@ -301,29 +304,13 @@ export function FileInspector({
       )}
 
       {canViewVersions && (
-        <section
-          data-testid="inspector-versions-section"
-          className="mt-4 space-y-2 border-t border-border pt-3"
-        >
+        <section data-testid="inspector-versions-section" className="mt-4 space-y-2 border-t border-border pt-3">
           <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="inspector-versions-toggle"
-              aria-expanded={versionsOpen}
-              onClick={() => setVersionsOpen((open) => !open)}
-            >
+            <Button type="button" variant="ghost" size="sm" data-testid="inspector-versions-toggle" aria-expanded={versionsOpen} onClick={() => setVersionsOpen((open) => !open)}>
               历史版本
             </Button>
             {canManageVersions && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => versionPicker.current?.click()}
-              >
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => versionPicker.current?.click()}>
                 <Upload className="size-3" />
                 新版本
               </Button>

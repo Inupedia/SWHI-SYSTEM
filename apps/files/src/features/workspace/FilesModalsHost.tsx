@@ -3,15 +3,21 @@ import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import { useConfirm, useFeedbackDialog } from '@swhi/system-ui';
 import {
   disconnectRemoteLocation,
+  getFileVersionContentUrl,
   testRemoteLocation,
   type FileSearchFilters,
+  type FileVersion,
 } from '../../api';
+import { triggerDirectDownload } from '../../app/filesWorkspaceHelpers';
 import { FileOperationDialogs } from '../file-operations/FileOperationDialogs';
 import { FileSourcesDialog } from '../file-operations/FileSourcesDialog';
 import type { useFileOperations } from '../file-operations/useFileOperations';
+import { FileInspectorDialog } from '../inspector/FileInspectorDialog';
+import { buildPreviewTargetFromVersion } from '../intents/files-intent';
 import { NasConnectDialog } from '../mounts/NasConnectDialog';
 import { StorageLocationsDialog } from '../mounts/StorageLocationsDialog';
 import type { Directory } from '../navigator/useFilesNavigation';
+import type { PreviewTarget } from '../preview/types';
 import { FileSearchDialog } from '../search/FileSearchDialog';
 import { TransferDialog } from '../transfers/TransferDialog';
 import type { useDownloads } from '../transfers/useDownloads';
@@ -30,6 +36,13 @@ export interface FilesModalsHostProps {
   onConnectNasTargetChange: (target: StorageLocation | null) => void;
   transfersOpen: boolean;
   onTransfersOpenChange: (open: boolean) => void;
+  inspectorNode: FileNode | null;
+  inspectorOpen: boolean;
+  transferOwner: string | null;
+  onCloseInspector: () => void;
+  onPreviewNode: (node: FileNode) => void;
+  onOpenDirectPreview: (target: PreviewTarget, mode?: 'quick' | 'document') => void;
+  onOpenApp: (appId: string, route?: string) => Promise<boolean>;
   sourcesTarget: FileNode | null;
   onCloseSources: () => void;
   onOpenSourceLocation: (target: {
@@ -60,6 +73,13 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
   onConnectNasTargetChange,
   transfersOpen,
   onTransfersOpenChange,
+  inspectorNode,
+  inspectorOpen,
+  transferOwner,
+  onCloseInspector,
+  onPreviewNode,
+  onOpenDirectPreview,
+  onOpenApp,
   sourcesTarget,
   onCloseSources,
   onOpenSourceLocation,
@@ -243,6 +263,47 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
         onOpenLocation={onOpenSourceLocation}
         onJumpToMessage={onJumpToMessage}
         onManageShare={ops.setShareTarget}
+      />
+    )}
+
+    {inspectorOpen && inspectorNode && (
+      <FileInspectorDialog
+        key={`${transferOwner ?? 'anon'}:${inspectorNode.id}`}
+        node={inspectorNode}
+        location={locations.find((l) => l.id === inspectorNode.locationId)?.name ?? inspectorNode.locationId}
+        isManagedLocation={locations.find((l) => l.id === inspectorNode.locationId)?.mode === 'managed'}
+        onPreview={() => onPreviewNode(inspectorNode)}
+        onChange={onRefreshNodes}
+        onClose={onCloseInspector}
+        onVersionPreview={(version: FileVersion) => {
+          const locName = locations.find((l) => l.id === inspectorNode.locationId)?.name ?? inspectorNode.locationId;
+          onOpenDirectPreview(buildPreviewTargetFromVersion(inspectorNode, version, locName), 'document');
+        }}
+        onVersionDownload={(version: FileVersion) => {
+          triggerDirectDownload(
+            getFileVersionContentUrl(inspectorNode.id, version.versionId, { download: true, recordRecent: false }),
+            inspectorNode.name
+          );
+          onNotify(`已开始下载历史版本 V${version.version}`);
+        }}
+        onOpenBusinessLink={(link) => {
+          if (!link.projectId) return;
+          void onOpenApp('production.management', '/collab')
+            .then((ok) => {
+              if (!ok) onNotify('请在桌面宿主环境中打开以跨应用跳转');
+            })
+            .catch((err: unknown) => onNotify(err instanceof Error ? err.message : '无法打开生产管理'));
+        }}
+        onVersionUpload={(file) => {
+          uploads.enqueue(
+            [file],
+            { locationId: inspectorNode.locationId, parentId: inspectorNode.parentId },
+            false,
+            inspectorNode.id,
+            inspectorNode.etag ?? undefined
+          );
+          onTransfersOpenChange(true);
+        }}
       />
     )}
   </>

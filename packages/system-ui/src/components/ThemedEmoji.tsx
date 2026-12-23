@@ -16,7 +16,7 @@ export interface ThemedEmojiProps {
   className?: string;
 }
 
-function normalizeCoreEmoji(raw: string): ThemeCoreEmoji | null {
+export function normalizeCoreEmoji(raw: string): ThemeCoreEmoji | null {
   const base = raw.endsWith('\uFE0F') ? raw.slice(0, -1) : raw;
   return THEME_CORE_EMOJI_SET.has(base) ? (base as ThemeCoreEmoji) : null;
 }
@@ -83,7 +83,7 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
 
 // Escape each core Unicode emoji (plus optional Variation Selector-16 \uFE0F from OS emoji pickers),
 // while refusing to split Fitzpatrick skin-tone modifiers or ZWJ sequences into broken trailing glyphs.
-const CORE_EMOJI_SPLIT_RE = new RegExp(
+export const CORE_EMOJI_SPLIT_RE = new RegExp(
   `((?:${THEME_CORE_EMOJIS.map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\uFE0F?(?!\u200D|[\\u{1F3FB}-\\u{1F3FF}]))`,
   'gu'
 );

@@ -26,8 +26,8 @@ export function FileSearchDialog({ locations, initialText, initialFilters, onClo
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>高级文件搜索</DialogTitle>
-          <DialogDescription>在可访问的位置中查找文件和文件夹。</DialogDescription>
+          <DialogTitle>高级搜索</DialogTitle>
+          <DialogDescription>全部可访问位置</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">
           <label className="block text-control">名称或路径

@@ -422,6 +422,10 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(modalHtml).toContain('快速预览 plan.txt');
 
     const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    const modalsHostSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/workspace/FilesModalsHost.tsx'),
+      'utf8'
+    );
     const previewHostSource = fs.readFileSync(
       path.resolve(import.meta.dirname, '../features/workspace/FilesPreviewHost.tsx'),
       'utf8'
@@ -432,7 +436,8 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     );
     const quickLookSource = fs.readFileSync(path.resolve(import.meta.dirname, '../components/QuickLookModal.tsx'), 'utf8');
     const inspectorSource = fs.readFileSync(path.resolve(import.meta.dirname, '../features/inspector/FileInspector.tsx'), 'utf8');
-    expect(appSource).toContain('<SideInspectorPanel');
+    expect(appSource).not.toContain('<SideInspectorPanel');
+    expect(modalsHostSource).toContain('<FileInspectorDialog');
     expect(appSource).not.toContain('<FloatingActionBar');
     expect(appSource).not.toContain('分栏视图');
     expect(appSource).toContain('<DropOverlay');

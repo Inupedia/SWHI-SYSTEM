@@ -139,6 +139,7 @@ export function MessageUtilityModals({
       <ResourcePickerDialog
         open={ui.pickerOpen}
         onOpenChange={ui.setPickerOpen}
+        initialType={ui.pickerInitialType}
         projectId={activeConv?.projectId ?? undefined}
         onSearch={searchResources}
         onSelect={(item) => {

@@ -15,7 +15,6 @@ import {
 import {
   ArrowUpRight,
   FolderOpen,
-  MapPin,
   MessageSquare,
   RefreshCw,
   Share2,
@@ -102,13 +101,8 @@ export function FileSourcesDialog({
     >
       <DialogContent className="sm:max-w-xl" data-testid="file-sources-dialog">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <MapPin className="size-4 text-primary" aria-hidden="true" />
-            <span className="truncate">来源与位置「{node.name}」</span>
-          </DialogTitle>
-          <DialogDescription>
-            查看该文件的存储路径、共享记录与聊天出处，并可直接追溯跳转到对应位置。
-          </DialogDescription>
+          <DialogTitle>来源与位置</DialogTitle>
+          <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-surface-secondary/50 px-3 py-2 text-caption text-muted-foreground">

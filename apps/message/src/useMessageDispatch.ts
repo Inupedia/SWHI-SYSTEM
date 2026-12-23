@@ -227,16 +227,7 @@ export function useMessageDispatch(params: {
         return null;
       }
     },
-    [
-      notifyStatus,
-      onSentConfirmed,
-      refreshConversations,
-      setDraftsByConv,
-      setEditorSyncNonce,
-      setMessagesByConv,
-      setPendingByConv,
-      syncedSeqByConvRef,
-    ]
+    [notifyStatus, onSentConfirmed, refreshConversations, setDraftsByConv, setEditorSyncNonce, setMessagesByConv, setPendingByConv, syncedSeqByConvRef]
   );
 
   const handleSend = useCallback((): boolean => {
@@ -292,18 +283,7 @@ export function useMessageDispatch(params: {
     onDraftCleared?.(targetConvId);
     void dispatchMessage(targetConvId, optimistic);
     return true;
-  }, [
-    activeConvId,
-    activeDraft,
-    authSession,
-    canSend,
-    dispatchMessage,
-    notifyStatus,
-    onDraftCleared,
-    onStopTyping,
-    setDraftsByConv,
-    setPendingByConv,
-  ]);
+  }, [activeConvId, activeDraft, authSession, canSend, dispatchMessage, notifyStatus, onDraftCleared, onStopTyping, setDraftsByConv, setPendingByConv]);
 
   const handleRetrySend = useCallback(
     (failedMsg: DisplayMessageItem) => {
@@ -408,16 +388,7 @@ export function useMessageDispatch(params: {
       const taskId = await handleConvertToTask(confirmed, { ...payload, title });
       return taskId ? { messageId: confirmed.id, taskId } : null;
     },
-    [
-      activeConvId,
-      activeDraft.attachments,
-      activeDraft.replyToMessageId,
-      authSession?.user,
-      clearActiveDraft,
-      dispatchMessage,
-      handleConvertToTask,
-      setPendingByConv,
-    ]
+    [activeConvId, activeDraft.attachmentAccessTier, activeDraft.attachmentExpiryHours, activeDraft.attachments, activeDraft.replyToMessageId, authSession?.user, clearActiveDraft, dispatchMessage, handleConvertToTask, setPendingByConv]
   );
 
   const previewFile = useCallback(
@@ -456,6 +427,22 @@ export function useMessageDispatch(params: {
     [notifyStatus, sdkRef]
   );
 
+  const handleAttachFileRefs = useCallback(
+    (refs: FileRef[], names: string[] = []) => {
+      if (!activeConvId || refs.length === 0) return;
+      updateDraft(activeConvId, (prev) => ({
+        ...prev,
+        attachments: dedupeFileRefs([...prev.attachments, ...refs]),
+      }));
+      const label =
+        refs.length === 1 && names[0]
+          ? `已粘贴文件「${names[0]}」作为附件`
+          : `已粘贴 ${refs.length} 个文件作为附件`;
+      notifyStatus(label);
+    },
+    [activeConvId, notifyStatus, updateDraft]
+  );
+
   const handleUploadFiles = useCallback(
     async (files: File[]) => {
       if (!activeConvId || files.length === 0) return;
@@ -482,6 +469,7 @@ export function useMessageDispatch(params: {
 
   return {
     handlePickFiles,
+    handleAttachFileRefs,
     handleUploadFiles,
     handleSend,
     handleRetrySend,

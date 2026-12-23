@@ -86,6 +86,20 @@ export const NodeShareGrantParamsSchema = z.object({
   grantId: z.uuid(),
 });
 
+export const PatchNodeShareGrantBodySchema = z
+  .object({
+    accessTier: FileAccessTierSchema,
+    allowReshare: z.boolean().optional(),
+    expiresAt: z.string().datetime().nullable().optional(),
+  })
+  .refine(
+    (val) => val.accessTier !== 'preview_only_timed' || Boolean(val.expiresAt),
+    {
+      message: 'expiresAt is required for preview_only_timed access tier',
+      path: ['expiresAt'],
+    }
+  );
+
 export const NodeAclEntryInputSchema = z.object({
   principalType: FileAclPrincipalTypeSchema,
   principalId: z.string().trim().min(1).max(192),

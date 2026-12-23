@@ -123,6 +123,7 @@ export interface ResourcePickerDialogProps {
   title?: string;
   description?: string;
   allowedTypes?: BusinessResourceType[];
+  initialType?: BusinessResourceType | 'all';
   projectId?: string;
   onSearch: (query: BusinessResourceSearchQuery) => Promise<ResolvedBusinessResource[]>;
   onSelect: (item: ResolvedBusinessResource) => void;
@@ -134,16 +135,24 @@ export function ResourcePickerDialog({
   title = '引用协作资源',
   description = '搜索并引用人员、文件、项目、任务或应用',
   allowedTypes = DEFAULT_FILTER_TYPES,
+  initialType = 'all',
   projectId,
   onSearch,
   onSelect,
 }: ResourcePickerDialogProps) {
   const [queryText, setQueryText] = React.useState('');
-  const [activeType, setActiveType] = React.useState<BusinessResourceType | 'all'>('all');
+  const [activeType, setActiveType] = React.useState<BusinessResourceType | 'all'>(initialType);
   const [items, setItems] = React.useState<ResolvedBusinessResource[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [retryNonce, setRetryNonce] = React.useState(0);
+
+  React.useEffect(() => {
+    if (open) {
+      setActiveType(initialType);
+      setQueryText('');
+    }
+  }, [open, initialType]);
 
   React.useEffect(() => {
     if (!open) return;

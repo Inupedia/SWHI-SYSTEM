@@ -103,8 +103,10 @@ export function DestinationDialog({
         }
       >
         <DialogHeader>
-          <DialogTitle>{uploading ? '上传' : '移动'} {count} 个项目</DialogTitle>
-          <DialogDescription>{uploading ? '将选中的本地文件上传到企业空间。' : '选择可写目录。跨空间移动会撤销原有直接共享。'}</DialogDescription>
+          <DialogTitle>{uploading ? '上传到企业空间' : '移动到'}</DialogTitle>
+          <DialogDescription className="truncate">
+            {movingItems.length === 1 ? movingItems[0]!.name : `共 ${count} 项`}
+          </DialogDescription>
         </DialogHeader>
         {writable.length ? (
           <>

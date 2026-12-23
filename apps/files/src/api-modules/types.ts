@@ -32,6 +32,9 @@ export type FileNodeSources =
 export type GrantNodeShareBody =
   FileApiOperations['grantNodeShare']['requestBody']['content']['application/json'];
 
+export type UpdateNodeShareBody =
+  FileApiOperations['updateNodeShare']['requestBody']['content']['application/json'];
+
 export type UpdateNodePolicyBody =
   FileApiOperations['updateNodeSecurityPolicy']['requestBody']['content']['application/json'];
 

@@ -11,7 +11,6 @@ import {
   PageToolbar,
   SearchInput,
   SegmentedControl,
-  SideInspectorPanel,
   StageTransition,
   ToneBadge,
   ToolbarGroup,
@@ -25,11 +24,7 @@ import {
   RefreshCw,
   Upload,
 } from '@swhi/system-ui/icons';
-import {
-  getFileVersionContentUrl,
-  updateFolderShortcut,
-  type FileVersion,
-} from './api';
+import { updateFolderShortcut } from './api';
 import {
   triggerDirectDownload,
   useFilesWorkspace,
@@ -38,8 +33,7 @@ import {
 import { FilesLoadingSkeleton } from './features/browser/FilesLoadingSkeleton';
 import { NodesBrowser } from './features/browser/NodesBrowser';
 import { FileContextMenu } from './features/file-operations/FileContextMenu';
-import { FileInspector } from './features/inspector/FileInspector';
-import { buildPreviewTargetFromVersion } from './features/intents/files-intent';
+import { writeTextToSystemClipboard } from './features/file-operations/fileClipboard';
 import { FilesPickerBanner, FilesPickerFooter } from './features/intents/FilesPickerBar';
 import { LocalLocationsView } from './features/local-files/LocalLocationsView';
 import { FilesBreadcrumb } from './features/navigator/FilesBreadcrumb';
@@ -495,8 +489,10 @@ export const App: React.FC = () => {
                               if (ws.currentDestination) void ws.ops.transferFiles({ mode: 'copy', items }, ws.currentDestination, 'keepBoth');
                             }}
                             onCopyResourceRef={(target) => {
-                              void navigator.clipboard?.writeText(JSON.stringify(target.resourceRef, null, 2))
-                                .then(() => ws.showToast('已复制资源引用')).catch(() => {});
+                              void writeTextToSystemClipboard(JSON.stringify(target.resourceRef, null, 2))
+                                .then((ok) => {
+                                  if (ok) ws.showToast('已复制资源引用');
+                                });
                             }}
                             onShare={ws.ops.setShareTarget}
                             onDownload={ws.ops.downloadFiles}
@@ -519,67 +515,6 @@ export const App: React.FC = () => {
                     </StageTransition>
                   )}
                 </div>
-
-                <SideInspectorPanel
-                  open={ws.inspectorPanelOpen}
-                  width={288}
-                  ariaLabel="文件属性"
-                  testId="files-side-inspector"
-                  className="max-lg:max-h-80 max-lg:w-full! max-lg:border-s-0 max-lg:border-t"
-                  contentClassName="max-lg:w-full!"
-                >
-                  {ws.inspectorNode ? (
-                    <FileInspector
-                      key={`${ws.transferOwner ?? 'anon'}:${ws.inspectorNode.id}`}
-                      embedded
-                      node={ws.inspectorNode}
-                      location={ws.locations.find((l) => l.id === ws.inspectorNode!.locationId)?.name ?? ws.inspectorNode.locationId}
-                      isManagedLocation={
-                        ws.locations.find((l) => l.id === ws.inspectorNode!.locationId)?.mode === 'managed'
-                      }
-                      onPreview={() => ws.preview.openRemotePreview(ws.inspectorNode!)}
-                      onChange={ws.refreshNodes}
-                      onClose={() => ws.setInspectorOpen(false)}
-                      onVersionPreview={(version: FileVersion) => {
-                        const locName =
-                          ws.locations.find((l) => l.id === ws.inspectorNode!.locationId)?.name ??
-                          ws.inspectorNode!.locationId;
-                        ws.preview.openDirectPreview(buildPreviewTargetFromVersion(ws.inspectorNode!, version, locName), 'document');
-                      }}
-                      onVersionDownload={(version: FileVersion) => {
-                        triggerDirectDownload(
-                          getFileVersionContentUrl(ws.inspectorNode!.id, version.versionId, {
-                            download: true,
-                            recordRecent: false,
-                          }),
-                          ws.inspectorNode!.name
-                        );
-                        ws.showToast(`已开始下载历史版本 V${version.version}`);
-                      }}
-                      onOpenBusinessLink={(link) => {
-                        if (!link.projectId) return;
-                        void ws
-                          .openApp('production.management', `/collab`)
-                          .then((ok) => {
-                            if (!ok) ws.showToast('请在桌面宿主环境中打开以跨应用跳转');
-                          })
-                          .catch((err: unknown) => {
-                            ws.showToast(err instanceof Error ? err.message : '无法打开生产管理');
-                          });
-                      }}
-                      onVersionUpload={(file) => {
-                        ws.uploads.enqueue(
-                          [file],
-                          { locationId: ws.inspectorNode!.locationId, parentId: ws.inspectorNode!.parentId },
-                          false,
-                          ws.inspectorNode!.id,
-                          ws.inspectorNode!.etag ?? undefined
-                        );
-                        ws.setTransfersOpen(true);
-                      }}
-                    />
-                  ) : null}
-                </SideInspectorPanel>
               </div>
 
               {(ws.loadPrevious || ws.loadNext) && (
@@ -637,6 +572,13 @@ export const App: React.FC = () => {
         onConnectNasTargetChange={ws.setConnectNasTarget}
         transfersOpen={ws.transfersOpen}
         onTransfersOpenChange={ws.setTransfersOpen}
+        inspectorNode={ws.inspectorNode}
+        inspectorOpen={ws.inspectorPanelOpen}
+        transferOwner={ws.transferOwner}
+        onCloseInspector={() => ws.setInspectorOpen(false)}
+        onPreviewNode={(node) => ws.preview.openRemotePreview(node)}
+        onOpenDirectPreview={(target, mode) => ws.preview.openDirectPreview(target, mode)}
+        onOpenApp={ws.openApp}
         sourcesTarget={ws.sourcesTarget}
         onCloseSources={() => ws.setSourcesTarget(null)}
         onOpenSourceLocation={(target) => {

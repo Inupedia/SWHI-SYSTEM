@@ -6,7 +6,14 @@ import {
 import { formatResourceLabel, matchesPinyinQuery } from './chat-format';
 import type { MentionMatch } from './rich-editor-dom';
 
-export type SlashCommandId = 'todo' | 'todo-dialog';
+export type SlashCommandId =
+  | 'code'
+  | 'file'
+  | 'task'
+  | 'app'
+  | 'project'
+  | 'todo'
+  | 'todo-dialog';
 
 export interface SlashCommandDefinition {
   id: SlashCommandId;
@@ -18,6 +25,46 @@ export interface SlashCommandDefinition {
 }
 
 export const SLASH_COMMANDS: readonly SlashCommandDefinition[] = [
+  {
+    id: 'code',
+    command: '/code',
+    label: '插入代码块',
+    usage: '``` 代码块 ```',
+    description: '在消息中插入 Markdown 代码块',
+    keywords: 'code daima 代码块 代码 snippet markdown',
+  },
+  {
+    id: 'file',
+    command: '/file',
+    label: '插入文件',
+    usage: '从文件中心选择',
+    description: '选择企业文件并作为附件发送到当前会话',
+    keywords: 'file wenjian fujian 文件 附件 资料 图纸',
+  },
+  {
+    id: 'task',
+    command: '/task',
+    label: '引用任务',
+    usage: '搜索并引用任务',
+    description: '搜索并插入协作任务或生产任务引用',
+    keywords: 'task renwu 任务 引用 工作项',
+  },
+  {
+    id: 'app',
+    command: '/app',
+    label: '引用应用',
+    usage: '搜索并引用应用',
+    description: '搜索并插入系统应用快捷引用',
+    keywords: 'app yingyong 应用 模块 工具',
+  },
+  {
+    id: 'project',
+    command: '/project',
+    label: '引用项目',
+    usage: '搜索并引用项目',
+    description: '搜索并插入工程项目引用',
+    keywords: 'project xiangmu 项目 工程',
+  },
   {
     id: 'todo',
     command: '/todo',
@@ -44,12 +91,11 @@ export function filterSlashCommands(query: string): SlashCommandDefinition[] {
   );
 }
 
-const SLASH_TOKEN_PATTERN = /^(\s*)\/([A-Za-z0-9_-]{0,20})$/u;
+const SLASH_TOKEN_PATTERN = /^(\s*)\/([A-Za-z0-9_\u4e00-\u9fa5-]{0,20})$/u;
 
 /**
- * Matches a leading `/command` trigger only when the caret sits right after `/` at
- * the very start of the editor (ignoring leading whitespace), so URLs or file paths
- * mid-sentence never falsely open the slash command menu.
+ * Matches a `/command` trigger at the start of the editor or at the start of a new line,
+ * so URLs or file paths mid-sentence never falsely open the slash command menu.
  */
 export function matchSlashRangeInEditor(ed: HTMLElement, r: Range | null): MentionMatch | null {
   if (!r || !r.collapsed) return null;
@@ -61,15 +107,41 @@ export function matchSlashRangeInEditor(ed: HTMLElement, r: Range | null): Menti
   }
   if (!node || node.nodeType !== Node.TEXT_NODE || pos <= 0) return null;
 
-  // Must have no non-empty content or resource token before this text node.
+  const before = (node.textContent ?? '').slice(0, pos);
+  const lastNewline = before.lastIndexOf('\n');
+  if (lastNewline >= 0) {
+    const linePrefix = before.slice(lastNewline + 1);
+    const match = SLASH_TOKEN_PATTERN.exec(linePrefix);
+    if (!match) return null;
+    const matchedRange = r.cloneRange();
+    matchedRange.setStart(node, lastNewline + 1 + match[1]!.length);
+    return { range: matchedRange, query: match[2]! };
+  }
+
+  // No newline in current text node: ensure nothing non-whitespace precedes it on the current line.
   const prefixRange = document.createRange();
   prefixRange.setStart(ed, 0);
   prefixRange.setEnd(node, 0);
   const fragment = prefixRange.cloneContents();
-  if (fragment.querySelector('[data-swhi-resource]')) return null;
-  if ((fragment.textContent ?? '').trim().length > 0) return null;
+  const prevNodes = Array.from(fragment.childNodes);
+  for (let i = prevNodes.length - 1; i >= 0; i -= 1) {
+    const prev = prevNodes[i]!;
+    if (prev.nodeType === Node.ELEMENT_NODE) {
+      const el = prev as HTMLElement;
+      if (el.tagName === 'BR' || el.tagName === 'DIV' || el.tagName === 'P') break;
+      return null;
+    }
+    if (prev.nodeType === Node.TEXT_NODE) {
+      const txt = prev.textContent ?? '';
+      const nl = txt.lastIndexOf('\n');
+      if (nl >= 0) {
+        if (txt.slice(nl + 1).trim().length > 0) return null;
+        break;
+      }
+      if (txt.trim().length > 0) return null;
+    }
+  }
 
-  const before = (node.textContent ?? '').slice(0, pos);
   const match = SLASH_TOKEN_PATTERN.exec(before);
   if (!match) return null;
 

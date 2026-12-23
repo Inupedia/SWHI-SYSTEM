@@ -2,7 +2,14 @@
 import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MENTION_ALL_USER_ID, type MessageSegment } from '@swhi/system-contracts';
+import {
+  MENTION_ALL_USER_ID,
+  parseFilesFromClipboardText,
+  serializeFilesForClipboard,
+  type BusinessResourceType,
+  type FileRef,
+  type MessageSegment,
+} from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import type { ConversationMemberItem } from '../api';
 import { CreateTaskDialog, type CreateChatTaskPayload } from '../CreateTaskDialog';
@@ -63,12 +70,43 @@ afterEach(() => {
 });
 
 describe('slash-commands parser & filtering', () => {
-  it('filters /todo commands by command name, English, and Chinese pinyin', () => {
-    expect(filterSlashCommands('')).toHaveLength(2);
+  it('filters all slash commands (code, file, task, app, project, todo) by name, English, and Chinese pinyin', () => {
+    expect(filterSlashCommands('')).toHaveLength(7);
     expect(filterSlashCommands('todo').map((c) => c.id)).toEqual(['todo', 'todo-dialog']);
+    expect(filterSlashCommands('code').map((c) => c.id)).toEqual(['code']);
+    expect(filterSlashCommands('代码块').map((c) => c.id)).toEqual(['code']);
+    expect(filterSlashCommands('file').map((c) => c.id)).toEqual(['file']);
+    expect(filterSlashCommands('文件').map((c) => c.id)).toEqual(['file']);
+    expect(filterSlashCommands('app').map((c) => c.id)).toEqual(['app']);
+    expect(filterSlashCommands('应用').map((c) => c.id)).toEqual(['app']);
     expect(filterSlashCommands('待办').length).toBeGreaterThanOrEqual(1);
     expect(filterSlashCommands('db').length).toBeGreaterThanOrEqual(1);
     expect(filterSlashCommands('unknown-cmd')).toHaveLength(0);
+  });
+
+  it('serializes and parses copied SWHI file payloads and ResourceRef JSON for cross-app paste', () => {
+    const fileUuid = '11111111-1111-4111-8111-111111111111';
+    const serialized = serializeFilesForClipboard([
+      { id: fileUuid, kind: 'file', name: '设计方案.pdf', locationId: 'space.personal' },
+    ]);
+    expect(serialized).toBeTruthy();
+    expect(parseFilesFromClipboardText(serialized!)).toEqual([
+      {
+        fileRef: { v: 1, resourceId: fileUuid, revision: { mode: 'latest' } },
+        name: '设计方案.pdf',
+      },
+    ]);
+    expect(
+      parseFilesFromClipboardText(
+        JSON.stringify({ resourceId: `swhi:file:${fileUuid}`, kind: 'file', name: '图纸.dwg' })
+      )
+    ).toEqual([
+      {
+        fileRef: { v: 1, resourceId: fileUuid, revision: { mode: 'latest' } },
+        name: '图纸.dwg',
+      },
+    ]);
+    expect(parseFilesFromClipboardText('普通文本消息')).toBeNull();
   });
 
   it('parses empty /todo and /todo @user into modal mode', () => {
@@ -153,8 +191,11 @@ describe('slash-commands parser & filtering', () => {
 });
 
 describe('RichMessageEditor /todo popover & CreateTaskDialog', () => {
-  it('opens slash menu on leading / and handles both /todo insert and /todo-dialog open', () => {
+  it('opens slash menu on leading / and dispatches code, file, resource picker, and todo commands', () => {
     const onOpenSlashTodoDialog = vi.fn();
+    const onPickFiles = vi.fn();
+    const onOpenResourcePicker = vi.fn<(t?: BusinessResourceType | 'all') => void>();
+    const onPasteFileRefs = vi.fn<(refs: FileRef[], names: string[]) => void>();
     let latestSegments: MessageSegment[] = [];
 
     function Harness() {
@@ -173,6 +214,9 @@ describe('RichMessageEditor /todo popover & CreateTaskDialog', () => {
             }}
             onSubmit={vi.fn()}
             onOpenSlashTodoDialog={onOpenSlashTodoDialog}
+            onPickFiles={onPickFiles}
+            onOpenResourcePicker={onOpenResourcePicker}
+            onPasteFileRefs={onPasteFileRefs}
           />
         </SystemUIProvider>
       );
@@ -229,6 +273,36 @@ describe('RichMessageEditor /todo popover & CreateTaskDialog', () => {
     });
     expect(onOpenSlashTodoDialog).toHaveBeenCalledTimes(1);
     expect(latestSegments).toEqual([]);
+
+    // /code inserts a fenced code block
+    act(() => {
+      setCaretText('/code');
+    });
+    const codeBtn = document.querySelector<HTMLButtonElement>('[data-testid="slash-command-code"]')!;
+    act(() => {
+      codeBtn.click();
+    });
+    expect(latestSegments).toEqual([{ kind: 'text', text: '```\n\n```' }]);
+
+    // /file opens unified file picker
+    act(() => {
+      setCaretText('/file');
+    });
+    const fileBtn = document.querySelector<HTMLButtonElement>('[data-testid="slash-command-file"]')!;
+    act(() => {
+      fileBtn.click();
+    });
+    expect(onPickFiles).toHaveBeenCalledTimes(1);
+
+    // /app opens resource picker focused on app tab
+    act(() => {
+      setCaretText('/app');
+    });
+    const appBtn = document.querySelector<HTMLButtonElement>('[data-testid="slash-command-app"]')!;
+    act(() => {
+      appBtn.click();
+    });
+    expect(onOpenResourcePicker).toHaveBeenCalledWith('app');
   });
 
   it('submits structured payload from CreateTaskDialog in slash-todo mode', async () => {

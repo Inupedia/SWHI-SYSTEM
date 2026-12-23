@@ -4,9 +4,115 @@ import {
   type MessageSegment,
 } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
+import {
+  CORE_EMOJI_SPLIT_RE,
+  getThemeEmojiSrc,
+  normalizeCoreEmoji,
+} from '@swhi/system-ui/themed-emoji';
 import { formatResourceLabel, getAvatarToneClass, getMonogram, matchesPinyinQuery } from './chat-format';
 import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type AnchorBox } from './popover-types';
+
+export interface EditorEmojiTheme {
+  themeId: string | null;
+  enabled: boolean;
+}
+
+export function createThemedEmojiElement(
+  emoji: string,
+  src: string,
+  themeId: string
+): HTMLSpanElement {
+  const el = document.createElement('span');
+  el.contentEditable = 'false';
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', emoji);
+  el.dataset.swhiEmoji = emoji;
+  el.dataset.slot = 'themed-emoji';
+  el.dataset.themeEmoji = themeId;
+  el.dataset.emojiChar = emoji;
+  el.className = 'mx-[1px] inline-flex shrink-0 select-none items-center justify-center align-[-0.22em]';
+  el.style.width = '20px';
+  el.style.height = '20px';
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = '';
+  img.setAttribute('aria-hidden', 'true');
+  img.draggable = false;
+  img.style.display = 'block';
+  img.style.width = '20px';
+  img.style.height = '20px';
+  img.style.objectFit = 'contain';
+  img.style.pointerEvents = 'none';
+  img.style.userSelect = 'none';
+  el.appendChild(img);
+  return el;
+}
+
+export function buildNodesForPlainText(
+  text: string,
+  emojiTheme?: EditorEmojiTheme
+): Node[] {
+  if (!text) return [];
+  if (!emojiTheme?.enabled) return [document.createTextNode(text)];
+  const parts = text.split(CORE_EMOJI_SPLIT_RE);
+  if (parts.length === 1) return [document.createTextNode(text)];
+  const nodes: Node[] = [];
+  for (const part of parts) {
+    if (!part) continue;
+    const canonical = normalizeCoreEmoji(part);
+    const src = canonical ? getThemeEmojiSrc(emojiTheme.themeId, canonical) : null;
+    if (canonical && src) {
+      nodes.push(createThemedEmojiElement(canonical, src, emojiTheme.themeId || 'default'));
+    } else {
+      nodes.push(document.createTextNode(part));
+    }
+  }
+  return nodes;
+}
+
+export function syncEditorThemedEmojisInPlace(
+  root: HTMLElement,
+  emojiTheme: EditorEmojiTheme
+): void {
+  // 1. Update or revert existing themed emoji spans
+  const existingSpans = Array.from(root.querySelectorAll<HTMLElement>('[data-swhi-emoji]'));
+  for (const span of existingSpans) {
+    const rawEmoji = span.dataset.swhiEmoji ?? '';
+    const canonical = normalizeCoreEmoji(rawEmoji);
+    const src =
+      emojiTheme.enabled && canonical ? getThemeEmojiSrc(emojiTheme.themeId, canonical) : null;
+    if (!src || !canonical) {
+      span.replaceWith(document.createTextNode(rawEmoji));
+      continue;
+    }
+    const nextThemeId = emojiTheme.themeId || 'default';
+    if (span.dataset.themeEmoji !== nextThemeId) {
+      span.dataset.themeEmoji = nextThemeId;
+      const img = span.querySelector('img');
+      if (img) img.src = src;
+    }
+  }
+  // 2. Upgrade plain Unicode core emojis in text nodes when themed emoji pack is active
+  if (!emojiTheme.enabled) return;
+  const textNodes: Text[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let cur = walker.nextNode();
+  while (cur) {
+    const parentEl = cur.parentElement;
+    if (parentEl && !parentEl.closest('[data-swhi-resource], [data-swhi-emoji]')) {
+      textNodes.push(cur as Text);
+    }
+    cur = walker.nextNode();
+  }
+  for (const textNode of textNodes) {
+    const raw = textNode.textContent ?? '';
+    if (!raw) continue;
+    const nodes = buildNodesForPlainText(raw, emojiTheme);
+    if (nodes.length === 1 && nodes[0]?.nodeType === Node.TEXT_NODE) continue;
+    textNode.replaceWith(...nodes);
+  }
+}
 
 export function getEditorSelectionRange(ed: HTMLElement | null): Range | null {
   const sel = window.getSelection();
@@ -137,6 +243,10 @@ export function readSegmentsFromDom(root: HTMLElement): MessageSegment[] {
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as HTMLElement;
+    if (el.dataset.swhiEmoji) {
+      pushText(el.dataset.swhiEmoji);
+      return;
+    }
     if (el.dataset.swhiResource) {
       try {
         const resource = JSON.parse(el.dataset.swhiResource) as BusinessResourceRef;
@@ -207,15 +317,20 @@ export function findAdjacentTokenForDelete(
 
 export function buildDomNodesFromSegments(
   segments: readonly MessageSegment[],
-  currentUserId: string | null
+  currentUserId: string | null,
+  emojiTheme?: EditorEmojiTheme
 ): Node[] {
-  return segments.map((seg) => {
-    if (seg.kind === 'text') return document.createTextNode(seg.text);
-    if (seg.kind === 'code') {
-      return document.createTextNode(`\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`);
+  const out: Node[] = [];
+  for (const seg of segments) {
+    if (seg.kind === 'text') {
+      out.push(...buildNodesForPlainText(seg.text, emojiTheme));
+    } else if (seg.kind === 'code') {
+      out.push(document.createTextNode(`\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`));
+    } else {
+      out.push(createTokenElement(seg.resource, currentUserId, false));
     }
-    return createTokenElement(seg.resource, currentUserId, false);
-  });
+  }
+  return out;
 }
 
 export function removeTokenNodeInEditor(ed: HTMLElement, tokenEl: HTMLElement): Range | null {
@@ -235,13 +350,25 @@ export function removeTokenNodeInEditor(ed: HTMLElement, tokenEl: HTMLElement): 
 export function insertPayloadIntoRange(
   r: Range,
   payload: string | BusinessResourceRef,
-  currentUserId: string | null
+  currentUserId: string | null,
+  emojiTheme?: EditorEmojiTheme
 ): void {
   r.deleteContents();
   if (typeof payload === 'string') {
-    const textNode = document.createTextNode(payload);
-    r.insertNode(textNode);
-    r.setStart(textNode, textNode.length);
+    const nodes = buildNodesForPlainText(payload, emojiTheme);
+    if (nodes.length === 0) {
+      r.collapse(true);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const node of nodes) frag.appendChild(node);
+    const last = nodes[nodes.length - 1]!;
+    r.insertNode(frag);
+    if (last.nodeType === Node.TEXT_NODE) {
+      r.setStart(last, (last.textContent ?? '').length);
+    } else {
+      r.setStartAfter(last);
+    }
   } else {
     const tokenEl = createTokenElement(payload, currentUserId, true);
     r.insertNode(tokenEl);
@@ -249,5 +376,13 @@ export function insertPayloadIntoRange(
     tokenEl.after(space);
     r.setStart(space, 1);
   }
+  r.collapse(true);
+}
+
+export function insertCodeBlockIntoRange(r: Range): void {
+  r.deleteContents();
+  const node = document.createTextNode('```\n\n```');
+  r.insertNode(node);
+  r.setStart(node, 4);
   r.collapse(true);
 }

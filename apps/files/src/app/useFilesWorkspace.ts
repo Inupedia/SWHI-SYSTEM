@@ -95,7 +95,6 @@ export function useFilesWorkspace() {
   const [allSelectedNodes, setAllSelectedNodes] = useState<FileNode[]>([]);
   const [selectingAll, setSelectingAll] = useState(false);
   const [browserFocusNonce, setBrowserFocusNonce] = useState(0);
-  const [cachedInspectedNode, setCachedInspectedNode] = useState<FileNode | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const directoryUploadRef = useRef<HTMLInputElement>(null);
@@ -443,7 +442,6 @@ export function useFilesWorkspace() {
       setSourcesTarget(null);
       setSortBy('view-default');
       setInspectorOpen(false);
-      setCachedInspectedNode(null);
       picker.resetPickerState();
       preview.clearPreview();
     }
@@ -592,6 +590,7 @@ export function useFilesWorkspace() {
       preview.previewTarget ||
         ops.hasOpenOperationDialog ||
         Boolean(sourcesTarget) ||
+        inspectorOpen ||
         transfersOpen ||
         mountsOpen ||
         Boolean(connectNasTarget) ||
@@ -624,10 +623,6 @@ export function useFilesWorkspace() {
     onPurge: ops.setPurgeTarget,
   });
 
-  if (selectedNode && selectedNode !== cachedInspectedNode) {
-    setCachedInspectedNode(selectedNode);
-  }
-
   const enterpriseSpaces = locations.filter((l) => l.category !== 'location');
   const externalLocations = locations.filter((l) => l.category === 'location');
   const sortOptions = useMemo(
@@ -655,7 +650,7 @@ export function useFilesWorkspace() {
 
   const currentCount = section.kind === 'local' ? localVisibleEntries.length : total;
   const inspectorPanelOpen = Boolean(selectedNode && !reference.referenceView && inspectorOpen);
-  const inspectorNode = selectedNode ?? cachedInspectedNode;
+  const inspectorNode = selectedNode;
   const pickerIneligibleSectionHint = resolvePickerIneligibleHint(
     picker.pickerSession,
     section,

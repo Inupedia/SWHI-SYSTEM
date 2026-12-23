@@ -51,7 +51,9 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
       <DialogContent className="sm:max-w-md" hideCloseButton={busy}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{saving ? `将 ${action.ids.length} 项压缩到当前目录。` : '在当前目录新建文件夹，保存解压出的内容。'}</DialogDescription>
+          <DialogDescription className="truncate">
+            {saving ? `共 ${action.ids.length} 项` : suggestedName}
+          </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(); }}>
           <label className="grid gap-2 text-control" htmlFor="files-archive-name">

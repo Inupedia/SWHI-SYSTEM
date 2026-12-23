@@ -445,9 +445,10 @@ export function App() {
                   onCancelEdit={ws.cancelEditingMessage}
                   onForwardSelected={() => ws.openForwardDialogForSelected(ws.activeConfirmed)}
                   onExitSelectionMode={ws.exitSelectionMode}
-                  onOpenResourcePicker={() => { ui.setActivePopover(null); ui.setPickerOpen(true); }}
+                  onOpenResourcePicker={(initialType) => ui.openResourcePicker(initialType)}
                   onOpenTodoDialog={() => ui.openSlashTodoDialog()}
                   onPickFiles={() => void ws.handlePickFiles()}
+                  onPasteFileRefs={ws.handleAttachFileRefs}
                   onUploadFiles={(files) => void ws.handleUploadFiles(files)}
                   onSend={handleSubmitComposer}
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}

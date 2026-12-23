@@ -109,7 +109,7 @@ export function FileOperationDialogs({
         <DialogContent className="sm:max-w-sm" hideCloseButton={folderBusy}>
           <DialogHeader>
             <DialogTitle>新建文件夹</DialogTitle>
-            <DialogDescription>在当前目录创建新文件夹。</DialogDescription>
+            <DialogDescription>当前目录</DialogDescription>
           </DialogHeader>
           <form onSubmit={onCreateFolderSubmit} className="space-y-4">
             <Input
@@ -134,8 +134,8 @@ export function FileOperationDialogs({
       <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => { if (!open && !renameBusy) onCloseRename(); }}>
         <DialogContent className="sm:max-w-sm" hideCloseButton={renameBusy}>
           <DialogHeader>
-            <DialogTitle>重命名「{renameTarget?.name ?? ''}」</DialogTitle>
-            <DialogDescription>输入新的文件或文件夹名称。</DialogDescription>
+            <DialogTitle>重命名</DialogTitle>
+            <DialogDescription className="truncate">{renameTarget?.name ?? ''}</DialogDescription>
           </DialogHeader>
           <form onSubmit={onRenameSubmit} className="space-y-4">
             <Input
@@ -215,8 +215,10 @@ export function FileOperationDialogs({
           }
         >
           <DialogHeader>
-            <DialogTitle>目标目录已有同名项目</DialogTitle>
-            <DialogDescription>{conflicts?.clipboard.items.map((item) => item.name).join('、')}</DialogDescription>
+            <DialogTitle>同名项目冲突</DialogTitle>
+            <DialogDescription className="truncate">
+              {conflicts?.clipboard.items.map((item) => item.name).join('、')}
+            </DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>

@@ -23,5 +23,6 @@ export * from './collaboration.js';
 export * from './message.js';
 export * from './external-tool-protocol.js';
 export * from './files-intent.js';
+export * from './file-clipboard.js';
 export * from './storage-admin.js';
 export * from './files-platform.js';

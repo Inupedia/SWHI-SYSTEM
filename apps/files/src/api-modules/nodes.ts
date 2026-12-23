@@ -10,6 +10,7 @@ import type {
   GrantNodeShareBody,
   ListNodesParams,
   ListNodesQuery,
+  UpdateNodeShareBody,
 } from './types';
 
 export async function fetchLocations(): Promise<StorageLocation[]> {
@@ -202,6 +203,20 @@ export async function revokeNodeShare(id: string, grantId: string): Promise<void
       params: { path: { id, grantId } },
     }),
     '撤销共享失败'
+  );
+}
+
+export async function updateNodeShare(
+  id: string,
+  grantId: string,
+  body: UpdateNodeShareBody
+): Promise<void> {
+  unwrapFileResult(
+    await fileApiClient.PATCH('/api/v1/nodes/{id}/share/{grantId}', {
+      params: { path: { id, grantId } },
+      body,
+    }),
+    '变更共享权限失败'
   );
 }
 

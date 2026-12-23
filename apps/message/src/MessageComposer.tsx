@@ -2,6 +2,7 @@ import { AttachmentButton } from './AttachmentButton';
 import React from 'react';
 import type {
   BusinessResourceRef,
+  BusinessResourceType,
   FileAccessTier,
   FileRef,
   MessageItem,
@@ -39,6 +40,7 @@ import {
   type AnchorBox,
 } from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
+import { dispatchComposerClipboardPaste } from './rich-editor-handlers';
 import {
   DEFAULT_CHAT_FILE_ACCESS_TIER,
   DEFAULT_CHAT_FILE_EXPIRY_HOURS,
@@ -85,9 +87,10 @@ export interface MessageComposerProps {
   onCancelEdit?: () => void;
   onForwardSelected?: () => void;
   onExitSelectionMode?: () => void;
-  onOpenResourcePicker: () => void;
+  onOpenResourcePicker: (initialType?: BusinessResourceType | 'all') => void;
   onOpenTodoDialog?: () => void;
   onPickFiles: () => void;
+  onPasteFileRefs?: (refs: FileRef[], names: string[]) => void;
   onUploadFiles?: (files: File[]) => void;
   onSend: () => void;
   onScrollToLatest: () => void;
@@ -127,6 +130,7 @@ export function MessageComposer({
   onOpenResourcePicker,
   onOpenTodoDialog,
   onPickFiles,
+  onPasteFileRefs,
   onUploadFiles,
   onSend,
   onScrollToLatest,
@@ -192,12 +196,11 @@ export function MessageComposer({
 
       <div
         onPaste={(e) => {
-          if (disabled || !onUploadFiles || editingTarget) return;
-          const files = Array.from(e.clipboardData?.files ?? []);
-          if (files.length > 0) {
-            e.preventDefault();
-            onUploadFiles(files);
-          }
+          dispatchComposerClipboardPaste(e, {
+            disabled: disabled || Boolean(editingTarget),
+            onUploadFiles,
+            onPasteFileRefs,
+          });
         }}
         onDragOver={(e) => {
           if (!disabled && onUploadFiles && !editingTarget) e.preventDefault();
@@ -298,7 +301,7 @@ export function MessageComposer({
         <RichMessageEditor
           ref={editorRef}
           disabled={disabled}
-          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员，/todo 快速建待办，支持 ``` 代码块'}
+          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员，/ 插入代码块、文件、任务、应用或待办'}
           currentUserId={currentUserId}
           members={members}
           canMentionAll={canMentionAll}
@@ -310,6 +313,10 @@ export function MessageComposer({
             if (canSend) onSend();
           }}
           onOpenSlashTodoDialog={onOpenTodoDialog}
+          onPickFiles={onPickFiles}
+          onOpenResourcePicker={onOpenResourcePicker}
+          onPasteFileRefs={onPasteFileRefs}
+          onUploadFiles={onUploadFiles}
           onInspectResource={onInspectResource}
         />
 
@@ -391,12 +398,12 @@ export function MessageComposer({
             size="sm"
             variant="ghost"
             aria-label="插入代码块"
-            tooltip="插入代码块"
+            tooltip="插入代码块 (/code)"
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               onSetPopover(null);
-              editorRef.current?.insertText('```\n\n```');
+              editorRef.current?.insertCodeBlock();
             }}
           >
             <Code2 className="size-[19px]" />
@@ -425,11 +432,11 @@ export function MessageComposer({
             size="sm"
             variant="ghost"
             aria-label="插入任务或项目"
-            tooltip="插入任务、项目或资源"
+            tooltip="插入任务、项目或应用 (/)"
             disabled={disabled}
             onClick={() => {
               onSetPopover(null);
-              onOpenResourcePicker();
+              onOpenResourcePicker('all');
             }}
           >
             <PlusCircle className="size-[19px]" />

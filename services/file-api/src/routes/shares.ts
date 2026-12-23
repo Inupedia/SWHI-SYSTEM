@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { authorize, type AuthorizationDecision } from '../auth/authorize.js';
 import {
+  actionsForMessageGrantTier,
   defaultActionsForTier,
   isExternalGrantTarget,
   strictestAccessTier,
@@ -20,6 +21,7 @@ import {
   GrantNodeShareBodySchema,
   NodeShareGrantParamsSchema,
   NodeSharesResponseSchema,
+  PatchNodeShareGrantBodySchema,
   ShareDirectoryQuerySchema,
 } from '../schemas-permissions.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
@@ -372,6 +374,107 @@ export function registerShareRoutes(
         return true;
       });
       if (!revoked) return;
+      return reply.code(200).send({ ok: true });
+    }
+  );
+
+  typedApp.patch(
+    '/api/v1/nodes/:id/share/:grantId',
+    {
+      schema: {
+        tags: ['Shares'],
+        summary: 'Update access tier, expiry, or reshare permission on an active grant',
+        operationId: 'updateNodeShare',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: NodeShareGrantParamsSchema,
+        body: PatchNodeShareGrantBodySchema,
+        response: {
+          200: OkResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireMutationSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
+      const { id, grantId } = request.params;
+      const body = request.body;
+
+      const updated = await withFileTransaction(pool, async (db) => {
+        await lockNodeLocation(db, id);
+        const decision = await authorizeGrantListingOrCreation(db, session, id, false, request, reply);
+        if (!decision || !decision.node) return false;
+        const canManageAll =
+          decision.effectiveActions.has('manage') || ownsPersonalOrChatNode(decision.node, session.user);
+        const { rows: [existing] } = await db.query<{
+          id: string;
+          source_type: string;
+          granted_by_user_id: string;
+          actions: string[];
+        }>(
+          `SELECT id, source_type, granted_by_user_id, actions FROM fs_grants
+           WHERE resource_id = $1 AND id = $2 AND revoked_at IS NULL`,
+          [id, grantId]
+        );
+        if (!existing) {
+          sendError(reply, 404, 'NOT_FOUND', '授权记录不存在或已撤销', request.id);
+          return false;
+        }
+        if (!canManageAll && existing.granted_by_user_id !== session.user.id) {
+          sendError(reply, 403, 'FORBIDDEN', '只有资源所有者、空间管理员或授权发起人可变更该授权权限', request.id);
+          return false;
+        }
+        const effectiveTier = strictestAccessTier(
+          strictestAccessTier(body.accessTier, decision.effectiveTier),
+          decision.policy.maxAccessTier
+        );
+        const baseActions =
+          existing.source_type === 'message'
+            ? actionsForMessageGrantTier(effectiveTier)
+            : defaultActionsForTier(effectiveTier);
+        const allowReshare =
+          body.allowReshare ?? (existing.source_type === 'message' ? effectiveTier === 'full' : existing.actions.includes('share'));
+        if (
+          allowReshare &&
+          effectiveTier === 'full' &&
+          tierAllowsDownload(effectiveTier) &&
+          decision.effectiveActions.has('share') &&
+          !baseActions.includes('share')
+        ) {
+          baseActions.push('share');
+        }
+        const actions = baseActions.filter((act) => decision.effectiveActions.has(act));
+        if (actions.length === 0) {
+          sendError(reply, 403, 'INSUFFICIENT_PERMISSIONS', '当前权限不足以变更为该访问档位', request.id);
+          return false;
+        }
+        const watermark = tierRequiresWatermark(effectiveTier) || decision.watermark;
+        const nextExpiresAt = body.expiresAt ?? null;
+        await db.query(
+          `UPDATE fs_grants SET actions = $3::text[], access_tier = $4, watermark = $5, expires_at = $6::timestamptz
+           WHERE resource_id = $1 AND id = $2 AND revoked_at IS NULL`,
+          [id, grantId, actions, effectiveTier, watermark, nextExpiresAt]
+        );
+        await db.query(
+          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+           VALUES ($1::uuid, $2, 'files.node.share.update', 'file', $3, 'success', $4, $5::jsonb)`,
+          [
+            session.user.id,
+            session.user.login,
+            id,
+            request.id,
+            JSON.stringify({ grantId, sourceType: existing.source_type, accessTier: effectiveTier, watermark, actions, expiresAt: nextExpiresAt }),
+          ]
+        );
+        return true;
+      });
+      if (!updated) return;
       return reply.code(200).send({ ok: true });
     }
   );
