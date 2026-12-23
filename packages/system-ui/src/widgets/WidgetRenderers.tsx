@@ -27,6 +27,7 @@ import type {
   WidgetViewConfig,
 } from '@swhi/system-contracts';
 import { cn } from '../lib/cn';
+import { AnimatedList, AnimatedListItem } from '../primitives/AnimatedList';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 export interface WidgetHeaderActionProps {
@@ -446,8 +447,8 @@ const ListWidgetContent: React.FC<{
           {data.emptyText}
         </div>
       ) : (
-        <ul className="min-h-0 flex-1 space-y-1.5 overflow-hidden">
-          {visibleItems.map((item) => {
+        <AnimatedList presence={false} className="min-h-0 flex-1 space-y-1.5 overflow-hidden">
+          {visibleItems.map((item, idx) => {
             const inner = (
               <>
                 <div className="min-w-0 flex-1">
@@ -459,12 +460,7 @@ const ListWidgetContent: React.FC<{
                   )}
                 </div>
                 {item.badge && (
-                  <span
-                    className={cn(
-                      'shrink-0 rounded-md px-1.5 py-0.5 text-caption font-medium',
-                      tonePillClass(item.tone)
-                    )}
-                  >
+                  <span className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-caption font-medium', tonePillClass(item.tone))}>
                     {item.badge}
                   </span>
                 )}
@@ -472,7 +468,7 @@ const ListWidgetContent: React.FC<{
             );
 
             return (
-              <li key={item.id}>
+              <AnimatedListItem key={item.id} layout="position" origin="top-center" index={idx} staggerDelayMs={40} animateExit={false}>
                 {item.action && onAction ? (
                   <button
                     type="button"
@@ -486,10 +482,10 @@ const ListWidgetContent: React.FC<{
                     {inner}
                   </div>
                 )}
-              </li>
+              </AnimatedListItem>
             );
           })}
-        </ul>
+        </AnimatedList>
       )}
     </div>
   );

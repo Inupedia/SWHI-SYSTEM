@@ -102,7 +102,7 @@
     "packages/system-ui/src/reui/gantt/gantt-dnd.tsx": 1006,
     "packages/system-ui/src/reui/gantt/gantt-view.tsx": 4566,
     "packages/system-ui/src/reui/gantt/gantt.tsx": 1841,
-    "packages/system-ui/src/widgets/WidgetRenderers.tsx": 1272,
+    "packages/system-ui/src/widgets/WidgetRenderers.tsx": 1268,
     "scripts/dev-web.mjs": 1111,
     "scripts/sync-legacy-openapi.mjs": 1879,
     "services/app-factory/runner/src/job.ts": 2426

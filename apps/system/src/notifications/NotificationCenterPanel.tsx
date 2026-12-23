@@ -2,16 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
   AnimatedDisclosure,
+  AnimatedList,
+  AnimatedListItem,
   Button,
   CloseButton,
   FeedbackModal,
   Input,
-  MOTION_SPRINGS,
   REDUCED_OPACITY_TRANSITION,
   SPRING_DRAWER,
   ScrollArea,
   motionTransitions,
-  pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { ThemeMenubarEmblemBadge } from '@swhi/system-ui/desktop-themes';
@@ -290,27 +290,19 @@ export const NotificationCenterPanel: React.FC = () => {
                 <div className="mt-2 text-control font-medium">暂无通知</div>
               </div>
             ) : (
-              <div className="space-y-2">
-                <AnimatePresence initial={false} mode="popLayout">
-                  {notifications.map((n) => {
-                    const unread = !n.readAt;
-                    return (
-                      <motion.article
-                        key={n.id}
-                        layout={reduceMotion ? false : 'position'}
-                        initial={reduceMotion ? false : { opacity: 0, x: 20, scale: 0.97 }}
-                        animate={{ opacity: 1, x: 0, scale: 1 }}
-                        exit={
-                          reduceMotion
-                            ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
-                            : {
-                                opacity: 0,
-                                x: 48,
-                                scale: 0.94,
-                                transition: motionTransitions.dismiss,
-                              }
-                        }
-                        transition={pickTransition(reduceMotion, MOTION_SPRINGS.notification)}
+              <AnimatedList mode="popLayout" animateInitial className="space-y-2">
+                {notifications.map((n, idx) => {
+                  const unread = !n.readAt;
+                  return (
+                    <AnimatedListItem
+                      key={n.id}
+                      layout="position"
+                      origin="top-center"
+                      index={idx}
+                      staggerDelayMs={45}
+                      reduceMotion={reduceMotion}
+                    >
+                      <article
                         data-testid={`notification-item-${n.id}`}
                         className={`group relative rounded-lg border p-3 transition-colors ${
                           unread
@@ -372,11 +364,11 @@ export const NotificationCenterPanel: React.FC = () => {
                             {unread ? '标为已读' : '标为未读'}
                           </Button>
                         </div>
-                      </motion.article>
-                    );
-                  })}
-                </AnimatePresence>
-              </div>
+                      </article>
+                    </AnimatedListItem>
+                  );
+                })}
+              </AnimatedList>
             )}
           </ScrollArea>
         </motion.aside>
