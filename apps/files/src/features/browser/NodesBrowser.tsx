@@ -21,7 +21,7 @@ import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';
 import {
   formatAccessTierLabel,
-  formatGrantSourceLabel,
+  formatUserDisplayName,
 } from '../preview/permission-labels';
 import { FileGlyph } from './FileGlyph';
 import { NodeListRowActions } from './NodeListRowActions';
@@ -56,11 +56,43 @@ export interface NodesBrowserProps {
   thumbnail?: (node: FileNode) => string | undefined;
   onPreview: (node: FileNode) => void;
   onFavorite: (node: FileNode) => void;
-  onShare?: (node: FileNode) => void;
-  onInspect?: (node: FileNode) => void;
-  onTrash: (node: FileNode) => void;
   onPurge: (node: FileNode) => void;
   onRestore: (node: FileNode) => void;
+}
+
+function renderShareBadges(node: FileNode) {
+  const sharerName =
+    node.sharedByDisplayName || node.sharedBy
+      ? formatUserDisplayName(node.sharedByDisplayName, node.sharedBy)
+      : null;
+
+  if (node.shareDirection === 'sent') {
+    return (
+      <ToneBadge tone="info" data-testid="badge-share-sent">
+        我共享的{node.shareTargetLabel ? ` · ${node.shareTargetLabel}` : ''}
+      </ToneBadge>
+    );
+  }
+  if (node.shareDirection === 'both') {
+    return (
+      <>
+        <ToneBadge tone="info" data-testid="badge-share-sent">
+          我共享的
+        </ToneBadge>
+        <ToneBadge tone="brand" data-testid="badge-share-received">
+          他人共享{sharerName ? ` · ${sharerName}` : ''}
+        </ToneBadge>
+      </>
+    );
+  }
+  if (node.shareDirection === 'received' || sharerName) {
+    return (
+      <ToneBadge tone="brand" data-testid="badge-share-received">
+        他人共享{sharerName ? ` · ${sharerName}` : ''}
+      </ToneBadge>
+    );
+  }
+  return null;
 }
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -285,6 +317,11 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
                           {!node.capabilities.includes('rename') && node.status === 'active' ? ' · 只读' : ''}
                         </span>
+                        {(node.shareDirection || node.sharedByDisplayName || node.sharedBy) && (
+                          <div className="mt-1 flex flex-wrap justify-center gap-1">
+                            {renderShareBadges(node)}
+                          </div>
+                        )}
                       </div>
                     </ContextMenuTrigger>
                     {renderMenu(node)}
@@ -350,13 +387,11 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           )}
                           {node.isFavorite && <Star className="size-3.5 shrink-0 fill-warning text-warning" />}
                           {node.status === 'missing' && <ToneBadge tone="danger">已缺失</ToneBadge>}
-                          {node.grantSourceType ? (
-                            <ToneBadge tone="brand">
-                              {formatGrantSourceLabel(node.grantSourceType)}
-                              {node.sharedBy ? ` · ${node.sharedBy}` : ''}
+                          {renderShareBadges(node)}
+                          {node.shareSourceCount && node.shareSourceCount > 1 && (
+                            <ToneBadge tone="neutral" data-testid="badge-share-sources">
+                              {node.shareSourceCount} 处来源
                             </ToneBadge>
-                          ) : (
-                            node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>
                           )}
                           {node.pinnedVersionId && <ToneBadge tone="neutral">固定版</ToneBadge>}
                           {node.accessTier && node.accessTier !== 'full' && (
@@ -386,9 +421,6 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           actionTabIndex={actionTabIndex}
                           onPreview={props.onPreview}
                           onFavorite={props.onFavorite}
-                          onShare={props.onShare}
-                          onInspect={props.onInspect}
-                          onTrash={props.onTrash}
                           onPurge={props.onPurge}
                           onRestore={props.onRestore}
                         />

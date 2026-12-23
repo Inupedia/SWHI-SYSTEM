@@ -96,7 +96,7 @@ export function FilesSidebar({
           [
             { view: 'recent', label: '最近使用', Icon: Clock },
             { view: 'favorites', label: '收藏', Icon: Star },
-            { view: 'shared', label: '与我共享', Icon: Users },
+            { view: 'shared', label: '共享', Icon: Users },
             { view: 'trash', label: '回收站', Icon: Trash2 },
           ] as const
         ).map(({ view, label, Icon }) => {

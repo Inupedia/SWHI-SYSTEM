@@ -5,6 +5,8 @@ import type {
   FileGrantSubjectType,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
+import { formatDisplayName, userDisplayNameSubquerySql } from './files/shared.js';
+import { grantTargetDisplaySql } from './files/shared-view.js';
 
 export interface DirectoryUser {
   id: string;
@@ -20,6 +22,7 @@ export interface GrantRow {
   subject_type: FileGrantSubjectType;
   subject_id: string;
   subject_login: string | null;
+  subject_display_label: string | null;
   actions: FileAclAction[];
   access_tier: FileAccessTier;
   watermark: boolean;
@@ -29,6 +32,7 @@ export interface GrantRow {
   project_id: string | null;
   granted_by_user_id: string;
   granted_by_login: string;
+  granted_by_display_name: string | null;
   granted_at: Date;
   expires_at: Date | null;
   revoked_at: Date | null;
@@ -78,14 +82,16 @@ export async function queryShareDirectoryAndGrants(params: {
     pool.query<GrantRow>(
       `SELECT g.*,
               v.version AS version_number,
-              COALESCE(u.user_login, g.metadata->>'sharedWithLogin', g.subject_id) AS subject_login
+              COALESCE(u.user_login, g.metadata->>'sharedWithLogin', g.subject_id) AS subject_login,
+              ${grantTargetDisplaySql('g', '$2')} AS subject_display_label,
+              ${userDisplayNameSubquerySql('g.granted_by_user_id', 'g.granted_by_login')} AS granted_by_display_name
        FROM fs_grants g
        LEFT JOIN fs_file_versions v ON v.id = g.version_id
        LEFT JOIN fs_platform_users u ON g.subject_type = 'user' AND u.platform_user_id = g.subject_id
        WHERE g.resource_id = $1
          AND g.revoked_at IS NULL
        ORDER BY g.granted_at DESC`,
-      [resourceId]
+      [resourceId, actorUserId]
     ),
   ]);
 
@@ -131,12 +137,14 @@ export async function queryShareDirectoryAndGrants(params: {
       const isExpired = Boolean(row.expires_at && row.expires_at.getTime() <= nowMs);
       const displayTarget =
         row.subject_type === 'user'
-          ? row.subject_login ?? row.subject_id
-          : `${row.subject_type}:${row.subject_id}`;
+          ? formatDisplayName(row.subject_display_label, row.subject_login ?? row.subject_id)
+          : row.subject_display_label || `${row.subject_type}:${row.subject_id}`;
+      const sharedByDisplay = formatDisplayName(row.granted_by_display_name, row.granted_by_login);
       return {
         id: row.id,
         login: displayTarget,
         sharedBy: row.granted_by_login,
+        sharedByDisplayName: sharedByDisplay,
         createdAt: row.granted_at.toISOString(),
         active: !isExpired && row.revoked_at === null,
         subjectType: row.subject_type,
@@ -152,6 +160,10 @@ export async function queryShareDirectoryAndGrants(params: {
     }),
     allGrants: visibleGrants.map((row) => {
       const isExpired = Boolean(row.expires_at && row.expires_at.getTime() <= nowMs);
+      const subjectLabel =
+        row.subject_type === 'user'
+          ? formatDisplayName(row.subject_display_label, row.subject_login ?? row.subject_id)
+          : row.subject_display_label || `${row.subject_type}:${row.subject_id}`;
       return {
         id: row.id,
         resourceId: row.resource_id,
@@ -159,7 +171,7 @@ export async function queryShareDirectoryAndGrants(params: {
         versionNumber: row.version_number,
         subjectType: row.subject_type,
         subjectId: row.subject_id,
-        subjectLabel: row.subject_login ?? `${row.subject_type}:${row.subject_id}`,
+        subjectLabel,
         actions: row.actions,
         accessTier: row.access_tier,
         watermark: row.watermark,
@@ -169,6 +181,7 @@ export async function queryShareDirectoryAndGrants(params: {
         projectId: row.project_id,
         grantedByUserId: row.granted_by_user_id,
         grantedByLogin: row.granted_by_login,
+        grantedByDisplayName: formatDisplayName(row.granted_by_display_name, row.granted_by_login),
         grantedAt: row.granted_at.toISOString(),
         expiresAt: row.expires_at ? row.expires_at.toISOString() : null,
         revokedAt: row.revoked_at ? row.revoked_at.toISOString() : null,

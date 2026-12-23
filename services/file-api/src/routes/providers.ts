@@ -15,6 +15,7 @@ import {
   WidgetFileListDataSchema,
   WidgetMetricDataSchema,
 } from '../schemas.js';
+import { formatDisplayName, userDisplayNameSubquerySql } from './files/shared.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,16 +44,18 @@ export function requireProviderToken(
 export interface ProviderActorInput {
   userId?: string;
   userLogin?: string;
+  userDisplayName?: string;
   userRoles?: string[];
 }
 
 export async function resolveProviderActor(
   pool: Pool,
   body: ProviderActorInput
-): Promise<{ id: string | null; login: string; roles?: string[] } | null> {
+): Promise<{ id: string | null; login: string; displayName?: string; roles?: string[] } | null> {
   const userId = body.userId?.trim() || null;
   const validUserId = isUuid(userId) ? userId : null;
   const bodyLogin = body.userLogin?.trim() || null;
+  const bodyDisplayName = body.userDisplayName?.trim() || null;
   const bodyRoles = Array.isArray(body.userRoles) ? body.userRoles : null;
 
   if (bodyLogin) {
@@ -60,80 +63,121 @@ export async function resolveProviderActor(
       if (bodyRoles !== null) {
         await pool
           .query(
-            `INSERT INTO fs_platform_users (platform_user_id, user_login, user_roles, updated_at)
-             VALUES ($1, $2, $3::jsonb, now())
+            `INSERT INTO fs_platform_users (platform_user_id, user_login, display_name, user_roles, updated_at)
+             VALUES ($1, $2, NULLIF($3, ''), $4::jsonb, now())
              ON CONFLICT (platform_user_id)
              DO UPDATE SET user_login = EXCLUDED.user_login,
+                           display_name = COALESCE(EXCLUDED.display_name, fs_platform_users.display_name),
                            user_roles = EXCLUDED.user_roles,
                            updated_at = now()`,
-            [userId, bodyLogin, JSON.stringify(bodyRoles)]
+            [userId, bodyLogin, bodyDisplayName ?? '', JSON.stringify(bodyRoles)]
           )
           .catch(() => {});
-        return { id: validUserId, login: bodyLogin, roles: bodyRoles };
+        return {
+          id: validUserId,
+          login: bodyLogin,
+          ...(bodyDisplayName ? { displayName: bodyDisplayName } : {}),
+          roles: bodyRoles,
+        };
       }
       // Preserve previously recorded roles when a caller omits userRoles
       const upsertRes = await pool
-        .query<{ user_roles: unknown }>(
-          `INSERT INTO fs_platform_users (platform_user_id, user_login, user_roles, updated_at)
-           VALUES ($1, $2, '[]'::jsonb, now())
+        .query<{ user_roles: unknown; display_name: string | null }>(
+          `INSERT INTO fs_platform_users (platform_user_id, user_login, display_name, user_roles, updated_at)
+           VALUES ($1, $2, NULLIF($3, ''), '[]'::jsonb, now())
            ON CONFLICT (platform_user_id)
            DO UPDATE SET user_login = EXCLUDED.user_login,
+                         display_name = COALESCE(EXCLUDED.display_name, fs_platform_users.display_name),
                          updated_at = now()
-           RETURNING user_roles`,
-          [userId, bodyLogin]
+           RETURNING user_roles, display_name`,
+          [userId, bodyLogin, bodyDisplayName ?? '']
         )
-        .catch(() => ({ rows: [] as Array<{ user_roles: unknown }> }));
+        .catch(() => ({ rows: [] as Array<{ user_roles: unknown; display_name: string | null }> }));
       const persisted = upsertRes.rows[0]?.user_roles;
       const persistedRoles = Array.isArray(persisted)
         ? persisted.filter((r): r is string => typeof r === 'string')
         : undefined;
+      const resolvedDisplay = bodyDisplayName || upsertRes.rows[0]?.display_name || undefined;
       return {
         id: validUserId,
         login: bodyLogin,
+        ...(resolvedDisplay ? { displayName: resolvedDisplay } : {}),
         ...(persistedRoles ? { roles: persistedRoles } : {}),
       };
     }
-    return { id: validUserId, login: bodyLogin, ...(bodyRoles !== null ? { roles: bodyRoles } : {}) };
+    return {
+      id: validUserId,
+      login: bodyLogin,
+      ...(bodyDisplayName ? { displayName: bodyDisplayName } : {}),
+      ...(bodyRoles !== null ? { roles: bodyRoles } : {}),
+    };
   }
 
   if (userId) {
-    const res = await pool.query<{ user_login: string; user_roles: unknown }>(
-      `SELECT user_login, user_roles FROM fs_platform_users WHERE platform_user_id = $1`,
+    const res = await pool.query<{ user_login: string; display_name: string | null; user_roles: unknown }>(
+      `SELECT user_login, display_name, user_roles FROM fs_platform_users WHERE platform_user_id = $1`,
       [userId]
     );
     const row = res.rows[0];
     if (row) {
+      if (bodyDisplayName && !row.display_name) {
+        await pool
+          .query(
+            `UPDATE fs_platform_users SET display_name = $2, updated_at = now() WHERE platform_user_id = $1`,
+            [userId, bodyDisplayName]
+          )
+          .catch(() => {});
+      }
       const persistedRoles = Array.isArray(row.user_roles)
         ? row.user_roles.filter((r): r is string => typeof r === 'string')
         : undefined;
+      const resolvedDisplay = bodyDisplayName || row.display_name || undefined;
       return {
         id: validUserId,
         login: row.user_login,
+        ...(resolvedDisplay ? { displayName: resolvedDisplay } : {}),
         ...(bodyRoles !== null ? { roles: bodyRoles } : persistedRoles ? { roles: persistedRoles } : {}),
       };
     }
     if (validUserId) {
-      const sess = await pool.query<{ user_login: string }>(
-        `SELECT user_login FROM fs_business_sessions WHERE user_id = $1::uuid ORDER BY created_at DESC LIMIT 1`,
+      const sess = await pool.query<{ user_login: string; user_display_name: string | null }>(
+        `SELECT user_login, user_display_name FROM fs_business_sessions WHERE user_id = $1::uuid ORDER BY created_at DESC LIMIT 1`,
         [validUserId]
       );
       if (sess.rows[0]) {
+        const resolvedDisplay = bodyDisplayName || sess.rows[0].user_display_name || undefined;
         return {
           id: validUserId,
           login: sess.rows[0].user_login,
+          ...(resolvedDisplay ? { displayName: resolvedDisplay } : {}),
           ...(bodyRoles !== null ? { roles: bodyRoles } : {}),
         };
       }
       // Valid UUID without prior Files login can still be checked by UUID-only identity
-      return { id: validUserId, login: '', ...(bodyRoles !== null ? { roles: bodyRoles } : {}) };
+      return {
+        id: validUserId,
+        login: '',
+        ...(bodyDisplayName ? { displayName: bodyDisplayName } : {}),
+        ...(bodyRoles !== null ? { roles: bodyRoles } : {}),
+      };
     }
   }
   return null;
 }
 
-export function toFileActor(actor: { id: string | null; login: string; roles?: string[] }): FileActor | null {
+export function toFileActor(actor: {
+  id: string | null;
+  login: string;
+  displayName?: string;
+  roles?: string[];
+}): FileActor | null {
   if (!actor.id || !isUuid(actor.id)) return null;
-  return { id: actor.id, login: actor.login, ...(actor.roles ? { roles: actor.roles } : {}) };
+  return {
+    id: actor.id,
+    login: actor.login,
+    ...(actor.displayName ? { displayName: actor.displayName } : {}),
+    ...(actor.roles ? { roles: actor.roles } : {}),
+  };
 }
 
 function formatCompactBytes(bytes: number): string {
@@ -317,11 +361,14 @@ export function registerProviderRoutes(
           extension: string;
           size_bytes: string;
           owner_login: string;
+          owner_display_name: string | null;
           updated_at: Date;
           last_accessed_at: Date;
         }>(
           `SELECT n.id, n.location_id, l.name AS location_name, n.name, n.extension,
-                  n.size_bytes::text AS size_bytes, n.owner_login, n.updated_at, n.last_accessed_at
+                  n.size_bytes::text AS size_bytes, n.owner_login,
+                  ${userDisplayNameSubquerySql('n.owner_user_id', 'n.owner_login')} AS owner_display_name,
+                  n.updated_at, n.last_accessed_at
            FROM fs_nodes n
            JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
            WHERE ${scopeWhere}
@@ -343,7 +390,7 @@ export function registerProviderRoutes(
           name: row.name.slice(0, 120),
           extension: (row.extension || '').slice(0, 16),
           locationLabel: row.location_name.slice(0, 48),
-          ownerLabel: row.owner_login.slice(0, 48),
+          ownerLabel: formatDisplayName(row.owner_display_name, row.owner_login).slice(0, 48),
           sizeLabel: formatCompactBytes(Number(row.size_bytes ?? 0)),
           modifiedLabel,
           action: {

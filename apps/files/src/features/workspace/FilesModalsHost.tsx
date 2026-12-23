@@ -1,5 +1,5 @@
 import React from 'react';
-import type { StorageLocation } from '@swhi/system-contracts';
+import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import { useConfirm, useFeedbackDialog } from '@swhi/system-ui';
 import {
   disconnectRemoteLocation,
@@ -7,6 +7,7 @@ import {
   type FileSearchFilters,
 } from '../../api';
 import { FileOperationDialogs } from '../file-operations/FileOperationDialogs';
+import { FileSourcesDialog } from '../file-operations/FileSourcesDialog';
 import type { useFileOperations } from '../file-operations/useFileOperations';
 import { NasConnectDialog } from '../mounts/NasConnectDialog';
 import { StorageLocationsDialog } from '../mounts/StorageLocationsDialog';
@@ -29,6 +30,14 @@ export interface FilesModalsHostProps {
   onConnectNasTargetChange: (target: StorageLocation | null) => void;
   transfersOpen: boolean;
   onTransfersOpenChange: (open: boolean) => void;
+  sourcesTarget: FileNode | null;
+  onCloseSources: () => void;
+  onOpenSourceLocation: (target: {
+    locationId: string;
+    parentId: string | null;
+    nodeId: string;
+  }) => void;
+  onJumpToMessage: (conversationId: string, messageId: string) => void;
   ops: ReturnType<typeof useFileOperations>;
   uploads: ReturnType<typeof useUploads>;
   downloads: ReturnType<typeof useDownloads>;
@@ -51,6 +60,10 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
   onConnectNasTargetChange,
   transfersOpen,
   onTransfersOpenChange,
+  sourcesTarget,
+  onCloseSources,
+  onOpenSourceLocation,
+  onJumpToMessage,
   ops,
   uploads,
   downloads,
@@ -221,6 +234,17 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
       uploads={uploads}
       downloads={downloads}
     />
+
+    {sourcesTarget && (
+      <FileSourcesDialog
+        key={sourcesTarget.id}
+        node={sourcesTarget}
+        onClose={onCloseSources}
+        onOpenLocation={onOpenSourceLocation}
+        onJumpToMessage={onJumpToMessage}
+        onManageShare={ops.setShareTarget}
+      />
+    )}
   </>
   );
 };

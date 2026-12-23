@@ -31,6 +31,7 @@ import {
   type ScopedFileNode,
 } from './scope.js';
 import type { VersionRetentionState } from '../storage/retention.js';
+import { formatDisplayName } from '../routes/files/shared.js';
 
 export type { MatchedGrantSummary };
 
@@ -230,9 +231,24 @@ export async function authorize(
       candidateWatermark = candidateWatermark && (g.watermark || g.accessTier !== 'full');
     }
 
+    const sourceLabelMap: Record<FileGrantSourceType, string> = {
+      message: '即时通讯',
+      share: '直接共享',
+      submission: '专业提资',
+      review: '校审流程',
+      delivery: '正式交付',
+    };
+    const granterName = formatDisplayName(g.grantedByDisplayName, g.grantedByLogin);
+    const targetDesc = g.subjectLabel?.trim()
+      ? g.subjectType === 'conversation'
+        ? `会话「${g.subjectLabel.trim()}」`
+        : formatDisplayName(g.subjectLabel, g.subjectId)
+      : g.subjectType === 'conversation'
+        ? '即时通讯会话'
+        : `${g.subjectType}:${g.subjectId}`;
     via.push({
       path: 'grant',
-      summary: `通过 ${g.sourceType} 授权（由 ${g.grantedByLogin} 授予给 ${g.subjectType}:${g.subjectId}${
+      summary: `通过${sourceLabelMap[g.sourceType]}授权（由 ${granterName} 共享至 ${targetDesc}${
         g.versionId ? '，固定版本' : ''
       }）`,
       actions: grantActions,

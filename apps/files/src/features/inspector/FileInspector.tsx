@@ -11,12 +11,9 @@ import {
   Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
-import { Download, Eye, Lock, LockOpen, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
+import { Download, Eye, Lock, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
 import {
-  checkinFile,
-  checkoutFile,
   fetchFileVersions,
-  releaseFileLock,
   restoreFileVersion,
   updateFileTags,
   type FileVersion,
@@ -28,8 +25,10 @@ import {
   formatAccessTierLabel,
   formatGrantSourceLabel,
   formatSensitivityLabel,
+  formatUserDisplayName,
 } from '../preview/permission-labels';
 import { FileInspectorCollabSections } from './FileInspectorCollabSections';
+import { FileInspectorLockSection } from './FileInspectorLockSection';
 import { NodePermissionsDialog } from './NodePermissionsDialog';
 
 export const TAG_COLORS: Record<FileTag['color'], { label: string; swatch: string }> = {
@@ -191,7 +190,7 @@ export function FileInspector({
         </div>
         <div>
           <dt className="text-caption text-muted-foreground">所有者</dt>
-          <dd>{node.ownerLogin}</dd>
+          <dd>{formatUserDisplayName(node.ownerDisplayName, node.ownerLogin)}</dd>
         </div>
         <div>
           <dt className="text-caption text-muted-foreground">创建时间</dt>
@@ -224,116 +223,14 @@ export function FileInspector({
         </Button>
       )}
 
-      {(node.editLock || canCheckout) && (
-        <section
-          data-testid="inspector-edit-lock-section"
-          className="mt-4 space-y-2 border-t border-border pt-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-medium">协同编辑锁</h2>
-            {node.editLock ? (
-              <ToneBadge tone={node.editLock.ownedByMe ? 'brand' : 'warning'} data-testid="inspector-lock-badge">
-                <span className="inline-flex items-center gap-1">
-                  <Lock className="size-2.5" aria-hidden="true" />
-                  {node.editLock.ownedByMe ? '已由我签出' : `${node.editLock.holderDisplayName} 编辑中`}
-                </span>
-              </ToneBadge>
-            ) : (
-              <ToneBadge tone="neutral">未锁定</ToneBadge>
-            )}
-          </div>
-          {node.editLock && (
-            <p className="text-caption text-muted-foreground">
-              客户端：{node.editLock.clientApp} · 租期至{' '}
-              {new Date(node.editLock.expiresAt).toLocaleTimeString('zh-CN')}
-            </p>
-          )}
-          {canCheckout && (
-            <div className="flex flex-wrap gap-1.5">
-              {!node.editLock ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  data-testid="inspector-lock-checkout"
-                  disabled={busy}
-                  onClick={() =>
-                    void commit(async () => {
-                      const res = await checkoutFile(
-                        node.id,
-                        { clientApp: 'files.workspace' },
-                        { ifMatch: node.etag ?? undefined }
-                      );
-                      setActiveLockToken(res.lockToken);
-                    })
-                  }
-                >
-                  <Lock className="size-3" aria-hidden="true" />
-                  签出编辑
-                </Button>
-              ) : node.editLock.ownedByMe ? (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    data-testid="inspector-lock-checkin"
-                    disabled={busy}
-                    onClick={() =>
-                      void commit(async () => {
-                        if (activeLockToken) {
-                          await checkinFile(node.id, { lockToken: activeLockToken }, { lockToken: activeLockToken });
-                        } else {
-                          await releaseFileLock(node.id, {});
-                        }
-                        setActiveLockToken(null);
-                      })
-                    }
-                  >
-                    <LockOpen className="size-3" aria-hidden="true" />
-                    签入并解锁
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    data-testid="inspector-lock-release"
-                    disabled={busy}
-                    onClick={() =>
-                      void commit(async () => {
-                        await releaseFileLock(
-                          node.id,
-                          activeLockToken ? { lockToken: activeLockToken } : {},
-                          activeLockToken ? { lockToken: activeLockToken } : undefined
-                        );
-                        setActiveLockToken(null);
-                      })
-                    }
-                  >
-                    释放锁
-                  </Button>
-                </>
-              ) : node.capabilities.includes('manageAcl') ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  data-testid="inspector-lock-force-release"
-                  disabled={busy}
-                  onClick={() =>
-                    void commit(async () => {
-                      await releaseFileLock(node.id, { force: true });
-                    })
-                  }
-                >
-                  <LockOpen className="size-3" aria-hidden="true" />
-                  管理员强制解锁
-                </Button>
-              ) : null}
-            </div>
-          )}
-        </section>
-      )}
+      <FileInspectorLockSection
+        node={node}
+        canCheckout={canCheckout}
+        busy={busy}
+        activeLockToken={activeLockToken}
+        onActiveLockTokenChange={setActiveLockToken}
+        onCommit={commit}
+      />
 
       {(canTag || node.tags.length > 0) && (
         <section className="mt-4 space-y-2 border-t border-border pt-3">
@@ -490,7 +387,9 @@ export function FileInspector({
                     >
                       <div className="flex flex-wrap items-center gap-1.5 text-caption">
                         <span className="tabular font-medium">V{revision.version}</span>
-                        <span className="text-muted-foreground">· {revision.authorLogin}</span>
+                        <span className="text-muted-foreground">
+                          · {formatUserDisplayName(revision.authorDisplayName, revision.authorLogin)}
+                        </span>
                         {revision.retentionState === 'pinned_submission' && (
                           <ToneBadge tone="brand" data-testid={`version-pinned-badge-${revision.version}`}>
                             <span className="inline-flex items-center gap-0.5">

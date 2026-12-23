@@ -282,7 +282,7 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
         mode: 'navigate',
       })
     ).toMatchObject({ status: 'accepted', route: '/view/shared' });
-    expect(onNavigate).toHaveBeenLastCalledWith({ kind: 'smart', view: 'shared', label: '与我共享' });
+    expect(onNavigate).toHaveBeenLastCalledWith({ kind: 'smart', view: 'shared', label: '共享' });
 
     expect(
       controller.executeCommand({
@@ -652,7 +652,6 @@ describe('Files M4 — FS-19 Shortcut Safety, Narrow Sidebar Drawer Focus Restor
           renderMenu={() => null}
           onPreview={vi.fn()}
           onFavorite={vi.fn()}
-          onTrash={vi.fn()}
           onPurge={vi.fn()}
           onRestore={vi.fn()}
         />

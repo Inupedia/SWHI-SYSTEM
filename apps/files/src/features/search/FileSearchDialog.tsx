@@ -71,7 +71,7 @@ export function FileSearchDialog({ locations, initialText, initialFilters, onClo
             <label>最大大小（字节）<Input type="number" min={0} step={1} value={filters.maxSize ?? ''} onChange={(event) => update({
               maxSize: event.target.value ? Number(event.target.value) : undefined,
             })} /></label>
-            <label>所有者账号 <Input value={filters.owner ?? ''} maxLength={80} onChange={(event) => update({ owner: event.target.value })} /></label>
+            <label>所有者 / 人员 <Input value={filters.owner ?? ''} maxLength={80} placeholder="输入姓名或登录名" onChange={(event) => update({ owner: event.target.value })} /></label>
           </div>
           {(invalidDate || invalidSize || invalidExtension) && <p role="alert" className="text-control text-danger">请检查日期范围、大小范围和扩展名。</p>}
           <DialogFooter>

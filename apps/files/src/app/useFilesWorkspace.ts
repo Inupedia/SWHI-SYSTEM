@@ -33,22 +33,18 @@ import {
   localDirectoryMode,
   pickLocalDirectoryNative,
 } from '../local-fs';
+import {
+  buildSortOptions,
+  defaultSortLabels,
+  resolveCurrentPageTitle,
+  resolvePickerIneligibleHint,
+  triggerDirectDownload,
+} from './filesWorkspaceHelpers';
 
-export type FilesViewMode = 'list' | 'grid' | 'split';
+export { triggerDirectDownload };
+export type FilesViewMode = 'list' | 'grid';
+export type FilesShareDirectionFilter = 'all' | 'received' | 'sent';
 export type FilesSortOrder = 'view-default' | 'name' | 'updated' | 'size' | 'relevance';
-
-const defaultSortLabels: Partial<Record<keyof typeof smartViewLabels, string>> = {
-  shared: '按共享时间',
-  recent: '按访问时间',
-  trash: '按删除时间',
-};
-
-export function triggerDirectDownload(url: string, fileName: string): void {
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-}
 
 export function useFilesWorkspace() {
   const [locationsState, setLocationsState] = useState<{
@@ -73,6 +69,9 @@ export function useFilesWorkspace() {
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [shareDirectionFilter, setShareDirectionFilter] = useState<FilesShareDirectionFilter>('all');
+  const [shareUserFilter, setShareUserFilter] = useState('');
+  const [sourcesTarget, setSourcesTarget] = useState<FileNode | null>(null);
   const [sortBy, setSortBy] = useState<FilesSortOrder>('view-default');
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<FilesViewMode>('list');
@@ -97,7 +96,6 @@ export function useFilesWorkspace() {
   const [selectingAll, setSelectingAll] = useState(false);
   const [browserFocusNonce, setBrowserFocusNonce] = useState(0);
   const [cachedInspectedNode, setCachedInspectedNode] = useState<FileNode | null>(null);
-  const [cachedSelectionCount, setCachedSelectionCount] = useState(0);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const directoryUploadRef = useRef<HTMLInputElement>(null);
@@ -125,6 +123,8 @@ export function useFilesWorkspace() {
     clearPreviewRef.current();
     setSearchInput('');
     setSearchQuery('');
+    setShareDirectionFilter('all');
+    setShareUserFilter('');
     setSortBy((sort) => (sort === 'relevance' ? 'view-default' : sort));
   }, [clearSelection]);
 
@@ -331,6 +331,12 @@ export function useFilesWorkspace() {
           parentId,
           focusId: searchQuery ? undefined : focusId,
           search: searchQuery,
+          ...(section.kind === 'smart' && section.view === 'shared'
+            ? {
+                ...(shareDirectionFilter !== 'all' ? { shareDirection: shareDirectionFilter } : {}),
+                ...(shareUserFilter ? { shareUser: shareUserFilter } : {}),
+              }
+            : {}),
           ...(section.kind === 'smart' && section.view === 'search' ? section.filters : {}),
           sort: sortBy === 'view-default' ? undefined : sortBy,
           ...(useCursorPagination ? { limit: 100 } : { pageSize: 80 }),
@@ -362,6 +368,7 @@ export function useFilesWorkspace() {
   });
 
   const nodes = useMemo(() => listing?.items ?? [], [listing?.items]);
+  const sharedUsers = useMemo(() => listing?.facets?.users ?? [], [listing?.facets?.users]);
   const breadcrumbs = listing?.breadcrumbs ?? [];
   const total = listing?.total ?? 0;
   const errorMsg = directoryError ?? locationError;
@@ -431,10 +438,12 @@ export function useFilesWorkspace() {
       clearSelection();
       setSearchInput('');
       setSearchQuery('');
+      setShareDirectionFilter('all');
+      setShareUserFilter('');
+      setSourcesTarget(null);
       setSortBy('view-default');
       setInspectorOpen(false);
       setCachedInspectedNode(null);
-      setCachedSelectionCount(0);
       picker.resetPickerState();
       preview.clearPreview();
     }
@@ -582,6 +591,7 @@ export function useFilesWorkspace() {
     disabled: Boolean(
       preview.previewTarget ||
         ops.hasOpenOperationDialog ||
+        Boolean(sourcesTarget) ||
         transfersOpen ||
         mountsOpen ||
         Boolean(connectNasTarget) ||
@@ -614,29 +624,16 @@ export function useFilesWorkspace() {
     onPurge: ops.setPurgeTarget,
   });
 
-  const selectionCount = Math.max(selectionIds.length, selectedNodes.length);
-  if (selectionCount > 0 && selectionCount !== cachedSelectionCount) {
-    setCachedSelectionCount(selectionCount);
-  }
   if (selectedNode && selectedNode !== cachedInspectedNode) {
     setCachedInspectedNode(selectedNode);
   }
 
   const enterpriseSpaces = locations.filter((l) => l.category !== 'location');
   const externalLocations = locations.filter((l) => l.category === 'location');
-  const sortOptions = useMemo(() => {
-    const opts: { value: string; label: string }[] = [];
-    if (defaultSortLabel) opts.push({ value: 'view-default', label: defaultSortLabel });
-    if (section.kind === 'smart' && section.view === 'search') {
-      opts.push({ value: 'relevance', label: '相关性' });
-    }
-    opts.push(
-      { value: 'name', label: '按名称' },
-      { value: 'updated', label: '按更新时间' },
-      { value: 'size', label: '按大小' }
-    );
-    return opts;
-  }, [defaultSortLabel, section]);
+  const sortOptions = useMemo(
+    () => buildSortOptions(defaultSortLabel, section),
+    [defaultSortLabel, section]
+  );
 
   const downloadPreview = () => {
     if (!preview.previewTarget?.allowDownload) return;
@@ -649,38 +646,21 @@ export function useFilesWorkspace() {
     showToast('已加入下载队列');
   };
 
-  const currentPageTitle =
-    section.kind === 'local'
-      ? localMount
-        ? `本地电脑 · ${localMount.rootName}`
-        : '本地电脑'
-      : section.kind === 'smart'
-        ? section.label
-        : breadcrumbs.length > 0
-          ? breadcrumbs[breadcrumbs.length - 1]!.name
-          : currentLocation?.name ?? '文件资源';
+  const currentPageTitle = resolveCurrentPageTitle({
+    section,
+    localMount,
+    breadcrumbs,
+    currentLocation,
+  });
 
   const currentCount = section.kind === 'local' ? localVisibleEntries.length : total;
-  const showInspector = Boolean(selectedNode && !reference.referenceView && (viewMode === 'split' || inspectorOpen));
-  const showSplitPlaceholder = Boolean(
-    !selectedNode && !reference.referenceView && viewMode === 'split' && section.kind !== 'local' && !needsRemoteAuth
-  );
-  const inspectorPanelOpen = showInspector || showSplitPlaceholder;
+  const inspectorPanelOpen = Boolean(selectedNode && !reference.referenceView && inspectorOpen);
   const inspectorNode = selectedNode ?? cachedInspectedNode;
-  const hasSelection = selectionCount > 0;
-  const pickerIneligibleSectionHint = !picker.pickerSession
-    ? null
-    : section.kind === 'local'
-      ? picker.pickerSession.purpose === 'submission'
-        ? '正式提资不支持本地电脑目录中的未托管文件，请切换到企业托管空间。'
-        : '本地电脑目录中的文件未托管，请切换到企业托管空间进行选择。'
-      : section.kind === 'smart' && section.view === 'trash'
-        ? '回收站中的非活跃文件不可选择，请切换到企业托管空间。'
-        : section.kind === 'location' && currentLocation?.mode === 'external_ro'
-          ? picker.pickerSession.purpose === 'submission'
-            ? '正式提资仅支持企业托管空间活跃文件，不支持 NAS 只读来源。'
-            : 'NAS 只读来源暂不支持生成跨应用引用，请切换到企业托管空间。'
-          : null;
+  const pickerIneligibleSectionHint = resolvePickerIneligibleHint(
+    picker.pickerSession,
+    section,
+    currentLocation
+  );
 
   return {
     authState,
@@ -714,6 +694,13 @@ export function useFilesWorkspace() {
     setSearchInput,
     searchQuery,
     setSearchQuery,
+    shareDirectionFilter,
+    setShareDirectionFilter,
+    shareUserFilter,
+    setShareUserFilter,
+    sharedUsers,
+    sourcesTarget,
+    setSourcesTarget,
     sortBy,
     setSortBy,
     sortOptions,
@@ -738,9 +725,6 @@ export function useFilesWorkspace() {
     setSelectedId,
     selectedNodes,
     selectedNode,
-    selectionCount,
-    cachedSelectionCount,
-    hasSelection,
     selectingAll,
     browserFocusNonce,
     toggleSelection,
@@ -775,7 +759,6 @@ export function useFilesWorkspace() {
     showToast,
     currentPageTitle,
     currentCount,
-    showSplitPlaceholder,
     inspectorPanelOpen,
     inspectorNode,
     pickerIneligibleSectionHint,

@@ -141,7 +141,7 @@ export function registerNodeBrowseRoutes(
           reply,
           403,
           'CHAT_SPACE_NOT_BROWSABLE',
-          '通讯附件区为受控系统区，不支持目录浏览，请通过聊天或与我共享访问',
+          '通讯附件区为受控系统区，不支持目录浏览，请通过聊天或共享访问',
           request.id
         );
       }

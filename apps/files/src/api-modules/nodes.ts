@@ -2,6 +2,7 @@ import type { FileApiOperations } from '@swhi/api-client/files';
 import type { FileListResponse, FileNode, FileTag, StorageLocation } from '@swhi/system-contracts';
 import { fileApiClient, unwrapFileResult } from './client';
 import type {
+  FileNodeSources,
   FilePreviewRepresentation,
   FileSharing,
   FileVersion,
@@ -60,6 +61,8 @@ export async function fetchNodes(
   if (params.owner) query.owner = params.owner;
   if (params.tag) query.tag = params.tag;
   if (params.sourceType) query.sourceType = params.sourceType;
+  if (params.shareDirection) query.shareDirection = params.shareDirection;
+  if (params.shareUser?.trim()) query.shareUser = params.shareUser.trim();
 
   return unwrapFileResult(
     await fileApiClient.GET('/api/v1/nodes', {
@@ -79,6 +82,16 @@ export async function fetchNode(id: string, signal?: AbortSignal): Promise<FileN
     '无法打开文件链接'
   );
   return data.node;
+}
+
+export async function fetchNodeSources(id: string, signal?: AbortSignal): Promise<FileNodeSources> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/sources', {
+      params: { path: { id } },
+      signal,
+    }),
+    '无法查询文件来源与位置'
+  );
 }
 
 export async function createFolder(

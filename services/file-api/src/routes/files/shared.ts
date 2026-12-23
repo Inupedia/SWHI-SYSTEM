@@ -7,6 +7,7 @@ import {
   type FileGrantSourceType,
   type FileNode,
   type FileSensitivityLevel,
+  type FileShareDirection,
   type FileTag,
 } from '@swhi/system-contracts';
 import type { MatchedGrantSummary } from '../../auth/authorize-query.js';
@@ -56,6 +57,7 @@ export interface RawNodeRow {
   edit_lock?: RawEditLockJson | null;
   owner_login: string;
   owner_user_id?: string | null;
+  owner_display_name?: string | null;
   status: 'active' | 'trashed' | 'missing';
   created_at: Date;
   updated_at: Date;
@@ -75,12 +77,71 @@ export interface RawNodeRow {
   no_external_share?: boolean;
   max_access_tier?: FileAccessTier;
   shared_by_login?: string | null;
+  shared_by_display_name?: string | null;
+  share_direction?: FileShareDirection | null;
+  share_source_count?: number | string | null;
+  share_target_label?: string | null;
   share_permission?: 'read' | 'write' | null;
   grant_source_type?: FileGrantSourceType | null;
   grant_source_id?: string | null;
   pinned_version_id?: string | null;
   grant_access_tier?: FileAccessTier | null;
   grant_watermark?: boolean | null;
+}
+
+const OPAQUE_ENTERPRISE_LOGIN_RE = /^enterprise\.[0-9a-f]{16,}$/i;
+
+export function isOpaqueEnterpriseLogin(value: string | null | undefined): boolean {
+  return typeof value === 'string' && OPAQUE_ENTERPRISE_LOGIN_RE.test(value.trim());
+}
+
+/**
+ * Formats a human-readable user display label, hiding opaque enterprise hash logins
+ * (`enterprise.<hex>`) whenever a real display name is available (or falling back cleanly).
+ */
+export function formatDisplayName(
+  displayName?: string | null,
+  login?: string | null,
+  fallback = '企业成员'
+): string {
+  const cleanDisplay = displayName?.trim();
+  if (cleanDisplay && !isOpaqueEnterpriseLogin(cleanDisplay)) {
+    return cleanDisplay;
+  }
+  const cleanLogin = login?.trim();
+  if (cleanLogin && !isOpaqueEnterpriseLogin(cleanLogin)) {
+    return cleanLogin;
+  }
+  return fallback;
+}
+
+/**
+ * Zero-parameter SQL scalar subquery that resolves a human-readable display name
+ * from `fs_platform_users` with fallback to the most recent `fs_business_sessions` row.
+ */
+export function userDisplayNameSubquerySql(userIdExpr: string | null, loginExpr: string): string {
+  const platformPredicate = userIdExpr
+    ? `((${userIdExpr}) IS NOT NULL AND u.platform_user_id = (${userIdExpr})::text) OR (${loginExpr} IS NOT NULL AND u.user_login = ${loginExpr})`
+    : `(${loginExpr} IS NOT NULL AND u.user_login = ${loginExpr})`;
+  const platformOrder = userIdExpr
+    ? `((${userIdExpr}) IS NOT NULL AND u.platform_user_id = (${userIdExpr})::text) DESC, u.updated_at DESC`
+    : `u.updated_at DESC`;
+  const sessionPredicate = userIdExpr
+    ? `((${userIdExpr}) IS NOT NULL AND s.user_id = (${userIdExpr})::uuid) OR (${loginExpr} IS NOT NULL AND s.user_login = ${loginExpr})`
+    : `(${loginExpr} IS NOT NULL AND s.user_login = ${loginExpr})`;
+  return `COALESCE(
+    (SELECT NULLIF(btrim(u.display_name), '')
+     FROM fs_platform_users u
+     WHERE ${platformPredicate}
+     ORDER BY ${platformOrder}
+     LIMIT 1),
+    (SELECT NULLIF(btrim(s.user_display_name), '')
+     FROM fs_business_sessions s
+     WHERE ${sessionPredicate}
+     ORDER BY s.created_at DESC
+     LIMIT 1),
+    ${loginExpr}
+  )`;
 }
 
 export async function resolveListingPage(
@@ -203,6 +264,7 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
     currentVersionId: row.pinned_version_id ?? row.current_version_id ?? null,
     editLock: mapRawEditLock(row.edit_lock, actor),
     ownerLogin: row.owner_login,
+    ownerDisplayName: formatDisplayName(row.owner_display_name, row.owner_login),
     isFavorite: Boolean(row.is_favorite),
     tags: row.tags,
     capabilities,
@@ -223,6 +285,14 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
     updatedAt: row.updated_at.toISOString(),
     trashedAt: row.trashed_at ? row.trashed_at.toISOString() : null,
     sharedBy: row.shared_by_login ?? undefined,
+    sharedByDisplayName:
+      row.shared_by_display_name || row.shared_by_login
+        ? formatDisplayName(row.shared_by_display_name, row.shared_by_login)
+        : undefined,
+    shareDirection: row.share_direction ?? undefined,
+    shareSourceCount:
+      row.share_source_count != null ? Math.max(1, Number(row.share_source_count)) : undefined,
+    shareTargetLabel: row.share_target_label?.trim() || undefined,
     sharePermission: row.share_permission ?? undefined,
     grantSourceType: row.grant_source_type ?? undefined,
     grantSourceId: row.grant_source_id ?? undefined,
@@ -238,6 +308,7 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
 
 export function nodeAuthorityColumns(userIdParameter: string, loginParameter: string): string {
   return `l.read_only AS location_read_only, l.category AS location_category, l.adapter_kind AS location_adapter_kind,
+    ${userDisplayNameSubquerySql('n.owner_user_id', 'n.owner_login')} AS owner_display_name,
     (SELECT m.permission FROM fs_space_memberships m
      WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', userIdParameter, loginParameter)} AND m.active
      ORDER BY (m.user_id IS NOT NULL) DESC,

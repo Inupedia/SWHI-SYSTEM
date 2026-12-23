@@ -34,9 +34,12 @@ interface HistoricalMessageRow {
   id: string;
   seq: string | number;
   conversation_id: string;
+  conversation_title?: string | null;
+  conversation_kind?: string | null;
   project_id: string | null;
   sender_user_id: string;
   sender_login: string | null;
+  sender_display_name?: string | null;
   segments: MessageSegment[] | null;
   mentions: BusinessResourceRef[] | null;
   attachments: FileRef[] | null;
@@ -52,7 +55,8 @@ export async function runMessageFileGrantsBackfill(
   const limitClause = options.limit && options.limit > 0 ? `LIMIT ${Math.floor(options.limit)}` : '';
 
   const res = await pool.query<HistoricalMessageRow>(
-    `SELECT m.id, m.seq, m.conversation_id, c.project_id, m.sender_user_id,
+    `SELECT m.id, m.seq, m.conversation_id, c.title AS conversation_title, c.kind AS conversation_kind,
+            c.project_id, m.sender_user_id, m.sender_display_name,
             (SELECT s.user_login FROM msg_business_sessions s
              WHERE s.user_id = m.sender_user_id
              ORDER BY s.created_at DESC LIMIT 1) AS sender_login,
@@ -98,8 +102,11 @@ export async function runMessageFileGrantsBackfill(
       actor: {
         userId: row.sender_user_id,
         ...(row.sender_login ? { login: row.sender_login } : {}),
+        ...(row.sender_display_name ? { displayName: row.sender_display_name } : {}),
       },
       conversationId: row.conversation_id,
+      conversationTitle: row.conversation_title ?? null,
+      conversationKind: row.conversation_kind ?? null,
       projectId: row.project_id,
       messageId: row.id,
       messageSeq: Number(row.seq),

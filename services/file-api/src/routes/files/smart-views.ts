@@ -14,14 +14,10 @@ import {
   mapFileNode,
   nodeAuthorityColumns,
   resolveListingPage,
+  userDisplayNameSubquerySql,
   type RawNodeRow,
 } from './shared.js';
-
-function clearanceSqlPredicate(nodeAlias: string, userIdParam: string): string {
-  return `(CASE ${nodeAlias}.sensitivity_level WHEN 'controlled' THEN 2 WHEN 'internal' THEN 1 ELSE 0 END)
-    <= (CASE COALESCE((SELECT u.clearance_level FROM fs_platform_users u WHERE u.platform_user_id = ${userIdParam}::text LIMIT 1), 'controlled')
-          WHEN 'controlled' THEN 2 WHEN 'internal' THEN 1 ELSE 0 END)`;
-}
+import { clearanceSqlPredicate, handleSharedSmartView } from './shared-view.js';
 
 export async function handleSmartViewListing(params: {
   pool: Pool;
@@ -94,7 +90,16 @@ export async function handleSmartViewListing(params: {
     addFilter(q.modifiedTo, (id) => `n.updated_at < ${id}::date + interval '1 day'`);
     addFilter(q.minSize, (id) => `n.kind = 'file' AND n.size_bytes >= ${id}`);
     addFilter(q.maxSize, (id) => `n.kind = 'file' AND n.size_bytes <= ${id}`);
-    addFilter(q.owner?.toLowerCase(), (id) => `lower(n.owner_login) = ${id}`);
+    if (q.owner?.trim()) {
+      const ownerTrimmed = q.owner.trim();
+      sqlParams.push(ownerTrimmed.toLowerCase());
+      const exactIdx = `$${sqlParams.length}`;
+      sqlParams.push(`%${ownerTrimmed.replace(/[\\%_]/g, '\\$&')}%`);
+      const likeIdx = `$${sqlParams.length}`;
+      conditions.push(
+        `(lower(n.owner_login) = ${exactIdx} OR ${userDisplayNameSubquerySql('n.owner_user_id', 'n.owner_login')} ILIKE ${likeIdx})`
+      );
+    }
     addFilter(
       q.tag?.toLowerCase(),
       (id) => `EXISTS (SELECT 1 FROM fs_node_tags t WHERE t.node_id = n.id AND t.normalized_name = ${id})`
@@ -124,78 +129,16 @@ export async function handleSmartViewListing(params: {
     });
   }
 
-  // Smart view: Unified "与我共享" (share + message chat attachments + submission/review/delivery grants)
+  // Smart view: Unified "共享" (both sent & received shares, chat attachments, and collab grants — deduplicated)
   if (q.view === 'shared') {
-    const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
-    const sqlParams: unknown[] = [session.user.id, login, actorRoles];
-    const extraFilters: string[] = [];
-    if (q.sourceType) {
-      sqlParams.push(q.sourceType);
-      extraFilters.push(`g.source_type = $${sqlParams.length}`);
-    }
-    if (searchPattern) {
-      sqlParams.push(searchPattern);
-      extraFilters.push(`n.name ILIKE $${sqlParams.length}`);
-    }
-    const extraSql = extraFilters.length > 0 ? ` AND ${extraFilters.join(' AND ')}` : '';
-    const order = q.sort ? orderSql : 'g.granted_at DESC';
-
-    const sharedNodes = `FROM (
-         SELECT DISTINCT ON (g0.resource_id) g0.*
-         FROM fs_grants g0
-         WHERE ${activeGrantSubjectMatchSql({
-           alias: 'g0',
-           userIdParam: '$1',
-           loginParam: '$2',
-           rolesParam: '$3',
-         })}
-         ORDER BY g0.resource_id, g0.granted_at DESC
-       ) g
-       JOIN fs_nodes n ON n.id = g.resource_id AND n.status = 'active'
-       JOIN fs_locations l ON l.id = n.location_id AND l.enabled
-       LEFT JOIN fs_file_versions pv ON pv.id = g.version_id
-       WHERE NOT fs_hidden_by_parent(n.parent_id)
-         AND ${clearanceSqlPredicate('n', '$1')}
-         AND (
-           NOT n.no_external_share
-           OR g.source_type NOT IN ('share', 'message')
-         )${extraSql}`;
-
-    const countRes = await pool.query<{ total: string }>(
-      `SELECT COUNT(*)::text AS total ${sharedNodes}`,
-      sqlParams
-    );
-    const position = await resolveListingPage(pool, q, sharedNodes, order, sqlParams);
-    const listParams = [...sqlParams, q.pageSize, (position.page - 1) * q.pageSize];
-    const rows = await pool.query<RawNodeRow>(
-      `SELECT n.*,
-              COALESCE(pv.version, n.version) AS version,
-              COALESCE(pv.size_bytes::text, n.size_bytes::text) AS size_bytes,
-              COALESCE(pv.mime_type, n.mime_type) AS mime_type,
-              COALESCE(pv.sha256, n.sha256) AS sha256,
-              COALESCE(pv.etag, n.etag) AS etag,
-              ${nodeAuthorityColumns('$1', '$2')},
-              EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$1', '$2')} AND f.node_id = n.id) AS is_favorite,
-              g.granted_by_login AS shared_by_login,
-              'read'::text AS share_permission,
-              g.source_type AS grant_source_type,
-              g.source_id AS grant_source_id,
-              g.version_id AS pinned_version_id,
-              g.access_tier AS grant_access_tier,
-              g.watermark AS grant_watermark
-       ${sharedNodes}
-       ORDER BY ${order}, n.id
-       LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
-      listParams
-    );
-    return reply.code(200).send({
-      items: rows.rows.map((r) => mapFileNode(r, config.appId, session.user)),
-      breadcrumbs: [{ id: null, name: '与我共享' }],
-      total: Number(countRes.rows[0]?.total ?? 0),
-      canCreate: false,
-      ...position,
-      pageSize: q.pageSize,
-      nextCursor: null,
+    return handleSharedSmartView({
+      pool,
+      config,
+      session,
+      query: q,
+      searchPattern,
+      orderSql,
+      reply,
     });
   }
 

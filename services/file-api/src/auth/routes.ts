@@ -92,13 +92,19 @@ export function registerAuthRoutes(
       );
 
       await pool.query(
-        `INSERT INTO fs_platform_users (platform_user_id, user_login, user_roles, updated_at)
-         VALUES ($1, $2, $3::jsonb, now())
+        `INSERT INTO fs_platform_users (platform_user_id, user_login, display_name, user_roles, updated_at)
+         VALUES ($1, $2, NULLIF(btrim($3), ''), $4::jsonb, now())
          ON CONFLICT (platform_user_id)
          DO UPDATE SET user_login = EXCLUDED.user_login,
+                       display_name = COALESCE(EXCLUDED.display_name, fs_platform_users.display_name),
                        user_roles = EXCLUDED.user_roles,
                        updated_at = now()`,
-        [redeemed.user.id, redeemed.user.login, JSON.stringify(redeemed.user.roles)]
+        [
+          redeemed.user.id,
+          redeemed.user.login,
+          redeemed.user.displayName ?? '',
+          JSON.stringify(redeemed.user.roles),
+        ]
       );
 
       await pool.query(

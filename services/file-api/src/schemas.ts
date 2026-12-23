@@ -130,13 +130,11 @@ export const NodesQuerySchema = z
     foldersOnly: z.literal('1').optional(),
     view: z.enum(['browse', 'search', 'recent', 'favorites', 'shared', 'trash']).default('browse'),
     sourceType: FileGrantSourceTypeSchema.optional(),
+    shareDirection: z.enum(['all', 'received', 'sent']).optional(),
+    shareUser: z.string().trim().max(120).optional(),
     search: z.string().max(120).optional(),
     sort: z.enum(['name', 'updated', 'size', 'relevance']).optional(),
-    extension: z
-      .string()
-      .trim()
-      .regex(/^[a-z0-9]{1,24}$/i)
-      .optional(),
+    extension: z.string().trim().regex(/^[a-z0-9]{1,24}$/i).optional(),
     kind: z.enum(['file', 'folder']).optional(),
     modifiedFrom: z.iso.date().optional(),
     modifiedTo: z.iso.date().optional(),
@@ -260,6 +258,7 @@ export const FileVersionSummarySchema = z.object({
   sizeBytes: z.number().int().nonnegative(),
   sha256: z.string().max(64).nullable(),
   authorLogin: z.string().min(1).max(80),
+  authorDisplayName: z.string().max(120).optional(),
   retentionState: VersionRetentionStateSchema,
   createdAt: z.string().datetime(),
 });

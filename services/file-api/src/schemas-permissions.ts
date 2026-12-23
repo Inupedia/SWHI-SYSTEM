@@ -6,6 +6,7 @@ import {
   FileGrantSchema,
   FileGrantSourceTypeSchema,
   FileGrantSubjectTypeSchema,
+  FileNodeSourcesResponseSchema,
   FileResourceSecurityPolicySchema,
   FileSensitivityLevelSchema,
 } from '@swhi/system-contracts';
@@ -31,6 +32,7 @@ export const ShareGrantSchema = z.object({
   id: z.uuid(),
   login: z.string().min(1).max(192),
   sharedBy: z.string().min(1).max(120),
+  sharedByDisplayName: z.string().max(120).optional(),
   createdAt: z.string().datetime(),
   active: z.boolean(),
   subjectType: FileGrantSubjectTypeSchema.default('user'),
@@ -128,4 +130,4 @@ export const NodeSecurityPolicyResponseSchema = z.object({
   policy: FileResourceSecurityPolicySchema,
 });
 
-export { FileAccessExplanationSchema };
+export { FileAccessExplanationSchema, FileNodeSourcesResponseSchema };

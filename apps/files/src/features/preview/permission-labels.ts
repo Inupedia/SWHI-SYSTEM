@@ -2,7 +2,43 @@ import type {
   FileAccessTier,
   FileGrantSourceType,
   FileSensitivityLevel,
+  FileShareDirection,
 } from '@swhi/system-contracts';
+
+const OPAQUE_ENTERPRISE_LOGIN_RE = /^enterprise\.[0-9a-f]{16,}$/i;
+
+export function isOpaqueEnterpriseLogin(value?: string | null): boolean {
+  return typeof value === 'string' && OPAQUE_ENTERPRISE_LOGIN_RE.test(value.trim());
+}
+
+export function formatUserDisplayName(
+  displayName?: string | null,
+  login?: string | null,
+  fallback = '企业成员'
+): string {
+  const cleanDisplay = displayName?.trim();
+  if (cleanDisplay && !isOpaqueEnterpriseLogin(cleanDisplay)) {
+    return cleanDisplay;
+  }
+  const cleanLogin = login?.trim();
+  if (cleanLogin && !isOpaqueEnterpriseLogin(cleanLogin)) {
+    return cleanLogin;
+  }
+  return fallback;
+}
+
+export function formatShareDirectionLabel(direction?: FileShareDirection | null): string | null {
+  switch (direction) {
+    case 'sent':
+      return '我共享的';
+    case 'received':
+      return '他人共享';
+    case 'both':
+      return '互享';
+    default:
+      return null;
+  }
+}
 
 export function parseCsvRows(text: string, maxLines = 300): string[][] {
   const lines = text
@@ -37,15 +73,15 @@ export function parseCsvRows(text: string, maxLines = 300): string[][] {
 export function formatGrantSourceLabel(sourceType?: FileGrantSourceType | null): string | null {
   switch (sourceType) {
     case 'message':
-      return '来自通讯';
+      return '即时通讯';
     case 'submission':
-      return '来自提资';
+      return '专业提资';
     case 'review':
-      return '来自校审';
+      return '校审流程';
     case 'delivery':
-      return '来自交付';
+      return '正式交付';
     case 'share':
-      return '来自分享';
+      return '直接共享';
     default:
       return null;
   }

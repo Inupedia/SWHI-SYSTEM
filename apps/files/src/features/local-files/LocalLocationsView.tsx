@@ -2,6 +2,10 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
   DropdownMenuItem,
   DropdownMenuSeparator,
   Empty,
@@ -22,7 +26,7 @@ import {
   ToolbarOverflowMenu,
   useConfirm,
 } from '@swhi/system-ui';
-import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
+import { Eye, FolderOpen, Laptop, Upload } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import {
@@ -55,6 +59,7 @@ export interface LocalLocationsViewProps {
   onSelectEntry: (entry: LocalEntry, event: MouseEvent) => void;
   onClearSelection?: () => void;
   onOpenEntry: (entry: LocalEntry) => void;
+  onUploadLocalFiles?: (files: File[]) => void;
   onNotify: (message: string) => void;
 }
 
@@ -99,6 +104,7 @@ export function LocalLocationsView({
   onSelectEntry,
   onClearSelection,
   onOpenEntry,
+  onUploadLocalFiles,
   onNotify,
 }: LocalLocationsViewProps) {
   const confirm = useConfirm();
@@ -390,38 +396,65 @@ export function LocalLocationsView({
                     const entry = entries[row.index]!;
                     const isSelected = selectedIds.includes(entry.id);
                     const isRoving = entry.id === rovingTabStopId;
+                    const uploadableFiles = isSelected
+                      ? entries.flatMap((item) =>
+                          selectedIds.includes(item.id) && item.file ? [item.file] : []
+                        )
+                      : entry.file
+                        ? [entry.file]
+                        : [];
                     return (
-                      <TableRow
-                        key={entry.id}
-                        id={`local-node-${entry.id}`}
-                        data-node-id={entry.id}
-                        data-local-item="true"
-                        data-index={row.index}
-                        ref={virtualizer.measureElement}
-                        tabIndex={isRoving ? 0 : -1}
-                        aria-selected={isSelected}
-                        data-state={isSelected ? 'selected' : undefined}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onSelectEntry(entry, event);
-                        }}
-                        onDoubleClick={() => onOpenEntry(entry)}
-                        className="h-11 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        <TableCell className="max-w-0 font-medium">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <FileGlyph kind={entry.kind} extension={entry.extension} className="shrink-0" />
-                            <MiddleTruncate text={entry.name} className="min-w-0" />
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">本地</TableCell>
-                        <TableCell className="tabular font-mono text-supporting text-muted-foreground">
-                          {entry.kind === 'folder' ? '—' : formatBytes(entry.sizeBytes)}
-                        </TableCell>
-                        <TableCell className="tabular text-supporting text-muted-foreground">
-                          {formatLocalDate(entry.updatedAt)}
-                        </TableCell>
-                      </TableRow>
+                      <ContextMenu key={entry.id}>
+                        <ContextMenuTrigger asChild>
+                          <TableRow
+                            id={`local-node-${entry.id}`}
+                            data-node-id={entry.id}
+                            data-local-item="true"
+                            data-index={row.index}
+                            ref={virtualizer.measureElement}
+                            tabIndex={isRoving ? 0 : -1}
+                            aria-selected={isSelected}
+                            data-state={isSelected ? 'selected' : undefined}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onSelectEntry(entry, event);
+                            }}
+                            onDoubleClick={() => onOpenEntry(entry)}
+                            className="h-11 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          >
+                            <TableCell className="max-w-0 font-medium">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <FileGlyph kind={entry.kind} extension={entry.extension} className="shrink-0" />
+                                <MiddleTruncate text={entry.name} className="min-w-0" />
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">本地</TableCell>
+                            <TableCell className="tabular font-mono text-supporting text-muted-foreground">
+                              {entry.kind === 'folder' ? '—' : formatBytes(entry.sizeBytes)}
+                            </TableCell>
+                            <TableCell className="tabular text-supporting text-muted-foreground">
+                              {formatLocalDate(entry.updatedAt)}
+                            </TableCell>
+                          </TableRow>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent className="w-52">
+                          <ContextMenuItem onSelect={() => onOpenEntry(entry)} className="gap-2">
+                            <Eye className="size-4" />
+                            {entry.kind === 'folder' ? '打开文件夹' : '快速预览'}
+                          </ContextMenuItem>
+                          {onUploadLocalFiles && uploadableFiles.length > 0 && (
+                            <ContextMenuItem
+                              onSelect={() => onUploadLocalFiles(uploadableFiles)}
+                              className="gap-2"
+                            >
+                              <Upload className="size-4" />
+                              {uploadableFiles.length > 1
+                                ? `上传所选 ${uploadableFiles.length} 个本地文件…`
+                                : '上传到企业空间…'}
+                            </ContextMenuItem>
+                          )}
+                        </ContextMenuContent>
+                      </ContextMenu>
                     );
                   })}
                   {end < virtualizer.getTotalSize() && (

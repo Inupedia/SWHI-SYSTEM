@@ -8,6 +8,8 @@ import { sha256Hex } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import { encodeNodesCursor } from '../cursor.js';
 import { registerNodeBrowseRoutes } from './browse.js';
+import { formatDisplayName } from './shared.js';
+import { registerNodeSourcesRoutes } from './sources.js';
 
 const ORIGIN = 'http://127.0.0.1:5177';
 const SESSION_COOKIE = 'swhi_files_session';
@@ -129,6 +131,7 @@ function buildBrowseTestApp(locationMode: {
   app.setSerializerCompiler(serializerCompiler);
   void app.register(cookie);
   registerNodeBrowseRoutes(app, pool, CONFIG, platformClient);
+  registerNodeSourcesRoutes(app, pool, CONFIG, platformClient);
   return app;
 }
 
@@ -263,11 +266,13 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
       });
       expect(memberDeptOffset.statusCode, memberDeptOffset.body).toBe(200);
 
-      // 5. All smart views: shared, search (default & relevance), recent, favorites, trash
+      // 5. All smart views: shared (with direction/user/search filters), search (default, owner & relevance), recent, favorites, trash
       for (const url of [
         '/api/v1/nodes?view=shared&page=1&pageSize=50',
         '/api/v1/nodes?view=shared&sourceType=message&search=通知',
-        '/api/v1/nodes?view=search&search=水工',
+        '/api/v1/nodes?view=shared&shareDirection=received&shareUser=李工',
+        '/api/v1/nodes?view=shared&shareDirection=sent&shareUser=11111111-1111-4111-8111-111111111111',
+        '/api/v1/nodes?view=search&search=水工&owner=李工',
         '/api/v1/nodes?view=search&search=水工&sort=relevance',
         '/api/v1/nodes?view=recent',
         '/api/v1/nodes?view=favorites',
@@ -276,6 +281,11 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
         const res = await personalApp.inject({ method: 'GET', url, headers: cookieHeader });
         expect(res.statusCode, `${url} -> ${res.body}`).toBe(200);
       }
+
+      // 6. formatDisplayName never exposes opaque enterprise.<hex> logins when a real display name exists
+      expect(formatDisplayName('超级管理员', 'enterprise.6cabad6c7fa8d06fe4ef35f82d9ba682')).toBe('超级管理员');
+      expect(formatDisplayName(null, 'enterprise.24bd719e03220f0765e539bb86aabb11')).toBe('企业成员');
+      expect(formatDisplayName('', 'alice')).toBe('alice');
     } finally {
       await personalApp.close();
       await adminProjectApp.close();

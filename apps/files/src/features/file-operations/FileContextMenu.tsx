@@ -2,6 +2,7 @@ import type { FileNode } from '@swhi/system-contracts';
 import {
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuShortcut,
   cn,
@@ -12,6 +13,7 @@ import {
   Eye,
   FolderOpen,
   Info,
+  MapPin,
   Pencil,
   RotateCcw,
   Share2,
@@ -33,6 +35,7 @@ export interface FileContextMenuProps {
   onQuickLook: (node: FileNode) => void;
   onOpen: (node: FileNode) => void;
   onInspect: (node: FileNode) => void;
+  onViewSources?: (node: FileNode) => void;
   onToggleFavorite: (node: FileNode) => void;
   onToggleShortcut: (node: FileNode, enabled: boolean) => void;
   onCopyOrCut: (items: FileNode[], mode: FileClipboard['mode']) => void;
@@ -45,8 +48,10 @@ export interface FileContextMenuProps {
   onCompress: (items: FileNode[]) => void;
   onExtract: (node: FileNode) => void;
   onRename: (node: FileNode) => void;
+  onBatchRename?: (items: FileNode[]) => void;
   onTrash: (items: FileNode[]) => void;
   onRestore: (node: FileNode) => void;
+  onRestoreMany?: (items: FileNode[]) => void;
   onPurge: (items: FileNode[]) => void;
 }
 
@@ -60,6 +65,7 @@ export function FileContextMenu({
   onQuickLook,
   onOpen,
   onInspect,
+  onViewSources,
   onToggleFavorite,
   onToggleShortcut,
   onCopyOrCut,
@@ -72,14 +78,37 @@ export function FileContextMenu({
   onCompress,
   onExtract,
   onRename,
+  onBatchRename,
   onTrash,
   onRestore,
+  onRestoreMany,
   onPurge,
 }: FileContextMenuProps) {
   const hasShortcut = shortcuts.some((item) => item.id === node.id);
+  const multiSelected = selection.length > 1;
+  const renameableSelection = selection.filter((item) => item.capabilities.includes('rename'));
+  const restorableSelection = selection.filter((item) => item.capabilities.includes('restore'));
+  const trashableSelection = selection.filter((item) => item.capabilities.includes('trash'));
+  const purgeableSelection = selection.filter((item) => item.capabilities.includes('purge'));
+  const downloadableSelection = selection.filter(
+    (item) =>
+      item.capabilities.includes('download') ||
+      (item.kind === 'folder' &&
+        item.capabilities.includes('open') &&
+        item.accessTier !== 'preview_only' &&
+        item.accessTier !== 'preview_only_timed')
+  );
 
   return (
     <ContextMenuContent className="w-56">
+      {multiSelected && (
+        <>
+          <ContextMenuLabel className="text-caption text-muted-foreground">
+            已选 {selection.length} 项
+          </ContextMenuLabel>
+          <ContextMenuSeparator />
+        </>
+      )}
       {node.capabilities.includes('preview') && (
         <ContextMenuItem onSelect={() => onQuickLook(node)} className="gap-2">
           <Eye className="size-4" />
@@ -98,6 +127,16 @@ export function FileContextMenu({
         <Info className="size-4" />
         显示简介与版本
       </ContextMenuItem>
+      {onViewSources && node.status === 'active' && (
+        <ContextMenuItem
+          data-testid="ctx-view-sources"
+          onSelect={() => onViewSources(node)}
+          className="gap-2"
+        >
+          <MapPin className="size-4" />
+          查看来源与位置…
+        </ContextMenuItem>
+      )}
       {node.capabilities.includes('favorite') && (
         <ContextMenuItem onSelect={() => onToggleFavorite(node)} className="gap-2">
           <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
@@ -148,14 +187,10 @@ export function FileContextMenu({
           管理共享…
         </ContextMenuItem>
       )}
-      {(node.capabilities.includes('download') ||
-        (node.kind === 'folder' &&
-          node.capabilities.includes('open') &&
-          node.accessTier !== 'preview_only' &&
-          node.accessTier !== 'preview_only_timed')) && (
-        <ContextMenuItem className="gap-2" onSelect={() => onDownload(selection)}>
+      {downloadableSelection.length > 0 && (
+        <ContextMenuItem className="gap-2" onSelect={() => onDownload(downloadableSelection)}>
           <Download className="size-4" />
-          下载到本地
+          {multiSelected ? `下载所选 ${downloadableSelection.length} 项` : '下载到本地'}
         </ContextMenuItem>
       )}
       {node.capabilities.includes('open') &&
@@ -165,42 +200,60 @@ export function FileContextMenu({
         canWriteHere && (
         <>
           <ContextMenuItem onSelect={() => onCompress(selection)}>压缩为 ZIP…</ContextMenuItem>
-          {node.kind === 'file' && node.extension === 'zip' && (
+          {!multiSelected && node.kind === 'file' && node.extension === 'zip' && (
             <ContextMenuItem onSelect={() => onExtract(node)}>解压 ZIP…</ContextMenuItem>
           )}
         </>
       )}
-      {(node.capabilities.includes('rename') || node.capabilities.includes('trash') || node.capabilities.includes('restore') || node.capabilities.includes('purge')) && (
+      {(node.capabilities.includes('rename') ||
+        renameableSelection.length > 1 ||
+        trashableSelection.length > 0 ||
+        restorableSelection.length > 0 ||
+        purgeableSelection.length > 0) && (
         <>
           <ContextMenuSeparator />
-          {node.capabilities.includes('rename') && (
-            <ContextMenuItem className="gap-2" onSelect={() => onRename(node)}>
+          {renameableSelection.length > 1 && onBatchRename ? (
+            <ContextMenuItem className="gap-2" onSelect={() => onBatchRename(renameableSelection)}>
               <Pencil className="size-4" />
-              重命名…
+              批量重命名（{renameableSelection.length} 项）…
             </ContextMenuItem>
+          ) : (
+            node.capabilities.includes('rename') && (
+              <ContextMenuItem className="gap-2" onSelect={() => onRename(node)}>
+                <Pencil className="size-4" />
+                重命名…
+              </ContextMenuItem>
+            )
           )}
-          {node.capabilities.includes('restore') && (
-            <ContextMenuItem className="gap-2" onSelect={() => onRestore(node)}>
+          {restorableSelection.length > 1 && onRestoreMany ? (
+            <ContextMenuItem className="gap-2" onSelect={() => onRestoreMany(restorableSelection)}>
               <RotateCcw className="size-4" />
-              恢复
+              批量恢复（{restorableSelection.length} 项）
             </ContextMenuItem>
+          ) : (
+            node.capabilities.includes('restore') && (
+              <ContextMenuItem className="gap-2" onSelect={() => onRestore(node)}>
+                <RotateCcw className="size-4" />
+                恢复
+              </ContextMenuItem>
+            )
           )}
-          {node.capabilities.includes('trash') && (
+          {trashableSelection.length > 0 && (
             <ContextMenuItem
-              onSelect={() => onTrash(selection)}
+              onSelect={() => onTrash(trashableSelection)}
               className="gap-2 text-danger focus:bg-danger-soft focus:text-danger"
             >
               <Trash2 className="size-4" />
-              移至回收站
+              {multiSelected ? `移至回收站（${trashableSelection.length} 项）` : '移至回收站'}
             </ContextMenuItem>
           )}
-          {node.capabilities.includes('purge') && (
+          {purgeableSelection.length > 0 && (
             <ContextMenuItem
-              onSelect={() => onPurge(selection.filter((item) => item.capabilities.includes('purge')))}
+              onSelect={() => onPurge(purgeableSelection)}
               className="gap-2 text-danger focus:bg-danger-soft focus:text-danger"
             >
               <Trash2 className="size-4" />
-              彻底删除…
+              {multiSelected ? `彻底删除（${purgeableSelection.length} 项）…` : '彻底删除…'}
             </ContextMenuItem>
           )}
         </>

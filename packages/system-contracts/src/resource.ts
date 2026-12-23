@@ -100,6 +100,17 @@ export const FileTagSchema = z.object({
 });
 export type FileTag = z.infer<typeof FileTagSchema>;
 
+export const FileShareDirectionSchema = z.enum(['received', 'sent', 'both']);
+export type FileShareDirection = z.infer<typeof FileShareDirectionSchema>;
+
+export const FileSharedUserFacetSchema = z.object({
+  id: z.string().min(1).max(128),
+  login: z.string().max(120),
+  displayName: z.string().min(1).max(120),
+  count: z.number().int().min(1),
+});
+export type FileSharedUserFacet = z.infer<typeof FileSharedUserFacetSchema>;
+
 export const FileNodeSchema = z.object({
   id: z.string().min(1).max(160),
   resourceRef: ResourceRefSchema,
@@ -117,6 +128,7 @@ export const FileNodeSchema = z.object({
   currentVersionId: z.uuid().nullable().optional(),
   editLock: FileEditLockSummarySchema.nullable().optional(),
   ownerLogin: z.string().min(1).max(80),
+  ownerDisplayName: z.string().max(120).optional(),
   isFavorite: z.boolean(),
   capabilities: z.array(NodeActionSchema),
   canBrowseLocation: z.boolean(),
@@ -127,6 +139,10 @@ export const FileNodeSchema = z.object({
   updatedAt: z.string().datetime(),
   trashedAt: z.string().datetime().nullable(),
   sharedBy: z.string().max(80).optional(),
+  sharedByDisplayName: z.string().max(120).optional(),
+  shareDirection: FileShareDirectionSchema.optional(),
+  shareSourceCount: z.number().int().min(1).optional(),
+  shareTargetLabel: z.string().max(160).optional(),
   sharePermission: z.enum(['read', 'write']).optional(),
   grantSourceType: FileGrantSourceTypeSchema.optional(),
   grantSourceId: z.string().max(192).optional(),
@@ -173,5 +189,67 @@ export const FileListResponseSchema = z.object({
   pageSize: z.number().int().min(1),
   nextCursor: z.string().nullable().optional(),
   adjacentImageId: z.uuid().nullable().optional(),
+  facets: z
+    .object({
+      users: z.array(FileSharedUserFacetSchema).default([]),
+    })
+    .optional(),
 });
 export type FileListResponse = z.infer<typeof FileListResponseSchema>;
+
+export const FileNodeSourceLocationSchema = z.object({
+  nodeId: z.uuid(),
+  locationId: z.string().min(1).max(80),
+  locationName: z.string().min(1).max(120),
+  locationCategory: SpaceCategorySchema,
+  parentId: z.string().min(1).max(160).nullable(),
+  virtualPath: z.string().min(1).max(1024),
+  ownerLogin: z.string().min(1).max(80),
+  ownerDisplayName: z.string().max(120),
+  canBrowseLocation: z.boolean(),
+  isCurrentNode: z.boolean(),
+  updatedAt: z.string().datetime(),
+});
+export type FileNodeSourceLocation = z.infer<typeof FileNodeSourceLocationSchema>;
+
+export const FileNodeShareOriginSchema = z.object({
+  grantId: z.uuid(),
+  nodeId: z.uuid(),
+  direction: z.enum(['received', 'sent']),
+  sourceType: FileGrantSourceTypeSchema,
+  sourceId: z.string().min(1).max(192),
+  sourceSeq: z.number().int().nonnegative().nullable().optional(),
+  conversationId: z.string().max(192).nullable().optional(),
+  conversationTitle: z.string().max(160).nullable().optional(),
+  conversationKind: z.string().max(32).nullable().optional(),
+  subjectType: z.enum(['user', 'role', 'org_role', 'dept', 'dept_lead', 'project_role', 'conversation']),
+  subjectId: z.string().min(1).max(192),
+  subjectLabel: z.string().max(160),
+  grantedByUserId: z.uuid(),
+  grantedByLogin: z.string().min(1).max(120),
+  grantedByDisplayName: z.string().max(120),
+  accessTier: FileAccessTierSchema,
+  watermark: z.boolean(),
+  versionNumber: z.number().int().positive().nullable().optional(),
+  grantedAt: z.string().datetime(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  canJumpToMessage: z.boolean(),
+  canRevoke: z.boolean(),
+});
+export type FileNodeShareOrigin = z.infer<typeof FileNodeShareOriginSchema>;
+
+export const FileNodeSourcesResponseSchema = z.object({
+  node: z.object({
+    id: z.uuid(),
+    name: z.string().min(1).max(255),
+    kind: z.enum(['file', 'folder']),
+    sizeBytes: z.number().int().min(0),
+    sha256: z.string().max(64).nullable(),
+    version: z.number().int().min(1),
+    ownerLogin: z.string().min(1).max(80),
+    ownerDisplayName: z.string().max(120),
+  }),
+  locations: z.array(FileNodeSourceLocationSchema),
+  shares: z.array(FileNodeShareOriginSchema),
+});
+export type FileNodeSourcesResponse = z.infer<typeof FileNodeSourcesResponseSchema>;

@@ -27,6 +27,7 @@ import { propagateUpstreamVersionChange } from '../storage/dependencies.js';
 import { assertEditLockAllowsMutation } from '../storage/edit-locks.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
 import { appendFileRevision, type FileRevision } from '../storage/versions.js';
+import { formatDisplayName, userDisplayNameSubquerySql } from './files/shared.js';
 
 export function registerAttributeRoutes(
   app: FastifyInstance,
@@ -97,13 +98,16 @@ export function registerAttributeRoutes(
         size_bytes: string;
         sha256: string | null;
         author_login: string;
+        author_display_name: string | null;
         retention_state: 'standard' | 'pending_submission' | 'pinned_submission' | 'archived';
         created_at: Date;
       }>(
-        `SELECT id, version, size_bytes, sha256, author_login, retention_state, created_at
-         FROM fs_file_versions
-         WHERE node_id = $1
-         ORDER BY version DESC`,
+        `SELECT v.id, v.version, v.size_bytes, v.sha256, v.author_login,
+                ${userDisplayNameSubquerySql('v.author_user_id', 'v.author_login')} AS author_display_name,
+                v.retention_state, v.created_at
+         FROM fs_file_versions v
+         WHERE v.node_id = $1
+         ORDER BY v.version DESC`,
         [id]
       );
       return reply.code(200).send({
@@ -113,6 +117,7 @@ export function registerAttributeRoutes(
           sizeBytes: Number(row.size_bytes),
           sha256: row.sha256,
           authorLogin: row.author_login,
+          authorDisplayName: formatDisplayName(row.author_display_name, row.author_login),
           retentionState: row.retention_state,
           createdAt: row.created_at.toISOString(),
         })),

@@ -642,6 +642,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List accessible storage locations and share/chat origins for a file (including identical deduplicated copies) */
+        get: operations["getNodeSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}/tags": {
         parameters: {
             query?: never;
@@ -3604,6 +3621,7 @@ export interface operations {
                             mimeType: string;
                             name: string;
                             noExternalShare?: boolean;
+                            ownerDisplayName?: string;
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
@@ -3625,8 +3643,13 @@ export interface operations {
                             sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
+                            sharedByDisplayName?: string;
+                            /** @enum {string} */
+                            shareDirection?: "received" | "sent" | "both";
                             /** @enum {string} */
                             sharePermission?: "read" | "write";
+                            shareSourceCount?: number;
+                            shareTargetLabel?: string;
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
@@ -4192,6 +4215,7 @@ export interface operations {
                             mimeType: string;
                             name: string;
                             noExternalShare?: boolean;
+                            ownerDisplayName?: string;
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
@@ -4213,8 +4237,13 @@ export interface operations {
                             sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
+                            sharedByDisplayName?: string;
+                            /** @enum {string} */
+                            shareDirection?: "received" | "sent" | "both";
                             /** @enum {string} */
                             sharePermission?: "read" | "write";
+                            shareSourceCount?: number;
+                            shareTargetLabel?: string;
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
@@ -4282,6 +4311,7 @@ export interface operations {
                             mimeType: string;
                             name: string;
                             noExternalShare?: boolean;
+                            ownerDisplayName?: string;
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
@@ -4303,8 +4333,13 @@ export interface operations {
                             sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
+                            sharedByDisplayName?: string;
+                            /** @enum {string} */
+                            shareDirection?: "received" | "sent" | "both";
                             /** @enum {string} */
                             sharePermission?: "read" | "write";
+                            shareSourceCount?: number;
+                            shareTargetLabel?: string;
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
@@ -5228,6 +5263,8 @@ export interface operations {
                 pageSize?: number;
                 parentId?: string;
                 search?: string;
+                shareDirection?: "all" | "received" | "sent";
+                shareUser?: string;
                 sort?: "name" | "updated" | "size" | "relevance";
                 sourceType?: "share" | "message" | "submission" | "review" | "delivery";
                 tag?: string;
@@ -5252,6 +5289,15 @@ export interface operations {
                             name: string;
                         }[];
                         canCreate: boolean;
+                        facets?: {
+                            /** @default [] */
+                            users: {
+                                count: number;
+                                displayName: string;
+                                id: string;
+                                login: string;
+                            }[];
+                        };
                         items: {
                             /** @enum {string} */
                             accessTier?: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
@@ -5292,6 +5338,7 @@ export interface operations {
                             mimeType: string;
                             name: string;
                             noExternalShare?: boolean;
+                            ownerDisplayName?: string;
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
@@ -5313,8 +5360,13 @@ export interface operations {
                             sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
+                            sharedByDisplayName?: string;
+                            /** @enum {string} */
+                            shareDirection?: "received" | "sent" | "both";
                             /** @enum {string} */
                             sharePermission?: "read" | "write";
+                            shareSourceCount?: number;
+                            shareTargetLabel?: string;
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
@@ -5513,6 +5565,7 @@ export interface operations {
                             mimeType: string;
                             name: string;
                             noExternalShare?: boolean;
+                            ownerDisplayName?: string;
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
@@ -5534,8 +5587,13 @@ export interface operations {
                             sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
+                            sharedByDisplayName?: string;
+                            /** @enum {string} */
+                            shareDirection?: "received" | "sent" | "both";
                             /** @enum {string} */
                             sharePermission?: "read" | "write";
+                            shareSourceCount?: number;
+                            shareTargetLabel?: string;
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
@@ -5910,6 +5968,7 @@ export interface operations {
                             mimeType: string;
                             name: string;
                             noExternalShare?: boolean;
+                            ownerDisplayName?: string;
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
@@ -5931,8 +5990,13 @@ export interface operations {
                             sensitivityLevel?: "public" | "internal" | "controlled";
                             sha256: string | null;
                             sharedBy?: string;
+                            sharedByDisplayName?: string;
+                            /** @enum {string} */
+                            shareDirection?: "received" | "sent" | "both";
                             /** @enum {string} */
                             sharePermission?: "read" | "write";
+                            shareSourceCount?: number;
+                            shareTargetLabel?: string;
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
@@ -8626,6 +8690,7 @@ export interface operations {
                             expiresAt: string | null;
                             /** Format: date-time */
                             grantedAt: string;
+                            grantedByDisplayName?: string;
                             grantedByLogin: string;
                             /** Format: uuid */
                             grantedByUserId: string;
@@ -8665,6 +8730,7 @@ export interface operations {
                             id: string;
                             login: string;
                             sharedBy: string;
+                            sharedByDisplayName?: string;
                             sourceId?: string;
                             /**
                              * @default share
@@ -9130,6 +9196,203 @@ export interface operations {
             };
         };
     };
+    getNodeSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        locations: {
+                            canBrowseLocation: boolean;
+                            isCurrentNode: boolean;
+                            /** @enum {string} */
+                            locationCategory: "personal" | "department" | "project" | "knowledge" | "chat" | "location";
+                            locationId: string;
+                            locationName: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            ownerDisplayName: string;
+                            ownerLogin: string;
+                            parentId: string | null;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            virtualPath: string;
+                        }[];
+                        node: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "file" | "folder";
+                            name: string;
+                            ownerDisplayName: string;
+                            ownerLogin: string;
+                            sha256: string | null;
+                            sizeBytes: number;
+                            version: number;
+                        };
+                        shares: {
+                            /** @enum {string} */
+                            accessTier: "full" | "download_watermarked" | "preview_only" | "preview_only_timed";
+                            canJumpToMessage: boolean;
+                            canRevoke: boolean;
+                            conversationId?: string | null;
+                            conversationKind?: string | null;
+                            conversationTitle?: string | null;
+                            /** @enum {string} */
+                            direction: "received" | "sent";
+                            expiresAt?: string | null;
+                            /** Format: date-time */
+                            grantedAt: string;
+                            grantedByDisplayName: string;
+                            grantedByLogin: string;
+                            /** Format: uuid */
+                            grantedByUserId: string;
+                            /** Format: uuid */
+                            grantId: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            sourceId: string;
+                            sourceSeq?: number | null;
+                            /** @enum {string} */
+                            sourceType: "share" | "message" | "submission" | "review" | "delivery";
+                            subjectId: string;
+                            subjectLabel: string;
+                            /** @enum {string} */
+                            subjectType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role" | "conversation";
+                            versionNumber?: number | null;
+                            watermark: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     replaceNodeTags: {
         parameters: {
             query?: never;
@@ -9282,6 +9545,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         versions: {
+                            authorDisplayName?: string;
                             authorLogin: string;
                             /** Format: date-time */
                             createdAt: string;

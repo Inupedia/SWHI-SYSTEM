@@ -304,9 +304,7 @@ requireIncludes('apps/system/src/spotlight/providers.ts', ['export function regi
 requireIncludes('apps/files/src/App.tsx', [
   'aria-label="页面操作"',
   'aria-label="浏览工具"',
-  '<FloatingActionBar',
-  'ariaLabel="选中项操作"',
-  'min-h-12 shrink-0',
+  '<FileContextMenu',
   '<SideInspectorPanel',
   '<DropOverlay',
   '<StageTransition',

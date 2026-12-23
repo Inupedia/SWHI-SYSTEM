@@ -5,7 +5,7 @@ export const smartViewLabels = {
   search: '搜索结果',
   recent: '最近使用',
   favorites: '收藏',
-  shared: '与我共享',
+  shared: '共享',
   trash: '回收站',
 } as const;
 export type SmartView = keyof typeof smartViewLabels;

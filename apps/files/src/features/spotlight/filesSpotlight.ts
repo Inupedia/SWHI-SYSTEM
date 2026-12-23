@@ -82,10 +82,10 @@ export function buildFilesSpotlightCommands(
     },
     {
       id: SPOTLIGHT_CMD_SHARED,
-      title: '前往与我共享',
-      subtitle: '查看同事共享给我的文件资源',
+      title: '前往共享',
+      subtitle: '查看我共享的与同事共享给我的文件资源',
       group: '常用位置',
-      keywords: ['共享', 'shared', '与我共享'],
+      keywords: ['共享', 'shared', '我共享的', '他人共享'],
       mode: 'navigate',
       route: '/view/shared',
     },

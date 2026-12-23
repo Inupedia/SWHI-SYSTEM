@@ -10,7 +10,7 @@ export interface UseFilesShortcutsOptions {
   disabled: boolean;
   pickerMode?: boolean;
   section: Directory;
-  viewMode: 'list' | 'grid' | 'split';
+  viewMode: 'list' | 'grid';
   gridColumns: number;
   nodes: FileNode[];
   localVisibleEntries: LocalEntry[];

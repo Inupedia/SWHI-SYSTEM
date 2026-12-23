@@ -134,7 +134,6 @@ function makeBrowserProps(overrides: Partial<React.ComponentProps<typeof NodesBr
     renderMenu: () => null,
     onPreview: vi.fn(),
     onFavorite: vi.fn(),
-    onTrash: vi.fn(),
     onPurge: vi.fn(),
     onRestore: vi.fn(),
     ...overrides,
@@ -434,7 +433,8 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     const quickLookSource = fs.readFileSync(path.resolve(import.meta.dirname, '../components/QuickLookModal.tsx'), 'utf8');
     const inspectorSource = fs.readFileSync(path.resolve(import.meta.dirname, '../features/inspector/FileInspector.tsx'), 'utf8');
     expect(appSource).toContain('<SideInspectorPanel');
-    expect(appSource).toContain('<FloatingActionBar');
+    expect(appSource).not.toContain('<FloatingActionBar');
+    expect(appSource).not.toContain('分栏视图');
     expect(appSource).toContain('<DropOverlay');
     expect(appSource).toContain('<StageTransition');
     expect(previewHostSource).toContain('<PreviewModal');
@@ -446,12 +446,58 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     }
   });
 
+  it('renders human-readable share badges and owner display names instead of opaque enterprise logins, and omits row overflow buttons', () => {
+    const sharedNode = makeNode({
+      id: 'n-shared',
+      name: 'Harness.pdf',
+      ownerLogin: 'enterprise.24bd719e03220f0765e539bb86aabb11',
+      ownerDisplayName: 'SWHI权限测试员',
+      sharedBy: 'enterprise.24bd719e03220f0765e539bb86aabb11',
+      sharedByDisplayName: 'SWHI权限测试员',
+      shareDirection: 'received',
+      shareSourceCount: 3,
+      grantSourceType: 'message',
+    });
+    const sentNode = makeNode({
+      id: 'n-sent',
+      name: 'Plan.pdf',
+      ownerLogin: 'enterprise.6cabad6c7fa8d06fe4ef35f82d9ba682',
+      ownerDisplayName: '超级管理员',
+      shareDirection: 'sent',
+      shareTargetLabel: '测试',
+    });
+
+    const listHtml = renderToStaticMarkup(
+      <NodesBrowser {...makeBrowserProps({ nodes: [sharedNode, sentNode] })} />
+    );
+    expect(listHtml).toContain('他人共享 · SWHI权限测试员');
+    expect(listHtml).toContain('3 处来源');
+    expect(listHtml).toContain('我共享的 · 测试');
+    expect(listHtml).not.toContain('enterprise.24bd719e03220f0765e539bb86aabb11');
+    expect(listHtml).not.toContain('更多操作');
+
+    const inspectorHtml = renderToStaticMarkup(
+      <SystemUIProvider>
+        <FileInspector
+          node={sharedNode}
+          location="个人空间"
+          onPreview={vi.fn()}
+          onVersionUpload={vi.fn()}
+          onVersionDownload={vi.fn()}
+          onChange={vi.fn().mockResolvedValue(undefined)}
+        />
+      </SystemUIProvider>
+    );
+    expect(inspectorHtml).toContain('SWHI权限测试员');
+    expect(inspectorHtml).not.toContain('enterprise.24bd719e03220f0765e539bb86aabb11');
+  });
+
   it('keeps App.tsx on the SDK page skeleton, attached PageToolbar, SplitButton, overflow menu, skeleton loading, and clean copy', () => {
     const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
     const workspaceSources = [
       '../App.tsx',
       '../features/workspace/FilesHeaderActions.tsx',
-      '../features/workspace/FilesSelectionActions.tsx',
+      '../features/workspace/FilesToolbarFilters.tsx',
       '../features/workspace/FilesReferenceStage.tsx',
       '../features/workspace/FilesModalsHost.tsx',
       '../features/workspace/FilesPreviewHost.tsx',
@@ -470,7 +516,7 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(appSource).toContain('variant="attached"');
     expect(appSource).toContain('<PageBody>');
     expect(appSource).toContain('<SearchInput');
-    expect(appSource).toContain('<SelectControl');
+    expect(combinedWorkspaceSource).toContain('<SelectControl');
     expect(combinedWorkspaceSource).toContain('<SegmentedControl<ViewMode>');
     expect(combinedWorkspaceSource).toContain('<SplitButton');
     expect(combinedWorkspaceSource).toContain('<IconButton');

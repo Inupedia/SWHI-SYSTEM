@@ -181,7 +181,7 @@ describe('useFilesNavigation history & deep-link routing', () => {
     expect(await resolveFilesRoute('/location/space.personal?node=n-shared', signal)).toEqual({
       kind: 'smart',
       view: 'shared',
-      label: '与我共享',
+      label: '共享',
       focusId: 'n-shared',
     });
   });

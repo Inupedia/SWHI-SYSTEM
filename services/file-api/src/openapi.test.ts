@@ -208,6 +208,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/nodes/{id}/restore',
         '/api/v1/nodes/{id}/share',
         '/api/v1/nodes/{id}/share/{grantId}',
+        '/api/v1/nodes/{id}/sources',
         '/api/v1/nodes/{id}/tags',
         '/api/v1/nodes/{id}/versions',
         '/api/v1/nodes/{id}/versions/{version}/restore',
@@ -228,7 +229,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(63);
+      expect(operations).toHaveLength(64);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');

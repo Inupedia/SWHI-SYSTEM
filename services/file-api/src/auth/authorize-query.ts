@@ -31,6 +31,8 @@ export interface MatchedGrantSummary {
   sourceSeq: number | null;
   projectId: string | null;
   grantedByLogin: string;
+  grantedByDisplayName?: string | null;
+  subjectLabel?: string | null;
 }
 
 export type LoadedAuthorizeNode = ScopedFileNode & {
@@ -117,7 +119,13 @@ export async function loadAuthorizeNodeRow(
                  'sourceId', g.source_id,
                  'sourceSeq', g.source_seq,
                  'projectId', g.project_id,
-                 'grantedByLogin', g.granted_by_login
+                 'grantedByLogin', g.granted_by_login,
+                 'grantedByDisplayName', COALESCE(
+                   (SELECT NULLIF(btrim(u.display_name), '') FROM fs_platform_users u WHERE u.platform_user_id = g.granted_by_user_id::text LIMIT 1),
+                   (SELECT NULLIF(btrim(s.user_display_name), '') FROM fs_business_sessions s WHERE s.user_id = g.granted_by_user_id ORDER BY s.created_at DESC LIMIT 1),
+                   g.granted_by_login
+                 ),
+                 'subjectLabel', COALESCE(NULLIF(btrim(g.metadata->>'conversationTitle'), ''), g.metadata->>'sharedWithLogin')
                ) ORDER BY g.granted_at DESC)
                FROM fs_grants g
                WHERE g.resource_id = n.id

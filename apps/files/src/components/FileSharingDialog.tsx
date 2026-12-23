@@ -21,6 +21,8 @@ import { fetchFileSharing, revokeNodeShare, shareNode, type FileSharing } from '
 import {
   formatAccessTierLabel,
   formatGrantSourceLabel,
+  formatUserDisplayName,
+  isOpaqueEnterpriseLogin,
 } from '../features/preview/permission-labels';
 
 const SUBJECT_TYPE_OPTIONS: Array<{ value: FileGrantSubjectType; label: string }> = [
@@ -142,6 +144,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
         projectId: null,
         grantedByUserId: '00000000-0000-0000-0000-000000000000',
         grantedByLogin: g.sharedBy,
+        grantedByDisplayName: g.sharedByDisplayName,
         grantedAt: g.createdAt,
         expiresAt: g.expiresAt ?? null,
         revokedAt: null,
@@ -234,7 +237,9 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                         },
                         ...sharing.recipients.map((user) => ({
                           value: user.id,
-                          label: `${user.displayName}（${user.login}）`,
+                          label: isOpaqueEnterpriseLogin(user.login)
+                            ? formatUserDisplayName(user.displayName, user.login)
+                            : `${user.displayName}（${user.login}）`,
                         })),
                       ]}
                     />
@@ -335,7 +340,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate font-medium">
-                              {item.subjectLabel || item.subjectId}
+                              {formatUserDisplayName(item.subjectLabel, item.subjectId, item.subjectLabel || item.subjectId)}
                             </span>
                             <ToneBadge tone="neutral">
                               {formatGrantSourceLabel(item.sourceType) ?? '共享'}
@@ -350,7 +355,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                             )}
                           </div>
                           <div className="truncate text-caption text-muted-foreground">
-                            {item.grantedByLogin} 授予
+                            {formatUserDisplayName(item.grantedByDisplayName, item.grantedByLogin)} 授予
                             {item.expiresAt
                               ? ` · 到期 ${new Date(item.expiresAt).toLocaleDateString('zh-CN')}`
                               : ''}

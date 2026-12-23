@@ -4416,6 +4416,10 @@
                         "noExternalShare": {
                           "type": "boolean"
                         },
+                        "ownerDisplayName": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
                         "ownerLogin": {
                           "maxLength": 80,
                           "minLength": 1,
@@ -4529,6 +4533,14 @@
                             }
                           ]
                         },
+                        "shareDirection": {
+                          "enum": [
+                            "received",
+                            "sent",
+                            "both"
+                          ],
+                          "type": "string"
+                        },
                         "sharePermission": {
                           "enum": [
                             "read",
@@ -4536,8 +4548,21 @@
                           ],
                           "type": "string"
                         },
+                        "shareSourceCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "shareTargetLabel": {
+                          "maxLength": 160,
+                          "type": "string"
+                        },
                         "sharedBy": {
                           "maxLength": 80,
+                          "type": "string"
+                        },
+                        "sharedByDisplayName": {
+                          "maxLength": 120,
                           "type": "string"
                         },
                         "sizeBytes": {
@@ -9863,6 +9888,10 @@
                         "noExternalShare": {
                           "type": "boolean"
                         },
+                        "ownerDisplayName": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
                         "ownerLogin": {
                           "maxLength": 80,
                           "minLength": 1,
@@ -9976,6 +10005,14 @@
                             }
                           ]
                         },
+                        "shareDirection": {
+                          "enum": [
+                            "received",
+                            "sent",
+                            "both"
+                          ],
+                          "type": "string"
+                        },
                         "sharePermission": {
                           "enum": [
                             "read",
@@ -9983,8 +10020,21 @@
                           ],
                           "type": "string"
                         },
+                        "shareSourceCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "shareTargetLabel": {
+                          "maxLength": 160,
+                          "type": "string"
+                        },
                         "sharedBy": {
                           "maxLength": 80,
+                          "type": "string"
+                        },
+                        "sharedByDisplayName": {
+                          "maxLength": 120,
                           "type": "string"
                         },
                         "sizeBytes": {
@@ -10325,6 +10375,10 @@
                         "noExternalShare": {
                           "type": "boolean"
                         },
+                        "ownerDisplayName": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
                         "ownerLogin": {
                           "maxLength": 80,
                           "minLength": 1,
@@ -10438,6 +10492,14 @@
                             }
                           ]
                         },
+                        "shareDirection": {
+                          "enum": [
+                            "received",
+                            "sent",
+                            "both"
+                          ],
+                          "type": "string"
+                        },
                         "sharePermission": {
                           "enum": [
                             "read",
@@ -10445,8 +10507,21 @@
                           ],
                           "type": "string"
                         },
+                        "shareSourceCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "shareTargetLabel": {
+                          "maxLength": 160,
+                          "type": "string"
+                        },
                         "sharedBy": {
                           "maxLength": 80,
+                          "type": "string"
+                        },
+                        "sharedByDisplayName": {
+                          "maxLength": 120,
                           "type": "string"
                         },
                         "sizeBytes": {
@@ -13421,6 +13496,28 @@
           },
           {
             "in": "query",
+            "name": "shareDirection",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "received",
+                "sent"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shareUser",
+            "required": false,
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "search",
             "required": false,
             "schema": {
@@ -13607,6 +13704,50 @@
                     },
                     "canCreate": {
                       "type": "boolean"
+                    },
+                    "facets": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "users": {
+                          "default": [],
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "count": {
+                                "maximum": 9007199254740991,
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "displayName": {
+                                "maxLength": 120,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "id": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "login": {
+                                "maxLength": 120,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "login",
+                              "displayName",
+                              "count"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "users"
+                      ],
+                      "type": "object"
                     },
                     "items": {
                       "items": {
@@ -13825,6 +13966,10 @@
                           "noExternalShare": {
                             "type": "boolean"
                           },
+                          "ownerDisplayName": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
                           "ownerLogin": {
                             "maxLength": 80,
                             "minLength": 1,
@@ -13938,6 +14083,14 @@
                               }
                             ]
                           },
+                          "shareDirection": {
+                            "enum": [
+                              "received",
+                              "sent",
+                              "both"
+                            ],
+                            "type": "string"
+                          },
                           "sharePermission": {
                             "enum": [
                               "read",
@@ -13945,8 +14098,21 @@
                             ],
                             "type": "string"
                           },
+                          "shareSourceCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "shareTargetLabel": {
+                            "maxLength": 160,
+                            "type": "string"
+                          },
                           "sharedBy": {
                             "maxLength": 80,
+                            "type": "string"
+                          },
+                          "sharedByDisplayName": {
+                            "maxLength": 120,
                             "type": "string"
                           },
                           "sizeBytes": {
@@ -15178,6 +15344,10 @@
                         "noExternalShare": {
                           "type": "boolean"
                         },
+                        "ownerDisplayName": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
                         "ownerLogin": {
                           "maxLength": 80,
                           "minLength": 1,
@@ -15291,6 +15461,14 @@
                             }
                           ]
                         },
+                        "shareDirection": {
+                          "enum": [
+                            "received",
+                            "sent",
+                            "both"
+                          ],
+                          "type": "string"
+                        },
                         "sharePermission": {
                           "enum": [
                             "read",
@@ -15298,8 +15476,21 @@
                           ],
                           "type": "string"
                         },
+                        "shareSourceCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "shareTargetLabel": {
+                          "maxLength": 160,
+                          "type": "string"
+                        },
                         "sharedBy": {
                           "maxLength": 80,
+                          "type": "string"
+                        },
+                        "sharedByDisplayName": {
+                          "maxLength": 120,
                           "type": "string"
                         },
                         "sizeBytes": {
@@ -16048,6 +16239,10 @@
                         "noExternalShare": {
                           "type": "boolean"
                         },
+                        "ownerDisplayName": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
                         "ownerLogin": {
                           "maxLength": 80,
                           "minLength": 1,
@@ -16161,6 +16356,14 @@
                             }
                           ]
                         },
+                        "shareDirection": {
+                          "enum": [
+                            "received",
+                            "sent",
+                            "both"
+                          ],
+                          "type": "string"
+                        },
                         "sharePermission": {
                           "enum": [
                             "read",
@@ -16168,8 +16371,21 @@
                           ],
                           "type": "string"
                         },
+                        "shareSourceCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "shareTargetLabel": {
+                          "maxLength": 160,
+                          "type": "string"
+                        },
                         "sharedBy": {
                           "maxLength": 80,
+                          "type": "string"
+                        },
+                        "sharedByDisplayName": {
+                          "maxLength": 120,
                           "type": "string"
                         },
                         "sizeBytes": {
@@ -24451,6 +24667,10 @@
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                             "type": "string"
                           },
+                          "grantedByDisplayName": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
                           "grantedByLogin": {
                             "maxLength": 120,
                             "minLength": 1,
@@ -24647,6 +24867,10 @@
                           "sharedBy": {
                             "maxLength": 120,
                             "minLength": 1,
+                            "type": "string"
+                          },
+                          "sharedByDisplayName": {
+                            "maxLength": 120,
                             "type": "string"
                           },
                           "sourceId": {
@@ -26049,6 +26273,728 @@
         ]
       }
     },
+    "/api/v1/nodes/{id}/sources": {
+      "get": {
+        "operationId": "getNodeSources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "locations": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "canBrowseLocation": {
+                            "type": "boolean"
+                          },
+                          "isCurrentNode": {
+                            "type": "boolean"
+                          },
+                          "locationCategory": {
+                            "enum": [
+                              "personal",
+                              "department",
+                              "project",
+                              "knowledge",
+                              "chat",
+                              "location"
+                            ],
+                            "type": "string"
+                          },
+                          "locationId": {
+                            "maxLength": 80,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "locationName": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "nodeId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "ownerDisplayName": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
+                          "ownerLogin": {
+                            "maxLength": 80,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "parentId": {
+                            "anyOf": [
+                              {
+                                "maxLength": 160,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "updatedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "virtualPath": {
+                            "maxLength": 1024,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "nodeId",
+                          "locationId",
+                          "locationName",
+                          "locationCategory",
+                          "parentId",
+                          "virtualPath",
+                          "ownerLogin",
+                          "ownerDisplayName",
+                          "canBrowseLocation",
+                          "isCurrentNode",
+                          "updatedAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "node": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "enum": [
+                            "file",
+                            "folder"
+                          ],
+                          "type": "string"
+                        },
+                        "name": {
+                          "maxLength": 255,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "ownerDisplayName": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        "ownerLogin": {
+                          "maxLength": 80,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "anyOf": [
+                            {
+                              "maxLength": 64,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeBytes": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "version": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "kind",
+                        "sizeBytes",
+                        "sha256",
+                        "version",
+                        "ownerLogin",
+                        "ownerDisplayName"
+                      ],
+                      "type": "object"
+                    },
+                    "shares": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "accessTier": {
+                            "enum": [
+                              "full",
+                              "download_watermarked",
+                              "preview_only",
+                              "preview_only_timed"
+                            ],
+                            "type": "string"
+                          },
+                          "canJumpToMessage": {
+                            "type": "boolean"
+                          },
+                          "canRevoke": {
+                            "type": "boolean"
+                          },
+                          "conversationId": {
+                            "anyOf": [
+                              {
+                                "maxLength": 192,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "conversationKind": {
+                            "anyOf": [
+                              {
+                                "maxLength": 32,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "conversationTitle": {
+                            "anyOf": [
+                              {
+                                "maxLength": 160,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "direction": {
+                            "enum": [
+                              "received",
+                              "sent"
+                            ],
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "grantId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "grantedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "grantedByDisplayName": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
+                          "grantedByLogin": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "grantedByUserId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "nodeId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "sourceId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sourceSeq": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceType": {
+                            "enum": [
+                              "share",
+                              "message",
+                              "submission",
+                              "review",
+                              "delivery"
+                            ],
+                            "type": "string"
+                          },
+                          "subjectId": {
+                            "maxLength": 192,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "subjectLabel": {
+                            "maxLength": 160,
+                            "type": "string"
+                          },
+                          "subjectType": {
+                            "enum": [
+                              "user",
+                              "role",
+                              "org_role",
+                              "dept",
+                              "dept_lead",
+                              "project_role",
+                              "conversation"
+                            ],
+                            "type": "string"
+                          },
+                          "versionNumber": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "watermark": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "grantId",
+                          "nodeId",
+                          "direction",
+                          "sourceType",
+                          "sourceId",
+                          "subjectType",
+                          "subjectId",
+                          "subjectLabel",
+                          "grantedByUserId",
+                          "grantedByLogin",
+                          "grantedByDisplayName",
+                          "accessTier",
+                          "watermark",
+                          "grantedAt",
+                          "canJumpToMessage",
+                          "canRevoke"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "node",
+                    "locations",
+                    "shares"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "List accessible storage locations and share/chat origins for a file (including identical deduplicated copies)",
+        "tags": [
+          "Nodes"
+        ]
+      }
+    },
     "/api/v1/nodes/{id}/tags": {
       "put": {
         "operationId": "replaceNodeTags",
@@ -26480,6 +27426,10 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "authorDisplayName": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
                           "authorLogin": {
                             "maxLength": 80,
                             "minLength": 1,

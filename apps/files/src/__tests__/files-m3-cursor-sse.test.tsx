@@ -322,7 +322,6 @@ describe('Files M3 — Keyset Cursor Pagination & In-Flight Abort/Deduplication'
             renderMenu={() => null}
             onPreview={vi.fn()}
             onFavorite={vi.fn()}
-            onTrash={vi.fn()}
             onPurge={vi.fn()}
             onRestore={vi.fn()}
           />

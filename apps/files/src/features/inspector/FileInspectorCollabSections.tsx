@@ -14,6 +14,7 @@ import {
   type ResourceLink,
   type UpstreamImpactReport,
 } from '../../api';
+import { formatUserDisplayName } from '../preview/permission-labels';
 
 export interface FileInspectorCollabSectionsProps {
   nodeId: string;
@@ -303,7 +304,7 @@ export function FileInspectorCollabSections({
                         <div className="text-muted-foreground">
                           依据 V{item.pinnedUpstreamVersion}
                           {item.downstreamDiscipline ? ` · ${item.downstreamDiscipline}` : ''} · 负责人{' '}
-                          {item.ownerLogin}
+                          {formatUserDisplayName(undefined, item.ownerLogin)}
                         </div>
                       </li>
                     ))}

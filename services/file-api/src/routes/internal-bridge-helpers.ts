@@ -122,7 +122,7 @@ export function parseInternalActorRolesHeader(
 
 export async function requireInternalActor(
   pool: Pool,
-  input: { userId: string; userLogin?: string; userRoles?: string[] }
+  input: { userId: string; userLogin?: string; userDisplayName?: string; userRoles?: string[] }
 ): Promise<FileActor | null> {
   const resolved = await resolveProviderActor(pool, input);
   const actor = resolved ? toFileActor(resolved) : null;

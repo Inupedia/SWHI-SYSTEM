@@ -221,8 +221,14 @@ export function registerMessageRoutes(
           const bound = await bindMessageFileRefs({
             db,
             config,
-            actor: { userId: session.userId, login: session.login, roles: session.roles },
+            actor: {
+              userId: session.userId,
+              login: session.login,
+              displayName: session.displayName,
+              roles: session.roles,
+            },
             conversationId: request.params.id,
+            conversationKind: convRow.kind ?? null,
             projectId,
             messageId: allocatedId,
             messageSeq: allocatedSeq,

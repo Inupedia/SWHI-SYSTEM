@@ -79,6 +79,7 @@ export const FileGrantSchema = z.object({
   projectId: z.string().max(128).nullable().optional(),
   grantedByUserId: z.uuid(),
   grantedByLogin: z.string().min(1).max(120),
+  grantedByDisplayName: z.string().max(120).optional(),
   grantedAt: z.string().datetime(),
   expiresAt: z.string().datetime().nullable(),
   revokedAt: z.string().datetime().nullable(),

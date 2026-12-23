@@ -174,8 +174,10 @@ export async function syncConversationMembersToFileApi(
 export async function bindMessageFileRefs(params: {
   db: Queryable;
   config: MessageApiConfig;
-  actor: { userId: string; login?: string; roles?: readonly string[] };
+  actor: { userId: string; login?: string; displayName?: string; roles?: readonly string[] };
   conversationId: string;
+  conversationTitle?: string | null;
+  conversationKind?: string | null;
   projectId: string | null;
   messageId: string;
   messageSeq: number;
@@ -201,6 +203,8 @@ export async function bindMessageFileRefs(params: {
     config,
     actor,
     conversationId,
+    conversationTitle,
+    conversationKind,
     projectId,
     messageId,
     messageSeq,
@@ -242,6 +246,27 @@ export async function bindMessageFileRefs(params: {
     visibleFromSeq: Number(r.visible_from_seq ?? 0),
   }));
 
+  let resolvedConvTitle = conversationTitle?.trim() || null;
+  let resolvedConvKind = conversationKind?.trim() || null;
+  if (!resolvedConvTitle || !resolvedConvKind) {
+    try {
+      const convMeta = await db.query<{ kind?: string; title?: string }>(
+        `SELECT kind, title FROM msg_conversations WHERE id = $1`,
+        [conversationId]
+      );
+      if (convMeta.rows[0]) {
+        if (!resolvedConvTitle && convMeta.rows[0].title?.trim()) {
+          resolvedConvTitle = convMeta.rows[0].title.trim();
+        }
+        if (!resolvedConvKind && convMeta.rows[0].kind?.trim()) {
+          resolvedConvKind = convMeta.rows[0].kind.trim();
+        }
+      }
+    } catch {
+      // Optional metadata enrichment — never fail message sending if unavailable
+    }
+  }
+
   let res: Response;
   try {
     res = await fetch(`${config.fileApi.internalUrl}/api/v1/internal/grants/message`, {
@@ -253,8 +278,11 @@ export async function bindMessageFileRefs(params: {
       body: JSON.stringify({
         actorUserId: actor.userId,
         ...(actor.login?.trim() ? { actorLogin: actor.login.trim() } : {}),
+        ...(actor.displayName?.trim() ? { actorDisplayName: actor.displayName.trim() } : {}),
         ...(actor.roles ? { actorRoles: [...actor.roles] } : {}),
         conversationId,
+        ...(resolvedConvTitle ? { conversationTitle: resolvedConvTitle } : {}),
+        ...(resolvedConvKind ? { conversationKind: resolvedConvKind } : {}),
         projectId,
         messageId,
         messageSeq,

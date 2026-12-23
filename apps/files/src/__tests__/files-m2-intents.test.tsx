@@ -313,7 +313,6 @@ describe('Files M2 — Intent Route Parsing, Picker Eligibility & Accept Filteri
           renderMenu={() => null}
           onPreview={vi.fn()}
           onFavorite={vi.fn()}
-          onTrash={vi.fn()}
           onPurge={vi.fn()}
           onRestore={vi.fn()}
         />
@@ -367,7 +366,6 @@ describe('Files M2 — Intent Route Parsing, Picker Eligibility & Accept Filteri
           renderMenu={() => null}
           onPreview={vi.fn()}
           onFavorite={vi.fn()}
-          onTrash={vi.fn()}
           onPurge={vi.fn()}
           onRestore={vi.fn()}
         />

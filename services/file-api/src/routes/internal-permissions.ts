@@ -61,8 +61,11 @@ const InternalMessageGrantBodySchema = z
   .object({
     actorUserId: z.uuid(),
     actorLogin: z.string().trim().min(1).max(120).optional(),
+    actorDisplayName: z.string().trim().min(1).max(120).optional(),
     actorRoles: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
     conversationId: z.uuid(),
+    conversationTitle: z.string().trim().max(160).nullable().optional(),
+    conversationKind: z.string().trim().max(32).nullable().optional(),
     projectId: z.string().trim().max(128).nullable().optional(),
     messageId: z.uuid(),
     messageSeq: z.number().int().nonnegative(),
@@ -247,6 +250,7 @@ export function registerInternalPermissionRoutes(
       const actor = await requireInternalActor(pool, {
         userId: b.actorUserId,
         userLogin: b.actorLogin,
+        userDisplayName: b.actorDisplayName,
         userRoles: b.actorRoles,
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
@@ -365,13 +369,16 @@ export function registerInternalPermissionRoutes(
               ? new Date(Date.now() + 7 * 86_400_000).toISOString()
               : null);
           const granterLogin = actor.login || `user-${actor.id.slice(0, 8)}`;
+          const grantMeta: Record<string, unknown> = {};
+          if (b.conversationTitle?.trim()) grantMeta.conversationTitle = b.conversationTitle.trim();
+          if (b.conversationKind?.trim()) grantMeta.conversationKind = b.conversationKind.trim();
           const inserted = await db.query<{ id: string }>(
             `INSERT INTO fs_grants (
                id, resource_id, version_id, subject_type, subject_id, actions,
                access_tier, watermark, source_type, source_id, source_seq, project_id,
-               granted_by_user_id, granted_by_login, expires_at
+               granted_by_user_id, granted_by_login, expires_at, metadata
              )
-             VALUES ($1, $2, $3::uuid, 'conversation', $4, $5::text[], $6, $7, 'message', $8, $9, $10, $11::uuid, $12, $13::timestamptz)
+             VALUES ($1, $2, $3::uuid, 'conversation', $4, $5::text[], $6, $7, 'message', $8, $9, $10, $11::uuid, $12, $13::timestamptz, $14::jsonb)
              ON CONFLICT (
                resource_id,
                COALESCE(version_id, '00000000-0000-0000-0000-000000000000'::uuid),
@@ -386,6 +393,7 @@ export function registerInternalPermissionRoutes(
                watermark = EXCLUDED.watermark,
                source_seq = EXCLUDED.source_seq,
                expires_at = EXCLUDED.expires_at,
+               metadata = COALESCE(fs_grants.metadata, '{}'::jsonb) || EXCLUDED.metadata,
                granted_at = now()
              RETURNING id`,
             [
@@ -402,6 +410,7 @@ export function registerInternalPermissionRoutes(
               actor.id,
               granterLogin,
               grantExpiresAt,
+              JSON.stringify(grantMeta),
             ]
           );
           grantIds.push(inserted.rows[0]!.id);

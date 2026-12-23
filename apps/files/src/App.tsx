@@ -6,25 +6,20 @@ import {
   ContentSurface,
   DropOverlay,
   FeedbackModal,
-  FloatingActionBar,
   PageBody,
   PageHeader,
   PageToolbar,
   SearchInput,
   SegmentedControl,
-  SelectControl,
   SideInspectorPanel,
   StageTransition,
   ToneBadge,
   ToolbarGroup,
-  cn,
 } from '@swhi/system-ui';
 import { Empty } from '@swhi/system-ui/patterns';
 import {
-  Columns,
   FolderOpen,
   HardDrive,
-  Info,
   LayoutGrid,
   List,
   RefreshCw,
@@ -38,7 +33,6 @@ import {
 import {
   triggerDirectDownload,
   useFilesWorkspace,
-  type FilesSortOrder,
   type FilesViewMode as ViewMode,
 } from './app/useFilesWorkspace';
 import { FilesLoadingSkeleton } from './features/browser/FilesLoadingSkeleton';
@@ -56,7 +50,7 @@ import { FilesHeaderActions } from './features/workspace/FilesHeaderActions';
 import { FilesModalsHost } from './features/workspace/FilesModalsHost';
 import { FilesPreviewHost } from './features/workspace/FilesPreviewHost';
 import { FilesReferenceStage } from './features/workspace/FilesReferenceStage';
-import { FilesSelectionActions } from './features/workspace/FilesSelectionActions';
+import { FilesToolbarFilters } from './features/workspace/FilesToolbarFilters';
 
 export const App: React.FC = () => {
   const ws = useFilesWorkspace();
@@ -307,21 +301,28 @@ export const App: React.FC = () => {
                 <SearchInput
                   value={ws.searchInput}
                   onChange={ws.setSearchInput}
-                  placeholder="搜索文件名…"
+                  placeholder={
+                    ws.section.kind === 'smart' && ws.section.view === 'shared'
+                      ? '搜索文件名、共享人或会话…'
+                      : '搜索文件名…'
+                  }
                   aria-label="搜索文件名"
                   clearLabel="清除搜索"
                 />
               }
               filters={
-                ws.section.kind !== 'local' ? (
-                  <SelectControl
-                    label="排序方式"
-                    width="compact"
-                    value={ws.sortBy === 'view-default' && !ws.defaultSortLabel ? 'name' : ws.sortBy}
-                    onChange={(val) => ws.setSortBy(val as FilesSortOrder)}
-                    options={ws.sortOptions}
-                  />
-                ) : undefined
+                <FilesToolbarFilters
+                  section={ws.section}
+                  shareDirectionFilter={ws.shareDirectionFilter}
+                  onShareDirectionFilterChange={ws.setShareDirectionFilter}
+                  shareUserFilter={ws.shareUserFilter}
+                  onShareUserFilterChange={ws.setShareUserFilter}
+                  sharedUsers={ws.sharedUsers}
+                  sortBy={ws.sortBy}
+                  defaultSortLabel={ws.defaultSortLabel}
+                  sortOptions={ws.sortOptions}
+                  onSortByChange={ws.setSortBy}
+                />
               }
               end={
                 ws.section.kind !== 'local' ? (
@@ -332,7 +333,6 @@ export const App: React.FC = () => {
                     options={[
                       { value: 'list', label: '列表视图', iconOnly: true, icon: <List size={15} aria-hidden="true" /> },
                       { value: 'grid', label: '图标视图', iconOnly: true, icon: <LayoutGrid size={15} aria-hidden="true" /> },
-                      { value: 'split', label: '分栏视图', iconOnly: true, icon: <Columns size={15} aria-hidden="true" /> },
                     ]}
                   />
                 ) : undefined
@@ -390,6 +390,7 @@ export const App: React.FC = () => {
                       }
                       onClearSelection={ws.clearSelection}
                       onOpenEntry={(entry) => ws.preview.openLocalPreview(entry, 'document')}
+                      onUploadLocalFiles={ws.ops.setLocalUploadTarget}
                       onNotify={ws.showToast}
                     />
                   ) : ws.needsRemoteAuth && ws.currentLocation ? (
@@ -479,6 +480,7 @@ export const App: React.FC = () => {
                             onQuickLook={(target) => ws.preview.openRemotePreview(target, 'quick')}
                             onOpen={(target) => ws.preview.openRemotePreview(target, 'document')}
                             onInspect={(target) => { ws.setSelectedId(target.id); ws.setInspectorOpen(true); }}
+                            onViewSources={(target) => ws.setSourcesTarget(target)}
                             onToggleFavorite={(target) => void ws.ops.handleToggleFavorite(target)}
                             onToggleShortcut={(target, enabled) => {
                               void updateFolderShortcut(target.id, enabled).then(ws.refreshLocations).catch((error: unknown) =>
@@ -501,17 +503,16 @@ export const App: React.FC = () => {
                             onCompress={ws.ops.compressFiles}
                             onExtract={ws.ops.extractFile}
                             onRename={ws.ops.startRename}
+                            onBatchRename={ws.ops.setBatchRename}
                             onTrash={(items) => void ws.ops.removeFiles(items, false)}
                             onRestore={(target) => void ws.ops.handleRestore(target)}
+                            onRestoreMany={(items) => void ws.ops.handleRestoreMany(items)}
                             onPurge={ws.ops.setPurgeTarget}
                           />
                         )}
                         thumbnail={ws.preview.getThumbnail}
                         onPreview={ws.preview.openRemotePreview}
                         onFavorite={(node) => void ws.ops.handleToggleFavorite(node)}
-                        onShare={ws.ops.setShareTarget}
-                        onInspect={(node) => { ws.setSelectedId(node.id); ws.setInspectorOpen(true); }}
-                        onTrash={(node) => void ws.ops.removeFiles([node], false)}
                         onPurge={(node) => ws.ops.setPurgeTarget([node])}
                         onRestore={(node) => void ws.ops.handleRestore(node)}
                       />
@@ -522,20 +523,12 @@ export const App: React.FC = () => {
                 <SideInspectorPanel
                   open={ws.inspectorPanelOpen}
                   width={288}
-                  ariaLabel={ws.showSplitPlaceholder ? '文件属性预览' : '文件属性'}
+                  ariaLabel="文件属性"
                   testId="files-side-inspector"
-                  className={cn(
-                    'max-lg:max-h-80 max-lg:w-full! max-lg:border-s-0 max-lg:border-t',
-                    ws.showSplitPlaceholder && 'hidden lg:block bg-card/50'
-                  )}
+                  className="max-lg:max-h-80 max-lg:w-full! max-lg:border-s-0 max-lg:border-t"
                   contentClassName="max-lg:w-full!"
                 >
-                  {ws.showSplitPlaceholder ? (
-                    <div className="flex h-full flex-col items-center justify-center p-6 text-center text-supporting text-muted-foreground">
-                      <Info className="mb-2 size-6 opacity-50" />
-                      <p>选择一个文件或文件夹以查看属性、标签与历史版本</p>
-                    </div>
-                  ) : ws.inspectorNode ? (
+                  {ws.inspectorNode ? (
                     <FileInspector
                       key={`${ws.transferOwner ?? 'anon'}:${ws.inspectorNode.id}`}
                       embedded
@@ -546,7 +539,7 @@ export const App: React.FC = () => {
                       }
                       onPreview={() => ws.preview.openRemotePreview(ws.inspectorNode!)}
                       onChange={ws.refreshNodes}
-                      onClose={ws.viewMode === 'split' ? undefined : () => ws.setInspectorOpen(false)}
+                      onClose={() => ws.setInspectorOpen(false)}
                       onVersionPreview={(version: FileVersion) => {
                         const locName =
                           ws.locations.find((l) => l.id === ws.inspectorNode!.locationId)?.name ??
@@ -621,39 +614,6 @@ export const App: React.FC = () => {
                   onConfirm={() => void ws.picker.handleConfirmPicker()}
                 />
               )}
-
-              <FloatingActionBar
-                open={ws.hasSelection && !ws.picker.pickerSession && !ws.reference.referenceView}
-                variant="docked"
-                controlSize="sm"
-                ariaLabel="选中项操作"
-                testId="files-selection-bar"
-                className="min-h-12 shrink-0 flex-wrap justify-start gap-1.5 border-border/80 bg-accent/35 px-3.5 py-1.5 shadow-none"
-              >
-                <FilesSelectionActions
-                  section={ws.section}
-                  selectionCount={ws.selectionCount}
-                  cachedSelectionCount={ws.cachedSelectionCount}
-                  selectionIds={ws.selectionIds}
-                  selectedNodes={ws.selectedNodes}
-                  selectedNode={ws.selectedNode}
-                  localVisibleEntries={ws.localVisibleEntries}
-                  canWriteHere={ws.canWriteHere}
-                  currentDestination={ws.currentDestination}
-                  viewMode={ws.viewMode}
-                  inspectorOpen={ws.inspectorOpen}
-                  onLocalUpload={ws.ops.setLocalUploadTarget}
-                  onBatchRename={ws.ops.setBatchRename}
-                  onDownload={ws.ops.downloadFiles}
-                  onCompress={ws.ops.compressFiles}
-                  onRestoreMany={(items) => void ws.ops.handleRestoreMany(items)}
-                  onTrash={(items) => void ws.ops.removeFiles(items, false)}
-                  onPurge={ws.ops.setPurgeTarget}
-                  onQuickPreview={(node) => ws.preview.openRemotePreview(node)}
-                  onToggleInspector={() => ws.setInspectorOpen((open) => !open)}
-                  onClearSelection={ws.clearSelection}
-                />
-              </FloatingActionBar>
             </PageBody>
           </ContentSurface>
         </AppPage>
@@ -677,6 +637,29 @@ export const App: React.FC = () => {
         onConnectNasTargetChange={ws.setConnectNasTarget}
         transfersOpen={ws.transfersOpen}
         onTransfersOpenChange={ws.setTransfersOpen}
+        sourcesTarget={ws.sourcesTarget}
+        onCloseSources={() => ws.setSourcesTarget(null)}
+        onOpenSourceLocation={(target) => {
+          ws.navigate({
+            kind: 'location',
+            locationId: target.locationId,
+            parentId: target.parentId,
+            focusId: target.nodeId,
+          });
+        }}
+        onJumpToMessage={(conversationId, messageId) => {
+          void ws
+            .openApp(
+              'system.message',
+              `/conversations/${encodeURIComponent(conversationId)}?msg=${encodeURIComponent(messageId)}`
+            )
+            .then((ok) => {
+              if (!ok) ws.showToast('请在桌面宿主环境中打开以跳转到即时通讯消息');
+            })
+            .catch((err: unknown) => {
+              ws.showToast(err instanceof Error ? err.message : '无法跳转到即时通讯');
+            });
+        }}
         ops={ws.ops}
         uploads={ws.uploads}
         downloads={ws.downloads}

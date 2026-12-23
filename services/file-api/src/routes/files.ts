@@ -11,6 +11,7 @@ import { registerFileContentRoutes } from './files/content.js';
 import { registerLocationRoutes } from './files/locations.js';
 import { registerNodeMutationRoutes } from './files/mutations.js';
 import { encodeContentDisposition } from './files/shared.js';
+import { registerNodeSourcesRoutes } from './files/sources.js';
 import { registerTrashRoutes } from './files/trash.js';
 
 export { encodeContentDisposition };
@@ -35,6 +36,7 @@ export function registerFileRoutes(
 ): void {
   registerLocationRoutes(app, pool, config, platformClient, adapters, remoteStorage);
   registerNodeBrowseRoutes(app, pool, config, platformClient, remoteStorage);
+  registerNodeSourcesRoutes(app, pool, config, platformClient);
   registerNodeMutationRoutes(app, pool, config, platformClient, eventBus);
   registerFileContentRoutes(app, pool, config, platformClient, adapters, trackDownload, remoteStorage, eventBus);
   registerTrashRoutes(app, pool, config, platformClient, adapters, eventBus);
