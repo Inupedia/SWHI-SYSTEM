@@ -19,7 +19,7 @@ import {
   Pencil,
   Reply,
   RotateCcw,
-  ThumbsUp,
+  ThumbsUpAnimatedIcon,
 } from '@swhi/system-ui/icons';
 import { isMessageEditable } from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
@@ -88,7 +88,7 @@ export function MessageRowActions({
         tooltip="点赞 👍"
         onClick={() => onToggleReaction(msg.id, '👍')}
       >
-        <ThumbsUp className="size-3.5" />
+        <ThumbsUpAnimatedIcon className="size-3.5" />
       </IconButton>
       <IconButton
         size="xs"

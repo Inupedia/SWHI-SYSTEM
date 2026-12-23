@@ -19,16 +19,16 @@ import {
 import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import {
   ArrowDown,
-  AtSign,
+  AtSignAnimatedIcon,
   Bot,
-  CheckSquare,
+  CheckSquareAnimatedIcon,
   Code2,
   Forward,
-  Paperclip,
+  PaperclipAnimatedIcon,
   Pencil,
   Reply,
-  Send,
-  Smile,
+  SendAnimatedIcon,
+  SmileAnimatedIcon,
   X,
 } from '@swhi/system-ui/icons';
 import { ResourceInsertMenu } from './ResourceInsertMenu';
@@ -347,7 +347,7 @@ export function MessageComposer({
                 tooltip="表情"
                 disabled={disabled}
               >
-                <Smile className="size-[19px]" />
+                <SmileAnimatedIcon className="size-[19px]" />
               </IconButton>
             </PopoverTrigger>
             <PopoverContent
@@ -391,7 +391,7 @@ export function MessageComposer({
               editorRef.current?.triggerAtMention();
             }}
           >
-            <AtSign className="size-[19px]" />
+            <AtSignAnimatedIcon className="size-[19px]" />
           </IconButton>
           <IconButton
             type="button"
@@ -421,7 +421,7 @@ export function MessageComposer({
                 onPickFiles();
               }}
             >
-              <Paperclip className="size-[19px]" />
+              <PaperclipAnimatedIcon className="size-[19px]" />
             </IconButton>
           ) : null}
 
@@ -445,7 +445,7 @@ export function MessageComposer({
                 onOpenTodoDialog();
               }}
             >
-              <CheckSquare className="size-[19px]" />
+              <CheckSquareAnimatedIcon className="size-[19px]" />
             </IconButton>
           ) : null}
           <IconButton
@@ -472,7 +472,7 @@ export function MessageComposer({
             className="px-4"
           >
             {editingTarget ? '保存' : '发送'}
-            <Send className="ml-1.5 size-3.5" />
+            <SendAnimatedIcon className="ml-1.5 size-3.5" />
           </Button>
         </div>
       </div>

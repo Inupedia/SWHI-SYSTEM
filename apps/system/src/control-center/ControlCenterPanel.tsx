@@ -24,15 +24,15 @@ import type { FontScale, ThemeMode } from '@swhi/system-contracts';
 import { BUILTIN_THEME_PACKAGES } from '@swhi/system-theme';
 import {
   Eye,
-  Lock,
+  LockAnimatedIcon,
   Monitor,
-  Moon,
+  MoonAnimatedIcon,
   MousePointer2,
   PanelBottom,
-  Settings,
+  SettingsAnimatedIcon,
   ShieldCheck,
-  Sparkles,
-  Sun,
+  SparklesAnimatedIcon,
+  SunAnimatedIcon,
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -118,8 +118,8 @@ export const ControlCenterPanel: React.FC = () => {
                 value={prefs.theme}
                 onValueChange={(theme) => workspace.updatePreferences((p) => ({ ...p, theme }))}
                 options={[
-                  { value: 'light', label: '浅色', icon: <Sun size={14} aria-hidden="true" />, testId: 'cc-theme-light' },
-                  { value: 'dark', label: '深色', icon: <Moon size={14} aria-hidden="true" />, testId: 'cc-theme-dark' },
+                  { value: 'light', label: '浅色', icon: <SunAnimatedIcon size={14} aria-hidden="true" />, testId: 'cc-theme-light' },
+                  { value: 'dark', label: '深色', icon: <MoonAnimatedIcon size={14} aria-hidden="true" />, testId: 'cc-theme-dark' },
                   { value: 'system', label: '系统', icon: <Monitor size={14} aria-hidden="true" />, testId: 'cc-theme-system' },
                 ]}
               />
@@ -230,7 +230,7 @@ export const ControlCenterPanel: React.FC = () => {
 
             <div className="flex items-center justify-between">
               <label htmlFor="cc-reduce-motion" className="flex cursor-pointer items-center gap-2 font-medium select-none">
-                <Sparkles className="size-4 text-foreground/65" />
+                <SparklesAnimatedIcon className="size-4 text-foreground/65" />
                 减弱动态效果
               </label>
               <Switch
@@ -294,7 +294,7 @@ export const ControlCenterPanel: React.FC = () => {
                 core.setSettingsOpen(true);
               }}
             >
-              <Settings size={15} />
+              <SettingsAnimatedIcon size={15} />
               系统设置
             </Button>
             <Button
@@ -307,7 +307,7 @@ export const ControlCenterPanel: React.FC = () => {
                 void workspace.lock();
               }}
             >
-              <Lock size={15} />
+              <LockAnimatedIcon size={15} />
               锁定屏幕
             </Button>
           </div>

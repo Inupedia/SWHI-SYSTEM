@@ -6,8 +6,8 @@ import {
 } from '@swhi/system-ui';
 import { ThemeMenubarEmblemBadge, getWallpaperTopTone } from '@swhi/system-ui/desktop-themes';
 import {
-  AlertCircle, Bell, CloudOff, LayoutGrid, Lock, LogOut, Minimize2,
-  RefreshCw, Search, Settings, SlidersHorizontal, Sparkles, User,
+  AlertCircle, BellAnimatedIcon, CloudOff, LayoutGridAnimatedIcon, LockAnimatedIcon, LogOut, Minimize2,
+  RefreshCwAnimatedIcon, SearchAnimatedIcon, SettingsAnimatedIcon, SlidersHorizontalAnimatedIcon, SparklesAnimatedIcon, User,
 } from '@swhi/system-ui/icons';
 import { SHELL_ANCHOR_IDS, registerShellAnchor } from '@swhi/system-ui/motion';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
@@ -159,7 +159,7 @@ export const MenuBar: React.FC = () => {
                   core.setSettingsOpen(true);
                 }}
               >
-                <Settings className="size-3.5" />
+                <SettingsAnimatedIcon className="size-3.5" />
                 <span>系统设置…</span>
               </MenubarItem>
               <MenubarItem
@@ -168,7 +168,7 @@ export const MenuBar: React.FC = () => {
                   void workspace.refreshCatalog();
                 }}
               >
-                <RefreshCw className="size-3.5" />
+                <RefreshCwAnimatedIcon className="size-3.5" />
                 <span>刷新授权应用目录</span>
               </MenubarItem>
               <MenubarItem
@@ -187,7 +187,7 @@ export const MenuBar: React.FC = () => {
                   void workspace.lock();
                 }}
               >
-                <Lock className="size-3.5" />
+                <LockAnimatedIcon className="size-3.5" />
                 <span>锁定屏幕</span>
               </MenubarItem>
               <MenubarItem
@@ -235,7 +235,7 @@ export const MenuBar: React.FC = () => {
                   core.toggleOverlay('mission-control');
                 }}
               >
-                <LayoutGrid className="size-3.5" />
+                <LayoutGridAnimatedIcon className="size-3.5" />
                 <span>调度中心</span>
                 <MenubarShortcut>F3</MenubarShortcut>
               </MenubarItem>
@@ -247,7 +247,7 @@ export const MenuBar: React.FC = () => {
                   window.dispatchEvent(new CustomEvent('swhi-open-app-switcher'));
                 }}
               >
-                <LayoutGrid className="size-3.5" />
+                <LayoutGridAnimatedIcon className="size-3.5" />
                 <span>应用切换器</span>
                 <MenubarShortcut>Alt+`</MenubarShortcut>
               </MenubarItem>
@@ -341,7 +341,7 @@ export const MenuBar: React.FC = () => {
           data-active={activeOverlay === 'mission-control' ? 'true' : undefined}
           className={btnClass}
         >
-          <LayoutGrid className="size-3.5" aria-hidden="true" />
+          <LayoutGridAnimatedIcon className="size-3.5" aria-hidden="true" />
         </button>
 
         <button
@@ -355,7 +355,7 @@ export const MenuBar: React.FC = () => {
           data-active={activeOverlay === 'spotlight' ? 'true' : undefined}
           className={btnClass}
         >
-          <Search className="size-3.5" aria-hidden="true" />
+          <SearchAnimatedIcon className="size-3.5" aria-hidden="true" />
         </button>
 
         <button
@@ -369,7 +369,7 @@ export const MenuBar: React.FC = () => {
           data-active={activeOverlay === 'intelligence' ? 'true' : undefined}
           className={`${btnClass} opacity-75 hover:opacity-100`}
         >
-          <Sparkles className="size-3.5" aria-hidden="true" />
+          <SparklesAnimatedIcon className="size-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">未开放</span>
         </button>
 
@@ -385,7 +385,7 @@ export const MenuBar: React.FC = () => {
           data-active={activeOverlay === 'control-center' ? 'true' : undefined}
           className={btnClass}
         >
-          <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+          <SlidersHorizontalAnimatedIcon className="size-3.5" aria-hidden="true" />
         </button>
 
         <button
@@ -400,7 +400,7 @@ export const MenuBar: React.FC = () => {
           data-active={activeOverlay === 'notifications' ? 'true' : undefined}
           className={btnClass}
         >
-          <Bell className="size-3.5" aria-hidden="true" />
+          <BellAnimatedIcon className="size-3.5" triggerKey={unreadCount > 0 ? unreadCount : undefined} aria-hidden="true" />
           {unreadCount > 0 && (
             <span
               data-testid="menubar-unread-badge"
@@ -496,7 +496,7 @@ export const MenuBar: React.FC = () => {
                 core.setSettingsOpen(true);
               }}
             >
-              <Settings className="size-3.5" />
+              <SettingsAnimatedIcon className="size-3.5" />
               <span>个人偏好设置</span>
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -505,7 +505,7 @@ export const MenuBar: React.FC = () => {
                 void workspace.lock();
               }}
             >
-              <Lock className="size-3.5" />
+              <LockAnimatedIcon className="size-3.5" />
               <span>锁定屏幕</span>
             </DropdownMenuItem>
             <DropdownMenuItem

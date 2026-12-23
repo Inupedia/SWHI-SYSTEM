@@ -15,14 +15,14 @@ import {
   ArrowUpDown,
   CheckSquare,
   ClipboardPaste,
-  FolderPlus,
+  FolderPlusAnimatedIcon,
   FolderUp,
   HardDrive,
   KeyRound,
   MoreHorizontal,
   RefreshCw,
-  SlidersHorizontal,
-  Upload,
+  SlidersHorizontalAnimatedIcon,
+  UploadAnimatedIcon,
 } from '@swhi/system-ui/icons';
 import type { FileClipboard } from '../file-operations/useFileOperations';
 import { isRemoteNetworkLocation, scanInProgress } from '../mounts/StorageLocationsDialog';
@@ -83,7 +83,7 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
           data-testid="btn-new-folder"
           onClick={onNewFolder}
         >
-          <FolderPlus className="size-4" />
+          <FolderPlusAnimatedIcon className="size-4" />
           新建文件夹
         </Button>
         <SplitButton
@@ -95,7 +95,7 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
           menuContent={
             <>
               <DropdownMenuItem onSelect={onUploadFileClick}>
-                <Upload className="size-4" />
+                <UploadAnimatedIcon className="size-4" />
                 上传文件
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={onUploadDirectoryClick}>
@@ -105,7 +105,7 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
             </>
           }
         >
-          <Upload className="size-4" />
+          <UploadAnimatedIcon className="size-4" />
           上传
         </SplitButton>
       </>
@@ -149,7 +149,7 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
           </>
         )}
         <DropdownMenuItem data-testid="menu-advanced-search" onSelect={onOpenSearch}>
-          <SlidersHorizontal className="size-4" />
+          <SlidersHorizontalAnimatedIcon className="size-4" />
           高级搜索
         </DropdownMenuItem>
         {hasSelectableItems && (

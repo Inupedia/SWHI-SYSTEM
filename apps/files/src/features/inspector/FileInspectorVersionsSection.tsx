@@ -1,7 +1,16 @@
 import { useRef } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
 import { AnimatedDisclosure, Button, FeedbackModal, ScrollArea, Skeleton, ToneBadge } from '@swhi/system-ui';
-import { ChevronDown, Download, Eye, History, Lock, RefreshCw, RotateCcw, Upload } from '@swhi/system-ui/icons';
+import {
+  ChevronDown,
+  DownloadAnimatedIcon,
+  Eye,
+  History,
+  Lock,
+  RefreshCwAnimatedIcon,
+  RotateCcw,
+  UploadAnimatedIcon,
+} from '@swhi/system-ui/icons';
 import { restoreFileVersion, type FileVersion } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { formatUserDisplayName } from '../preview/permission-labels';
@@ -68,7 +77,7 @@ export function FileInspectorVersionsSection({
             disabled={busy}
             onClick={() => versionPicker.current?.click()}
           >
-            <Upload className="size-3.5" aria-hidden="true" />
+            <UploadAnimatedIcon className="size-3.5" aria-hidden="true" />
             上传新版本
           </Button>
         )}
@@ -98,7 +107,7 @@ export function FileInspectorVersionsSection({
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2.5 text-caption text-muted-foreground">
             <span>历史版本暂不可用</span>
             <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-              <RefreshCw className="size-3" />
+              <RefreshCwAnimatedIcon className="size-3" />
               重试
             </Button>
             <FeedbackModal
@@ -170,7 +179,7 @@ export function FileInspectorVersionsSection({
                             data-testid={`version-download-${revision.version}`}
                             onClick={() => onVersionDownload(revision)}
                           >
-                            <Download className="size-3" />
+                            <DownloadAnimatedIcon className="size-3" />
                             下载
                           </Button>
                         )}

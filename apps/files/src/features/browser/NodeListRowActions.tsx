@@ -1,6 +1,6 @@
 import type { FileNode } from '@swhi/system-contracts';
 import { Button, cn } from '@swhi/system-ui';
-import { Eye, RotateCcw, Star, Trash2 } from '@swhi/system-ui/icons';
+import { Eye, RotateCcw, Star, TrashAnimatedIcon } from '@swhi/system-ui/icons';
 
 export interface NodeListRowActionsProps {
   node: FileNode;
@@ -61,7 +61,7 @@ export function NodeListRowActions({
               onClick={() => onPurge(node)}
               className="text-danger hover:text-danger"
             >
-              <Trash2 className="size-4" />
+              <TrashAnimatedIcon className="size-4" />
             </Button>
           )}
         </>
