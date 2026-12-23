@@ -62,7 +62,7 @@
     "packages/system-ui/src/patterns/patterns.tsx": 842,
     "packages/system-ui/src/patterns/workspace.tsx": 550,
     "packages/system-ui/src/reui/gantt/gantt-lib.tsx": 695,
-    "scripts/check-design-gates.mjs": 820,
+    "scripts/check-design-gates.mjs": 671,
     "scripts/deploy/verify-deploy-regressions.sh": 553,
     "scripts/dev-web-proxy.mjs": 840,
     "services/app-factory/gateway/src/index.ts": 513,

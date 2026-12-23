@@ -1,11 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
-import type { ConversationAssetKind, MessageItem } from '@swhi/system-contracts';
+import React, { useMemo, useRef } from 'react';
+import type { MessageItem } from '@swhi/system-contracts';
 import {
   AppShell,
   IconButton,
-  Sheet,
-  SheetContent,
-  SheetTitle,
   useConfirm,
 } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
@@ -18,8 +15,8 @@ import {
 import {
   ConversationSidebarControls,
   ConversationSidebarList,
+  filterArchivedConversations,
   filterConversations,
-  type ConversationFilterTab,
 } from './ConversationSidebar';
 import { MessageComposer } from './MessageComposer';
 import {
@@ -36,11 +33,12 @@ import {
   type MessageTimelineHandle,
 } from './MessageTimeline';
 import { MessageUtilityModals } from './MessageUtilityModals';
-import type { ActiveMessagePopover } from './popover-types';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
-import { RightDetailPanel, type RightPaneState } from './RightDetailPanel';
+import { ResponsiveRightDetailPanel } from './RightDetailPanel';
 import { useFileMetadataCache } from './useFileMetadataCache';
 import { useMessageShortcuts } from './useMessageShortcuts';
+import { useMessageSpotlight } from './useMessageSpotlight';
+import { useMessageUiOverlays } from './useMessageUiOverlays';
 import { useMessageWorkspace } from './useMessageWorkspace';
 
 export function App() {
@@ -48,28 +46,18 @@ export function App() {
   const isWideSplit = useIsWideSplitScreen();
   const editorRef = useRef<RichMessageEditorHandle | null>(null);
   const timelineRef = useRef<MessageTimelineHandle | null>(null);
+  const ui = useMessageUiOverlays();
 
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [newConvOpen, setNewConvOpen] = useState(false);
-  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
-  const [assetsHubState, setAssetsHubState] = useState<{
-    open: boolean;
-    tab: ConversationAssetKind;
-  }>({ open: false, tab: 'files' });
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [sidebarSearch, setSidebarSearch] = useState('');
-  const [filterTab, setFilterTab] = useState<ConversationFilterTab>('all');
-  const [rightPane, setRightPane] = useState<RightPaneState>(null);
-  const [showScrollLatest, setShowScrollLatest] = useState(false);
-  const [taskSourceMsg, setTaskSourceMsg] = useState<DisplayMessageItem | null>(null);
-  const [taskTitle, setTaskTitle] = useState('');
-  const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
+  const ws = useMessageWorkspace({
+    onOpenNewDialog: (mode = 'default') => ui.openNewConversation(mode),
+    onOpenGlobalSearch: (q = '') => ui.openGlobalSearch(q),
+    onOpenAssetsHub: () => ui.openAssetsHub('files'),
+    onOpenArchived: ui.openArchivedList,
+    onOpenShortcuts: ui.openShortcuts,
+    onOpenRouteTask: (taskId) => ui.setRightPane({ kind: 'task', taskId }),
+    onSelectFilterTab: ui.setFilterTab,
+  });
 
-  const ws = useMessageWorkspace(
-    () => setNewConvOpen(true),
-    (taskId) => setRightPane({ kind: 'task', taskId }),
-    (tab) => setFilterTab(tab)
-  );
   const activeConv = ws.activeConversation;
   const currentUserId = ws.authSession?.user.id ?? null;
   const isActiveOwner = Boolean(
@@ -79,13 +67,24 @@ export function App() {
   );
 
   const filteredConversations = useMemo(
-    () => filterConversations(ws.conversations, ws.membersByConv, filterTab, sidebarSearch),
-    [filterTab, sidebarSearch, ws.conversations, ws.membersByConv]
+    () => filterConversations(ws.conversations, ws.membersByConv, ui.filterTab, ui.sidebarSearch),
+    [ui.filterTab, ui.sidebarSearch, ws.conversations, ws.membersByConv]
+  );
+  const archivedConversations = useMemo(
+    () => filterArchivedConversations(ws.conversations, ws.membersByConv, ui.sidebarSearch),
+    [ui.sidebarSearch, ws.conversations, ws.membersByConv]
   );
   const effectiveUnreadTotal = useMemo(
     () => computeEffectiveUnreadTotal(ws.conversations),
     [ws.conversations]
   );
+
+  const selectConversation = (id: string) => {
+    ws.stopComposerTyping(ws.activeConvId);
+    ui.setActivePopover(null);
+    ws.setActiveConvId(id);
+    ui.setRightPane(null);
+  };
 
   const fileMetaByKey = useFileMetadataCache(
     ws.bootState === 'ready',
@@ -105,20 +104,20 @@ export function App() {
     syncWindowTitle: ws.syncWindowTitle,
     editorRef,
     timelineRef,
-    setActivePopover,
-    setShowScrollLatest,
+    setActivePopover: ui.setActivePopover,
+    setShowScrollLatest: ui.setShowScrollLatest,
   });
 
   useMessageOverlayDismissal({
-    activePopover,
-    setActivePopover,
+    activePopover: ui.activePopover,
+    setActivePopover: ui.setActivePopover,
     editorRef,
     selectionMode: ws.selectionMode,
     exitSelectionMode: ws.exitSelectionMode,
     hasEditingMessage: Boolean(ws.editingMessage),
     cancelEditingMessage: ws.cancelEditingMessage,
-    rightPane,
-    setRightPane,
+    rightPane: ui.rightPane,
+    setRightPane: ui.setRightPane,
     hasReplyTarget: Boolean(ws.activeConvId && ws.activeDraft.replyToMessageId),
     clearReplyTarget: () => {
       if (ws.activeConvId) {
@@ -127,32 +126,29 @@ export function App() {
     },
   });
 
-  const toggleGlobalSearch = () => {
-    setActivePopover(null);
-    setGlobalSearchOpen((v) => !v);
-  };
-  const toggleAssetsHub = () => {
-    setActivePopover(null);
-    setAssetsHubState((cur) => ({ ...cur, open: !cur.open }));
-  };
-  const toggleShortcuts = () => {
-    setActivePopover(null);
-    setShortcutsOpen((v) => !v);
-  };
+  useMessageSpotlight({
+    sdkRef: ws.sdkRef,
+    sdkConnected: ws.sdkConnected,
+    authenticated: ws.bootState === 'ready',
+    conversations: ws.conversations,
+    membersByConv: ws.membersByConv,
+    onSelectConversation: selectConversation,
+    onOpenGlobalSearch: ui.openGlobalSearch,
+    onCloseGlobalSearch: ui.closeGlobalSearch,
+    onOpenNewConversation: ui.openNewConversation,
+    onCloseNewConversation: ui.closeNewConversation,
+    onOpenAssetsHub: ui.openAssetsHub,
+    onCloseAssetsHub: ui.closeAssetsHub,
+    onOpenArchived: ui.openArchivedList,
+    onOpenShortcuts: ui.openShortcuts,
+    onCloseShortcuts: ui.closeShortcuts,
+  });
 
   useMessageShortcuts({
     enabled: ws.bootState === 'ready',
     conversations: filteredConversations,
     activeConvId: ws.activeConvId,
-    onSelectConversation: (id) => {
-      ws.stopComposerTyping(ws.activeConvId);
-      setActivePopover(null);
-      ws.setActiveConvId(id);
-      setRightPane(null);
-    },
-    onToggleGlobalSearch: toggleGlobalSearch,
-    onToggleAssetsHub: toggleAssetsHub,
-    onToggleShortcuts: toggleShortcuts,
+    onSelectConversation: selectConversation,
   });
 
   if (ws.bootState !== 'ready') {
@@ -169,13 +165,8 @@ export function App() {
     ? (ws.activeMessages.find((m) => m.id === ws.activeDraft.replyToMessageId) ?? null)
     : null;
 
-  const togglePane = (kind: 'members' | 'history' | 'files' | 'settings' | 'agents') => {
-    setActivePopover(null);
-    setRightPane((cur) => (cur?.kind === kind ? null : { kind }));
-  };
-
   const handleSubmitComposer = () => {
-    setActivePopover(null);
+    ui.setActivePopover(null);
     if (ws.editingMessage) {
       void ws.submitEditMessage();
       return;
@@ -184,11 +175,6 @@ export function App() {
       editorRef.current?.loadSegments([]);
       editorRef.current?.focus();
     }
-  };
-
-  const openNewConversation = () => {
-    setActivePopover(null);
-    setNewConvOpen(true);
   };
 
   const handleConfirmRecall = async (msg: DisplayMessageItem) => {
@@ -201,42 +187,40 @@ export function App() {
     if (ok) await ws.handleRecallMessage(msg);
   };
 
-  const renderDetailPanel = (inSheet: boolean) =>
-    activeConv && rightPane ? (
-      <RightDetailPanel
-        pane={rightPane}
-        conversation={activeConv}
-        messages={ws.activeConfirmed}
-        members={ws.activeMembers}
-        avatarByUserId={ws.avatarByUserId}
-        membersLoading={ws.membersLoading}
-        fileMetaByKey={fileMetaByKey}
-        currentUserId={currentUserId}
-        inSheet={inSheet}
-        onClose={() => setRightPane(null)}
-        onJumpToMessage={(mid) => {
-          setRightPane(null);
-          timelineRef.current?.scrollToMessage(mid);
-        }}
-        onPreviewFile={ws.previewFile}
-        onReloadMembers={() => ws.loadMembersForConversation(activeConv.id)}
-        onLeftGroup={(cid) => {
-          setRightPane(null);
-          ws.removeLocalConversation(cid);
-        }}
-        onMembersChanged={() => void ws.refreshConversations()}
-        onDirectMessageUser={(u) => {
-          setRightPane(null);
-          void ws.handleDirectMessageUser(u);
-        }}
-        onUpdateSettings={(patch) => ws.handleUpdateConversationSettings(activeConv.id, patch)}
-        onUpdateInfo={(patch) => ws.handleUpdateConversationInfo(activeConv.id, patch)}
-        onOpenAssetsHub={(tab) => {
-          setRightPane(null);
-          setAssetsHubState({ open: true, tab });
-        }}
-      />
-    ) : null;
+  const detailPanelProps = {
+    pane: ui.rightPane,
+    conversation: activeConv,
+    messages: ws.activeConfirmed,
+    members: ws.activeMembers,
+    avatarByUserId: ws.avatarByUserId,
+    membersLoading: ws.membersLoading,
+    fileMetaByKey,
+    currentUserId,
+    onClose: () => ui.setRightPane(null),
+    onJumpToMessage: (mid: string) => {
+      ui.setRightPane(null);
+      timelineRef.current?.scrollToMessage(mid);
+    },
+    onPreviewFile: ws.previewFile,
+    onReloadMembers: () => (activeConv ? ws.loadMembersForConversation(activeConv.id) : Promise.resolve()),
+    onLeftGroup: (cid: string) => {
+      ui.setRightPane(null);
+      ws.removeLocalConversation(cid);
+    },
+    onMembersChanged: () => void ws.refreshConversations(),
+    onDirectMessageUser: (u: { id: string; label: string }) => {
+      ui.setRightPane(null);
+      void ws.handleDirectMessageUser(u);
+    },
+    onUpdateSettings: (patch: Parameters<typeof ws.handleUpdateConversationSettings>[1]) =>
+      activeConv ? ws.handleUpdateConversationSettings(activeConv.id, patch) : undefined,
+    onUpdateInfo: (patch: Parameters<typeof ws.handleUpdateConversationInfo>[1]) =>
+      activeConv ? ws.handleUpdateConversationInfo(activeConv.id, patch) : false,
+    onOpenAssetsHub: (tab: Parameters<typeof ui.openAssetsHub>[0]) => {
+      ui.setRightPane(null);
+      ui.openAssetsHub(tab);
+    },
+  };
 
   return (
     <>
@@ -256,7 +240,7 @@ export function App() {
             size="xs"
             aria-label="发起聊天"
             tooltip="发起聊天"
-            onClick={openNewConversation}
+            onClick={() => ui.openNewConversation('default')}
           >
             <SquarePen className="size-4" />
           </IconButton>
@@ -274,31 +258,36 @@ export function App() {
         renderSidebarTop={(collapsed, closeMobile) => (
           <ConversationSidebarControls
             collapsed={collapsed}
-            search={sidebarSearch}
-            filterTab={filterTab}
+            search={ui.sidebarSearch}
+            filterTab={ui.filterTab}
             unreadTotal={effectiveUnreadTotal}
-            onSearchChange={setSidebarSearch}
-            onFilterTabChange={setFilterTab}
-            onCreateNew={() => { closeMobile?.(); openNewConversation(); }}
-            onOpenGlobalSearch={() => { closeMobile?.(); toggleGlobalSearch(); }}
-            onOpenAssetsHub={() => { closeMobile?.(); toggleAssetsHub(); }}
-            onOpenShortcuts={() => { closeMobile?.(); toggleShortcuts(); }}
+            onSearchChange={ui.setSidebarSearch}
+            onFilterTabChange={ui.setFilterTab}
+            onCreateNew={() => {
+              closeMobile?.();
+              ui.openNewConversation('default');
+            }}
           />
         )}
         renderNavigation={(collapsed, closeMobile) => (
           <ConversationSidebarList
             conversations={filteredConversations}
+            archivedConversations={archivedConversations}
+            archivedOpen={ui.archivedOpen}
+            onArchivedOpenChange={ui.setArchivedOpen}
             totalCount={ws.conversations.length}
-            search={sidebarSearch}
+            filterTab={ui.filterTab}
+            search={ui.sidebarSearch}
             activeConvId={ws.activeConvId}
             draftPreviewsByConv={ws.draftPreviewsByConv}
             collapsed={collapsed}
             onSelect={(id) => {
-              ws.stopComposerTyping(ws.activeConvId);
-              setActivePopover(null);
-              ws.setActiveConvId(id);
-              setRightPane(null);
+              selectConversation(id);
               closeMobile?.();
+            }}
+            onCreateNew={() => {
+              closeMobile?.();
+              ui.openNewConversation('default');
             }}
           />
         )}
@@ -306,7 +295,7 @@ export function App() {
           activeConv ? (
             <ConversationHeaderBreadcrumb
               conversation={activeConv}
-              onOpenMembers={() => togglePane('members')}
+              onOpenMembers={() => ui.togglePane('members')}
             />
           ) : (
             <span className="text-section-title font-semibold text-foreground">即时通讯</span>
@@ -318,8 +307,8 @@ export function App() {
               conversation={activeConv}
               members={ws.activeMembers}
               avatarByUserId={ws.avatarByUserId}
-              rightPane={rightPane}
-              onTogglePane={togglePane}
+              rightPane={ui.rightPane}
+              onTogglePane={ui.togglePane}
             />
           ) : null
         }
@@ -332,7 +321,7 @@ export function App() {
                   <ConversationAnnouncementBanner
                     announcement={activeConv.announcement}
                     isOwner={isActiveOwner}
-                    onEditAnnouncement={() => setRightPane({ kind: 'settings' })}
+                    onEditAnnouncement={() => ui.setRightPane({ kind: 'settings' })}
                   />
                 ) : null}
 
@@ -368,11 +357,11 @@ export function App() {
                   onForwardMessage={ws.openForwardDialogForSingle}
                   onRecallMessage={(msg) => void handleConfirmRecall(msg)}
                   onConvertToTask={(msg) => {
-                    setTaskSourceMsg(msg);
-                    setTaskTitle((msg.body || '消息跟进任务').slice(0, 60));
+                    ui.setTaskSourceMsg(msg);
+                    ui.setTaskTitle((msg.body || '消息跟进任务').slice(0, 60));
                   }}
                   onOpenTask={(taskId, sourceMessageId) =>
-                    setRightPane({ kind: 'task', taskId, sourceMessageId })
+                    ui.setRightPane({ kind: 'task', taskId, sourceMessageId })
                   }
                   onPreviewFile={ws.previewFile}
                   onRevealFile={ws.revealFile}
@@ -381,11 +370,20 @@ export function App() {
                   onEditFailed={ws.handleEditFailedMessage}
                   onDiscardFailed={ws.handleDiscardFailedMessage}
                   onMentionUser={(u) => {
-                    editorRef.current?.insertResource({ v: 1, type: 'user', id: u.id, provider: 'system.platform', label: u.label });
+                    editorRef.current?.insertResource({
+                      v: 1,
+                      type: 'user',
+                      id: u.id,
+                      provider: 'system.platform',
+                      label: u.label,
+                    });
                     editorRef.current?.focus();
                   }}
                   onDirectMessageUser={(u) => void ws.handleDirectMessageUser(u)}
-                  onNearBottomChange={(near) => { setShowScrollLatest(!near); ws.handleNearBottomChange(near); }}
+                  onNearBottomChange={(near) => {
+                    ui.setShowScrollLatest(!near);
+                    ws.handleNearBottomChange(near);
+                  }}
                   onReachedBottom={ws.handleReachedBottom}
                 />
 
@@ -404,9 +402,9 @@ export function App() {
                   selectionMode={ws.selectionMode}
                   selectedCount={ws.selectedMessageIds.length}
                   unseenBelowCount={ws.activeUnseenBelow}
-                  showScrollToLatest={showScrollLatest}
-                  activePopover={activePopover}
-                  onSetPopover={setActivePopover}
+                  showScrollToLatest={ui.showScrollLatest}
+                  activePopover={ui.activePopover}
+                  onSetPopover={ui.setActivePopover}
                   onSegmentsChange={(segments) => {
                     ws.updateDraft(activeConv.id, (prev) => ({ ...prev, segments }));
                     ws.notifyTypingActivity(activeConv.id, segments);
@@ -420,8 +418,8 @@ export function App() {
                   onForwardSelected={() => ws.openForwardDialogForSelected(ws.activeConfirmed)}
                   onExitSelectionMode={ws.exitSelectionMode}
                   onOpenResourcePicker={() => {
-                    setActivePopover(null);
-                    setPickerOpen(true);
+                    ui.setActivePopover(null);
+                    ui.setPickerOpen(true);
                   }}
                   onPickFiles={() => void ws.handlePickFiles()}
                   onUploadFiles={(files) => void ws.handleUploadFiles(files)}
@@ -430,7 +428,7 @@ export function App() {
                   onInspectResource={(resource) =>
                     inspectComposerResource({
                       resource,
-                      setRightPane,
+                      setRightPane: ui.setRightPane,
                       openApp: ws.openApp,
                       previewFile: ws.previewFile,
                     })
@@ -438,51 +436,40 @@ export function App() {
                 />
               </>
             ) : (
-              <MessageEmptyStage onCreateNew={openNewConversation} />
+              <MessageEmptyStage onCreateNew={() => ui.openNewConversation('default')} />
             )}
           </div>
 
-          {isWideSplit ? renderDetailPanel(false) : null}
+          {isWideSplit ? <ResponsiveRightDetailPanel isWideSplit {...detailPanelProps} /> : null}
         </div>
       </AppShell>
 
-      {!isWideSplit ? (
-        <Sheet
-          open={Boolean(activeConv && rightPane)}
-          onOpenChange={(open) => {
-            if (!open) setRightPane(null);
-          }}
-        >
-          <SheetContent side="right" className="w-[320px] gap-0 p-0 sm:max-w-[320px]">
-            <SheetTitle className="sr-only">会话详情</SheetTitle>
-            {renderDetailPanel(true)}
-          </SheetContent>
-        </Sheet>
-      ) : null}
+      {!isWideSplit ? <ResponsiveRightDetailPanel isWideSplit={false} {...detailPanelProps} /> : null}
 
       <MessageUtilityModals
         editorRef={editorRef}
         activeConv={activeConv}
         conversations={ws.conversations}
         currentUserId={currentUserId}
-        pickerOpen={pickerOpen}
-        setPickerOpen={setPickerOpen}
-        newConvOpen={newConvOpen}
-        setNewConvOpen={setNewConvOpen}
-        globalSearchOpen={globalSearchOpen}
-        setGlobalSearchOpen={setGlobalSearchOpen}
-        assetsHubState={assetsHubState}
-        setAssetsHubState={setAssetsHubState}
-        shortcutsOpen={shortcutsOpen}
-        setShortcutsOpen={setShortcutsOpen}
+        pickerOpen={ui.pickerOpen}
+        setPickerOpen={ui.setPickerOpen}
+        newConvState={ui.newConvState}
+        setNewConvState={ui.setNewConvState}
+        globalSearchState={ui.globalSearchState}
+        setGlobalSearchState={ui.setGlobalSearchState}
+        assetsHubState={ui.assetsHubState}
+        setAssetsHubState={ui.setAssetsHubState}
+        shortcutsOpen={ui.shortcutsOpen}
+        setShortcutsOpen={ui.setShortcutsOpen}
         forwardTargets={ws.forwardTargets}
         onCloseForwardDialog={ws.closeForwardDialog}
         onConfirmForward={ws.handleConfirmForward}
-        taskSourceMsg={taskSourceMsg}
-        setTaskSourceMsg={setTaskSourceMsg}
-        taskTitle={taskTitle}
-        setTaskTitle={setTaskTitle}
-        setRightPane={setRightPane}
+        taskSourceMsg={ui.taskSourceMsg}
+        setTaskSourceMsg={ui.setTaskSourceMsg}
+        taskTitle={ui.taskTitle}
+        setTaskTitle={ui.setTaskTitle}
+        setRightPane={ui.setRightPane}
+        onSelectConversation={selectConversation}
         onCreateConversation={ws.handleCreateConversation}
         onConvertToTask={ws.handleConvertToTask}
         onSelectSearchHit={(hit) =>

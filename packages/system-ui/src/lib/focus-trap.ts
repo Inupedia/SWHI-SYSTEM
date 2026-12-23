@@ -104,6 +104,7 @@ export const OPEN_OVERLAY_SELECTOR = [
   '[role="menu"][data-state="open"]',
   '[role="listbox"][data-state="open"]',
   '[data-slot="popover-content"][data-state="open"]',
+  '[data-slot="combobox-content"][data-open]',
 ].join(', ');
 
 /**

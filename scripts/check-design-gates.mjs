@@ -5,6 +5,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  findJsxOpeningTags,
+  runDialogAndMessageGates,
+  stripJsComments,
+  walk,
+  walkNonTestSources,
+} from './lib/design-gate-helpers.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -648,6 +655,13 @@ for (const appRoot of pageSkeletonAppRoots) {
   if (!hasPageToolbar) failures.push(`${appRoot} must render toolbar controls inside <PageToolbar>`);
 }
 
+runDialogAndMessageGates({
+  root,
+  requireIncludes,
+  failures,
+  roots: ['packages/system-ui/src', ...allUnifiedAppRoots],
+});
+
 if (failures.length > 0) {
   console.error('Design gates failed:');
   for (const failure of failures) console.error(`- ${failure}`);
@@ -655,166 +669,3 @@ if (failures.length > 0) {
 }
 
 console.log('Design gates passed (tokens, domain components, shell contracts, unified SDK guardrails, plain-text rendering).');
-
-function stripJsComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
-}
-
-function isTestFile(fullPath, entryName) {
-  if (/\.(?:test|spec)\.(?:ts|tsx)$/.test(entryName)) return true;
-  return /(?:^|[\\/])__tests__(?:[\\/]|$)/.test(fullPath);
-}
-
-function walkNonTestSources(directory, visit) {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '__tests__') continue;
-    const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      walkNonTestSources(fullPath, visit);
-      continue;
-    }
-    if (!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
-    if (isTestFile(fullPath, entry.name)) continue;
-    visit(fullPath, fs.readFileSync(fullPath, 'utf8'));
-  }
-}
-
-function findJsxOpeningTags(source) {
-  const tags = [];
-  const len = source.length;
-  let line = 1;
-  let i = 0;
-
-  while (i < len) {
-    const ch = source[i];
-    if (ch === '\n') {
-      line += 1;
-      i += 1;
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < len) {
-        if (source[i] === '\\') {
-          i += 2;
-          continue;
-        }
-        if (source[i] === '\n') line += 1;
-        if (source[i] === quote) {
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '<') {
-      const prev = i > 0 ? source[i - 1] : '';
-      // Avoid matching TypeScript generic arguments like Foo<Button> or comparisons a<b.
-      const isGenericOrComparison = /[A-Za-z0-9_$)\]]/.test(prev);
-      const match = !isGenericOrComparison
-        ? source.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)(?=[\s/>])/)
-        : null;
-      if (match) {
-        const name = match[1];
-        const tagLine = line;
-        const attrsStart = i + 1 + name.length;
-        let j = attrsStart;
-        let braceDepth = 0;
-        let inQuote = null;
-        let closed = false;
-        while (j < len) {
-          const c = source[j];
-          if (inQuote) {
-            if (c === '\\') {
-              j += 2;
-              continue;
-            }
-            if (c === inQuote) inQuote = null;
-            j += 1;
-            continue;
-          }
-          if (c === "'" || c === '"' || c === '`') {
-            inQuote = c;
-            j += 1;
-            continue;
-          }
-          if (c === '{') {
-            braceDepth += 1;
-            j += 1;
-            continue;
-          }
-          if (c === '}') {
-            if (braceDepth > 0) braceDepth -= 1;
-            j += 1;
-            continue;
-          }
-          if (braceDepth === 0 && c === '>') {
-            const rawAttrs = source.slice(attrsStart, j).replace(/\/$/, '');
-            // Only keep attributes that do not themselves contain nested JSX tags,
-            // while advancing `i` to `attrsStart` so nested JSX inside props (e.g. actions={<Button />}) is also scanned.
-            const ownAttrs = stripNestedJsxProps(rawAttrs);
-            tags.push({ name, attrs: ownAttrs, line: tagLine });
-            i = attrsStart;
-            closed = true;
-            break;
-          }
-          j += 1;
-        }
-        if (closed) continue;
-      }
-    }
-    i += 1;
-  }
-  return tags;
-}
-
-function stripNestedJsxProps(attrs) {
-  // Replace `{ ... }` attribute values that contain JSX `<Tag` with `{}` so nested children
-  // inside props like `actions={<Button className="bg-card" />}` are checked on the child, not the parent.
-  let out = '';
-  let i = 0;
-  while (i < attrs.length) {
-    if (attrs[i] === '{') {
-      let depth = 1;
-      let j = i + 1;
-      let q = null;
-      while (j < attrs.length && depth > 0) {
-        const c = attrs[j];
-        if (q) {
-          if (c === '\\') { j += 2; continue; }
-          if (c === q) q = null;
-          j += 1;
-          continue;
-        }
-        if (c === "'" || c === '"' || c === '`') { q = c; j += 1; continue; }
-        if (c === '{') depth += 1;
-        else if (c === '}') depth -= 1;
-        j += 1;
-      }
-      const expr = attrs.slice(i, j);
-      out += /<[A-Za-z]/.test(expr) ? '{}' : expr;
-      i = j;
-      continue;
-    }
-    out += attrs[i];
-    i += 1;
-  }
-  return out;
-}
-
-function walk(directory, visit) {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist') continue;
-    const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      walk(fullPath, visit);
-      continue;
-    }
-    if (!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
-    visit(fullPath, fs.readFileSync(fullPath, 'utf8'));
-  }
-}

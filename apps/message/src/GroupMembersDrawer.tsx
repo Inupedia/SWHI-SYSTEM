@@ -1,14 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import {
-  parseUserAvatarSpec,
-  type ConversationSummary,
-  type ResolvedBusinessResource,
-  type UserAvatarSpec,
-} from '@swhi/system-contracts';
+import React, { useMemo, useState } from 'react';
+import type { ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
 import {
   Badge,
   Button,
   IconButton,
+  PeoplePicker,
   ScrollArea,
   SearchInput,
   useConfirm,
@@ -18,7 +14,7 @@ import { Crown, LogOut, MessageCircle, UserPlus } from '@swhi/system-ui/icons';
 import {
   inviteConversationMembers,
   removeConversationMember,
-  searchResources,
+  searchResourcesWithStatus,
   transferConversationOwner,
   type ConversationMemberItem,
 } from './api';
@@ -50,34 +46,10 @@ export function GroupMembersContent({
 }: GroupMembersContentProps) {
   const confirm = useConfirm();
   const [memberFilter, setMemberFilter] = useState('');
-  const [inviteQuery, setInviteQuery] = useState('');
-  const [candidates, setCandidates] = useState<ResolvedBusinessResource[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!inviteQuery.trim()) {
-      setCandidates([]);
-      return;
-    }
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void searchResources({ query: inviteQuery.trim(), types: ['user'], limit: 10 })
-        .then((items) => {
-          if (cancelled) return;
-          const existing = new Set(members.map((m) => m.userId));
-          setCandidates(items.filter((u) => !existing.has(u.ref.id)));
-        })
-        .catch(() => {
-          if (!cancelled) setCandidates([]);
-        });
-    }, 180);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [inviteQuery, members]);
-
+  const memberIds = useMemo(() => members.map((m) => m.userId), [members]);
   const isOwner = members.some((m) => m.userId === currentUserId && m.role === 'owner');
   const nextOwnerCandidate = members.find((m) => m.userId !== currentUserId);
   const filteredMembers = members.filter((m) => {
@@ -93,8 +65,6 @@ export function GroupMembersContent({
     setError(null);
     try {
       await inviteConversationMembers(conversation.id, [userId]);
-      setInviteQuery('');
-      setCandidates([]);
       await onReloadMembers();
       onMembersChanged();
     } catch (err) {
@@ -178,53 +148,35 @@ export function GroupMembersContent({
           onClear={() => setMemberFilter('')}
           placeholder="搜索群成员姓名、部门或账号"
         />
-        <SearchInput
-          size="xs"
-          value={inviteQuery}
-          onChange={setInviteQuery}
-          onClear={() => setInviteQuery('')}
-          placeholder="邀请新成员加入..."
+        <PeoplePicker
+          active
+          requireQuery
+          onSearch={searchResourcesWithStatus}
+          excludeIds={memberIds}
+          limit={20}
+          placeholder="搜索邀请新成员加入…"
+          emptyMessage="未找到可邀请的人员"
+          showDivider={false}
+          listClassName="mt-1.5 max-h-44 rounded-lg border border-border/80 bg-card"
+          renderItemAction={(u) => (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busyId === u.ref.id}
+              onClick={() => void handleInvite(u.ref.id)}
+            >
+              <UserPlus className="mr-1 size-3" />
+              邀请
+            </Button>
+          )}
         />
-        {candidates.length > 0 ? (
-          <ScrollArea className="max-h-36 rounded-lg border border-border bg-card p-1 shadow-soft">
-            <div className="space-y-0.5">
-              {candidates.map((u) => (
-                <div
-                  key={u.ref.id}
-                  className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <UserAvatar
-                      avatar={parseUserAvatarSpec(u.metadata?.avatar)}
-                      displayName={u.title}
-                      seed={u.ref.id || u.title}
-                      size="xs"
-                      toneClassName="bg-primary/12 text-primary"
-                      decorative
-                    />
-                    <span className="truncate text-supporting font-medium">{u.title}</span>
-                  </div>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={busyId === u.ref.id}
-                    onClick={() => void handleInvite(u.ref.id)}
-                  >
-                    <UserPlus className="mr-1 size-3" />
-                    邀请
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-        ) : null}
         {error ? <p className="text-caption text-destructive">{error}</p> : null}
       </div>
 
       <ScrollArea className="flex-1 px-2.5 py-2">
         <div className="space-y-0.5">
           {loading && members.length === 0 ? (
-            <p className="py-8 text-center text-supporting text-muted-foreground">加载中...</p>
+            <p className="py-8 text-center text-supporting text-muted-foreground">加载中…</p>
           ) : filteredMembers.length === 0 ? (
             <p className="py-8 text-center text-supporting text-muted-foreground">未找到成员</p>
           ) : (
@@ -283,7 +235,7 @@ export function GroupMembersContent({
                               variant="secondary"
                               className="shrink-0 gap-0.5 px-1.5 py-0 text-caption"
                             >
-                              <Crown className="size-3 text-amber-500" />
+                              <Crown className="size-3 text-warning" />
                               群主
                             </Badge>
                           ) : null}

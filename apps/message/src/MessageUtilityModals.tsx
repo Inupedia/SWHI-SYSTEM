@@ -14,6 +14,7 @@ import { ForwardMessagesDialog } from './ForwardMessagesDialog';
 import { GlobalSearchDialog } from './GlobalSearchDialog';
 import { KeyboardShortcutsDialog } from './KeyboardShortcutsDialog';
 import { CreateTaskFromMessageDialog, NewConversationDialog } from './MessageDialogs';
+import type { NewConversationDialogMode } from './messageSpotlight';
 import type { DisplayMessageItem } from './MessageTimeline';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import type { RightPaneState } from './RightDetailPanel';
@@ -25,10 +26,14 @@ export interface MessageUtilityModalsProps {
   currentUserId: string | null;
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
-  newConvOpen: boolean;
-  setNewConvOpen: (open: boolean) => void;
-  globalSearchOpen: boolean;
-  setGlobalSearchOpen: (open: boolean) => void;
+  newConvState: { open: boolean; mode: NewConversationDialogMode };
+  setNewConvState: React.Dispatch<
+    React.SetStateAction<{ open: boolean; mode: NewConversationDialogMode }>
+  >;
+  globalSearchState: { open: boolean; initialQuery: string };
+  setGlobalSearchState: React.Dispatch<
+    React.SetStateAction<{ open: boolean; initialQuery: string }>
+  >;
   assetsHubState: { open: boolean; tab: ConversationAssetKind };
   setAssetsHubState: React.Dispatch<
     React.SetStateAction<{ open: boolean; tab: ConversationAssetKind }>
@@ -43,6 +48,7 @@ export interface MessageUtilityModalsProps {
   taskTitle: string;
   setTaskTitle: (title: string) => void;
   setRightPane: (pane: RightPaneState) => void;
+  onSelectConversation: (conversationId: string) => void;
   onCreateConversation: (input: {
     kind: ConversationKind;
     title: string;
@@ -63,10 +69,10 @@ export function MessageUtilityModals({
   currentUserId,
   pickerOpen,
   setPickerOpen,
-  newConvOpen,
-  setNewConvOpen,
-  globalSearchOpen,
-  setGlobalSearchOpen,
+  newConvState,
+  setNewConvState,
+  globalSearchState,
+  setGlobalSearchState,
   assetsHubState,
   setAssetsHubState,
   shortcutsOpen,
@@ -79,6 +85,7 @@ export function MessageUtilityModals({
   taskTitle,
   setTaskTitle,
   setRightPane,
+  onSelectConversation,
   onCreateConversation,
   onConvertToTask,
   onSelectSearchHit,
@@ -89,8 +96,14 @@ export function MessageUtilityModals({
   return (
     <>
       <GlobalSearchDialog
-        open={globalSearchOpen}
-        onOpenChange={setGlobalSearchOpen}
+        open={globalSearchState.open}
+        initialQuery={globalSearchState.initialQuery}
+        onOpenChange={(open) =>
+          setGlobalSearchState((prev) => ({
+            open,
+            initialQuery: open ? prev.initialQuery : '',
+          }))
+        }
         activeConversation={activeConv}
         onSelectHit={onSelectSearchHit}
       />
@@ -121,14 +134,25 @@ export function MessageUtilityModals({
         }}
       />
       <NewConversationDialog
-        open={newConvOpen}
-        onOpenChange={setNewConvOpen}
+        open={newConvState.open}
+        mode={newConvState.mode}
+        onOpenChange={(open) =>
+          setNewConvState((prev) => ({
+            open,
+            mode: open ? prev.mode : 'default',
+          }))
+        }
         currentUserId={currentUserId}
+        conversations={conversations}
+        onOpenExistingDirect={(cid) => {
+          setRightPane(null);
+          onSelectConversation(cid);
+        }}
         onConfirm={async (input) => {
           const ok = await onCreateConversation(input);
           if (ok) {
             setRightPane(null);
-            setNewConvOpen(false);
+            setNewConvState({ open: false, mode: 'default' });
           }
           return ok;
         }}

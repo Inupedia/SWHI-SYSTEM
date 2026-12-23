@@ -113,6 +113,11 @@ export {
   type ResourceMentionChipProps,
   type ResourcePickerDialogProps,
 } from './patterns/resource-picker';
+export {
+  PeoplePicker,
+  type PeoplePickerProps,
+  type PeoplePickerSearchFn,
+} from './patterns/people-picker';
 export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
 /* Canonical Production Management shadcn / Animate UI / Radix primitives */
@@ -164,6 +169,32 @@ export { Calendar } from './ui/calendar';
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './ui/card';
 export { Checkbox } from './ui/checkbox';
 export { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
+export {
+  Combobox,
+  ComboboxValue,
+  ComboboxInput,
+  ComboboxContent,
+  ComboboxList,
+  ComboboxItem,
+  ComboboxGroup,
+  ComboboxGroupLabel,
+  ComboboxCollection,
+  ComboboxEmpty,
+  ComboboxStatus,
+  ComboboxSeparator,
+  ComboboxChips,
+  ComboboxChip,
+  ComboboxChipsInput,
+  ComboboxTrigger,
+  ComboboxClear,
+  useComboboxAnchor,
+  type ComboboxInputProps,
+  type ComboboxContentProps,
+  type ComboboxListProps,
+  type ComboboxItemProps,
+  type ComboboxChipsProps,
+  type ComboboxChipProps,
+} from './ui/combobox';
 export {
   ContextMenu,
   ContextMenuTrigger,

@@ -6,6 +6,7 @@ import type {
   ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import {
+  AlertCircle,
   AppWindow,
   Briefcase,
   Building2,
@@ -13,14 +14,18 @@ import {
   FileText,
   Layers,
   MessageSquare,
-  Search,
+  RefreshCw,
   User,
   X,
 } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { SegmentedControl } from '../primitives/SegmentedControl';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
-import { Input } from '../ui/input';
+import { ScrollArea } from '../ui/scroll-area';
+import { SearchInput } from '../ui/search-input';
+import { Skeleton } from '../ui/skeleton';
+import { ToneBadge } from '../ui/tone-badge';
 
 export const BUSINESS_RESOURCE_TYPE_LABELS: Record<string, string> = {
   user: '人员',
@@ -82,11 +87,11 @@ export function ResourceMentionChip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border border-border bg-secondary/70 px-2 py-0.5 text-xs font-medium text-secondary-foreground transition-colors',
+        'inline-flex items-center gap-1 rounded-md border border-border bg-secondary/70 px-2 py-0.5 text-caption font-medium text-secondary-foreground transition-colors',
         onClick && 'cursor-pointer hover:bg-accent hover:text-accent-foreground',
         className
       )}
-      title={`${typeLabel}: ${displayLabel}`}
+      aria-label={`${typeLabel}: ${displayLabel}`}
     >
       <button
         type="button"
@@ -126,7 +131,7 @@ export interface ResourcePickerDialogProps {
 export function ResourcePickerDialog({
   open,
   onOpenChange,
-  title = '选择协作资源',
+  title = '引用协作资源',
   description = '搜索并引用人员、文件、项目、任务或应用',
   allowedTypes = DEFAULT_FILTER_TYPES,
   projectId,
@@ -138,19 +143,20 @@ export function ResourcePickerDialog({
   const [items, setItems] = React.useState<ResolvedBusinessResource[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = React.useState(0);
 
   React.useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     const timer = setTimeout(() => {
-      setLoading(true);
-      setError(null);
       const types = activeType === 'all' ? allowedTypes : [activeType];
       void onSearch({
         query: queryText.trim(),
         types,
         ...(projectId ? { projectId } : {}),
-        limit: 20,
+        limit: 25,
       })
         .then((results) => {
           if (!cancelled) setItems(results);
@@ -170,95 +176,114 @@ export function ResourcePickerDialog({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, queryText, activeType, allowedTypes, projectId, onSearch]);
+  }, [open, queryText, activeType, allowedTypes, projectId, onSearch, retryNonce]);
+
+  const filterOptions = React.useMemo(
+    () => [
+      { value: 'all' as const, label: '全部' },
+      ...allowedTypes.map((type) => ({
+        value: type,
+        label: BUSINESS_RESOURCE_TYPE_LABELS[type] ?? type,
+      })),
+    ],
+    [allowedTypes]
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg p-0 overflow-hidden">
-        <DialogHeader className="px-4 pt-4 pb-2">
+      <DialogContent scrollable={false} className="max-w-lg gap-0 p-0 sm:p-0">
+        <DialogHeader className="px-5 pb-3 pt-5">
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription className="sr-only">{description}</DialogDescription>
         </DialogHeader>
 
-        <div className="px-4 pb-2 space-y-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-            <Input
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder="输入关键字搜索人员、文件、项目、任务或应用..."
-              className="pl-8"
-              autoFocus
-            />
-          </div>
+        <div className="space-y-2.5 px-5 pb-3.5">
+          <SearchInput
+            value={queryText}
+            onChange={setQueryText}
+            onClear={() => setQueryText('')}
+            placeholder="搜索人员、文件、项目、任务或应用…"
+            autoFocus
+          />
 
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={activeType === 'all' ? 'default' : 'outline'}
-              onClick={() => setActiveType('all')}
-              className="h-7 px-2.5 text-xs"
-            >
-              全部
-            </Button>
-            {allowedTypes.map((type) => (
-              <Button
-                key={type}
-                type="button"
-                size="sm"
-                variant={activeType === type ? 'default' : 'outline'}
-                onClick={() => setActiveType(type)}
-                className="h-7 px-2.5 text-xs"
-              >
-                {BUSINESS_RESOURCE_TYPE_LABELS[type] ?? type}
-              </Button>
-            ))}
-          </div>
+          <SegmentedControl<BusinessResourceType | 'all'>
+            size="xs"
+            fullWidth
+            ariaLabel="资源类型筛选"
+            value={activeType}
+            onValueChange={setActiveType}
+            options={filterOptions}
+          />
         </div>
 
-        <div className="max-h-72 overflow-y-auto border-t border-border px-2 py-2">
-          {loading ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">正在搜索资源...</div>
-          ) : error ? (
-            <div className="py-8 text-center text-xs text-destructive">{error}</div>
-          ) : items.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">未找到匹配的协作资源</div>
-          ) : (
-            <ul className="space-y-1">
-              {items.map((item) => {
-                const typeLabel = BUSINESS_RESOURCE_TYPE_LABELS[item.ref.type] ?? item.ref.type;
-                return (
-                  <li key={`${item.ref.provider}:${item.ref.type}:${item.ref.id}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelect(item);
-                        onOpenChange(false);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                        {renderResourceIcon(item.ref.type, 'size-4')}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{item.title}</span>
-                        {item.subtitle ? (
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {item.subtitle}
+        <ScrollArea className="h-[320px] max-h-[50dvh] border-t border-border/75">
+          <div className="p-2">
+            {loading && items.length === 0 ? (
+              <div className="space-y-1 p-1">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="flex items-center gap-3 rounded-lg px-2.5 py-2">
+                    <Skeleton className="size-8 shrink-0 rounded-md" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3.5 w-32" />
+                      <Skeleton className="h-3 w-48 opacity-75" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : error ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-center">
+                <AlertCircle className="size-6 text-destructive" aria-hidden="true" />
+                <p className="text-supporting text-destructive">{error}</p>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                >
+                  <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
+                  重试
+                </Button>
+              </div>
+            ) : items.length === 0 ? (
+              <div className="py-10 text-center text-supporting text-muted-foreground">
+                未找到匹配的协作资源
+              </div>
+            ) : (
+              <ul className="space-y-0.5">
+                {items.map((item) => {
+                  const typeLabel = BUSINESS_RESOURCE_TYPE_LABELS[item.ref.type] ?? item.ref.type;
+                  return (
+                    <li key={`${item.ref.provider}:${item.ref.type}:${item.ref.id}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelect(item);
+                          onOpenChange(false);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-control transition-colors hover:bg-muted/70"
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                          {renderResourceIcon(item.ref.type, 'size-4')}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-foreground">
+                            {item.title}
                           </span>
-                        ) : null}
-                      </span>
-                      <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[11px] text-secondary-foreground">
-                        {typeLabel}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                          {item.subtitle ? (
+                            <span className="block truncate text-caption text-muted-foreground">
+                              {item.subtitle}
+                            </span>
+                          ) : null}
+                        </span>
+                        <ToneBadge tone="neutral">{typeLabel}</ToneBadge>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </ScrollArea>
       </DialogContent>
     </Dialog>
   );

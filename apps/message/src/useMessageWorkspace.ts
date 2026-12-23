@@ -13,6 +13,8 @@ import {
   fileRefKey,
   segmentsToPlainText,
 } from './chat-format';
+import { dispatchMessageRoute, type NewConversationDialogMode } from './messageSpotlight';
+import type { ConversationFilterTab } from './ConversationSidebar';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { useConversationActions } from './useConversationActions';
 import { useDraftSync } from './useDraftSync';
@@ -33,11 +35,17 @@ import { useRealtimePresence } from './useRealtimePresence';
 
 export type { ConversationDraft };
 
-export function useMessageWorkspace(
-  onOpenNewDialog: () => void,
-  onOpenRouteTask?: (taskId: string) => void,
-  onSelectFilterTab?: (tab: 'all' | 'unread' | 'mention' | 'project' | 'archived') => void
-) {
+export interface MessageWorkspaceRouteHandlers {
+  onOpenNewDialog: (mode?: NewConversationDialogMode) => void;
+  onOpenGlobalSearch?: (initialQuery?: string) => void;
+  onOpenAssetsHub?: () => void;
+  onOpenArchived?: () => void;
+  onOpenShortcuts?: () => void;
+  onOpenRouteTask?: (taskId: string) => void;
+  onSelectFilterTab?: (tab: ConversationFilterTab) => void;
+}
+
+export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
   const nearBottomRef = useRef(true);
   const activeConvRef = useRef<string | null>(null);
   const isEditingMessageRef = useRef(false);
@@ -103,37 +111,21 @@ export function useMessageWorkspace(
   const catchUpRef = useRef<(cid: string) => Promise<void>>(async () => {});
 
   const boot = useMessageSessionBootstrap({
-    onOpenNewDialog,
-    onOpenRoute: (route) => {
-      if (route === '/new') {
-        onOpenNewDialog();
-        return;
-      }
-      if (route === '/unread') {
-        onSelectFilterTab?.('unread');
-        return;
-      }
-      if (route === '/mentions') {
-        onSelectFilterTab?.('mention');
-        return;
-      }
-      const taskMatch = /^\/tasks\/([^/?#]+)/.exec(route);
-      if (taskMatch) {
-        onOpenRouteTask?.(decodeURIComponent(taskMatch[1]!));
-        return;
-      }
-      const convMatch = /^\/conversations\/([^/?#]+)(?:\?(.*))?$/.exec(route);
-      if (convMatch) {
-        const cid = decodeURIComponent(convMatch[1]!);
-        setActiveConvId(cid);
-        const query = convMatch[2];
-        if (query) {
-          const msgId = new URLSearchParams(query).get('msg');
+    onOpenRoute: (route) =>
+      dispatchMessageRoute(route, {
+        onOpenNewDialog: (mode) => handlers.onOpenNewDialog(mode),
+        onOpenGlobalSearch: (q) => handlers.onOpenGlobalSearch?.(q),
+        onOpenAssetsHub: () => handlers.onOpenAssetsHub?.(),
+        onOpenArchived: () => handlers.onOpenArchived?.(),
+        onOpenShortcuts: () => handlers.onOpenShortcuts?.(),
+        onSelectUnread: () => handlers.onSelectFilterTab?.('unread'),
+        onOpenRouteTask: (taskId) => handlers.onOpenRouteTask?.(taskId),
+        onOpenConversation: (cid, msgId) => {
+          setActiveConvId(cid);
           if (msgId) setPendingJumpMsgId(msgId);
-        }
-        void refreshConversationsRef.current();
-      }
-    },
+          void refreshConversationsRef.current();
+        },
+      }),
     onWindowBecameActive: () => {
       if (activeConvRef.current) void catchUpRef.current(activeConvRef.current);
       void refreshConversationsRef.current();
@@ -455,6 +447,8 @@ export function useMessageWorkspace(
   const clearPendingJumpMsgId = useCallback(() => setPendingJumpMsgId(null), []);
 
   return {
+    sdkRef: boot.sdkRef,
+    sdkConnected: boot.sdkConnected,
     bootState: boot.bootState,
     bootError: boot.bootError,
     authSession: boot.authSession,

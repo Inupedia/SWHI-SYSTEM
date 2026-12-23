@@ -80,7 +80,7 @@ export function ConversationSettingsContent({
           />
           <SettingsRow
             label="归档会话"
-            hint="从主列表收起，可在已归档筛选查看"
+            hint="从主列表收起，可在侧栏底部或 Spotlight 中查看"
             control={
               <Switch
                 aria-label="归档会话"

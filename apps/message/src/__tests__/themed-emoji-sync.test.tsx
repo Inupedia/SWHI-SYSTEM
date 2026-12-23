@@ -380,7 +380,6 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
 
     function Harness() {
       useMessageSessionBootstrap({
-        onOpenNewDialog: vi.fn(),
         onWindowBecameActive: vi.fn(),
         onSessionReady: async () => {},
       });
@@ -429,7 +428,6 @@ describe('apps/message live cross-origin theme & themed emoji sync', () => {
 
     function Harness() {
       useMessageSessionBootstrap({
-        onOpenNewDialog: vi.fn(),
         onWindowBecameActive: vi.fn(),
         onSessionReady: async () => {},
       });

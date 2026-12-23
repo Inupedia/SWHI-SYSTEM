@@ -10,7 +10,16 @@ import type {
   UpdateConversationMemberSettingsInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, cn, IconButton, ScrollArea, SearchInput } from '@swhi/system-ui';
+import {
+  Button,
+  cn,
+  IconButton,
+  ScrollArea,
+  SearchInput,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from '@swhi/system-ui';
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   CheckSquare,
@@ -342,5 +351,33 @@ export function RightDetailPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+export function ResponsiveRightDetailPanel({
+  isWideSplit,
+  conversation,
+  pane,
+  ...props
+}: Omit<RightDetailPanelProps, 'conversation' | 'inSheet'> & {
+  isWideSplit: boolean;
+  conversation: ConversationSummary | null;
+}) {
+  if (!conversation || !pane) return null;
+  if (isWideSplit) {
+    return <RightDetailPanel {...props} conversation={conversation} pane={pane} inSheet={false} />;
+  }
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+    >
+      <SheetContent side="right" className="w-[320px] gap-0 p-0 sm:max-w-[320px]">
+        <SheetTitle className="sr-only">会话详情</SheetTitle>
+        <RightDetailPanel {...props} conversation={conversation} pane={pane} inSheet />
+      </SheetContent>
+    </Sheet>
   );
 }

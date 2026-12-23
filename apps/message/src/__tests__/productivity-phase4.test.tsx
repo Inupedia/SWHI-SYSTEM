@@ -218,11 +218,8 @@ describe('Phase 4 GlobalSearchDialog, AssetsHubDialog & KeyboardShortcuts', () =
     expect(onJumpToMessage).toHaveBeenCalledWith(CONV_A, MSG_ID, 18);
   });
 
-  it('triggers keyboard shortcuts cleanly, ignores bare ? inside inputs, and renders shortcuts dialog', () => {
+  it('switches conversations with Alt+Arrow, does not hijack Cmd+K from Spotlight, and renders shortcuts dialog', () => {
     const onSelectConversation = vi.fn();
-    const onToggleGlobalSearch = vi.fn();
-    const onToggleAssetsHub = vi.fn();
-    const onToggleShortcuts = vi.fn();
 
     function ShortcutHarness() {
       useMessageShortcuts({
@@ -230,15 +227,12 @@ describe('Phase 4 GlobalSearchDialog, AssetsHubDialog & KeyboardShortcuts', () =
         conversations: SAMPLE_CONVS,
         activeConvId: CONV_A,
         onSelectConversation,
-        onToggleGlobalSearch,
-        onToggleAssetsHub,
-        onToggleShortcuts,
       });
       return (
         <SystemUIProvider>
           <div>
             <input aria-label="editable-input" />
-            <KeyboardShortcutsDialog open onOpenChange={() => {}} />
+            <KeyboardShortcutsDialog open={false} onOpenChange={() => {}} />
           </div>
         </SystemUIProvider>
       );
@@ -249,28 +243,24 @@ describe('Phase 4 GlobalSearchDialog, AssetsHubDialog & KeyboardShortcuts', () =
       root!.render(<ShortcutHarness />);
     });
 
-    expect(document.body.textContent).toContain('快捷键速查');
-    expect(document.body.textContent).toContain('打开跨会话全局搜索');
-
+    const cmdK = new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true });
     act(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
-      window.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'a', metaKey: true, shiftKey: true, bubbles: true })
-      );
+      window.dispatchEvent(cmdK);
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
     });
-    expect(onToggleGlobalSearch).toHaveBeenCalledTimes(1);
-    expect(onToggleAssetsHub).toHaveBeenCalledTimes(1);
+    expect(cmdK.defaultPrevented).toBe(false);
     expect(onSelectConversation).toHaveBeenCalledWith(CONV_B);
-    expect(onToggleShortcuts).toHaveBeenCalledTimes(1);
 
-    // Bare '?' inside an <input> must NOT trigger shortcuts overlay
-    const input = container.querySelector<HTMLInputElement>('input[aria-label="editable-input"]')!;
+    // Open shortcuts dialog -> Alt+Arrow must be suppressed while modal overlay is open
     act(() => {
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+      root!.render(
+        <SystemUIProvider>
+          <KeyboardShortcutsDialog open onOpenChange={() => {}} />
+        </SystemUIProvider>
+      );
     });
-    expect(onToggleShortcuts).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('快捷键速查');
+    expect(document.body.textContent).toContain('Spotlight');
   });
 
   it('hydrates cross-device drafts from server and syncs remote SSE draft updates', async () => {

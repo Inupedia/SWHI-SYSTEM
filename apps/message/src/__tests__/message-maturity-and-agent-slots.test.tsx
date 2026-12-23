@@ -10,6 +10,7 @@ import {
 } from '../chat-format';
 import {
   ConversationSidebarList,
+  filterArchivedConversations,
   filterConversations,
 } from '../ConversationSidebar';
 import { MessageComposer } from '../MessageComposer';
@@ -119,7 +120,7 @@ describe('Phase 1 conversation pin, mute de-noising & archive filtering', () => 
     const unreadVisible = filterConversations(sampleConversations, {}, 'unread', '');
     expect(unreadVisible.map((c) => c.title)).toEqual(['普通未置顶群']);
 
-    const archivedVisible = filterConversations(sampleConversations, {}, 'archived', '');
+    const archivedVisible = filterArchivedConversations(sampleConversations, {}, '');
     expect(archivedVisible.map((c) => c.title)).toEqual(['已归档历史群']);
 
     // Effective unread excludes both muted ('none') and archived chats
@@ -131,6 +132,7 @@ describe('Phase 1 conversation pin, mute de-noising & archive filtering', () => 
         <SystemUIProvider>
           <ConversationSidebarList
             conversations={allVisible}
+            archivedConversations={archivedVisible}
             totalCount={sampleConversations.length}
             search=""
             activeConvId={allVisible[0]!.id}
@@ -142,7 +144,8 @@ describe('Phase 1 conversation pin, mute de-noising & archive filtering', () => 
       );
     });
     expect(container.textContent).toContain('置顶');
-    expect(container.textContent).toContain('会话');
+    expect(container.textContent).toContain('最近');
+    expect(container.textContent).toContain('已归档');
   });
 });
 

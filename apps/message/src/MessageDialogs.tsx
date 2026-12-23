@@ -1,33 +1,38 @@
-import React, { useEffect, useState } from 'react';
-import {
-  parseUserAvatarSpec,
-  type ConversationKind,
-  type ResolvedBusinessResource,
+import React, { useEffect, useMemo, useState } from 'react';
+import type {
+  ConversationKind,
+  ConversationSummary,
+  ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import {
-  Badge,
   Button,
-  cn,
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  IconButton,
   Input,
-  ScrollArea,
-  SearchInput,
-  SegmentedControl,
-  UserAvatar,
+  PeoplePicker,
+  Skeleton,
 } from '@swhi/system-ui';
-import { Check, FolderKanban, X } from '@swhi/system-ui/icons';
-import { searchResources } from './api';
+import { AlertCircle, FolderKanban, RefreshCw } from '@swhi/system-ui/icons';
+import { searchResourcesWithStatus } from './api';
+import type { NewConversationDialogMode } from './messageSpotlight';
 
 export interface NewConversationDialogProps {
   open: boolean;
+  mode?: NewConversationDialogMode;
   onOpenChange: (open: boolean) => void;
   currentUserId: string | null;
+  conversations?: readonly ConversationSummary[];
+  onOpenExistingDirect?: (conversationId: string) => void;
   onConfirm: (input: {
     kind: ConversationKind;
     title: string;
@@ -36,297 +41,311 @@ export interface NewConversationDialogProps {
   }) => Promise<boolean> | boolean;
 }
 
-const KIND_OPTIONS: Array<{ kind: ConversationKind; label: string }> = [
-  { kind: 'direct', label: '私聊' },
-  { kind: 'group', label: '群聊' },
-  { kind: 'project', label: '项目群' },
-  { kind: 'department', label: '部门群' },
-];
+function buildDefaultGroupTitle(
+  users: readonly ResolvedBusinessResource[],
+  project?: ResolvedBusinessResource | null
+): string {
+  if (project?.title.trim()) {
+    return `${project.title.trim()}协同群`;
+  }
+  const names = users.slice(0, 3).map((u) => u.title.trim()).filter(Boolean);
+  if (names.length === 0) return '新建群聊';
+  if (users.length <= 3) return names.join('、');
+  return `${names.slice(0, 2).join('、')}等 ${users.length} 人`;
+}
+
+function ProjectAssociationCombobox({
+  active,
+  selectedProject,
+  onSelectProject,
+}: {
+  active: boolean;
+  selectedProject: ResolvedBusinessResource | null;
+  onSelectProject: (project: ResolvedBusinessResource | null) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [items, setItems] = useState<ResolvedBusinessResource[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+
+  useEffect(() => {
+    if (!active) {
+      setQuery('');
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    const timer = window.setTimeout(() => {
+      void searchResourcesWithStatus({ query: query.trim(), types: ['project'], limit: 20 })
+        .then((res) => {
+          if (!cancelled) setItems(res.items);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setItems([]);
+            setError(err instanceof Error && err.message ? err.message : '无法加载项目列表');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [active, query, retryNonce]);
+
+  return (
+    <Combobox<ResolvedBusinessResource>
+      items={items}
+      value={selectedProject}
+      inputValue={selectedProject ? selectedProject.title : query}
+      onInputValueChange={(nextVal) => {
+        setQuery(nextVal);
+        if (selectedProject && nextVal !== selectedProject.title) {
+          onSelectProject(null);
+        }
+      }}
+      onValueChange={(next) => {
+        onSelectProject(next ?? null);
+        if (next) setQuery(next.title);
+      }}
+      itemToStringLabel={(item) => item?.title ?? ''}
+      itemToStringValue={(item) => item?.ref.id ?? ''}
+      isItemEqualToValue={(a, b) => a?.ref.id === b?.ref.id}
+      filter={null}
+    >
+      <ComboboxInput
+        placeholder="关联工程项目（选填，搜索项目名称或编号）"
+        aria-label="关联工程项目"
+        showClear={Boolean(selectedProject || query)}
+      />
+      <ComboboxContent>
+        {loading && items.length === 0 ? (
+          <div className="space-y-1 p-2">
+            <Skeleton className="h-7 w-full" />
+            <Skeleton className="h-7 w-4/5" />
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center gap-2 px-3 py-4 text-center">
+            <div className="flex items-center gap-1.5 text-caption text-destructive">
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => setRetryNonce((n) => n + 1)}
+            >
+              <RefreshCw className="mr-1 size-3" aria-hidden="true" />
+              重试
+            </Button>
+          </div>
+        ) : (
+          <>
+            <ComboboxEmpty>
+              {query.trim() ? `未找到匹配「${query.trim()}」的项目` : '暂无可关联项目'}
+            </ComboboxEmpty>
+            <ComboboxList>
+              {(project: ResolvedBusinessResource) => (
+                <ComboboxItem key={project.ref.id} value={project}>
+                  <FolderKanban className="size-4 shrink-0 text-info" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-control font-medium text-foreground">
+                      {project.title}
+                    </p>
+                    {project.subtitle ? (
+                      <p className="truncate text-caption text-muted-foreground">
+                        {project.subtitle}
+                      </p>
+                    ) : null}
+                  </div>
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </>
+        )}
+      </ComboboxContent>
+    </Combobox>
+  );
+}
 
 export function NewConversationDialog({
   open,
+  mode = 'default',
   onOpenChange,
   currentUserId,
+  conversations = [],
+  onOpenExistingDirect,
   onConfirm,
 }: NewConversationDialogProps) {
-  const [kind, setKind] = useState<ConversationKind>('direct');
-  const [title, setTitle] = useState('');
-  const [projectQuery, setProjectQuery] = useState('');
-  const [selectedProject, setSelectedProject] = useState<ResolvedBusinessResource | null>(null);
-  const [projectCandidates, setProjectCandidates] = useState<ResolvedBusinessResource[]>([]);
-  const [userQuery, setUserQuery] = useState('');
-  const [candidates, setCandidates] = useState<ResolvedBusinessResource[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<ResolvedBusinessResource[]>([]);
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void searchResources({ query: userQuery.trim(), types: ['user'], limit: 25 })
-        .then((list) => {
-          if (!cancelled) {
-            setCandidates(list.filter((u) => u.ref.id !== currentUserId));
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setCandidates([]);
-        });
-    }, 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [open, userQuery, currentUserId]);
-
-  useEffect(() => {
-    if (!open || (kind !== 'project' && kind !== 'department')) {
-      setProjectCandidates([]);
-      return;
-    }
-    let cancelled = false;
-    const targetType = kind === 'project' ? 'project' : 'department';
-    const timer = setTimeout(() => {
-      void searchResources({ query: projectQuery.trim(), types: [targetType], limit: 8 })
-        .then((list) => {
-          if (!cancelled) setProjectCandidates(list);
-        })
-        .catch(() => {
-          if (!cancelled) setProjectCandidates([]);
-        });
-    }, 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [open, kind, projectQuery]);
-
-  const toggleUser = (user: ResolvedBusinessResource) => {
-    if (kind === 'direct') {
-      setSelectedUsers([user]);
-      if (!title.trim()) setTitle(user.title);
-      return;
-    }
-    setSelectedUsers((prev) =>
-      prev.some((u) => u.ref.id === user.ref.id)
-        ? prev.filter((u) => u.ref.id !== user.ref.id)
-        : [...prev, user]
-    );
-  };
-
-  const canSubmit =
-    kind === 'direct'
-      ? selectedUsers.length === 1
-      : title.trim().length > 0 && selectedUsers.length >= 1;
-
+  const [groupTitle, setGroupTitle] = useState('');
+  const [selectedProject, setSelectedProject] = useState<ResolvedBusinessResource | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedUsers([]);
+      setGroupTitle('');
+      setSelectedProject(null);
+      setSubmitting(false);
+    }
+  }, [open]);
+
+  const isProjectMode = mode === 'project';
+  const isGroup = isProjectMode || selectedUsers.length >= 2;
+  const resolvedKind: ConversationKind = isProjectMode
+    ? 'project'
+    : selectedUsers.length >= 2
+      ? 'group'
+      : 'direct';
+
+  const existingDirect = useMemo(() => {
+    if (isProjectMode || selectedUsers.length !== 1) return null;
+    const peerId = selectedUsers[0]!.ref.id;
+    return conversations.find((c) => c.kind === 'direct' && c.peerUserId === peerId) ?? null;
+  }, [conversations, isProjectMode, selectedUsers]);
+
+  const excludeIds = useMemo(
+    () => (currentUserId ? [currentUserId] : undefined),
+    [currentUserId]
+  );
+
+  const canSubmit = selectedUsers.length >= 1;
 
   const handleConfirm = async () => {
     if (!canSubmit || submitting) return;
-    const finalTitle = kind === 'direct' ? selectedUsers[0]!.title : title.trim();
-    const resolvedProjectId =
-      kind === 'project'
-        ? (selectedProject?.ref.projectId ?? selectedProject?.ref.id ?? projectQuery.trim()) || undefined
-        : undefined;
+    if (existingDirect && onOpenExistingDirect) {
+      onOpenExistingDirect(existingDirect.id);
+      onOpenChange(false);
+      return;
+    }
+
+    const finalTitle =
+      resolvedKind === 'direct'
+        ? selectedUsers[0]!.title
+        : groupTitle.trim() || buildDefaultGroupTitle(selectedUsers, selectedProject);
+    const resolvedProjectId = isProjectMode
+      ? (selectedProject?.ref.projectId ?? selectedProject?.ref.id) || undefined
+      : undefined;
+
     setSubmitting(true);
     try {
       const ok = await onConfirm({
-        kind,
+        kind: resolvedKind,
         title: finalTitle,
         ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
         memberUserIds: selectedUsers.map((u) => u.ref.id),
       });
       if (ok) {
-        setTitle('');
-        setProjectQuery('');
-        setSelectedProject(null);
-        setUserQuery('');
-        setSelectedUsers([]);
+        onOpenChange(false);
       }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const titlePlaceholder =
-    kind === 'project'
-      ? '项目群名称（如：东江枢纽设计协同群）'
-      : kind === 'department'
-        ? '部门群名称（如：水工设计一室）'
-        : '群聊名称（如：水工地质协调群）';
+  const footerStatus =
+    selectedUsers.length === 0
+      ? isProjectMode
+        ? '选择项目成员'
+        : '选 1 人私聊，多人自动建群'
+      : resolvedKind === 'direct'
+        ? existingDirect
+          ? '已有私聊，将直接进入'
+          : '私聊'
+        : `已选 ${selectedUsers.length} 人 · ${isProjectMode ? '项目群' : '群聊'}`;
+
+  const submitLabel = submitting
+    ? '创建中…'
+    : isProjectMode
+      ? '创建项目群'
+      : selectedUsers.length === 1
+        ? existingDirect
+          ? '进入私聊'
+          : '开始私聊'
+        : selectedUsers.length >= 2
+          ? `创建群聊 (${selectedUsers.length})`
+          : '开始聊天';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>发起聊天</DialogTitle>
-          <DialogDescription>选择协作成员发起私聊、群聊、项目群或部门群</DialogDescription>
+      <DialogContent scrollable={false} className="max-w-lg gap-0 p-0 sm:p-0">
+        <DialogHeader className="px-5 pb-3 pt-5">
+          <DialogTitle>{isProjectMode ? '创建项目群' : '发起聊天'}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {isProjectMode
+              ? '选择关联项目与成员创建项目群'
+              : '选择 1 位联系人发起私聊，选择多位联系人自动创建群聊'}
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 py-1">
-          <SegmentedControl<ConversationKind>
-            ariaLabel="会话类型"
-            value={kind}
-            onValueChange={(nextKind) => {
-              setKind(nextKind);
-              setSelectedProject(null);
-              setProjectQuery('');
-              if (nextKind === 'direct') {
-                setSelectedUsers((prev) => prev.slice(0, 1));
-              }
-            }}
-            options={KIND_OPTIONS.map((opt) => ({ value: opt.kind, label: opt.label }))}
-          />
-
-          {kind !== 'direct' ? (
-            <Input
-              size="sm"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={titlePlaceholder}
-            />
-          ) : null}
-
-          {kind === 'project' || kind === 'department' ? (
-            <div className="space-y-1.5">
-              {selectedProject ? (
-                <div className="flex items-center justify-between rounded-md border border-border/80 bg-muted/50 px-3 py-1.5 text-supporting">
-                  <span className="flex items-center gap-1.5 truncate font-medium">
-                    <FolderKanban className="size-3.5 text-primary" />
-                    {selectedProject.title}
-                  </span>
-                  <IconButton
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    aria-label="取消绑定"
-                    tooltip="取消绑定"
-                    onClick={() => setSelectedProject(null)}
-                  >
-                    <X className="size-3.5" />
-                  </IconButton>
-                </div>
-              ) : (
-                <>
-                  <SearchInput
-                    size="sm"
-                    value={projectQuery}
-                    onChange={setProjectQuery}
-                    onClear={() => setProjectQuery('')}
-                    placeholder={
-                      kind === 'project'
-                        ? '搜索或输入关联项目编号（选填）'
-                        : '搜索部门（选填，点击可直接使用部门名称）'
-                    }
+        <PeoplePicker
+          active={open}
+          autoFocus
+          selected={selectedUsers}
+          onSelectedChange={setSelectedUsers}
+          onSearch={searchResourcesWithStatus}
+          excludeIds={excludeIds}
+          limit={50}
+          placeholder="搜索姓名、部门或账号…"
+          selectedPlaceholder="继续添加联系人…"
+          inputContainerClassName="px-5 pb-3.5"
+          listClassName="min-h-[220px] max-h-[360px]"
+          headerSlot={
+            isGroup ? (
+              <div className="space-y-2">
+                {isProjectMode ? (
+                  <ProjectAssociationCombobox
+                    active={open && isProjectMode}
+                    selectedProject={selectedProject}
+                    onSelectProject={(project) => {
+                      setSelectedProject(project);
+                      if (project && !groupTitle.trim()) {
+                        setGroupTitle(`${project.title}协同群`);
+                      }
+                    }}
                   />
-                  {projectCandidates.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {projectCandidates.slice(0, 5).map((p) => (
-                        <Button
-                          key={p.ref.id}
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() => {
-                            if (kind === 'project') {
-                              setSelectedProject(p);
-                              if (!title.trim()) setTitle(`${p.title}协同群`);
-                            } else {
-                              setTitle(p.title);
-                            }
-                          }}
-                        >
-                          {kind === 'department' ? `使用部门名称：${p.title}` : p.title}
-                        </Button>
-                      ))}
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
-          ) : null}
+                ) : null}
+                <Input
+                  value={groupTitle}
+                  maxLength={160}
+                  onChange={(e) => setGroupTitle(e.target.value)}
+                  placeholder={
+                    isProjectMode
+                      ? '项目群名称（选填）'
+                      : '群聊名称（选填，默认按成员自动命名）'
+                  }
+                  aria-label="群聊名称"
+                />
+              </div>
+            ) : null
+          }
+        />
 
-          <SearchInput
-            size="sm"
-            value={userQuery}
-            onChange={setUserQuery}
-            onClear={() => setUserQuery('')}
-            placeholder="搜索人员姓名或登录名..."
-          />
-
-          {selectedUsers.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {selectedUsers.map((u) => (
-                <Badge key={u.ref.id} variant="secondary" className="gap-1 pr-1.5 text-caption">
-                  <span>{u.title}</span>
-                  <button
-                    type="button"
-                    data-ui-surface="custom-trigger"
-                    aria-label={`移除 ${u.title}`}
-                    onClick={() => toggleUser(u)}
-                    className="rounded-full p-0.5 hover:bg-muted"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </Badge>
-              ))}
-            </div>
-          ) : null}
-
-          <ScrollArea className="h-48 rounded-lg border border-border/80 bg-card">
-            <div className="p-1.5 space-y-0.5">
-              {candidates.length === 0 ? (
-                <div className="py-10 text-center text-supporting text-muted-foreground">
-                  暂无可选人员
-                </div>
-              ) : (
-                candidates.map((u) => {
-                  const picked = selectedUsers.some((s) => s.ref.id === u.ref.id);
-                  return (
-                    <button
-                      key={u.ref.id}
-                      type="button"
-                      data-ui-surface="custom-trigger"
-                      onClick={() => toggleUser(u)}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors',
-                        picked ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/70'
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <UserAvatar
-                          avatar={parseUserAvatarSpec(u.metadata?.avatar)}
-                          displayName={u.title}
-                          seed={u.ref.id || u.title}
-                          size="sm"
-                          toneClassName="bg-muted text-foreground/80"
-                          decorative
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-supporting font-medium">{u.title}</p>
-                          {u.subtitle ? (
-                            <p className="truncate text-caption text-muted-foreground">
-                              {u.subtitle}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                      {picked ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </ScrollArea>
+        <div className="flex items-center justify-between gap-3 border-t border-border/75 bg-card px-5 py-3.5">
+          <span className="truncate text-caption text-muted-foreground tabular">
+            {footerStatus}
+          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void handleConfirm()}
+              disabled={!canSubmit || submitting}
+            >
+              {submitLabel}
+            </Button>
+          </div>
         </div>
-
-        <DialogFooter>
-          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button size="sm" onClick={() => void handleConfirm()} disabled={!canSubmit || submitting}>
-            {submitting ? '创建中...' : '创建'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -354,7 +373,7 @@ export function CreateTaskFromMessageDialog({
           <DialogTitle>消息转为协作任务</DialogTitle>
           <DialogDescription>将自动关联原消息、提及资源与附件</DialogDescription>
         </DialogHeader>
-        <div className="py-2">
+        <div className="py-1">
           <Input
             value={taskTitle}
             onChange={(e) => onTaskTitleChange(e.target.value)}

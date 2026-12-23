@@ -62,7 +62,7 @@ export function MessageEmptyStage({ onCreateNew }: { onCreateNew: () => void }) 
     <Empty
       fill
       title="开始即时协作"
-      detail="从左侧选择已有会话，或发起新的私聊、项目群与部门群"
+      detail="从左侧选择已有会话，发起新聊天，或按 ⌘K 快速检索"
       action={
         <Button size="sm" onClick={onCreateNew}>
           <SquarePen className="mr-1.5 size-4" />

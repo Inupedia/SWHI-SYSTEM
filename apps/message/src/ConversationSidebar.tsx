@@ -2,9 +2,14 @@ import React from 'react';
 import type { ConversationKind, ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
 import {
   AppShellCollapsibleSection,
+  Button,
   cn,
-  IconButton,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Empty,
   SearchInput,
+  SegmentedControl,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -15,12 +20,9 @@ import {
   Archive,
   BellOff,
   Building2,
+  ChevronRight,
   FolderKanban,
-  Keyboard,
-  Layers,
-  MessageSquare,
   Pin,
-  Search,
   SquarePen,
   Users,
 } from '@swhi/system-ui/icons';
@@ -32,18 +34,22 @@ import {
   sortConversationsPinnedFirst,
 } from './chat-format';
 
-export type ConversationFilterTab = 'all' | 'unread' | 'mention' | 'project' | 'archived';
-
-const FILTER_TABS: Array<{ id: ConversationFilterTab; label: string }> = [
-  { id: 'all', label: '全部' },
-  { id: 'unread', label: '未读' },
-  { id: 'mention', label: '@我' },
-  { id: 'project', label: '项目' },
-  { id: 'archived', label: '已归档' },
-];
+export type ConversationFilterTab = 'all' | 'unread';
 
 export function isConversationMuted(conv: Pick<ConversationSummary, 'notifyLevel'>): boolean {
   return conv.notifyLevel === 'none' || conv.notifyLevel === 'mentions';
+}
+
+function matchesConversationSearch(
+  conv: ConversationSummary,
+  membersByConv: Record<string, ConversationMemberItem[]>,
+  q: string
+): boolean {
+  if (!q) return true;
+  const members = membersByConv[conv.id] ?? [];
+  const memberBlob = members.map((m) => `${m.displayName} ${m.subtitle ?? ''}`).join(' ');
+  const searchable = `${conv.title} ${conv.lastMessagePreview ?? ''} ${conv.projectId ?? ''} ${memberBlob}`;
+  return matchesPinyinQuery(searchable, q);
 }
 
 export function filterConversations(
@@ -54,31 +60,28 @@ export function filterConversations(
 ): ConversationSummary[] {
   const q = search.trim();
   const filtered = conversations.filter((conv) => {
-    const isArchived = Boolean(conv.archivedAt);
-    if (filterTab === 'archived') {
-      if (!isArchived) return false;
-    } else if (!q && isArchived) {
-      return false;
-    }
-
+    if (conv.archivedAt) return false;
     if (filterTab === 'unread') {
       if (conv.unreadCount <= 0) return false;
       const level = conv.notifyLevel ?? 'all';
       if (level === 'none') return false;
       if (level === 'mentions' && !conv.hasUnreadMentionMe) return false;
     }
-    if (filterTab === 'mention' && !conv.hasUnreadMentionMe) return false;
-    if (filterTab === 'project' && conv.kind !== 'project') return false;
-
-    if (q) {
-      const members = membersByConv[conv.id] ?? [];
-      const memberBlob = members.map((m) => `${m.displayName} ${m.subtitle ?? ''}`).join(' ');
-      const searchable = `${conv.title} ${conv.lastMessagePreview ?? ''} ${conv.projectId ?? ''} ${memberBlob}`;
-      return matchesPinyinQuery(searchable, q);
-    }
-    return true;
+    return matchesConversationSearch(conv, membersByConv, q);
   });
 
+  return sortConversationsPinnedFirst(filtered);
+}
+
+export function filterArchivedConversations(
+  conversations: readonly ConversationSummary[],
+  membersByConv: Record<string, ConversationMemberItem[]>,
+  search: string
+): ConversationSummary[] {
+  const q = search.trim();
+  const filtered = conversations.filter(
+    (conv) => Boolean(conv.archivedAt) && matchesConversationSearch(conv, membersByConv, q)
+  );
   return sortConversationsPinnedFirst(filtered);
 }
 
@@ -117,10 +120,10 @@ export function ConversationAvatar({
         dim,
         'flex shrink-0 items-center justify-center rounded-lg',
         kind === 'project'
-          ? 'bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200'
+          ? 'bg-info-soft text-info'
           : kind === 'department'
-            ? 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200'
-            : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200'
+            ? 'bg-secondary text-secondary-foreground'
+            : 'bg-primary/12 text-primary'
       )}
     >
       <Icon className={iconCls} />
@@ -136,9 +139,6 @@ export interface ConversationSidebarControlsProps {
   onSearchChange: (val: string) => void;
   onFilterTabChange: (tab: ConversationFilterTab) => void;
   onCreateNew: () => void;
-  onOpenGlobalSearch?: () => void;
-  onOpenAssetsHub?: () => void;
-  onOpenShortcuts?: () => void;
 }
 
 export function ConversationSidebarControls({
@@ -149,82 +149,34 @@ export function ConversationSidebarControls({
   onSearchChange,
   onFilterTabChange,
   onCreateNew,
-  onOpenGlobalSearch,
-  onOpenAssetsHub,
-  onOpenShortcuts,
 }: ConversationSidebarControlsProps) {
+  const unreadLabel =
+    unreadTotal > 0 ? `未读 (${unreadTotal > 99 ? '99+' : unreadTotal})` : '未读';
+
   return (
     <>
       <AppShellCollapsibleSection collapsed={collapsed}>
-        <div className="flex items-center gap-1 px-3 pb-1.5 pt-2.5">
-          <div className="min-w-0 flex-1">
-            <SearchInput
-              size="sm"
-              value={search}
-              onChange={onSearchChange}
-              onClear={() => onSearchChange('')}
-              placeholder="搜索会话或成员"
-              aria-label="搜索会话或成员"
-            />
-          </div>
-          {onOpenGlobalSearch ? (
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label="全局消息搜索 (⌘K)"
-              tooltip="全局消息搜索 (⌘K)"
-              onClick={onOpenGlobalSearch}
-            >
-              <Search className="size-4" />
-            </IconButton>
-          ) : null}
-          {onOpenAssetsHub ? (
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label="文件、链接与任务聚合 (⌘⇧A)"
-              tooltip="文件、链接与任务聚合 (⌘⇧A)"
-              onClick={onOpenAssetsHub}
-            >
-              <Layers className="size-4" />
-            </IconButton>
-          ) : null}
-          {onOpenShortcuts ? (
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label="快捷键速查 (⌘/)"
-              tooltip="快捷键速查 (⌘/)"
-              onClick={onOpenShortcuts}
-            >
-              <Keyboard className="size-4" />
-            </IconButton>
-          ) : null}
+        <div className="space-y-2 px-3 pb-2 pt-2.5">
+          <SearchInput
+            size="sm"
+            value={search}
+            onChange={onSearchChange}
+            onClear={() => onSearchChange('')}
+            placeholder="搜索会话或成员"
+            aria-label="搜索会话或成员"
+          />
+          <SegmentedControl<ConversationFilterTab>
+            size="xs"
+            fullWidth
+            ariaLabel="会话筛选"
+            value={filterTab}
+            onValueChange={onFilterTabChange}
+            options={[
+              { value: 'all', label: '全部' },
+              { value: 'unread', label: unreadLabel },
+            ]}
+          />
         </div>
-        <nav aria-label="会话筛选" className="flex items-center gap-0.5 px-3 pb-2 pt-0.5">
-          {FILTER_TABS.map((tab) => {
-            const active = filterTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                data-ui-surface="custom-trigger"
-                aria-pressed={active}
-                onClick={() => onFilterTabChange(tab.id)}
-                className={cn(
-                  'flex-1 rounded-md py-1.5 text-caption font-medium transition-colors',
-                  active
-                    ? 'bg-background font-semibold text-primary dark:text-blue-200 shadow-soft'
-                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
-                )}
-              >
-                {tab.id === 'unread' && unreadTotal > 0
-                  ? `${tab.label} ${unreadTotal > 99 ? '99+' : unreadTotal}`
-                  : tab.label}
-              </button>
-            );
-          })}
-        </nav>
       </AppShellCollapsibleSection>
 
       {collapsed ? (
@@ -253,36 +205,72 @@ export function ConversationSidebarControls({
 
 export interface ConversationSidebarListProps {
   conversations: ConversationSummary[];
+  archivedConversations?: ConversationSummary[];
+  archivedOpen?: boolean;
+  onArchivedOpenChange?: (open: boolean) => void;
   totalCount: number;
+  filterTab?: ConversationFilterTab;
   search: string;
   activeConvId: string | null;
   draftPreviewsByConv: Record<string, string>;
   collapsed: boolean;
   onSelect: (id: string) => void;
+  onCreateNew?: () => void;
 }
 
 export function ConversationSidebarList({
   conversations,
+  archivedConversations = [],
+  archivedOpen = false,
+  onArchivedOpenChange,
   totalCount,
+  filterTab = 'all',
   search,
   activeConvId,
   draftPreviewsByConv,
   collapsed,
   onSelect,
+  onCreateNew,
 }: ConversationSidebarListProps) {
-  if (conversations.length === 0) {
+  const hasSearch = search.trim().length > 0;
+  const showArchivedSection =
+    !collapsed && filterTab === 'all' && archivedConversations.length > 0;
+  const effectiveArchivedOpen = hasSearch ? true : archivedOpen;
+
+  if (conversations.length === 0 && !showArchivedSection) {
     if (collapsed) return null;
+    if (hasSearch) {
+      return (
+        <Empty
+          className="px-3 py-10"
+          title="没有匹配的会话"
+          detail="试试其他名称或成员拼音首字母"
+        />
+      );
+    }
+    if (totalCount === 0) {
+      return (
+        <Empty
+          className="px-3 py-10"
+          title="还没有会话"
+          detail="发起私聊或群聊，按 ⌘K 可快速检索"
+          action={
+            onCreateNew ? (
+              <Button size="xs" onClick={onCreateNew}>
+                <SquarePen className="mr-1.5 size-3.5" />
+                发起聊天
+              </Button>
+            ) : undefined
+          }
+        />
+      );
+    }
     return (
-      <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
-        <MessageSquare className="mb-2 size-7 text-muted-foreground/45" />
-        <p className="text-supporting text-muted-foreground">
-          {search.trim()
-            ? '没有匹配的会话或成员'
-            : totalCount === 0
-              ? '暂无会话，点击右上角发起聊天'
-              : '暂无符合条件的会话'}
-        </p>
-      </div>
+      <Empty
+        className="px-3 py-10"
+        title={filterTab === 'unread' ? '没有未读消息' : '暂无会话'}
+        detail={filterTab === 'unread' ? '所有会话均已读完' : undefined}
+      />
     );
   }
 
@@ -325,9 +313,7 @@ export function ConversationSidebarList({
           'relative flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left transition-colors',
           selected
             ? 'bg-primary/12 text-foreground dark:bg-primary/22'
-            : conv.pinnedAt
-              ? 'bg-muted/35 text-foreground hover:bg-muted/75'
-              : 'text-foreground hover:bg-muted/75'
+            : 'text-foreground hover:bg-muted/75'
         )}
       >
         <span className="relative shrink-0">
@@ -365,21 +351,12 @@ export function ConversationSidebarList({
           <span className="flex items-center justify-between gap-1.5">
             <span className="flex min-w-0 items-center gap-1">
               <span className="truncate text-control font-semibold">{conv.title}</span>
-              {conv.pinnedAt ? (
-                <Pin
-                  aria-label="已置顶"
-                  className="size-3 shrink-0 text-primary"
-                />
+              {conv.pinnedAt && !showPartitionHeaders ? (
+                <Pin aria-label="已置顶" className="size-3 shrink-0 text-primary" />
               ) : null}
               {muted ? (
                 <BellOff
                   aria-label="免打扰"
-                  className="size-3 shrink-0 text-muted-foreground"
-                />
-              ) : null}
-              {conv.archivedAt ? (
-                <Archive
-                  aria-label="已归档"
                   className="size-3 shrink-0 text-muted-foreground"
                 />
               ) : null}
@@ -401,7 +378,7 @@ export function ConversationSidebarList({
                 <span
                   className={cn(
                     'mr-1 font-medium',
-                    draftText ? 'text-destructive' : 'text-primary'
+                    draftText ? 'text-warning' : 'text-primary'
                   )}
                 >
                   {flag}
@@ -415,7 +392,7 @@ export function ConversationSidebarList({
             {conv.unreadCount > 0 ? (
               <span
                 className={cn(
-                  'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 text-caption font-semibold tabular',
+                  'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-caption font-semibold leading-none tabular',
                   quietBadge
                     ? 'bg-muted text-muted-foreground'
                     : 'bg-primary text-primary-foreground'
@@ -445,20 +422,52 @@ export function ConversationSidebarList({
     );
   };
 
-  if (!showPartitionHeaders) {
-    return <div className="space-y-0.5">{conversations.map(renderRow)}</div>;
-  }
-
-  return (
-    <div className="space-y-2">
+  const mainSection = showPartitionHeaders ? (
+    <div className="space-y-2.5">
       <div className="space-y-0.5">
         <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">置顶</div>
         {pinnedList.map(renderRow)}
       </div>
       <div className="space-y-0.5">
-        <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">会话</div>
+        <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">最近</div>
         {regularList.map(renderRow)}
       </div>
+    </div>
+  ) : (
+    <div className="space-y-0.5">{conversations.map(renderRow)}</div>
+  );
+
+  return (
+    <div className="space-y-3">
+      {conversations.length > 0 ? mainSection : null}
+      {showArchivedSection ? (
+        <Collapsible open={effectiveArchivedOpen} onOpenChange={onArchivedOpenChange}>
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              data-ui-surface="custom-trigger"
+              data-testid="archived-conversations-toggle"
+              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-caption font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Archive className="size-3.5" aria-hidden="true" />
+                <span>已归档</span>
+                <span className="tabular opacity-75">({archivedConversations.length})</span>
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  'size-3.5 transition-transform',
+                  effectiveArchivedOpen && 'rotate-90'
+                )}
+              />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-0.5 space-y-0.5">
+            {archivedConversations.map(renderRow)}
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
     </div>
   );
 }

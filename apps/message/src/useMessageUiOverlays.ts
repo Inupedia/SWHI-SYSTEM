@@ -1,0 +1,122 @@
+import { useCallback, useState } from 'react';
+import type { ConversationAssetKind } from '@swhi/system-contracts';
+import type { ConversationFilterTab } from './ConversationSidebar';
+import type { NewConversationDialogMode } from './messageSpotlight';
+import type { DisplayMessageItem } from './MessageTimeline';
+import type { ActiveMessagePopover } from './popover-types';
+import type { RightPaneState } from './RightDetailPanel';
+
+export function useMessageUiOverlays() {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [newConvState, setNewConvState] = useState<{
+    open: boolean;
+    mode: NewConversationDialogMode;
+  }>({ open: false, mode: 'default' });
+  const [globalSearchState, setGlobalSearchState] = useState<{
+    open: boolean;
+    initialQuery: string;
+  }>({ open: false, initialQuery: '' });
+  const [assetsHubState, setAssetsHubState] = useState<{
+    open: boolean;
+    tab: ConversationAssetKind;
+  }>({ open: false, tab: 'files' });
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [filterTab, setFilterTab] = useState<ConversationFilterTab>('all');
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [rightPane, setRightPane] = useState<RightPaneState>(null);
+  const [showScrollLatest, setShowScrollLatest] = useState(false);
+  const [taskSourceMsg, setTaskSourceMsg] = useState<DisplayMessageItem | null>(null);
+  const [taskTitle, setTaskTitle] = useState('');
+  const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
+
+  const openNewConversation = useCallback((mode: NewConversationDialogMode = 'default') => {
+    setActivePopover(null);
+    setNewConvState({ open: true, mode });
+  }, []);
+
+  const closeNewConversation = useCallback(() => {
+    setNewConvState({ open: false, mode: 'default' });
+  }, []);
+
+  const openGlobalSearch = useCallback((initialQuery = '') => {
+    setActivePopover(null);
+    setGlobalSearchState({ open: true, initialQuery });
+  }, []);
+
+  const closeGlobalSearch = useCallback(() => {
+    setGlobalSearchState({ open: false, initialQuery: '' });
+  }, []);
+
+  const openAssetsHub = useCallback((tab: ConversationAssetKind = 'files') => {
+    setActivePopover(null);
+    setAssetsHubState({ open: true, tab });
+  }, []);
+
+  const closeAssetsHub = useCallback(() => {
+    setAssetsHubState((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  const openArchivedList = useCallback(() => {
+    setActivePopover(null);
+    setFilterTab('all');
+    setSidebarSearch('');
+    setArchivedOpen(true);
+  }, []);
+
+  const openShortcuts = useCallback(() => {
+    setActivePopover(null);
+    setShortcutsOpen(true);
+  }, []);
+
+  const closeShortcuts = useCallback(() => {
+    setShortcutsOpen(false);
+  }, []);
+
+  const togglePane = useCallback(
+    (kind: 'members' | 'history' | 'files' | 'settings' | 'agents') => {
+      setActivePopover(null);
+      setRightPane((cur) => (cur?.kind === kind ? null : { kind }));
+    },
+    []
+  );
+
+  return {
+    pickerOpen,
+    setPickerOpen,
+    newConvState,
+    setNewConvState,
+    globalSearchState,
+    setGlobalSearchState,
+    assetsHubState,
+    setAssetsHubState,
+    shortcutsOpen,
+    setShortcutsOpen,
+    sidebarSearch,
+    setSidebarSearch,
+    filterTab,
+    setFilterTab,
+    archivedOpen,
+    setArchivedOpen,
+    rightPane,
+    setRightPane,
+    showScrollLatest,
+    setShowScrollLatest,
+    taskSourceMsg,
+    setTaskSourceMsg,
+    taskTitle,
+    setTaskTitle,
+    activePopover,
+    setActivePopover,
+    openNewConversation,
+    closeNewConversation,
+    openGlobalSearch,
+    closeGlobalSearch,
+    openAssetsHub,
+    closeAssetsHub,
+    openArchivedList,
+    openShortcuts,
+    closeShortcuts,
+    togglePane,
+  };
+}

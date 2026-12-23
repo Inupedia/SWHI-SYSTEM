@@ -6,7 +6,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   Input,
@@ -78,13 +77,13 @@ export function ForwardMessagesDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <DialogContent scrollable={false} className="max-w-lg gap-0 p-0 sm:p-0">
+        <DialogHeader className="px-5 pb-3 pt-5">
           <DialogTitle>转发消息</DialogTitle>
           <DialogDescription>
             {messages.length === 1 ? (
               <>
-                {`转发「${messages[0]!.senderDisplayName}：`}
+                {`「${messages[0]!.senderDisplayName}：`}
                 {renderTextWithThemedEmojis(
                   Array.from(formatMessageSummary(messages[0]!)).slice(0, 36).join(''),
                   { keyPrefix: `fwd-${messages[0]!.id}`, size: 16 }
@@ -92,64 +91,77 @@ export function ForwardMessagesDialog({
                 {'」'}
               </>
             ) : (
-              `已选 ${messages.length} 条消息，可同时转发至多个会话`
+              `已选 ${messages.length} 条消息`
             )}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 py-1">
+        <div className="px-5 pb-3.5">
           <SearchInput
-            size="sm"
+            autoFocus
+            size="default"
             value={query}
             onChange={setQuery}
             onClear={() => setQuery('')}
-            placeholder="搜索目标会话"
+            placeholder="搜索目标会话…"
           />
+        </div>
 
-          <ScrollArea className="h-52 rounded-lg border border-border/80 bg-card">
-            <div className="space-y-0.5 p-1.5">
-              {candidates.length === 0 ? (
-                <div className="py-10 text-center text-supporting text-muted-foreground">
-                  没有匹配的会话
-                </div>
-              ) : (
-                candidates.map((conv) => {
-                  const picked = selectedConvIds.includes(conv.id);
-                  return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      data-ui-surface="custom-trigger"
-                      onClick={() => toggleConv(conv.id)}
+        <ScrollArea className="h-[280px] max-h-[45dvh] border-t border-border/75">
+          <div className="space-y-0.5 p-2">
+            {candidates.length === 0 ? (
+              <div className="py-12 text-center text-supporting text-muted-foreground">
+                没有匹配的会话
+              </div>
+            ) : (
+              candidates.map((conv) => {
+                const picked = selectedConvIds.includes(conv.id);
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    data-ui-surface="custom-trigger"
+                    onClick={() => toggleConv(conv.id)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors',
+                      picked ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/70'
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ConversationAvatar
+                        kind={conv.kind}
+                        title={conv.title}
+                        seed={conv.peerUserId ?? conv.id}
+                        avatar={conv.peerAvatar}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-control font-medium">{conv.title}</p>
+                        <p className="truncate text-caption text-muted-foreground">
+                          {CONVERSATION_KIND_LABEL[conv.kind]}
+                          {conv.projectId ? ` · ${conv.projectId}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      aria-hidden="true"
                       className={cn(
-                        'flex w-full items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
-                        picked ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/70'
+                        'flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors',
+                        picked
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-transparent'
                       )}
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <ConversationAvatar
-                          kind={conv.kind}
-                          title={conv.title}
-                          seed={conv.peerUserId ?? conv.id}
-                          avatar={conv.peerAvatar}
-                          size="sm"
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-supporting font-medium">{conv.title}</p>
-                          <p className="truncate text-caption text-muted-foreground">
-                            {CONVERSATION_KIND_LABEL[conv.kind]}
-                            {conv.projectId ? ` · ${conv.projectId}` : ''}
-                          </p>
-                        </div>
-                      </div>
-                      {picked ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </ScrollArea>
+                      {picked ? <Check className="size-3" strokeWidth={2.5} /> : null}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </ScrollArea>
 
+        <div className="space-y-3 border-t border-border/75 bg-card px-5 py-3.5">
           <Input
             size="sm"
             value={comment}
@@ -157,25 +169,24 @@ export function ForwardMessagesDialog({
             onChange={(e) => setComment(e.target.value)}
             placeholder="附加留言（选填）"
           />
+          <div className="flex items-center justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={onClose}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              disabled={selectedConvIds.length === 0 || submitting}
+              onClick={() => void handleConfirm()}
+            >
+              <Forward className="mr-1.5 size-3.5" />
+              {submitting
+                ? '转发中…'
+                : selectedConvIds.length > 0
+                  ? `转发 (${selectedConvIds.length})`
+                  : '转发'}
+            </Button>
+          </div>
         </div>
-
-        <DialogFooter>
-          <Button size="sm" variant="outline" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            size="sm"
-            disabled={selectedConvIds.length === 0 || submitting}
-            onClick={() => void handleConfirm()}
-          >
-            <Forward className="mr-1.5 size-3.5" />
-            {submitting
-              ? '转发中...'
-              : selectedConvIds.length > 0
-                ? `转发 (${selectedConvIds.length})`
-                : '转发'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

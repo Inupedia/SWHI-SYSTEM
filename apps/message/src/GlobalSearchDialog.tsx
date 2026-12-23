@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ConversationSummary, GlobalMessageSearchHit } from '@swhi/system-contracts';
 import {
+  Button,
   cn,
   Dialog,
   DialogContent,
@@ -10,10 +11,12 @@ import {
   Kbd,
   ScrollArea,
   SearchInput,
+  SegmentedControl,
+  Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
-import { Paperclip, Search } from '@swhi/system-ui/icons';
+import { AlertCircle, Paperclip, RefreshCw, Search } from '@swhi/system-ui/icons';
 import { searchGlobalMessages } from './api';
 import { CONVERSATION_KIND_LABEL, formatRelativeChatTime } from './chat-format';
 
@@ -67,6 +70,7 @@ function HighlightedSnippet({ text, query }: { text: string; query: string }) {
 
 export interface GlobalSearchDialogProps {
   open: boolean;
+  initialQuery?: string;
   onOpenChange: (open: boolean) => void;
   activeConversation: ConversationSummary | null;
   onSelectHit: (hit: GlobalMessageSearchHit) => void;
@@ -74,17 +78,19 @@ export interface GlobalSearchDialogProps {
 
 export function GlobalSearchDialog({
   open,
+  initialQuery = '',
   onOpenChange,
   activeConversation,
   onSelectHit,
 }: GlobalSearchDialogProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [scope, setScope] = useState<'all' | 'current'>('all');
   const [onlyWithAttachments, setOnlyWithAttachments] = useState(false);
   const [hits, setHits] = useState<GlobalMessageSearchHit[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   useEffect(() => {
@@ -96,10 +102,13 @@ export function GlobalSearchDialog({
       setSelectedIdx(0);
       return;
     }
+    if (initialQuery.trim()) {
+      setQuery(initialQuery.trim());
+    }
     if (!activeConversation && scope === 'current') {
       setScope('all');
     }
-  }, [activeConversation, open, scope]);
+  }, [activeConversation, initialQuery, open, scope]);
 
   useEffect(() => {
     if (!open) return;
@@ -142,7 +151,7 @@ export function GlobalSearchDialog({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [activeConversation, onlyWithAttachments, open, query, scope]);
+  }, [activeConversation, onlyWithAttachments, open, query, retryNonce, scope]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (hits.length === 0) return;
@@ -165,155 +174,158 @@ export function GlobalSearchDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-w-xl gap-0 overflow-hidden p-0"
+        scrollable={false}
+        className="max-w-xl gap-0 p-0 sm:p-0"
         onKeyDown={handleKeyDown}
       >
-        <DialogHeader className="border-b border-border px-5 pb-3 pt-4">
-          <DialogTitle className="flex items-center gap-2 text-section-title">
-            <Search className="size-4 text-primary" />
-            <span>全局消息检索</span>
+        <DialogHeader className="px-5 pb-3 pt-5">
+          <DialogTitle className="flex items-center gap-2">
+            <Search className="size-4 text-primary" aria-hidden="true" />
+            <span>搜索聊天记录</span>
           </DialogTitle>
-          <DialogDescription className="text-caption">
-            按成员权限与入群可见范围检索全部会话中的历史消息、发言人与附件记录
+          <DialogDescription className="sr-only">
+            跨会话检索历史消息、发言人与附件记录
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2.5 border-b border-border bg-muted/25 px-5 py-3">
+        <div className="space-y-2.5 px-5 pb-3.5">
           <SearchInput
             autoFocus
-            size="sm"
+            size="default"
             value={query}
             onChange={setQuery}
             onClear={() => setQuery('')}
-            placeholder="输入关键词、发言人或会话名称..."
+            placeholder="输入关键词、发言人或会话名称…"
             aria-label="全局消息搜索关键词"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                data-ui-surface="custom-trigger"
-                aria-pressed={scope === 'all'}
-                onClick={() => setScope('all')}
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-caption font-medium transition-colors',
-                  scope === 'all'
-                    ? 'bg-primary/14 text-primary dark:text-blue-200'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                )}
-              >
-                全部会话
-              </button>
-              {activeConversation ? (
-                <button
-                  type="button"
-                  data-ui-surface="custom-trigger"
-                  aria-pressed={scope === 'current'}
-                  onClick={() => setScope('current')}
-                  className={cn(
-                    'max-w-44 truncate rounded-md px-2.5 py-1 text-caption font-medium transition-colors',
-                    scope === 'current'
-                      ? 'bg-primary/14 text-primary dark:text-blue-200'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  )}
-                >
-                  仅「{activeConversation.title}」
-                </button>
-              ) : null}
-            </div>
+            {activeConversation ? (
+              <SegmentedControl<'all' | 'current'>
+                size="xs"
+                ariaLabel="搜索范围"
+                value={scope}
+                onValueChange={setScope}
+                options={[
+                  { value: 'all', label: '全部会话' },
+                  {
+                    value: 'current',
+                    label:
+                      activeConversation.title.length > 10
+                        ? `仅「${activeConversation.title.slice(0, 10)}…」`
+                        : `仅「${activeConversation.title}」`,
+                  },
+                ]}
+              />
+            ) : (
+              <span className="text-caption text-muted-foreground">范围：全部可见会话</span>
+            )}
 
-            <button
+            <Button
               type="button"
-              data-ui-surface="custom-trigger"
+              size="xs"
+              variant={onlyWithAttachments ? 'secondary' : 'outline'}
               aria-pressed={onlyWithAttachments}
               onClick={() => setOnlyWithAttachments((v) => !v)}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-caption font-medium transition-colors',
-                onlyWithAttachments
-                  ? 'bg-primary/14 text-primary dark:text-blue-200'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              )}
             >
-              <Paperclip className="size-3.5" />
-              <span>仅含附件</span>
-            </button>
+              <Paperclip className="mr-1 size-3.5" aria-hidden="true" />
+              仅含附件
+            </Button>
           </div>
         </div>
 
-        <ScrollArea className="max-h-[380px] px-3 py-2">
-          {!query.trim() ? (
-            <div className="py-12 text-center text-supporting text-muted-foreground">
-              输入关键词即可跨会话定位历史消息
-            </div>
-          ) : loading ? (
-            <div className="py-12 text-center text-supporting text-muted-foreground">
-              正在检索...
-            </div>
-          ) : error ? (
-            <div className="py-10 text-center text-supporting text-destructive">{error}</div>
-          ) : hits.length === 0 ? (
-            <div className="py-12 text-center text-supporting text-muted-foreground">
-              未找到包含「{query.trim()}」的可见消息
-            </div>
-          ) : (
-            <div className="space-y-1" role="listbox" aria-label="全局检索结果">
-              {hits.map((hit, idx) => (
-                <button
-                  key={hit.messageId}
-                  type="button"
-                  data-ui-surface="custom-trigger"
-                  role="option"
-                  aria-selected={idx === selectedIdx}
-                  onMouseEnter={() => setSelectedIdx(idx)}
-                  onClick={() => {
-                    onSelectHit(hit);
-                    onOpenChange(false);
-                  }}
-                  className={cn(
-                    'flex w-full flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-colors',
-                    idx === selectedIdx ? 'bg-primary/10' : 'hover:bg-muted/70'
-                  )}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-control font-semibold text-foreground">
-                        {hit.conversationTitle}
-                      </span>
-                      <ToneBadge tone="neutral">
-                        {CONVERSATION_KIND_LABEL[hit.conversationKind]}
-                      </ToneBadge>
-                      {hit.hasAttachments ? (
-                        <Paperclip
-                          aria-label="包含附件"
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                        />
-                      ) : null}
-                    </div>
-                    <span className="shrink-0 text-caption text-muted-foreground tabular">
-                      {formatRelativeChatTime(hit.createdAt)}
-                    </span>
+        <ScrollArea className="h-[360px] max-h-[55dvh] border-t border-border/75">
+          <div className="px-3 py-2.5">
+            {!query.trim() ? (
+              <div className="py-14 text-center text-supporting text-muted-foreground">
+                输入关键词即可跨会话定位历史消息
+              </div>
+            ) : loading && hits.length === 0 ? (
+              <div className="space-y-1.5 p-2">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="space-y-1.5 rounded-lg px-3 py-2.5">
+                    <Skeleton className="h-3.5 w-36" />
+                    <Skeleton className="h-3 w-full opacity-75" />
                   </div>
-                  <p className="line-clamp-2 w-full text-supporting text-foreground/90">
-                    <span className="mr-1 font-medium text-muted-foreground">
-                      {hit.senderDisplayName}：
-                    </span>
-                    <HighlightedSnippet
-                      text={hit.body.replace(/\s+/g, ' ').trim() || '[文件/卡片消息]'}
-                      query={query}
-                    />
+                ))}
+              </div>
+            ) : error ? (
+              <div className="flex flex-col items-center gap-2 py-12 text-center">
+                <AlertCircle className="size-6 text-destructive" aria-hidden="true" />
+                <p className="text-supporting text-destructive">{error}</p>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                >
+                  <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
+                  重试
+                </Button>
+              </div>
+            ) : hits.length === 0 ? (
+              <div className="py-14 text-center text-supporting text-muted-foreground">
+                未找到包含「{query.trim()}」的可见消息
+              </div>
+            ) : (
+              <div className="space-y-1" role="listbox" aria-label="全局检索结果">
+                {hits.map((hit, idx) => (
+                  <button
+                    key={hit.messageId}
+                    type="button"
+                    data-ui-surface="custom-trigger"
+                    role="option"
+                    aria-selected={idx === selectedIdx}
+                    onMouseEnter={() => setSelectedIdx(idx)}
+                    onClick={() => {
+                      onSelectHit(hit);
+                      onOpenChange(false);
+                    }}
+                    className={cn(
+                      'flex w-full flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-colors',
+                      idx === selectedIdx ? 'bg-primary/10' : 'hover:bg-muted/70'
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-control font-semibold text-foreground">
+                          {hit.conversationTitle}
+                        </span>
+                        <ToneBadge tone="neutral">
+                          {CONVERSATION_KIND_LABEL[hit.conversationKind]}
+                        </ToneBadge>
+                        {hit.hasAttachments ? (
+                          <Paperclip
+                            aria-label="包含附件"
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                        ) : null}
+                      </div>
+                      <span className="shrink-0 text-caption text-muted-foreground tabular">
+                        {formatRelativeChatTime(hit.createdAt)}
+                      </span>
+                    </div>
+                    <p className="line-clamp-2 w-full text-supporting text-foreground/90">
+                      <span className="mr-1 font-medium text-muted-foreground">
+                        {hit.senderDisplayName}：
+                      </span>
+                      <HighlightedSnippet
+                        text={hit.body.replace(/\s+/g, ' ').trim() || '[文件/卡片消息]'}
+                        query={query}
+                      />
+                    </p>
+                  </button>
+                ))}
+                {hasMore ? (
+                  <p className="py-2 text-center text-caption text-muted-foreground">
+                    仅展示最新 30 条结果，请输入更精确的关键词缩小范围
                   </p>
-                </button>
-              ))}
-              {hasMore ? (
-                <p className="py-2 text-center text-caption text-muted-foreground">
-                  仅展示最新 30 条结果，请输入更精确的关键词缩小范围
-                </p>
-              ) : null}
-            </div>
-          )}
+                ) : null}
+              </div>
+            )}
+          </div>
         </ScrollArea>
 
-        <div className="flex items-center justify-between border-t border-border bg-muted/20 px-5 py-2 text-caption text-muted-foreground">
+        <div className="flex items-center justify-between border-t border-border/75 bg-muted/20 px-5 py-2.5 text-caption text-muted-foreground">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
               <Kbd>↑</Kbd>

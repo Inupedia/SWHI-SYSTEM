@@ -23,10 +23,10 @@ export function KeyboardShortcutsDialog({
 }: KeyboardShortcutsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg gap-0 overflow-hidden p-0">
-        <DialogHeader className="border-b border-border px-5 pb-3 pt-4">
-          <DialogTitle className="flex items-center gap-2 text-section-title">
-            <Keyboard className="size-4 text-primary" />
+      <DialogContent scrollable={false} className="max-w-md gap-0 p-0 sm:p-0">
+        <DialogHeader className="px-5 pb-3 pt-5">
+          <DialogTitle className="flex items-center gap-2">
+            <Keyboard className="size-4 text-primary" aria-hidden="true" />
             <span>快捷键速查</span>
           </DialogTitle>
           <DialogDescription className="text-caption">
@@ -34,14 +34,14 @@ export function KeyboardShortcutsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-[380px] px-5 py-4">
-          <div className="space-y-5">
+        <ScrollArea className="max-h-[60dvh] border-t border-border/75">
+          <div className="space-y-5 px-5 py-4">
             {MESSAGE_SHORTCUT_GROUPS.map((group) => (
               <section key={group.title} className="space-y-2">
                 <h3 className="text-caption font-semibold text-muted-foreground">
                   {group.title}
                 </h3>
-                <div className="divide-y divide-border/70 rounded-lg border border-border bg-card/60">
+                <div className="divide-y divide-border/70 rounded-lg border border-border/80 bg-card">
                   {group.items.map((item) => (
                     <div
                       key={item.label}

@@ -2,6 +2,7 @@ import type {
   AggregatedAssetItem,
   BusinessResourceRef,
   BusinessResourceSearchQuery,
+  BusinessResourceSearchResult,
   ConversationAssetKind,
   ConversationMemberKind,
   ConversationNotifyLevel,
@@ -37,6 +38,7 @@ export function setMessageCsrfToken(token: string | null): void {
 const collabClient = createCollaborationClient({
   baseUrl: '/api/v1/collaboration',
   getCsrfToken: () => httpClient.getCsrfToken(),
+  fetchImpl: (input, init) => globalThis.fetch(input, init),
 });
 
 export interface MessageAuthSession {
@@ -226,6 +228,12 @@ export async function createTaskFromMessageBff(
       body: input,
     })
   );
+}
+
+export async function searchResourcesWithStatus(
+  query: BusinessResourceSearchQuery
+): Promise<BusinessResourceSearchResult> {
+  return collabClient.searchResources(query);
 }
 
 export async function searchResources(

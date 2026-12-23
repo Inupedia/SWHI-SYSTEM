@@ -16,12 +16,12 @@ import {
 export type BootState = 'loading' | 'ready' | 'locked' | 'error';
 
 export function useMessageSessionBootstrap(params: {
-  onOpenNewDialog: () => void;
   onOpenRoute?: (route: string) => void;
   onWindowBecameActive: () => void;
   onSessionReady: () => Promise<void>;
 }) {
   const sdkRef = useRef<WorkspaceClient | null>(null);
+  const [sdkConnected, setSdkConnected] = useState(false);
   const themeUnsubRef = useRef<(() => void) | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -56,6 +56,7 @@ export function useMessageSessionBootstrap(params: {
           }
           sdk = created;
           sdkRef.current = sdk;
+          setSdkConnected(true);
           themeUnsubRef.current?.();
           themeUnsubRef.current = bindWorkspaceTheme(sdk, { adapter: shadcnAdapter() });
           sdk.lifecycle.onStateChange((state) => {
@@ -83,25 +84,6 @@ export function useMessageSessionBootstrap(params: {
             .then((summary) => {
               setHostUser(summary);
             })
-            .catch(() => {});
-          sdk.spotlight.onExecuteCommand((invocation) => {
-            if (invocation.commandId === 'message.new-conversation') {
-              callbacksRef.current.onOpenNewDialog();
-              return { status: 'accepted', message: '已打开新建会话窗口' };
-            }
-            return { status: 'rejected', code: 'REJECTED', message: '未知命令' };
-          });
-          await sdk.spotlight
-            .setCommands([
-              {
-                id: 'message.new-conversation',
-                title: '新建协作会话',
-                subtitle: '在即时通讯中发起单聊或专业群聊',
-                mode: 'navigate',
-                route: '/new',
-                keywords: ['消息', '会话', '群聊', 'message', 'IM'],
-              },
-            ])
             .catch(() => {});
         }
 
@@ -185,11 +167,13 @@ export function useMessageSessionBootstrap(params: {
       themeUnsubRef.current = null;
       sdkRef.current?.dispose();
       sdkRef.current = null;
+      setSdkConnected(false);
     };
   }, [bootstrapSession]);
 
   return {
     sdkRef,
+    sdkConnected,
     sessionEpochRef,
     windowActiveRef,
     bootState,
