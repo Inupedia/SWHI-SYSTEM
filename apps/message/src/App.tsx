@@ -48,11 +48,13 @@ export function App() {
   const timelineRef = useRef<MessageTimelineHandle | null>(null);
   const ui = useMessageUiOverlays();
 
+  const openSettingsRef = useRef<() => void>(() => {});
   const ws = useMessageWorkspace({
     onOpenNewDialog: (mode = 'default') => ui.openNewConversation(mode),
     onOpenGlobalSearch: (q = '') => ui.openGlobalSearch(q),
     onOpenAssetsHub: () => ui.openAssetsHub('files'),
     onOpenArchived: ui.openArchivedList,
+    onOpenSettings: () => openSettingsRef.current(),
     onOpenShortcuts: ui.openShortcuts,
     onOpenRouteTask: (taskId) => ui.setRightPane({ kind: 'task', taskId }),
     onSelectFilterTab: ui.setFilterTab,
@@ -65,6 +67,18 @@ export function App() {
       activeConv.kind !== 'direct' &&
       ws.activeMembers.some((m) => m.userId === currentUserId && m.role === 'owner')
   );
+
+  const openConversationSettings = (conversationId: string) => {
+    const target = ws.conversations.find((c) => c.id === conversationId);
+    if (!target) return;
+    ui.openConversationSettings(conversationId);
+    if (target.kind !== 'direct' && ws.membersByConv[conversationId] === undefined) {
+      void ws.loadMembersForConversation(conversationId);
+    }
+  };
+  openSettingsRef.current = () => {
+    if (activeConv) openConversationSettings(activeConv.id);
+  };
 
   const filteredConversations = useMemo(
     () => filterConversations(ws.conversations, ws.membersByConv, ui.filterTab, ui.sidebarSearch),
@@ -140,6 +154,12 @@ export function App() {
     onOpenAssetsHub: ui.openAssetsHub,
     onCloseAssetsHub: ui.closeAssetsHub,
     onOpenArchived: ui.openArchivedList,
+    onOpenCurrentSettings: () => {
+      if (!activeConv) return false;
+      openConversationSettings(activeConv.id);
+      return true;
+    },
+    onCloseCurrentSettings: ui.closeConversationSettings,
     onOpenShortcuts: ui.openShortcuts,
     onCloseShortcuts: ui.closeShortcuts,
   });
@@ -212,10 +232,6 @@ export function App() {
       ui.setRightPane(null);
       void ws.handleDirectMessageUser(u);
     },
-    onUpdateSettings: (patch: Parameters<typeof ws.handleUpdateConversationSettings>[1]) =>
-      activeConv ? ws.handleUpdateConversationSettings(activeConv.id, patch) : undefined,
-    onUpdateInfo: (patch: Parameters<typeof ws.handleUpdateConversationInfo>[1]) =>
-      activeConv ? ws.handleUpdateConversationInfo(activeConv.id, patch) : false,
     onOpenAssetsHub: (tab: Parameters<typeof ui.openAssetsHub>[0]) => {
       ui.setRightPane(null);
       ui.openAssetsHub(tab);
@@ -289,6 +305,11 @@ export function App() {
               closeMobile?.();
               ui.openNewConversation('default');
             }}
+            onUpdateSettings={ws.handleUpdateConversationSettings}
+            onOpenSettings={(cid) => {
+              closeMobile?.();
+              openConversationSettings(cid);
+            }}
           />
         )}
         breadcrumb={
@@ -321,7 +342,7 @@ export function App() {
                   <ConversationAnnouncementBanner
                     announcement={activeConv.announcement}
                     isOwner={isActiveOwner}
-                    onEditAnnouncement={() => ui.setRightPane({ kind: 'settings' })}
+                    onEditAnnouncement={() => openConversationSettings(activeConv.id)}
                   />
                 ) : null}
 
@@ -448,29 +469,18 @@ export function App() {
 
       <MessageUtilityModals
         editorRef={editorRef}
+        ui={ui}
         activeConv={activeConv}
         conversations={ws.conversations}
+        membersByConv={ws.membersByConv}
         currentUserId={currentUserId}
-        pickerOpen={ui.pickerOpen}
-        setPickerOpen={ui.setPickerOpen}
-        newConvState={ui.newConvState}
-        setNewConvState={ui.setNewConvState}
-        globalSearchState={ui.globalSearchState}
-        setGlobalSearchState={ui.setGlobalSearchState}
-        assetsHubState={ui.assetsHubState}
-        setAssetsHubState={ui.setAssetsHubState}
-        shortcutsOpen={ui.shortcutsOpen}
-        setShortcutsOpen={ui.setShortcutsOpen}
         forwardTargets={ws.forwardTargets}
         onCloseForwardDialog={ws.closeForwardDialog}
         onConfirmForward={ws.handleConfirmForward}
-        taskSourceMsg={ui.taskSourceMsg}
-        setTaskSourceMsg={ui.setTaskSourceMsg}
-        taskTitle={ui.taskTitle}
-        setTaskTitle={ui.setTaskTitle}
-        setRightPane={ui.setRightPane}
         onSelectConversation={selectConversation}
         onCreateConversation={ws.handleCreateConversation}
+        onUpdateConversationSettings={ws.handleUpdateConversationSettings}
+        onUpdateConversationInfo={ws.handleUpdateConversationInfo}
         onConvertToTask={ws.handleConvertToTask}
         onSelectSearchHit={(hit) =>
           ws.handleJumpToConversationMessage(hit.conversationId, hit.messageId, hit.seq)

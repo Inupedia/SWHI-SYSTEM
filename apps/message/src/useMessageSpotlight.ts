@@ -22,6 +22,8 @@ export function useMessageSpotlight(params: {
   onOpenAssetsHub: (tab: ConversationAssetKind) => void;
   onCloseAssetsHub: () => void;
   onOpenArchived: () => void;
+  onOpenCurrentSettings: () => boolean;
+  onCloseCurrentSettings: () => void;
   onOpenShortcuts: () => void;
   onCloseShortcuts: () => void;
 }) {
@@ -41,6 +43,8 @@ export function useMessageSpotlight(params: {
         onOpenAssetsHub: (tab) => latestRef.current.onOpenAssetsHub(tab),
         onCloseAssetsHub: () => latestRef.current.onCloseAssetsHub(),
         onOpenArchived: () => latestRef.current.onOpenArchived(),
+        onOpenCurrentSettings: () => latestRef.current.onOpenCurrentSettings(),
+        onCloseCurrentSettings: () => latestRef.current.onCloseCurrentSettings(),
         onOpenShortcuts: () => latestRef.current.onOpenShortcuts(),
         onCloseShortcuts: () => latestRef.current.onCloseShortcuts(),
       }),

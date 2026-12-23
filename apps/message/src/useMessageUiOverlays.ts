@@ -21,6 +21,7 @@ export function useMessageUiOverlays() {
     tab: ConversationAssetKind;
   }>({ open: false, tab: 'files' });
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [settingsConvId, setSettingsConvId] = useState<string | null>(null);
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [filterTab, setFilterTab] = useState<ConversationFilterTab>('all');
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -73,8 +74,17 @@ export function useMessageUiOverlays() {
     setShortcutsOpen(false);
   }, []);
 
+  const openConversationSettings = useCallback((conversationId: string) => {
+    setActivePopover(null);
+    setSettingsConvId(conversationId);
+  }, []);
+
+  const closeConversationSettings = useCallback(() => {
+    setSettingsConvId(null);
+  }, []);
+
   const togglePane = useCallback(
-    (kind: 'members' | 'history' | 'files' | 'settings' | 'agents') => {
+    (kind: 'members' | 'history' | 'files' | 'agents') => {
       setActivePopover(null);
       setRightPane((cur) => (cur?.kind === kind ? null : { kind }));
     },
@@ -92,6 +102,8 @@ export function useMessageUiOverlays() {
     setAssetsHubState,
     shortcutsOpen,
     setShortcutsOpen,
+    settingsConvId,
+    setSettingsConvId,
     sidebarSearch,
     setSidebarSearch,
     filterTab,
@@ -117,6 +129,8 @@ export function useMessageUiOverlays() {
     openArchivedList,
     openShortcuts,
     closeShortcuts,
+    openConversationSettings,
+    closeConversationSettings,
     togglePane,
   };
 }

@@ -14,6 +14,7 @@ export const SPOTLIGHT_CMD_NEW_CHAT = 'message.new-conversation';
 export const SPOTLIGHT_CMD_NEW_PROJECT_GROUP = 'message.new-project-group';
 export const SPOTLIGHT_CMD_ASSETS_HUB = 'message.assets-hub';
 export const SPOTLIGHT_CMD_ARCHIVED = 'message.archived';
+export const SPOTLIGHT_CMD_CONVERSATION_SETTINGS = 'message.conversation-settings';
 export const SPOTLIGHT_CMD_SHORTCUTS = 'message.shortcuts';
 export const SPOTLIGHT_CONV_CMD_PREFIX = 'message.conv.';
 
@@ -89,6 +90,15 @@ export function buildMessageSpotlightCommands(
       route: '/archived',
     },
     {
+      id: SPOTLIGHT_CMD_CONVERSATION_SETTINGS,
+      title: '当前会话设置',
+      subtitle: '置顶、归档、消息提醒与群聊公告设置',
+      group: '即时通讯',
+      keywords: ['会话设置', '设置', '置顶', '免打扰', '归档', '群公告', '群名称', 'settings'],
+      mode: 'navigate',
+      route: '/settings',
+    },
+    {
       id: SPOTLIGHT_CMD_SHORTCUTS,
       title: '即时通讯快捷键',
       subtitle: '查看会话切换与编辑快捷键说明',
@@ -154,6 +164,7 @@ export interface MessageRouteDispatchHandlers {
   onOpenGlobalSearch?: (initialQuery: string) => void;
   onOpenAssetsHub?: () => void;
   onOpenArchived?: () => void;
+  onOpenSettings?: () => void;
   onOpenShortcuts?: () => void;
   onSelectUnread?: () => void;
   onOpenRouteTask?: (taskId: string) => void;
@@ -180,6 +191,10 @@ export function dispatchMessageRoute(
   }
   if (pathname === '/archived') {
     handlers.onOpenArchived?.();
+    return;
+  }
+  if (pathname === '/settings') {
+    handlers.onOpenSettings?.();
     return;
   }
   if (pathname === '/shortcuts') {
@@ -214,6 +229,8 @@ export interface MessageSpotlightControllerDeps {
   onOpenAssetsHub: (tab: ConversationAssetKind) => void;
   onCloseAssetsHub?: () => void;
   onOpenArchived: () => void;
+  onOpenCurrentSettings?: () => boolean;
+  onCloseCurrentSettings?: () => void;
   onOpenShortcuts: () => void;
   onCloseShortcuts?: () => void;
 }
@@ -328,6 +345,26 @@ export function createMessageSpotlightController(
           status: okStatus,
           route: '/archived',
           message: '已展开已归档会话',
+        };
+      }
+
+      if (invocation.commandId === SPOTLIGHT_CMD_CONVERSATION_SETTINGS) {
+        const opened = deps.onOpenCurrentSettings?.() ?? false;
+        if (!opened) {
+          return {
+            status: 'rejected',
+            code: 'TARGET_INVALID',
+            message: '当前未选中会话，请先选择一个会话',
+          };
+        }
+        lastStaged = {
+          invocationId: invocation.invocationId,
+          undo: deps.onCloseCurrentSettings,
+        };
+        return {
+          status: okStatus,
+          route: '/settings',
+          message: '已打开当前会话设置',
         };
       }
 

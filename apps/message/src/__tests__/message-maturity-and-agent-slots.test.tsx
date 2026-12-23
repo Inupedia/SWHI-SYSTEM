@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ConversationSummary, MessageItem } from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import {
@@ -282,7 +282,6 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
 
   it('exposes @所有人 for group owner and renders greyed "即将开放" placeholders for @智能体 and Agent detail panel', () => {
     const editorRef = React.createRef<RichMessageEditorHandle>();
-    const onUpdateSettings = vi.fn();
 
     root = createRoot(container);
     act(() => {
@@ -347,7 +346,6 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
               onLeftGroup={() => {}}
               onMembersChanged={() => {}}
               onDirectMessageUser={() => {}}
-              onUpdateSettings={onUpdateSettings}
             />
           </div>
         </SystemUIProvider>

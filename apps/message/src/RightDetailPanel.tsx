@@ -6,8 +6,6 @@ import type {
   FileRef,
   MessageItem,
   ResolvedBusinessResource,
-  UpdateConversationInfoInput,
-  UpdateConversationMemberSettingsInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import {
@@ -16,15 +14,22 @@ import {
   IconButton,
   ScrollArea,
   SearchInput,
+  SettingsGroup,
+  SettingsRow,
   Sheet,
   SheetContent,
   SheetTitle,
+  Switch,
+  ToneBadge,
 } from '@swhi/system-ui';
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
+  Bot,
   CheckSquare,
   Clock,
   MessageSquare,
+  ShieldAlert,
+  Terminal,
   X,
 } from '@swhi/system-ui/icons';
 import { resolveResources, type ConversationMemberItem } from './api';
@@ -33,10 +38,6 @@ import {
   formatMessageClock,
   formatMessageSummary,
 } from './chat-format';
-import {
-  AgentReservedPanelContent,
-  ConversationSettingsContent,
-} from './ConversationSettingsPanel';
 import { GroupMembersContent } from './GroupMembersDrawer';
 import type { FileCardMeta } from './useFileMetadataCache';
 
@@ -45,7 +46,6 @@ export type RightPaneState =
   | { kind: 'members' }
   | { kind: 'history' }
   | { kind: 'files' }
-  | { kind: 'settings' }
   | { kind: 'agents' }
   | { kind: 'task'; taskId: string; sourceMessageId?: string };
 
@@ -66,9 +66,58 @@ export interface RightDetailPanelProps {
   onLeftGroup: (conversationId: string) => void;
   onMembersChanged: () => void;
   onDirectMessageUser: (user: { id: string; label: string }) => void;
-  onUpdateSettings?: (patch: UpdateConversationMemberSettingsInput) => Promise<void> | void;
-  onUpdateInfo?: (patch: UpdateConversationInfoInput) => Promise<boolean> | boolean;
   onOpenAssetsHub?: (tab: ConversationAssetKind) => void;
+}
+
+function AgentReservedPanelContent() {
+  return (
+    <ScrollArea className="flex-1 px-4 py-4">
+      <div className="space-y-4">
+        <div className="surface-frame flex items-start gap-3 p-4">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            <Bot className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-control font-semibold text-foreground">会话智能体协同</span>
+              <ToneBadge tone="neutral">即将开放</ToneBadge>
+            </div>
+            <p className="text-supporting text-muted-foreground">
+              当前会话已预留智能体成员、流式消息与工具审批协议，待独立智能体服务启用后开放接入。
+            </p>
+          </div>
+        </div>
+
+        <SettingsGroup title="预留协同槽位">
+          <SettingsRow
+            label="@智能体 入群响应"
+            hint="作为受控成员参与群聊上下文"
+            control={<Switch aria-label="智能体入群响应" checked={false} disabled />}
+          />
+          <SettingsRow
+            label="工具调用卡片"
+            hint="展示检索与工程资源查询记录"
+            control={
+              <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+                <Terminal className="size-3.5" />
+                已就绪
+              </span>
+            }
+          />
+          <SettingsRow
+            label="人工审批门禁"
+            hint="关键写操作须经成员确认执行"
+            control={
+              <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+                <ShieldAlert className="size-3.5" />
+                已就绪
+              </span>
+            }
+          />
+        </SettingsGroup>
+      </div>
+    </ScrollArea>
+  );
 }
 
 export function RightDetailPanel({
@@ -88,8 +137,6 @@ export function RightDetailPanel({
   onLeftGroup,
   onMembersChanged,
   onDirectMessageUser,
-  onUpdateSettings,
-  onUpdateInfo,
   onOpenAssetsHub,
 }: RightDetailPanelProps) {
   const [query, setQuery] = useState('');
@@ -139,7 +186,6 @@ export function RightDetailPanel({
 
   if (!pane) return null;
 
-  const isOwner = members.some((m) => m.userId === currentUserId && m.role === 'owner');
   const title =
     pane.kind === 'members'
       ? `群成员 · ${members.length || conversation.memberCount}`
@@ -147,11 +193,9 @@ export function RightDetailPanel({
         ? '聊天记录'
         : pane.kind === 'files'
           ? '会话文件'
-          : pane.kind === 'settings'
-            ? '会话设置'
-            : pane.kind === 'agents'
-              ? '智能体'
-              : '任务详情';
+          : pane.kind === 'agents'
+            ? '智能体'
+            : '任务详情';
 
   const qLower = query.trim().toLowerCase();
   const matchedMessages =
@@ -211,13 +255,6 @@ export function RightDetailPanel({
           onLeftGroup={onLeftGroup}
           onMembersChanged={onMembersChanged}
           onDirectMessageUser={onDirectMessageUser}
-        />
-      ) : pane.kind === 'settings' ? (
-        <ConversationSettingsContent
-          conversation={conversation}
-          isOwner={isOwner}
-          onUpdateSettings={(patch) => onUpdateSettings?.(patch)}
-          onUpdateInfo={(patch) => onUpdateInfo?.(patch) ?? false}
         />
       ) : pane.kind === 'agents' ? (
         <AgentReservedPanelContent />

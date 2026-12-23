@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationSummary, ResolvedBusinessResource } from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
+import { ConversationHeaderActions } from '../ConversationHeaderSlots';
+import { ConversationSettingsDialog } from '../ConversationSettingsDialog';
 import {
   ConversationSidebarControls,
   ConversationSidebarList,
@@ -16,6 +18,7 @@ import {
   createMessageSpotlightController,
   SPOTLIGHT_CMD_ARCHIVED,
   SPOTLIGHT_CMD_ASSETS_HUB,
+  SPOTLIGHT_CMD_CONVERSATION_SETTINGS,
   SPOTLIGHT_CMD_NEW_PROJECT_GROUP,
   SPOTLIGHT_CMD_SEARCH_MESSAGES,
   SPOTLIGHT_CMD_SHORTCUTS,
@@ -28,6 +31,17 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     unobserve() {}
     disconnect() {}
   };
+}
+if (typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate !== 'function') {
+  HTMLElement.prototype.animate = (() => ({
+    cancel() {},
+    finish() {},
+    pause() {},
+    play() {},
+    addEventListener() {},
+    removeEventListener() {},
+    finished: Promise.resolve(),
+  })) as unknown as typeof HTMLElement.prototype.animate;
 }
 if (typeof window.matchMedia !== 'function') {
   window.matchMedia = ((query: string) => ({
@@ -176,6 +190,7 @@ describe('Message UX simplification, Spotlight integration & PeoplePicker dialog
     expect(ids).toContain(SPOTLIGHT_CMD_NEW_PROJECT_GROUP);
     expect(ids).toContain(SPOTLIGHT_CMD_ASSETS_HUB);
     expect(ids).toContain(SPOTLIGHT_CMD_ARCHIVED);
+    expect(ids).toContain(SPOTLIGHT_CMD_CONVERSATION_SETTINGS);
     expect(ids).toContain(SPOTLIGHT_CMD_SHORTCUTS);
     expect(ids).toContain(buildConversationSpotlightCommandId(CONV_DIRECT));
 
@@ -184,6 +199,7 @@ describe('Message UX simplification, Spotlight integration & PeoplePicker dialog
     const onOpenNewConversation = vi.fn();
     const onOpenAssetsHub = vi.fn();
     const onOpenArchived = vi.fn();
+    const onOpenCurrentSettings = vi.fn(() => true);
     const onOpenShortcuts = vi.fn();
 
     const ctrl = createMessageSpotlightController({
@@ -194,6 +210,7 @@ describe('Message UX simplification, Spotlight integration & PeoplePicker dialog
       onOpenNewConversation,
       onOpenAssetsHub,
       onOpenArchived,
+      onOpenCurrentSettings,
       onOpenShortcuts,
     });
 
@@ -226,6 +243,14 @@ describe('Message UX simplification, Spotlight integration & PeoplePicker dialog
       mode: 'navigate',
     });
     expect(onOpenShortcuts).toHaveBeenCalledTimes(1);
+
+    const settingsRes = ctrl.executeCommand({
+      invocationId: 'inv-settings',
+      commandId: SPOTLIGHT_CMD_CONVERSATION_SETTINGS,
+      mode: 'navigate',
+    });
+    expect(settingsRes.status).toBe('accepted');
+    expect(onOpenCurrentSettings).toHaveBeenCalledTimes(1);
 
     ctrl.executeCommand({
       invocationId: 'inv-5',
@@ -328,5 +353,153 @@ describe('Message UX simplification, Spotlight integration & PeoplePicker dialog
 
     expect(document.body.querySelector('[data-slot="people-picker-error"]')).toBeTruthy();
     expect(document.body.textContent).toContain('目录服务暂不可用');
+  });
+
+  it('removes settings button from right header and exposes quick actions + settings modal via sidebar right-click menu', () => {
+    const onUpdateSettings = vi.fn();
+    const onOpenSettings = vi.fn();
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <SystemUIProvider>
+          <ConversationHeaderActions
+            conversation={CONVS[0]!}
+            members={[]}
+            rightPane={null}
+            onTogglePane={() => {}}
+          />
+          <ConversationSidebarList
+            conversations={[CONVS[0]!]}
+            totalCount={1}
+            search=""
+            activeConvId={CONV_DIRECT}
+            draftPreviewsByConv={{}}
+            collapsed={false}
+            onSelect={() => {}}
+            onUpdateSettings={onUpdateSettings}
+            onOpenSettings={onOpenSettings}
+          />
+        </SystemUIProvider>
+      );
+    });
+
+    // Right header must not contain the old 会话设置 button
+    expect(container.querySelector('[aria-label="会话设置"]')).toBeNull();
+
+    // Right-click conversation row in left sidebar to open context menu
+    const convButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('林知夏')
+    )!;
+    expect(convButton).toBeTruthy();
+
+    act(() => {
+      convButton.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 })
+      );
+    });
+
+    const menu = document.body.querySelector(
+      `[data-testid="conversation-context-menu-${CONV_DIRECT}"]`
+    );
+    expect(menu).toBeTruthy();
+    expect(menu?.textContent).toContain('置顶会话');
+    expect(menu?.textContent).toContain('消息提醒');
+    expect(menu?.textContent).toContain('归档会话');
+    expect(menu?.textContent).toContain('会话设置…');
+
+    const pinItem = Array.from(menu!.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) =>
+      el.textContent?.includes('置顶会话')
+    )!;
+    act(() => {
+      pinItem.click();
+    });
+    expect(onUpdateSettings).toHaveBeenCalledWith(CONV_DIRECT, { pinned: true });
+
+    // Re-open menu and trigger full settings dialog
+    act(() => {
+      convButton.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 })
+      );
+    });
+    const reopenedMenu = document.body.querySelector(
+      `[data-testid="conversation-context-menu-${CONV_DIRECT}"]`
+    )!;
+    const settingsItem = Array.from(
+      reopenedMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ).find((el) => el.textContent?.includes('会话设置…'))!;
+    act(() => {
+      settingsItem.click();
+    });
+    expect(onOpenSettings).toHaveBeenCalledWith(CONV_DIRECT);
+  });
+
+  it('renders ConversationSettingsDialog modal with preferences and group owner editing', async () => {
+    const groupConv: ConversationSummary = {
+      id: '33333333-3333-4333-8333-333333333333',
+      kind: 'project',
+      title: '青溪水库施工图群',
+      projectId: 'QX-2026',
+      announcement: '本周五前提交闸室复核稿',
+      memberCount: 6,
+      unreadCount: 0,
+      hasUnreadMentionMe: false,
+      notifyLevel: 'all',
+      createdAt: '2026-12-22T08:00:00.000Z',
+      updatedAt: '2026-12-22T10:00:00.000Z',
+    };
+    const onUpdateSettings = vi.fn();
+    const onUpdateInfo = vi.fn(async () => true);
+    const onOpenChange = vi.fn();
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <SystemUIProvider>
+          <ConversationSettingsDialog
+            open
+            onOpenChange={onOpenChange}
+            conversation={groupConv}
+            isOwner
+            membersLoaded
+            onUpdateSettings={onUpdateSettings}
+            onUpdateInfo={onUpdateInfo}
+          />
+        </SystemUIProvider>
+      );
+    });
+
+    const dialog = document.body.querySelector('[data-testid="conversation-settings-dialog"]')!;
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain('青溪水库施工图群');
+    expect(dialog.textContent).toContain('会话偏好');
+    expect(dialog.textContent).toContain('群聊信息');
+
+    // Toggle pin switch immediately
+    const pinSwitch = dialog.querySelector<HTMLButtonElement>('button[aria-label="置顶会话"]')!;
+    act(() => {
+      pinSwitch.click();
+    });
+    expect(onUpdateSettings).toHaveBeenCalledWith(groupConv.id, { pinned: true });
+
+    // Edit group title & save
+    const titleInput = dialog.querySelector<HTMLInputElement>('#conv-settings-group-title')!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(titleInput, '青溪水库终版施工图群');
+      titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const saveBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('保存修改')
+    )!;
+    await act(async () => {
+      saveBtn.click();
+      await Promise.resolve();
+    });
+    expect(onUpdateInfo).toHaveBeenCalledWith(groupConv.id, {
+      title: '青溪水库终版施工图群',
+      announcement: '本周五前提交闸室复核稿',
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

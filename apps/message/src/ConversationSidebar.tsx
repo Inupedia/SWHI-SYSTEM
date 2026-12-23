@@ -1,5 +1,8 @@
 import React from 'react';
-import type { ConversationKind, ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
+import type {
+  ConversationSummary,
+  UpdateConversationMemberSettingsInput,
+} from '@swhi/system-contracts';
 import {
   AppShellCollapsibleSection,
   Button,
@@ -13,26 +16,23 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  UserAvatar,
 } from '@swhi/system-ui';
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   Archive,
   BellOff,
-  Building2,
   ChevronRight,
-  FolderKanban,
   Pin,
   SquarePen,
-  Users,
 } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import {
   formatRelativeChatTime,
-  getAvatarToneClass,
   matchesPinyinQuery,
   sortConversationsPinnedFirst,
 } from './chat-format';
+import { ConversationAvatar } from './ConversationAvatar';
+import { ConversationContextMenu } from './ConversationSettingsDialog';
 
 export type ConversationFilterTab = 'all' | 'unread';
 
@@ -83,52 +83,6 @@ export function filterArchivedConversations(
     (conv) => Boolean(conv.archivedAt) && matchesConversationSearch(conv, membersByConv, q)
   );
   return sortConversationsPinnedFirst(filtered);
-}
-
-export function ConversationAvatar({
-  kind,
-  title,
-  seed,
-  avatar,
-  size = 'md',
-}: {
-  kind: ConversationKind;
-  title: string;
-  seed?: string;
-  avatar?: UserAvatarSpec | null;
-  size?: 'sm' | 'md';
-}) {
-  const dim = size === 'sm' ? 'size-8' : 'size-9';
-  const iconCls = size === 'sm' ? 'size-4' : 'size-[18px]';
-  if (kind === 'direct') {
-    return (
-      <UserAvatar
-        avatar={avatar}
-        displayName={title}
-        seed={seed || title}
-        size={size === 'sm' ? 'md' : 'lg'}
-        toneClassName={getAvatarToneClass(seed || title)}
-        decorative
-      />
-    );
-  }
-  const Icon =
-    kind === 'project' ? FolderKanban : kind === 'department' ? Building2 : Users;
-  return (
-    <div
-      className={cn(
-        dim,
-        'flex shrink-0 items-center justify-center rounded-lg',
-        kind === 'project'
-          ? 'bg-info-soft text-info'
-          : kind === 'department'
-            ? 'bg-secondary text-secondary-foreground'
-            : 'bg-primary/12 text-primary'
-      )}
-    >
-      <Icon className={iconCls} />
-    </div>
-  );
 }
 
 export interface ConversationSidebarControlsProps {
@@ -216,6 +170,11 @@ export interface ConversationSidebarListProps {
   collapsed: boolean;
   onSelect: (id: string) => void;
   onCreateNew?: () => void;
+  onUpdateSettings?: (
+    conversationId: string,
+    patch: UpdateConversationMemberSettingsInput
+  ) => Promise<void> | void;
+  onOpenSettings?: (conversationId: string) => void;
 }
 
 export function ConversationSidebarList({
@@ -231,6 +190,8 @@ export function ConversationSidebarList({
   collapsed,
   onSelect,
   onCreateNew,
+  onUpdateSettings,
+  onOpenSettings,
 }: ConversationSidebarListProps) {
   const hasSearch = search.trim().length > 0;
   const showArchivedSection =
@@ -406,10 +367,27 @@ export function ConversationSidebarList({
       </button>
     );
 
-    if (!collapsed) return row;
+    if (!collapsed) {
+      return (
+        <ConversationContextMenu
+          key={conv.id}
+          conversation={conv}
+          onUpdateSettings={onUpdateSettings}
+          onOpenSettings={onOpenSettings}
+        >
+          {row}
+        </ConversationContextMenu>
+      );
+    }
     return (
       <Tooltip key={conv.id}>
-        <TooltipTrigger asChild>{row}</TooltipTrigger>
+        <ConversationContextMenu
+          conversation={conv}
+          onUpdateSettings={onUpdateSettings}
+          onOpenSettings={onOpenSettings}
+        >
+          <TooltipTrigger asChild>{row}</TooltipTrigger>
+        </ConversationContextMenu>
         <TooltipContent side="right" className="flex items-center gap-1.5">
           <span>{conv.title}</span>
           {conv.unreadCount > 0 ? (

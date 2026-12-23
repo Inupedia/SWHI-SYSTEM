@@ -40,6 +40,7 @@ export interface MessageWorkspaceRouteHandlers {
   onOpenGlobalSearch?: (initialQuery?: string) => void;
   onOpenAssetsHub?: () => void;
   onOpenArchived?: () => void;
+  onOpenSettings?: () => void;
   onOpenShortcuts?: () => void;
   onOpenRouteTask?: (taskId: string) => void;
   onSelectFilterTab?: (tab: ConversationFilterTab) => void;
@@ -117,6 +118,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
         onOpenGlobalSearch: (q) => handlers.onOpenGlobalSearch?.(q),
         onOpenAssetsHub: () => handlers.onOpenAssetsHub?.(),
         onOpenArchived: () => handlers.onOpenArchived?.(),
+        onOpenSettings: () => handlers.onOpenSettings?.(),
         onOpenShortcuts: () => handlers.onOpenShortcuts?.(),
         onSelectUnread: () => handlers.onSelectFilterTab?.('unread'),
         onOpenRouteTask: (taskId) => handlers.onOpenRouteTask?.(taskId),

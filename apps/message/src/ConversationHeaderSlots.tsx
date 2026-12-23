@@ -17,11 +17,11 @@ import {
   Megaphone,
   Pin,
   Search,
-  SlidersHorizontal,
 } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { CONVERSATION_KIND_LABEL, getAvatarToneClass } from './chat-format';
-import { ConversationAvatar, isConversationMuted } from './ConversationSidebar';
+import { ConversationAvatar } from './ConversationAvatar';
+import { isConversationMuted } from './ConversationSidebar';
 import type { RightPaneState } from './RightDetailPanel';
 
 export function ConversationHeaderBreadcrumb({
@@ -85,7 +85,7 @@ export function ConversationHeaderActions({
   members: ConversationMemberItem[];
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   rightPane: RightPaneState;
-  onTogglePane: (kind: 'members' | 'history' | 'files' | 'settings' | 'agents') => void;
+  onTogglePane: (kind: 'members' | 'history' | 'files' | 'agents') => void;
 }) {
   return (
     <>
@@ -148,15 +148,6 @@ export function ConversationHeaderActions({
         onClick={() => onTogglePane('agents')}
       >
         <Bot className="size-[19px]" />
-      </IconButton>
-      <IconButton
-        size="sm"
-        variant={rightPane?.kind === 'settings' ? 'secondary' : 'ghost'}
-        aria-label="会话设置"
-        tooltip="会话设置"
-        onClick={() => onTogglePane('settings')}
-      >
-        <SlidersHorizontal className="size-[19px]" />
       </IconButton>
     </>
   );

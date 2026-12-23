@@ -1,53 +1,34 @@
 import React from 'react';
 import type {
-  ConversationAssetKind,
   ConversationKind,
   ConversationSummary,
   FileRef,
   GlobalMessageSearchHit,
   MessageItem,
+  UpdateConversationInfoInput,
+  UpdateConversationMemberSettingsInput,
 } from '@swhi/system-contracts';
 import { ResourcePickerDialog } from '@swhi/system-ui';
-import { searchResources } from './api';
+import { searchResources, type ConversationMemberItem } from './api';
 import { AssetsHubDialog } from './AssetsHubDialog';
+import { ConversationSettingsDialog } from './ConversationSettingsDialog';
 import { ForwardMessagesDialog } from './ForwardMessagesDialog';
 import { GlobalSearchDialog } from './GlobalSearchDialog';
 import { KeyboardShortcutsDialog } from './KeyboardShortcutsDialog';
 import { CreateTaskFromMessageDialog, NewConversationDialog } from './MessageDialogs';
-import type { NewConversationDialogMode } from './messageSpotlight';
-import type { DisplayMessageItem } from './MessageTimeline';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
-import type { RightPaneState } from './RightDetailPanel';
+import type { useMessageUiOverlays } from './useMessageUiOverlays';
 
 export interface MessageUtilityModalsProps {
   editorRef: React.RefObject<RichMessageEditorHandle | null>;
+  ui: ReturnType<typeof useMessageUiOverlays>;
   activeConv: ConversationSummary | null;
   conversations: ConversationSummary[];
+  membersByConv: Readonly<Record<string, readonly ConversationMemberItem[]>>;
   currentUserId: string | null;
-  pickerOpen: boolean;
-  setPickerOpen: (open: boolean) => void;
-  newConvState: { open: boolean; mode: NewConversationDialogMode };
-  setNewConvState: React.Dispatch<
-    React.SetStateAction<{ open: boolean; mode: NewConversationDialogMode }>
-  >;
-  globalSearchState: { open: boolean; initialQuery: string };
-  setGlobalSearchState: React.Dispatch<
-    React.SetStateAction<{ open: boolean; initialQuery: string }>
-  >;
-  assetsHubState: { open: boolean; tab: ConversationAssetKind };
-  setAssetsHubState: React.Dispatch<
-    React.SetStateAction<{ open: boolean; tab: ConversationAssetKind }>
-  >;
-  shortcutsOpen: boolean;
-  setShortcutsOpen: (open: boolean) => void;
   forwardTargets: MessageItem[];
   onCloseForwardDialog: () => void;
   onConfirmForward: (targetConversationIds: string[], comment?: string) => Promise<boolean>;
-  taskSourceMsg: DisplayMessageItem | null;
-  setTaskSourceMsg: (msg: DisplayMessageItem | null) => void;
-  taskTitle: string;
-  setTaskTitle: (title: string) => void;
-  setRightPane: (pane: RightPaneState) => void;
   onSelectConversation: (conversationId: string) => void;
   onCreateConversation: (input: {
     kind: ConversationKind;
@@ -55,6 +36,14 @@ export interface MessageUtilityModalsProps {
     projectId?: string;
     memberUserIds: string[];
   }) => Promise<boolean>;
+  onUpdateConversationSettings: (
+    conversationId: string,
+    patch: UpdateConversationMemberSettingsInput
+  ) => Promise<void> | void;
+  onUpdateConversationInfo: (
+    conversationId: string,
+    patch: UpdateConversationInfoInput
+  ) => Promise<boolean> | boolean;
   onConvertToTask: (msg: MessageItem, title: string) => Promise<string | null>;
   onSelectSearchHit: (hit: GlobalMessageSearchHit) => void;
   onPreviewFile: (ref: FileRef) => void;
@@ -64,42 +53,41 @@ export interface MessageUtilityModalsProps {
 
 export function MessageUtilityModals({
   editorRef,
+  ui,
   activeConv,
   conversations,
+  membersByConv,
   currentUserId,
-  pickerOpen,
-  setPickerOpen,
-  newConvState,
-  setNewConvState,
-  globalSearchState,
-  setGlobalSearchState,
-  assetsHubState,
-  setAssetsHubState,
-  shortcutsOpen,
-  setShortcutsOpen,
   forwardTargets,
   onCloseForwardDialog,
   onConfirmForward,
-  taskSourceMsg,
-  setTaskSourceMsg,
-  taskTitle,
-  setTaskTitle,
-  setRightPane,
   onSelectConversation,
   onCreateConversation,
+  onUpdateConversationSettings,
+  onUpdateConversationInfo,
   onConvertToTask,
   onSelectSearchHit,
   onPreviewFile,
   onOpenApp,
   onJumpToMessage,
 }: MessageUtilityModalsProps) {
+  const settingsConversation = ui.settingsConvId
+    ? (conversations.find((c) => c.id === ui.settingsConvId) ?? null)
+    : null;
+  const settingsMembers = ui.settingsConvId ? membersByConv[ui.settingsConvId] : undefined;
+  const settingsIsOwner = Boolean(
+    settingsConversation &&
+      settingsConversation.kind !== 'direct' &&
+      settingsMembers?.some((m) => m.userId === currentUserId && m.role === 'owner')
+  );
+
   return (
     <>
       <GlobalSearchDialog
-        open={globalSearchState.open}
-        initialQuery={globalSearchState.initialQuery}
+        open={ui.globalSearchState.open}
+        initialQuery={ui.globalSearchState.initialQuery}
         onOpenChange={(open) =>
-          setGlobalSearchState((prev) => ({
+          ui.setGlobalSearchState((prev) => ({
             open,
             initialQuery: open ? prev.initialQuery : '',
           }))
@@ -108,24 +96,35 @@ export function MessageUtilityModals({
         onSelectHit={onSelectSearchHit}
       />
       <AssetsHubDialog
-        open={assetsHubState.open}
-        initialTab={assetsHubState.tab}
-        onOpenChange={(open) => setAssetsHubState((prev) => ({ ...prev, open }))}
+        open={ui.assetsHubState.open}
+        initialTab={ui.assetsHubState.tab}
+        onOpenChange={(open) => ui.setAssetsHubState((prev) => ({ ...prev, open }))}
         activeConversation={activeConv}
         onPreviewFile={onPreviewFile}
         onOpenTask={(taskId, provider, route, sourceMessageId) => {
           if (provider === 'production.management') {
             onOpenApp('production.management', route || '/projects');
           } else {
-            setRightPane({ kind: 'task', taskId, sourceMessageId });
+            ui.setRightPane({ kind: 'task', taskId, sourceMessageId });
           }
         }}
         onJumpToMessage={(cid, mid, seq) => onJumpToMessage(cid, mid, seq)}
       />
-      <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <KeyboardShortcutsDialog open={ui.shortcutsOpen} onOpenChange={ui.setShortcutsOpen} />
+      <ConversationSettingsDialog
+        open={Boolean(settingsConversation)}
+        onOpenChange={(open) => {
+          if (!open) ui.closeConversationSettings();
+        }}
+        conversation={settingsConversation}
+        isOwner={settingsIsOwner}
+        membersLoaded={settingsMembers !== undefined}
+        onUpdateSettings={onUpdateConversationSettings}
+        onUpdateInfo={onUpdateConversationInfo}
+      />
       <ResourcePickerDialog
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
+        open={ui.pickerOpen}
+        onOpenChange={ui.setPickerOpen}
         projectId={activeConv?.projectId ?? undefined}
         onSearch={searchResources}
         onSelect={(item) => {
@@ -134,10 +133,10 @@ export function MessageUtilityModals({
         }}
       />
       <NewConversationDialog
-        open={newConvState.open}
-        mode={newConvState.mode}
+        open={ui.newConvState.open}
+        mode={ui.newConvState.mode}
         onOpenChange={(open) =>
-          setNewConvState((prev) => ({
+          ui.setNewConvState((prev) => ({
             open,
             mode: open ? prev.mode : 'default',
           }))
@@ -145,14 +144,14 @@ export function MessageUtilityModals({
         currentUserId={currentUserId}
         conversations={conversations}
         onOpenExistingDirect={(cid) => {
-          setRightPane(null);
+          ui.setRightPane(null);
           onSelectConversation(cid);
         }}
         onConfirm={async (input) => {
           const ok = await onCreateConversation(input);
           if (ok) {
-            setRightPane(null);
-            setNewConvState({ open: false, mode: 'default' });
+            ui.setRightPane(null);
+            ui.setNewConvState({ open: false, mode: 'default' });
           }
           return ok;
         }}
@@ -165,18 +164,18 @@ export function MessageUtilityModals({
         onConfirm={onConfirmForward}
       />
       <CreateTaskFromMessageDialog
-        open={Boolean(taskSourceMsg)}
-        onOpenChange={(o) => !o && setTaskSourceMsg(null)}
-        taskTitle={taskTitle}
-        onTaskTitleChange={setTaskTitle}
+        open={Boolean(ui.taskSourceMsg)}
+        onOpenChange={(o) => !o && ui.setTaskSourceMsg(null)}
+        taskTitle={ui.taskTitle}
+        onTaskTitleChange={ui.setTaskTitle}
         onConfirm={() => {
-          if (!taskSourceMsg || !taskTitle.trim()) return;
-          void onConvertToTask(taskSourceMsg, taskTitle).then((taskId) => {
+          if (!ui.taskSourceMsg || !ui.taskTitle.trim()) return;
+          void onConvertToTask(ui.taskSourceMsg, ui.taskTitle).then((taskId) => {
             if (taskId) {
-              const srcId = taskSourceMsg.id;
-              setTaskSourceMsg(null);
-              setTaskTitle('');
-              setRightPane({ kind: 'task', taskId, sourceMessageId: srcId });
+              const srcId = ui.taskSourceMsg!.id;
+              ui.setTaskSourceMsg(null);
+              ui.setTaskTitle('');
+              ui.setRightPane({ kind: 'task', taskId, sourceMessageId: srcId });
             }
           });
         }}

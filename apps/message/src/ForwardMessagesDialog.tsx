@@ -19,7 +19,7 @@ import {
   formatMessageSummary,
   matchesPinyinQuery,
 } from './chat-format';
-import { ConversationAvatar } from './ConversationSidebar';
+import { ConversationAvatar } from './ConversationAvatar';
 
 export interface ForwardMessagesDialogProps {
   open: boolean;
