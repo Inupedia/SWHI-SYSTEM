@@ -3,7 +3,12 @@ import type { BasemapConfig } from '@/types/domain'
 import { changeService, withDefaultToken } from './basemap'
 
 export function useBasemap(initial: BasemapConfig, preview?: { basemapConfig: BasemapConfig }) {
-  const [basemap, setBasemap] = useState(() => withDefaultToken(initial))
+  const [basemap, setBasemap] = useState(() => {
+    const config = withDefaultToken(initial)
+    return config.token.trim() && config.serviceType !== '自定义WMTS'
+      ? changeService(config, '天地图地形')
+      : config
+  })
   const [pending, configure] = useState<BasemapConfig | null>(null)
   function saveBasemap(next: BasemapConfig) {
     next = withDefaultToken(next)

@@ -64,7 +64,11 @@ it.each(['', 'configured-key'])('底图切换与授权配置，默认 Key 为 %s
   try {
     act(() => root.render(<MapTest />))
     expect(container.querySelector('output')?.textContent).toBe(key)
-    if (!key) {
+    expect(container.querySelector('[aria-pressed=true]')?.textContent).toBe(key ? '地形' : '演示底图')
+    if (key) {
+      expect(container.querySelector('img')?.src).toContain('/ter_w/')
+      expect(container.querySelector('img[src*="/cta_w/"]')).not.toBeNull()
+    } else {
       click('影像')
       click('取消')
       expect(container.querySelector('[aria-pressed=true]')?.textContent).toBe('演示底图')
