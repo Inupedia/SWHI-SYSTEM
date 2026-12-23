@@ -8,12 +8,11 @@ import {
   Input,
   MOTION_DURATIONS,
   REDUCED_OPACITY_TRANSITION,
-  ThemeAuthMascot,
   UserAvatar,
-  WallpaperLayer,
   motionTransitions,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { ThemeAuthMascot, WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import { Eye, EyeOff, Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';

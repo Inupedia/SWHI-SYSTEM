@@ -1,0 +1,31 @@
+import type { BuiltinThemeId } from '@swhi/system-contracts';
+import { CYBER_CAT_THEME_EMOJIS } from './cyber-cat/emojis';
+import { JIANGTUN_THEME_EMOJIS } from './jiangtun/emojis';
+import { KOI_THEME_EMOJIS } from './koi/emojis';
+import { PANDA_THEME_EMOJIS } from './panda/emojis';
+import { SHIBA_THEME_EMOJIS } from './shiba/emojis';
+import type { ThemeCoreEmoji } from './types';
+
+/**
+ * Lightweight emoji-only asset registry separated from desktop wallpapers and shell chrome,
+ * so chat consumers (e.g. `apps/message`) never bundle unused wallpaper or shell WebPs.
+ */
+export const THEME_EMOJI_ASSETS: Readonly<
+  Record<BuiltinThemeId, Readonly<Record<ThemeCoreEmoji, string>> | null>
+> = {
+  default: null,
+  panda: PANDA_THEME_EMOJIS,
+  shiba: SHIBA_THEME_EMOJIS,
+  jiangtun: JIANGTUN_THEME_EMOJIS,
+  'cyber-cat': CYBER_CAT_THEME_EMOJIS,
+  koi: KOI_THEME_EMOJIS,
+};
+
+export function getThemeEmojiSrc(
+  themeId: string | null | undefined,
+  emoji: ThemeCoreEmoji
+): string | null {
+  if (!themeId || !(themeId in THEME_EMOJI_ASSETS)) return null;
+  const pack = THEME_EMOJI_ASSETS[themeId as BuiltinThemeId];
+  return pack ? pack[emoji] : null;
+}

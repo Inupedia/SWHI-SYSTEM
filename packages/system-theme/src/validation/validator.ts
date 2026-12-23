@@ -10,7 +10,7 @@ import {
 /**
  * Canonical `--swhi-*` token allow-list mapped to its permission tier.
  * - `ui`: Safe for themes, density tiers & accents to customize.
- * - `shell`: Desktop chrome, window geometry, glass & festive rim surfaces.
+ * - `shell`: Desktop chrome, window geometry, glass & ambient rim surfaces.
  * - `status`: Operational alert semantics (success/warning/danger/info/neutral) — LOCKED against theme overrides.
  * - `domain`: Water conservancy / GIS / hydro engineering semantics — LOCKED against theme overrides.
  */
@@ -55,7 +55,7 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-color-chart-5': 'ui',
   '--swhi-color-chart-grid': 'ui',
 
-  // Theme v2 Shape, Radius & Border Geometry Tokens
+  // Theme v3 Shape, Radius & Border Geometry Tokens
   '--swhi-radius-xs': 'ui',
   '--swhi-radius-sm': 'ui',
   '--swhi-radius-md': 'ui',
@@ -65,7 +65,7 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-radius-3xl': 'ui',
   '--swhi-border-width': 'ui',
 
-  // Theme v2 Typography & Rhythm Tokens
+  // Theme v3 Typography & Rhythm Tokens
   '--swhi-font-sans': 'ui',
   '--swhi-font-display': 'ui',
   '--swhi-font-mono': 'ui',
@@ -74,13 +74,13 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-tracking-heading': 'ui',
   '--swhi-line-height-body': 'ui',
 
-  // Theme v2 Elevation & Shadow Tokens
+  // Theme v3 Elevation & Shadow Tokens
   '--swhi-shadow-soft': 'ui',
   '--swhi-shadow-card': 'ui',
   '--swhi-shadow-float': 'ui',
   '--swhi-shadow-modal': 'ui',
 
-  // Theme v2 Control & Surface Density Tokens
+  // Theme v3 Control & Surface Density Tokens
   '--swhi-control-height-xs': 'ui',
   '--swhi-control-height-sm': 'ui',
   '--swhi-control-height': 'ui',
@@ -88,7 +88,7 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-table-head-height': 'ui',
   '--swhi-space-card-pad': 'ui',
 
-  // Theme v2 Motion Timing & Curve Tokens
+  // Theme v3 Motion Timing & Curve Tokens
   '--swhi-motion-press': 'ui',
   '--swhi-motion-feedback': 'ui',
   '--swhi-motion-enter': 'ui',
@@ -118,15 +118,11 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-shell-widget-border': 'shell',
   '--swhi-shell-widget-shadow': 'shell',
   '--swhi-shell-widget-blur': 'shell',
-  '--swhi-shell-skin-hairline': 'shell',
-  '--swhi-shell-sidebar-glow': 'shell',
-  '--swhi-shell-header-sheen': 'shell',
   '--swhi-radius-window': 'shell',
   '--swhi-radius-dock': 'shell',
   '--swhi-shell-theme-accent': 'shell',
-  '--swhi-shell-theme-glow': 'shell',
 
-  // Protected Status Semantic Tokens (mode-luminance only, never re-colored by themes or festivals)
+  // Protected Status Semantic Tokens (mode-luminance only, never re-colored by themes)
   '--swhi-color-status-success': 'status',
   '--swhi-color-status-success-soft': 'status',
   '--swhi-color-status-warning': 'status',

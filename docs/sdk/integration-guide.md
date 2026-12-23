@@ -145,7 +145,7 @@ window.addEventListener('beforeunload', () => {
 });
 ```
 
-> **多框架主题适配（`@swhi/system-theme-adapters`）**：除 React/shadcn 用的 `shadcnAdapter` 外，还提供原生 CSS 变量、Element Plus、Ant Design 及 GIS/ECharts 自定义适配能力（见 [ADR-015](../adr/ADR-015-platform-theme-system.md)）；业务应用在 Manifest 中声明 `appearance.support: "full"` 即可在切换外观时保持运行态不重载。
+> **多框架主题适配（`@swhi/system-theme-adapters`）**：除 React/shadcn 用的 `shadcnAdapter` 外，还提供原生 CSS 变量、Element Plus、Ant Design 及 GIS/ECharts 自定义适配能力（见 [ADR-015](../adr/ADR-015-platform-theme-system.md) / [ADR-033](../adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md)）；业务应用在 Manifest 中声明 `appearance.support: "full"` 即可在切换外观、密度与可选主题指针时保持运行态不重载。
 
 ## 4. V1 方法与能力权限矩阵
 
@@ -156,7 +156,7 @@ window.addEventListener('beforeunload', () => {
 | `window.setTitle(title)` | `window:title` | 更新当前窗口标题（纯文本，限 120 字符），不可修改其他窗口 |
 | `window.setDirty(dirty, reason?)` | `window:control` | 声明未保存状态；用户关闭窗口时宿主弹出确认框，绝不静默提交 |
 | `window.minimize() / focus() / requestClose()` | `window:control` | 仅作用于当前窗口实例 |
-| `theme.get() / theme.subscribe(cb)` | `theme:read` | 读取并实时订阅宿主完整主题状态（深浅色、强调色、材质、字号、高对比度与 `reducedMotion`）；建议配合 `@swhi/system-theme-adapters` 的 `bindWorkspaceTheme` 使用 |
+| `theme.get() / theme.subscribe(cb)` | `theme:read` | 读取并实时订阅宿主完整主题状态（深浅色、强调色、材质、密度、字号、主题指针/表情开关 `immersion`、高对比度与 `reducedMotion`）；建议配合 `@swhi/system-theme-adapters` 的 `bindWorkspaceTheme` 使用 |
 | `notification.create({ title, body, route? })` | `notification:create` | 发送仅归属当前用户的低信任 UI 消息，限长防频控，严禁当作正式审批证据 |
 | `context.publish(ref)` | `context:write` | 发布有限结构化对象引用（≤12 标量字段），按窗口与会话隔离 |
 | `navigation.onOpenRoute(cb)` | `navigation:receive` | 接收 `/open?app=<id>&route=<encoded>` 校验后的相对路由，不重挂载 iframe |

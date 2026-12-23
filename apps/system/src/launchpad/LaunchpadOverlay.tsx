@@ -6,10 +6,10 @@ import {
 } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
 import {
-  AppIcon, Button, ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
-  GlassSearchField, SortableItem, SortableList, ThemeMenubarEmblemBadge, resolveSurfaceOpener,
-  useEffectiveReduceMotion,
+  AppIcon, Button, ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, GlassSearchField,
+  SortableItem, SortableList, resolveSurfaceOpener, useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { ThemeMenubarEmblemBadge } from '@swhi/system-ui/desktop-themes';
 import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';

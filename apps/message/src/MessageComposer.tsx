@@ -13,9 +13,8 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  renderTextWithThemedEmojis,
-  ThemedEmoji,
 } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import {
   ArrowDown,
   AtSign,

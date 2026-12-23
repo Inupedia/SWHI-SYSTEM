@@ -4,10 +4,10 @@ import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   CloseButton,
   REDUCED_OPACITY_TRANSITION,
-  WallpaperLayer,
   motionTransitions,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import { AlertCircle, Monitor } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';

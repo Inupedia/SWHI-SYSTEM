@@ -186,14 +186,11 @@ export const CYBER_CAT_THEME: ThemePackage = {
     version: '3.0.0',
     name: '赛博机甲猫',
     badge: '机甲',
-    tagline: '暗夜霓虹与折角装甲 · 浮空猫灵',
-    description: '高密科幻极客风，配备暗夜霓虹互动场景、机甲猫探头、激光准星光标与赛博表情',
     world: {
       mascotName: '浮空机甲猫',
       sceneName: '全息银白域 / 暗夜霓虹城',
       defaultMode: 'dark',
       topTone: { light: 'light', dark: 'dark' },
-      accentGlow: 'rgba(34, 211, 238, 0.34)',
       particleColor: '#22d3ee',
     },
     defaults: {
@@ -202,17 +199,9 @@ export const CYBER_CAT_THEME: ThemePackage = {
       accentColor: 'theme',
     },
     constraints: { supportedModes: ['light', 'dark'] },
-    previewMeta: {
-      radiusLabel: '切角 6px',
-      fontLabel: '等宽遥测',
-      motionLabel: '疾速脉冲',
-      sampleRadiusPx: 6,
-    },
     swatches: {
       primary: '#22d3ee',
       secondary: '#c084fc',
-      canvasLight: '#ffffff',
-      canvasDark: '#090c14',
     },
   },
   modes: {

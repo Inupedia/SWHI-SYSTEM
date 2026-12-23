@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ThemeClickParticleGlyph, useEffectiveReduceMotion } from '@swhi/system-ui';
+import { useEffectiveReduceMotion } from '@swhi/system-ui';
+import { ThemeClickParticleGlyph } from '@swhi/system-ui/desktop-themes';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 
 interface ClickBurstParticle {

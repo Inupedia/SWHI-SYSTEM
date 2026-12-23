@@ -1,9 +1,9 @@
 import { THEME_TOKEN_VERSION } from '@swhi/system-contracts';
 import type { ThemePackage } from '../../schema/dtcg.js';
 import {
+  DISPLAY_SERIF_STACK,
   SYSTEM_MONO_STACK,
   SYSTEM_SANS_STACK,
-  XUANZHI_SERIF_STACK,
   buildThemeModeGroup,
   type ThemePaletteSpec,
   type ThemeVisualLanguageSpec,
@@ -24,7 +24,7 @@ const VISUAL: ThemeVisualLanguageSpec = {
   borderWidth: '1px',
   typography: {
     sans: SYSTEM_SANS_STACK,
-    display: XUANZHI_SERIF_STACK,
+    display: DISPLAY_SERIF_STACK,
     mono: SYSTEM_MONO_STACK,
     headingWeight: '600',
     displayTracking: '0.015em',
@@ -187,13 +187,10 @@ export const KOI_THEME: ThemePackage = {
     version: '3.0.0',
     name: '国风锦鲤',
     badge: '国潮',
-    tagline: '云锦丹砂与青绿荷塘 · 鎏金瑞鲤',
-    description: '东方国潮雅韵与思源宋体标题，配备青绿荷塘互动场景、锦鲤探头、金锋光标与国风表情',
     world: {
       mascotName: '鎏金瑞鲤',
       sceneName: '青绿荷塘 / 琉璃金池',
       topTone: { light: 'light', dark: 'dark' },
-      accentGlow: 'rgba(217, 119, 6, 0.28)',
       particleColor: '#fbbf24',
     },
     defaults: {
@@ -202,17 +199,9 @@ export const KOI_THEME: ThemePackage = {
       accentColor: 'theme',
     },
     constraints: { supportedModes: ['light', 'dark'] },
-    previewMeta: {
-      radiusLabel: '雅致 10px',
-      fontLabel: '思源宋体',
-      motionLabel: '凌波流韵',
-      sampleRadiusPx: 10,
-    },
     swatches: {
       primary: '#b92b27',
       secondary: '#d97706',
-      canvasLight: '#ffffff',
-      canvasDark: '#161110',
     },
   },
   modes: {

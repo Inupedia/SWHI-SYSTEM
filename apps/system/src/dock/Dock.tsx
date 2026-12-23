@@ -16,10 +16,10 @@ import {
   ContextMenuItem,
   SortableItem,
   SortableList,
-  ThemeDockChrome,
   TooltipProvider,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { ThemeDockChrome } from '@swhi/system-ui/desktop-themes';
 import { PauseCircle, Pin, PinOff, X } from '@swhi/system-ui/icons';
 import { useSystemCore } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -205,9 +205,7 @@ export const Dock: React.FC = () => {
             >
               <ThemeDockChrome
                 themeId={themeId}
-                position={dockPrefs.position}
                 enabled={frameMascotEnabled}
-                reduceMotion={reduceMotion}
                 highContrast={highContrast}
               />
             </motion.div>

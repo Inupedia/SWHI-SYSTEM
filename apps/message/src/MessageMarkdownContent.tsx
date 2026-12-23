@@ -4,7 +4,8 @@ import {
   type BusinessResourceRef,
   type MessageSegment,
 } from '@swhi/system-contracts';
-import { Button, renderTextWithThemedEmojis } from '@swhi/system-ui';
+import { Button } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import { Check, Copy } from '@swhi/system-ui/icons';
 import { InlineResourceToken } from './InlineResourceToken';
 import type { UserProfileLookupItem } from './user-profile-meta';

@@ -5,7 +5,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { sanitizeThemeTokens } from '@swhi/system-theme';
 import { cn } from '../lib/cn';
-import { getWallpaperTopTone } from '../components/WallpaperLayer';
+import {
+  ThemeAuthMascot,
+  ThemeSpotlightChrome,
+  ThemeWindowChrome,
+  getWallpaperTopTone,
+} from '../desktop-themes';
+import { THEME_CORE_EMOJIS, ThemedEmoji, renderTextWithThemedEmojis } from '../themed-emoji';
+import { THEME_EMOJI_ASSETS } from '../themes/emoji-registry';
+import { THEME_VISUAL_PACKS } from '../themes/registry';
 import {
   AppPage,
   Button,
@@ -42,13 +50,6 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  THEME_CORE_EMOJIS,
-  THEME_VISUAL_PACKS,
-  ThemeAuthMascot,
-  ThemeSpotlightChrome,
-  ThemeWindowChrome,
-  ThemedEmoji,
-  renderTextWithThemedEmojis,
   ToolbarButtonGroup,
   ToolbarFilterPopover,
   ToolbarGroup,
@@ -643,8 +644,10 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
   it('registers native macOS 26 default plus 5 themed packs with 18 bespoke chat emojis each', () => {
     const ids = ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const;
     expect(Object.keys(THEME_VISUAL_PACKS)).toEqual(ids);
+    expect(Object.keys(THEME_EMOJI_ASSETS)).toEqual(ids);
     expect(THEME_VISUAL_PACKS.default.isNative).toBe(true);
     expect(THEME_VISUAL_PACKS.default.anchors).toEqual([]);
+    expect(THEME_EMOJI_ASSETS.default).toBeNull();
 
     const nativeEmojiHtml = renderToStaticMarkup(
       React.createElement(ThemedEmoji, { emoji: '👍', themeId: 'default', enabled: true, size: 22 })

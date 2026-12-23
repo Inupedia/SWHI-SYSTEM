@@ -62,27 +62,12 @@ export interface ThemeSceneWallpaperProps {
   onAnchorInteract?: (anchor: SceneAnchorDefinition, clientX: number, clientY: number) => void;
 }
 
-export interface ThemeDockChromeProps {
-  position: 'bottom' | 'left' | 'right';
-  reduceMotion?: boolean;
-}
-
-export interface ThemeSpotlightAuraProps {
-  reduceMotion?: boolean;
-}
-
 export interface ThemeMenubarEmblemProps {
   size?: number;
 }
 
 export interface ThemeClickParticleProps {
   size?: number;
-}
-
-export interface ThemeEmojiGlyphProps {
-  emoji: ThemeCoreEmoji;
-  size?: number;
-  className?: string;
 }
 
 export interface ThemeVisualPack {
@@ -93,9 +78,8 @@ export interface ThemeVisualPack {
   SpotlightPeek: React.FC<ThemeSpotlightPeekProps>;
   AuthPeek: React.FC<ThemeAuthPeekProps>;
   SceneWallpaper: React.FC<ThemeSceneWallpaperProps>;
-  DockChrome: React.FC<ThemeDockChromeProps>;
-  SpotlightAura: React.FC<ThemeSpotlightAuraProps>;
+  DockChrome: React.FC;
+  SpotlightAura: React.FC;
   MenubarEmblem: React.FC<ThemeMenubarEmblemProps>;
   ClickParticle: React.FC<ThemeClickParticleProps>;
-  EmojiGlyph: React.FC<ThemeEmojiGlyphProps>;
 }

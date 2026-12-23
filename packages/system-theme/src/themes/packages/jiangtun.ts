@@ -186,13 +186,10 @@ export const JIANGTUN_THEME: ThemePackage = {
     version: '3.0.0',
     name: '沧澜江豚',
     badge: '灵水',
-    tagline: '清透碧浪与微笑水灵 · 致敬水利',
-    description: '清润碧海青蓝玻璃质感，配备江澜互动场景、Spotlight 探头、水滴波纹光标与江豚表情',
     world: {
       mascotName: '微笑江豚',
       sceneName: '晴江碧浪 / 星渊荧光海',
       topTone: { light: 'light', dark: 'dark' },
-      accentGlow: 'rgba(14, 165, 233, 0.28)',
       particleColor: '#38bdf8',
     },
     defaults: {
@@ -201,17 +198,9 @@ export const JIANGTUN_THEME: ThemePackage = {
       accentColor: 'theme',
     },
     constraints: { supportedModes: ['light', 'dark'] },
-    previewMeta: {
-      radiusLabel: '流线 14px',
-      fontLabel: '清透水韵',
-      motionLabel: '涟漪柔波',
-      sampleRadiusPx: 14,
-    },
     swatches: {
       primary: '#0369a1',
       secondary: '#38bdf8',
-      canvasLight: '#ffffff',
-      canvasDark: '#0d1821',
     },
   },
   modes: {

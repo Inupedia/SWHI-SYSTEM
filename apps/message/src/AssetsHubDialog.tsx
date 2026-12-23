@@ -14,12 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
   MiddleTruncate,
-  renderTextWithThemedEmojis,
   ScrollArea,
   SearchInput,
   SegmentedControl,
   ToneBadge,
 } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   CheckSquare,
   ExternalLink,

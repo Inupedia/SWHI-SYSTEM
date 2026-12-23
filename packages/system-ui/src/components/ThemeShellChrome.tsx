@@ -10,7 +10,6 @@ export interface ThemeWindowChromeProps {
   focused: boolean;
   maximized?: boolean;
   enabled?: boolean;
-  compact?: boolean;
   reduceMotion?: boolean;
   highContrast?: boolean;
 }
@@ -48,17 +47,13 @@ export const ThemeWindowChrome: React.FC<ThemeWindowChromeProps> = ({
 
 export interface ThemeDockChromeProps {
   themeId?: string | null;
-  position: 'bottom' | 'left' | 'right';
   enabled?: boolean;
-  reduceMotion?: boolean;
   highContrast?: boolean;
 }
 
 export const ThemeDockChrome: React.FC<ThemeDockChromeProps> = ({
   themeId,
-  position,
   enabled = true,
-  reduceMotion = false,
   highContrast = false,
 }) => {
   if (!enabled || highContrast) return null;
@@ -72,7 +67,7 @@ export const ThemeDockChrome: React.FC<ThemeDockChromeProps> = ({
       data-theme-skin={pack.id}
       className="pointer-events-none absolute inset-0 overflow-visible rounded-[inherit]"
     >
-      <DockSkin position={position} reduceMotion={reduceMotion} />
+      <DockSkin />
     </div>
   );
 };
@@ -106,7 +101,7 @@ export const ThemeSpotlightChrome: React.FC<ThemeSpotlightChromeProps> = ({
         data-theme-skin={pack.id}
         className="pointer-events-none absolute inset-0 overflow-visible rounded-[inherit]"
       >
-        <Aura reduceMotion={reduceMotion} />
+        <Aura />
       </div>
       <div
         aria-hidden="true"

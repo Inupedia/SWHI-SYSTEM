@@ -186,13 +186,10 @@ export const SHIBA_THEME: ThemePackage = {
     version: '3.0.0',
     name: '暖阳柴犬',
     badge: 'Inupedia',
-    tagline: '奶油暖橘与草坪晴空 · 元气豆柴',
-    description: '呼应 Inupedia 品牌的治愈暖橘手账风，配备草坪晴空场景、Spotlight 探头、柴犬光标与表情',
     world: {
       mascotName: '元气豆柴',
       sceneName: '晴空草坪 / 星空篝火',
       topTone: { light: 'light', dark: 'dark' },
-      accentGlow: 'rgba(234, 88, 12, 0.26)',
       particleColor: '#fb923c',
     },
     defaults: {
@@ -201,17 +198,9 @@ export const SHIBA_THEME: ThemePackage = {
       accentColor: 'theme',
     },
     constraints: { supportedModes: ['light', 'dark'] },
-    previewMeta: {
-      radiusLabel: '舒朗 14px',
-      fontLabel: '奶油暖橘',
-      motionLabel: '元气回弹',
-      sampleRadiusPx: 14,
-    },
     swatches: {
       primary: '#b84a00',
       secondary: '#f59e0b',
-      canvasLight: '#ffffff',
-      canvasDark: '#1a1613',
     },
   },
   modes: {

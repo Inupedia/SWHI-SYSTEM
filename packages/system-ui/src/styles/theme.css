@@ -10,7 +10,7 @@
 
 /* ------------------------------------------------------------------------ */
 /*  Design tokens                                                            */
-/*  MagicUI (shadcn/ui) theme, tuned for the 经纬协作 light workspace.        */
+/*  MagicUI (shadcn/ui) theme, tuned for the InupediaOS / SWHI workspace.    */
 /* ------------------------------------------------------------------------ */
 
 @theme inline {
@@ -211,10 +211,6 @@
   --sidebar-border: var(--swhi-color-sidebar-border, #e5e5ea);
   --sidebar-ring: var(--swhi-color-sidebar-ring, #0a5fd6);
 
-  --skin-hairline: var(--swhi-shell-skin-hairline, transparent);
-  --skin-sidebar-glow: var(--swhi-shell-sidebar-glow, none);
-  --skin-header-sheen: var(--swhi-shell-header-sheen, none);
-
   color-scheme: light;
 }
 
@@ -281,10 +277,6 @@
   --sidebar-accent-foreground: var(--swhi-color-sidebar-accent-fg, #7cb7ff);
   --sidebar-border: var(--swhi-color-sidebar-border, #343436);
   --sidebar-ring: var(--swhi-color-sidebar-ring, #409cff);
-
-  --skin-hairline: var(--swhi-shell-skin-hairline, transparent);
-  --skin-sidebar-glow: var(--swhi-shell-sidebar-glow, none);
-  --skin-header-sheen: var(--swhi-shell-header-sheen, none);
 
   --shadow-soft: var(--swhi-shadow-soft, 0 1px 2px rgb(0 0 0 / 0.28));
   --shadow-card: var(--swhi-shadow-card, 0 1px 2px rgb(0 0 0 / 0.32), 0 6px 16px -4px rgb(0 0 0 / 0.42));

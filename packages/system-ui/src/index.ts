@@ -427,29 +427,9 @@ export {
   type SettingsRowProps,
 } from './components/SettingsGroup';
 export {
-  WallpaperLayer,
-  getWallpaperTopTone,
-  type WallpaperLayerProps,
-} from './components/WallpaperLayer';
-export {
   FileAttachmentField,
   type FileAttachmentFieldProps,
 } from './components/FileAttachmentField';
-export {
-  ThemeAuthMascot, ThemeClickParticleGlyph, ThemeDockChrome,
-  ThemeMenubarEmblemBadge, ThemeSpotlightChrome, ThemeWindowChrome,
-  type ThemeAuthMascotProps, type ThemeDockChromeProps,
-  type ThemeMenubarEmblemBadgeProps, type ThemeSpotlightChromeProps,
-  type ThemeWindowChromeProps,
-} from './components/ThemeShellChrome';
-export { ThemedEmoji, renderTextWithThemedEmojis, type ThemedEmojiProps } from './components/ThemedEmoji';
-export { useActiveThemeMeta, type ActiveThemeDomState } from './hooks/useActiveThemeMeta';
-export { THEME_VISUAL_PACKS, getThemeSceneAnchors, getThemeVisualPack } from './themes/registry';
-export {
-  THEME_CORE_EMOJIS, THEME_CORE_EMOJI_SET, type SceneAnchorDefinition,
-  type ThemeAuthPeekProps, type ThemeCoreEmoji, type ThemeEmojiGlyphProps,
-  type ThemeSceneWallpaperProps, type ThemeSpotlightPeekProps, type ThemeVisualPack,
-} from './themes/types';
 export {
   AppLayout, StudioLayout, ActionBar, StatePanel, AppToolbar,
   Navigator, NavigatorSection, NavigatorItem, Inspector, InspectorSection, InspectorField, QuickLook,

@@ -8,8 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   IconButton,
-  ThemedEmoji,
 } from '@swhi/system-ui';
+import { ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import {
   CheckSquare,
   Copy,

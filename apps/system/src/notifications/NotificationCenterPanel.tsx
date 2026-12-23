@@ -10,11 +10,11 @@ import {
   REDUCED_OPACITY_TRANSITION,
   SPRING_DRAWER,
   ScrollArea,
-  ThemeMenubarEmblemBadge,
   motionTransitions,
   pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { ThemeMenubarEmblemBadge } from '@swhi/system-ui/desktop-themes';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw, Trash2 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';

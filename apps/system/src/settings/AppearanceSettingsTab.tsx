@@ -5,12 +5,11 @@ import {
   SettingsGroup,
   SettingsRow,
   Switch,
-  ThemeMenubarEmblemBadge,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  WallpaperLayer,
 } from '@swhi/system-ui';
+import { ThemeMenubarEmblemBadge, WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import type {
   AccentColorId,
   ControlDensity,

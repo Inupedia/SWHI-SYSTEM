@@ -15,12 +15,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  ThemeWindowChrome,
   WindowResizeHandles,
   WindowTitlebar,
   windowSurfaceClassName,
   windowSurfaceStyle,
 } from '@swhi/system-ui';
+import { ThemeWindowChrome } from '@swhi/system-ui/desktop-themes';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useMissionControl } from '../mission-control/MissionControlContext';

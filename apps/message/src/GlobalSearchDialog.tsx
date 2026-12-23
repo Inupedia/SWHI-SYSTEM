@@ -8,11 +8,11 @@ import {
   DialogHeader,
   DialogTitle,
   Kbd,
-  renderTextWithThemedEmojis,
   ScrollArea,
   SearchInput,
   ToneBadge,
 } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import { Paperclip, Search } from '@swhi/system-ui/icons';
 import { searchGlobalMessages } from './api';
 import { CONVERSATION_KIND_LABEL, formatRelativeChatTime } from './chat-format';

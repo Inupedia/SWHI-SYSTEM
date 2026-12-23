@@ -10,10 +10,10 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  renderTextWithThemedEmojis,
   ScrollArea,
   SearchInput,
 } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import { Check, Forward } from '@swhi/system-ui/icons';
 import {
   CONVERSATION_KIND_LABEL,

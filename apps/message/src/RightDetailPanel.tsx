@@ -10,7 +10,8 @@ import type {
   UpdateConversationMemberSettingsInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, cn, IconButton, renderTextWithThemedEmojis, ScrollArea, SearchInput } from '@swhi/system-ui';
+import { Button, cn, IconButton, ScrollArea, SearchInput } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   CheckSquare,
   Clock,

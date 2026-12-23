@@ -63,7 +63,6 @@ export const ThemeWorldMetaSchema = z.object({
     light: z.enum(['light', 'dark']),
     dark: z.enum(['light', 'dark']),
   }),
-  accentGlow: z.string().min(1).max(64),
   particleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
 export type ThemeWorldMeta = z.infer<typeof ThemeWorldMetaSchema>;
@@ -86,23 +85,12 @@ export const ThemePackageManifestSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   name: z.string().min(1).max(40),
   badge: z.string().min(1).max(24),
-  tagline: z.string().min(1).max(60),
-  description: z.string().max(160).default(''),
   world: ThemeWorldMetaSchema,
   defaults: ThemeDefaultsSchema,
   constraints: ThemeConstraintsSchema.default({ supportedModes: ['light', 'dark'] }),
-  /** Visual DNA preview hints used by Settings theme gallery cards. */
-  previewMeta: z.object({
-    radiusLabel: z.string().max(16),
-    fontLabel: z.string().max(24),
-    motionLabel: z.string().max(16),
-    sampleRadiusPx: z.number().int().min(0).max(28),
-  }),
   swatches: z.object({
     primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    canvasLight: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    canvasDark: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   }),
 });
 export type ThemePackageManifest = z.infer<typeof ThemePackageManifestSchema>;

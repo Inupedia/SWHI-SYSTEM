@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -15,6 +18,8 @@
     "./patterns/confirm-context": "./src/patterns/confirm-context.ts",
     "./patterns/*": "./src/patterns/*.tsx",
     "./widgets": "./src/widgets/index.ts",
+    "./desktop-themes": "./src/desktop-themes.ts",
+    "./themed-emoji": "./src/themed-emoji.ts",
     "./lib/*": "./src/lib/*.ts",
     "./icons": "./src/icons.ts",
     "./motion": "./src/motion.ts",

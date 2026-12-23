@@ -1,9 +1,9 @@
 import { THEME_TOKEN_VERSION } from '@swhi/system-contracts';
 import type { ThemePackage } from '../../schema/dtcg.js';
 import {
+  DISPLAY_SERIF_STACK,
   SYSTEM_MONO_STACK,
   SYSTEM_SANS_STACK,
-  XUANZHI_SERIF_STACK,
   buildThemeModeGroup,
   type ThemePaletteSpec,
   type ThemeVisualLanguageSpec,
@@ -24,7 +24,7 @@ const VISUAL: ThemeVisualLanguageSpec = {
   borderWidth: '1px',
   typography: {
     sans: SYSTEM_SANS_STACK,
-    display: XUANZHI_SERIF_STACK,
+    display: DISPLAY_SERIF_STACK,
     mono: SYSTEM_MONO_STACK,
     headingWeight: '600',
     displayTracking: '-0.015em',
@@ -187,13 +187,10 @@ export const PANDA_THEME: ThemePackage = {
     version: '3.0.0',
     name: '竹韵熊猫',
     badge: '竹韵',
-    tagline: '水墨黑白与翠竹清韵 · 滚滚相伴',
-    description: '高对比水墨黑白与嫩竹绿，配备翠竹互动场景、Spotlight 探头、竹笋光标与熊猫表情',
     world: {
       mascotName: '滚滚熊猫',
       sceneName: '翠竹晴岚 / 月夜竹影',
       topTone: { light: 'light', dark: 'dark' },
-      accentGlow: 'rgba(21, 115, 71, 0.28)',
       particleColor: '#34d399',
     },
     defaults: {
@@ -202,17 +199,9 @@ export const PANDA_THEME: ThemePackage = {
       accentColor: 'theme',
     },
     constraints: { supportedModes: ['light', 'dark'] },
-    previewMeta: {
-      radiusLabel: '圆润 12px',
-      fontLabel: '竹韵水墨',
-      motionLabel: '轻弹互动',
-      sampleRadiusPx: 12,
-    },
     swatches: {
       primary: '#157347',
       secondary: '#1c201e',
-      canvasLight: '#ffffff',
-      canvasDark: '#121514',
     },
   },
   modes: {

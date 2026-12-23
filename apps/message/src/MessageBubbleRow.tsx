@@ -5,7 +5,8 @@ import type {
   FileRef,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, Checkbox, cn, IconButton, renderTextWithThemedEmojis, ThemedEmoji, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Button, Checkbox, cn, IconButton, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import {
   AlertCircle,
   Bot,

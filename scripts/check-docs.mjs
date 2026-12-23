@@ -42,7 +42,6 @@ export const DEEP_PATTERNS_ALLOWLIST = new Set([
   'scripts/check-docs.mjs',
   'scripts/check-docs.test.mjs',
   'apps/files/src/__tests__/files-ux-stage3.test.tsx',
-  'apps/system/src/settings/AppearanceLivePreview.tsx',
 ]);
 
 const LEGACY_APP_ID_ALLOWLIST = new Set([

@@ -4,13 +4,13 @@ import {
   AppShellCollapsibleSection,
   cn,
   IconButton,
-  renderTextWithThemedEmojis,
   SearchInput,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   UserAvatar,
 } from '@swhi/system-ui';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   Archive,
   BellOff,

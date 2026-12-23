@@ -1,6 +1,6 @@
 /* Self-hosted SIL OFL 1.1 fonts (lazy-loaded on demand by browsers only when a theme uses them).
- * - JetBrains Mono (400 / 600): loaded only under Graphite & Command themes (or code/telemetry contexts).
- * - Noto Serif SC (600, GB2312 Level-1 + SWHI domain subset): loaded only under Xuanzhi headings.
+ * - JetBrains Mono (400 / 600): loaded under Cyber-Cat theme or code/telemetry contexts.
+ * - Noto Serif SC (600, GB2312 Level-1 + SWHI domain subset): loaded under Panda & Koi display headings.
  * Body copy continues to use native OS sans stacks for zero-latency intranet rendering.
  */
 

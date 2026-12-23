@@ -8,7 +8,7 @@ const portraitCenters: Record<WaterlineAvatarSpec['portrait'], [number, number]>
   current: [216, 249], spring: [584, 249], summit: [936, 249], sunset: [1316, 249],
   survey: [216, 634], iris: [584, 634], forest: [936, 634], tide: [1316, 634],
 };
-const waterlineSheet = new URL('./waterline-v1.png', import.meta.url).href;
+const waterlineSheet = new URL('./waterline-v1.webp', import.meta.url).href;
 
 function portraitStyle(portrait: WaterlineAvatarSpec['portrait']): React.CSSProperties {
   const [x, y] = portraitCenters[portrait];

@@ -12,7 +12,7 @@ SWHI System 是面向水利工程勘测设计企业的统一 Web 桌面工作空
   - `packages/system-sdk`：框架无关的业务应用接入 SDK（`MessageChannel`/`MessagePort` RPC 客户端、能力门面、Files/Spotlight/Factory 协议）。
   - `packages/system-runtime`：运行环境能力契约（Ports）与 Web Runtime 适配（原生能力明确返回 `NOT_SUPPORTED`）。
   - `packages/system-theme` & `packages/system-theme-adapters`：无头 DTCG 主题引擎（WCAG AA 对比度校验、水利语义色保护）与跨框架适配器。
-  - `packages/system-ui`：基于 Radix UI / shadcn 原语、Tailwind CSS 与 Liquid Glass Tokens 的共享组件与原创壁纸。
+  - `packages/system-ui`：基于 Radix UI / shadcn 原语、Tailwind CSS 与 Liquid Glass Tokens 的共享组件，以及按需 tree-shake 隔离的原生 SVG 壁纸、可选主题外壳与表情贴纸。
   - `packages/api-client`：全仓 OpenAPI 类型与可调用客户端（含自研服务与 `legacy/*` 企业上游契约）。
   - `packages/production-domain` / `packages/file-service-core` / `packages/app-factory-contracts`：各领域纯 TS 校验、标准表单、路径/归档安全与 DTO 契约。
   - `packages/service-kit`：后端服务共享安全、会话校验、PG 连接池与咨询锁迁移基础设施。

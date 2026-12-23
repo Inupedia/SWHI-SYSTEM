@@ -4,12 +4,8 @@ import type {
   SceneAnchorDefinition,
   ThemeAuthPeekProps,
   ThemeClickParticleProps,
-  ThemeCoreEmoji,
-  ThemeDockChromeProps,
-  ThemeEmojiGlyphProps,
   ThemeMenubarEmblemProps,
   ThemeSceneWallpaperProps,
-  ThemeSpotlightAuraProps,
   ThemeSpotlightPeekProps,
   ThemeVisualPack,
 } from './types';
@@ -37,7 +33,6 @@ export interface RasterThemeAssetConfig {
     menubarEmblem: string;
     clickParticle: string;
   };
-  emojis: Readonly<Record<ThemeCoreEmoji, string>>;
 }
 
 function createSceneWallpaperComponent(
@@ -160,10 +155,6 @@ function createSceneWallpaperComponent(
 
 const EmptySlot: React.FC = () => null;
 
-const NativeEmojiFallback: React.FC<ThemeEmojiGlyphProps> = ({ emoji }) => (
-  <span className="inline-block leading-none">{emoji}</span>
-);
-
 /**
  * Native skinless macOS 26 (Tahoe / Liquid Glass) theme visual pack.
  * Renders an infinitely sharp pure-SVG day/night liquid-glass wallpaper with zero mascot overlays,
@@ -184,7 +175,6 @@ export function createNativeThemePack(config: {
     SpotlightAura: EmptySlot,
     MenubarEmblem: EmptySlot,
     ClickParticle: EmptySlot,
-    EmojiGlyph: NativeEmojiFallback,
   };
 }
 
@@ -194,7 +184,7 @@ export function createNativeThemePack(config: {
  * and standard circular macOS traffic lights.
  */
 export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisualPack {
-  const { id, anchors, accentRgb, wallpapers, shell, emojis } = config;
+  const { id, anchors, accentRgb, wallpapers, shell } = config;
   const SceneWallpaper = createSceneWallpaperComponent(id, wallpapers, anchors, accentRgb);
 
   const SpotlightPeek: React.FC<ThemeSpotlightPeekProps> = ({
@@ -274,7 +264,7 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     );
   };
 
-  const DockChrome: React.FC<ThemeDockChromeProps> = () => (
+  const DockChrome: React.FC = () => (
     <div
       aria-hidden="true"
       data-slot="dock-tint-rim"
@@ -288,7 +278,7 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     />
   );
 
-  const SpotlightAura: React.FC<ThemeSpotlightAuraProps> = () => (
+  const SpotlightAura: React.FC = () => (
     <div
       aria-hidden="true"
       style={{
@@ -335,23 +325,6 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     />
   );
 
-  const EmojiGlyph: React.FC<ThemeEmojiGlyphProps> = ({ emoji, size = 22 }) => (
-    <img
-      src={emojis[emoji]}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      style={{
-        display: 'block',
-        width: `${size}px`,
-        height: `${size}px`,
-        objectFit: 'contain',
-        pointerEvents: 'none',
-        userSelect: 'none',
-      }}
-    />
-  );
-
   return {
     id,
     anchors,
@@ -362,6 +335,5 @@ export function createRasterThemePack(config: RasterThemeAssetConfig): ThemeVisu
     SpotlightAura,
     MenubarEmblem,
     ClickParticle,
-    EmojiGlyph,
   };
 }

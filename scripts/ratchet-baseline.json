@@ -3,7 +3,7 @@
   "largeSourceFilesOver500": 100,
   "megaSourceFilesOver1000": 20,
   "nonAdrMarkdownCount": 27,
-  "gateExemptionCount": 10,
+  "gateExemptionCount": 9,
   "deprecatedTagCount": 17,
   "largeFileCeilings": {
     "apps/app-factory/src/api.ts": 699,

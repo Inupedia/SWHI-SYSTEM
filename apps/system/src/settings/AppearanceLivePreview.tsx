@@ -15,15 +15,17 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+} from '@swhi/system-ui';
+import {
   ThemeDockChrome,
   ThemeMenubarEmblemBadge,
   ThemeWindowChrome,
-  ThemedEmoji,
   WallpaperLayer,
   getWallpaperTopTone,
-} from '@swhi/system-ui';
+} from '@swhi/system-ui/desktop-themes';
+import { ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import { FileText, FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
-import { EngineeringAlert, GisLegend, ProjectPhase, ProjectStatus, TaskProgress } from '@swhi/system-ui/patterns/domain';
+import { EngineeringAlert, GisLegend, ProjectPhase, ProjectStatus, TaskProgress } from '@swhi/system-ui/patterns';
 
 export interface AppearanceLivePreviewProps {
   prefs: UserPreferences;
@@ -156,7 +158,6 @@ function DesktopScene({
           <ThemeWindowChrome
             themeId={prefs.themeId}
             focused
-            compact
             enabled={prefs.immersion.frameMascotEnabled}
             reduceMotion={reduceMotion}
             highContrast={highContrast}
@@ -166,9 +167,7 @@ function DesktopScene({
         <div className="swhi-dock-glass relative mx-auto flex items-center gap-2 overflow-visible rounded-[var(--swhi-radius-dock,22px)] px-3 py-2">
           <ThemeDockChrome
             themeId={prefs.themeId}
-            position="bottom"
             enabled={prefs.immersion.frameMascotEnabled}
-            reduceMotion={reduceMotion}
             highContrast={highContrast}
           />
           <DockGlyph icon={<FolderKanban size={16} />} label="项目" />

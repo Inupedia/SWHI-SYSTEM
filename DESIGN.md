@@ -1,7 +1,7 @@
 ---
-version: "2.6"
+version: "3.0"
 name: "InupediaOS · macOS 26 (Tahoe / Liquid Glass) 统一应用设计规范"
-description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、纯白工作画布与浅灰侧栏表面哲学、按密度档位驱动的语义控件高度契约（28/32/36 · 32/36/40 · 36/40/44px）、标准页面骨架、macOS 26 材质分层与 Theme System v2 完整视觉语言规范"
+description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、纯白工作画布与浅灰侧栏表面哲学、按密度档位驱动的语义控件高度契约（28/32/36 · 32/36/40 · 36/40/44px）、标准页面骨架、macOS 26 材质分层与 Theme System v3（原生 macOS 26 + 可选主题皮肤）完整视觉语言规范"
 reference_os: "macOS 26 (Tahoe · Liquid Glass)"
 shared_package: "@swhi/system-ui"
 ---
@@ -152,7 +152,7 @@ shared_package: "@swhi/system-ui"
 | **`sm`** *(工具栏与页头默认)* | `--control-height-sm` (`--swhi-control-height-sm`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
 | **`default`** *(表单与主 CTA)* | `--control-height` (`--swhi-control-height`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **`44px`** (`2.75rem`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
 
-圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（竹韵熊猫圆润 `12/14px`、暖阳柴犬亲和 `10/12px`、沧澜江豚流线 `12/14px`、赛博机甲猫锐利切角 `4/6px`、国风锦鲤雅致 `8/10px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
+圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（默认 macOS 26 `10/12px`、竹韵熊猫圆润 `12/14px`、暖阳柴犬舒朗 `14/16px`、沧澜江豚流线 `14/16px`、赛博机甲猫切角 `6/8px`、国风锦鲤雅致 `10/12px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
 
 所有核心交互控件均接入 `useControlSize()` 并锁定外盒精确高度与统一 `border-input` 描边对比度；放在 `<PageToolbar>` 或 `<PageHeader actions>` 内时无需手工传入 `size` 或 `h-*`：
 
@@ -206,7 +206,7 @@ shared_package: "@swhi/system-ui"
 2. **「默认纯净原生 · 可选皮肤克制 · 业务内区零侵入」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
    - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 3 项可选皮肤细粒度开关（`immersion`: `cursorEnabled` 独立主题自定义指针开关，关闭即全桌面与应用恢复系统原生指针；`frameMascotEnabled` 主题互动装饰与点击微粒；`themedEmojiEnabled` 聊天表情皮肤，在 `default` 原生模式下恒定关闭）；支持控制中心一键切换主题指针与专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
    - **系统外壳层（L0/L1）**：全系统彻底移除窗口耳朵、角贴与桌面灵宠；保留标准圆形 macOS 交通灯、纯净毛玻璃 Dock 与纯净桌面小组件；原生 `default` 下零附加装饰，切换至 5 套可选主题皮肤时在 L0/L1 启用聚焦窗柔光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；
-   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；原生 `default` 或关闭「使用主题自定义指针」时保持系统默认光标，启用可选主题指针时由 `@swhi/system-theme-adapters` 本地查表注入可信内置高精矢量 SVG 硬件光标（`data:image/svg+xml`，Retina 屏幕清晰无锯齿，严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 的 18 枚常用聊天表情通过 `<ThemedEmoji>` 呈现当前主题透明 WebP 立体表情贴纸，后端数据库仍存标准 Unicode 零侵入；
+   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；原生 `default` 或关闭「使用主题自定义指针」时保持系统默认光标，启用可选主题指针时由 `@swhi/system-theme-adapters` 本地查表注入可信内置高精矢量 SVG 硬件光标（`data:image/svg+xml`，Retina 屏幕清晰无锯齿，严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 通过 `@swhi/system-ui/themed-emoji`（与 `@swhi/system-ui/desktop-themes` 桌面壁纸/外壳资产隔离）的 `<ThemedEmoji>` 呈现 18 枚常用聊天表情的透明 WebP 立体贴纸，后端数据库仍存标准 Unicode 零侵入；
    - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，6 套内置主题 × 浅/深双色均通过 WCAG AA ≥ 4.5:1 自动化校验。
 3. **跨框架适配（`@swhi/system-theme-adapters`）**：
    - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`cssVarsAdapter` 同步写入 `data-swhi-theme` / `data-swhi-cursor` / `data-swhi-emoji` / `data-swhi-frame-mascot` 及内置光标 CSS 变量（`default` 下自动关闭自定义光标与皮肤标志）；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度。

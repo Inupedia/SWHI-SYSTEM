@@ -12,7 +12,6 @@ import {
   SPRING_PRESS,
   SegmentedControl,
   Switch,
-  ThemeMenubarEmblemBadge,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -20,6 +19,7 @@ import {
   pickTransition,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { ThemeMenubarEmblemBadge } from '@swhi/system-ui/desktop-themes';
 import type { FontScale, ThemeMode } from '@swhi/system-contracts';
 import { BUILTIN_THEME_PACKAGES } from '@swhi/system-theme';
 import {

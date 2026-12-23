@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from '@swhi/system-ui/motion';
-import { BrandLogo, Button, Input, ThemeAuthMascot, WallpaperLayer } from '@swhi/system-ui';
+import { BrandLogo, Button, Input } from '@swhi/system-ui';
+import { ThemeAuthMascot, WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import { Eye, EyeOff, Lock, LogIn } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';

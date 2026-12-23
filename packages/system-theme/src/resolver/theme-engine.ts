@@ -122,15 +122,13 @@ export class ThemeEngine {
       tokens['--swhi-color-chart-1'] = derived.primary;
     }
 
-    // 4. Dynamic theme world shell glow tokens
+    // 4. Dynamic theme world shell accent token
     tokens['--swhi-shell-theme-accent'] = pkg.manifest.world.particleColor;
-    tokens['--swhi-shell-theme-glow'] = pkg.manifest.world.accentGlow;
 
     // 5. High Contrast accessibility overrides (always supersedes theme aesthetics)
     if (parsed.highContrast) {
       tokens['--swhi-border-width'] = '1.5px';
       tokens['--swhi-shell-theme-accent'] = 'transparent';
-      tokens['--swhi-shell-theme-glow'] = 'transparent';
       if (effectiveMode === 'light') {
         tokens['--swhi-color-text-primary'] = '#000000';
         tokens['--swhi-color-text-muted'] = '#3a3a3c';

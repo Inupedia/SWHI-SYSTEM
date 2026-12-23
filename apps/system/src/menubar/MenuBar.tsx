@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { selectFocusedWindow, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
-  BrandLogo, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
-  DropdownMenuTrigger, Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator,
-  MenubarShortcut, MenubarTrigger, ThemeMenubarEmblemBadge, UserAvatar, getWallpaperTopTone,
+  BrandLogo, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator, MenubarShortcut, MenubarTrigger, UserAvatar,
 } from '@swhi/system-ui';
+import { ThemeMenubarEmblemBadge, getWallpaperTopTone } from '@swhi/system-ui/desktop-themes';
 import {
   AlertCircle, Bell, CloudOff, LayoutGrid, Lock, LogOut, Minimize2,
   RefreshCw, Search, Settings, SlidersHorizontal, Sparkles, User,

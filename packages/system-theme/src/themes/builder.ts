@@ -11,7 +11,7 @@ export const SYSTEM_SANS_STACK =
 export const SYSTEM_MONO_STACK =
   '"SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
-export const XUANZHI_SERIF_STACK =
+export const DISPLAY_SERIF_STACK =
   '"SWHI Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", Georgia, serif';
 
 export const JETBRAINS_MONO_STACK =
@@ -46,7 +46,7 @@ export function shellToken(
 /**
  * Mode-aware protected status & domain tokens.
  * Owned exclusively by the Theme Engine so safety/warning semantics (reservoir flood warning,
- * critical alarms, approval status) can NEVER be visually confused with theme or festive colors.
+ * critical alarms, approval status) can NEVER be visually confused with themed skin colors.
  */
 export const PROTECTED_BASE_TOKENS: Readonly<Record<'light' | 'dark', Readonly<Record<string, string>>>> = {
   light: {
@@ -322,9 +322,6 @@ export function buildThemeModeGroup(
       widgetBorder: shellToken('--swhi-shell-widget-border', p.widgetBorder),
       widgetShadow: shellToken('--swhi-shell-widget-shadow', p.widgetShadow, 'shadow'),
       widgetBlur: shellToken('--swhi-shell-widget-blur', p.widgetBlur, 'dimension'),
-      skinHairline: shellToken('--swhi-shell-skin-hairline', 'transparent'),
-      sidebarGlow: shellToken('--swhi-shell-sidebar-glow', 'none'),
-      headerSheen: shellToken('--swhi-shell-header-sheen', 'none'),
       radiusWindow: shellToken('--swhi-radius-window', v.radius.window, 'dimension'),
       radiusDock: shellToken('--swhi-radius-dock', v.radius.dock, 'dimension'),
     },

@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { AnimatePresence, LayoutGroup, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
 import {
-  AppIcon, Button, FeedbackModal, MOTION_DURATIONS, MOTION_SPRINGS, REDUCED_OPACITY_TRANSITION,
-  SPRING_POPOVER, ScrollArea, ThemeSpotlightChrome, motionTransitions, pickTransition,
-  resolveSurfaceOpener, useEffectiveReduceMotion,
+  AppIcon, Button, FeedbackModal, MOTION_DURATIONS, MOTION_SPRINGS, REDUCED_OPACITY_TRANSITION, SPRING_POPOVER,
+  ScrollArea, motionTransitions, pickTransition, resolveSurfaceOpener, useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { ThemeSpotlightChrome } from '@swhi/system-ui/desktop-themes';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Compass, LayoutGrid, Lock, LogOut,
   Minimize2, Moon, RefreshCw, Search, Send, Settings, Sun, X,

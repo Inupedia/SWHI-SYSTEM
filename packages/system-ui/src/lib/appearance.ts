@@ -36,7 +36,14 @@ export interface SystemAppearanceState {
   supportLevel?: AppearanceSupportLevel;
 }
 
-const rootShadcnAdapter = shadcnAdapter();
+let rootShadcnAdapter: ReturnType<typeof shadcnAdapter> | null = null;
+
+function getRootShadcnAdapter() {
+  if (!rootShadcnAdapter) {
+    rootShadcnAdapter = shadcnAdapter();
+  }
+  return rootShadcnAdapter;
+}
 
 /**
  * Unified DOM appearance applier for InupediaOS (System Shell + embedded apps).
@@ -76,6 +83,6 @@ export function applySystemAppearance(state: SystemAppearanceState): ResolvedThe
         fontScale: state.fontScale ?? 'default',
       });
 
-  rootShadcnAdapter.apply(snapshot);
+  getRootShadcnAdapter().apply(snapshot);
   return snapshot;
 }

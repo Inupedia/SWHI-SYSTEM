@@ -186,14 +186,11 @@ export const DEFAULT_THEME: ThemePackage = {
     version: '3.0.0',
     name: '默认',
     badge: 'macOS 26',
-    tagline: 'macOS 26 流体玻璃 · 纯净原生桌面',
-    description: '无额外皮肤修饰的标准 macOS 26 流体玻璃、系统原生光标与中性高对比工作台',
     world: {
       isNative: true,
       mascotName: '原生界面',
       sceneName: '流体波浪（昼 / 夜）',
       topTone: { light: 'light', dark: 'dark' },
-      accentGlow: 'rgba(10, 95, 214, 0.14)',
       particleColor: '#0a5fd6',
     },
     defaults: {
@@ -202,17 +199,9 @@ export const DEFAULT_THEME: ThemePackage = {
       accentColor: 'theme',
     },
     constraints: { supportedModes: ['light', 'dark'] },
-    previewMeta: {
-      radiusLabel: '标准 10px',
-      fontLabel: '系统无衬线',
-      motionLabel: '流体弹性',
-      sampleRadiusPx: 10,
-    },
     swatches: {
       primary: '#0a5fd6',
       secondary: '#38bdf8',
-      canvasLight: '#ffffff',
-      canvasDark: '#1c1c1e',
     },
   },
   modes: {

@@ -21,7 +21,7 @@ ADR-031 落地的 Theme System v2 虽扩展了圆角/字体/密度维度，但�
    - 全系统窗口统一标准圆形 macOS 交通灯，Dock 与桌面小组件保持纯净液态玻璃；可选主题仅在 L0/L1 系统宿主层提供昼/夜静止场景 WebP 壁纸（3 热点 + 顶部菜单栏 46px 高可读性柔光罩）、聚焦窗微光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；
    - 独立 Origin 业务应用（iframe 内部 L2/L3）保持纯实色工作画布与零布局变更；原生 `default` 或在设置/控制中心关闭「使用主题自定义指针」时恢复系统默认光标，启用可选主题指针时由 `@swhi/system-theme-adapters` 按闭集 `BuiltinThemeId` 注入内置可信矢量 SVG 硬件光标（`sanitizeThemeTokens()` 持续阻断 `url()` 注入）。
 3. **Unicode 零侵入聊天 Emoji 实时换肤与三项独立开关**
-   - `services/message-api` 与数据库继续存储标准 Unicode 字符；`@swhi/system-ui` `<ThemedEmoji>` 在 `default` 主题下直接渲染原生 Unicode，在 5 套可选主题下将 `apps/message` 的 18 枚核心表情与快捷回应渲染为对应透明 WebP 贴纸；
+   - `services/message-api` 与数据库继续存储标准 Unicode 字符；`@swhi/system-ui/themed-emoji`（独立于 `@swhi/system-ui/desktop-themes` 壁纸与外壳素材子路径，使非聊天业务应用打包零冗余 WebP、`apps/message` 零壁纸/外壳图打包）提供的 `<ThemedEmoji>` 在 `default` 主题下直接渲染原生 Unicode，在 5 套可选主题下将 `apps/message` 的 18 枚核心表情与快捷回应渲染为对应透明 WebP 贴纸；
    - `UserPreferences.immersion` 提供 `cursorEnabled`（独立开关，设置与控制中心均可一键停用主题指针恢复系统鼠标）、`frameMascotEnabled`（主题互动装饰与点击微粒）、`themedEmojiEnabled`（聊天表情换肤）三项独立开关（在 `default` 原生模式下恒定关闭）；控制中心同时提供一键「专注静默模式」；`reduceMotion` 与 `highContrast` 优先级恒高于一切皮肤装饰。
 
 ## 后果与验收

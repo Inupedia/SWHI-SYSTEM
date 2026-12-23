@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useActiveThemeMeta } from '../hooks/useActiveThemeMeta';
-import { getThemeVisualPack } from '../themes/registry';
+import { getThemeEmojiSrc } from '../themes/emoji-registry';
 import {
   THEME_CORE_EMOJIS,
   THEME_CORE_EMOJI_SET,
@@ -36,9 +36,9 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
   const isEnabled = enabled ?? domTheme.emojiEnabled;
   const activeThemeId = themeId ?? domTheme.themeId;
 
-  const pack = getThemeVisualPack(activeThemeId);
   const canonicalEmoji = normalizeCoreEmoji(emoji);
-  if (!isEnabled || pack.isNative || !canonicalEmoji) {
+  const emojiSrc = isEnabled && canonicalEmoji ? getThemeEmojiSrc(activeThemeId, canonicalEmoji) : null;
+  if (!emojiSrc || !canonicalEmoji) {
     return (
       <span
         data-slot="themed-emoji-native"
@@ -48,8 +48,6 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
       </span>
     );
   }
-
-  const Glyph = pack.EmojiGlyph;
 
   return (
     <span
@@ -65,7 +63,20 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
       }
       style={{ width: size, height: size }}
     >
-      <Glyph emoji={canonicalEmoji} size={size} />
+      <img
+        src={emojiSrc}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{
+          display: 'block',
+          width: `${size}px`,
+          height: `${size}px`,
+          objectFit: 'contain',
+          pointerEvents: 'none',
+          userSelect: 'none',
+        }}
+      />
     </span>
   );
 };

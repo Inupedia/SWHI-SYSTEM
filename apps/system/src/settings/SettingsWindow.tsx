@@ -18,7 +18,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   FeedbackModal,
-  ThemeWindowChrome,
   WindowResizeHandles,
   WindowTitlebar,
   isOverlayOpen,
@@ -26,6 +25,7 @@ import {
   windowSurfaceClassName,
   windowSurfaceStyle,
 } from '@swhi/system-ui';
+import { ThemeWindowChrome } from '@swhi/system-ui/desktop-themes';
 import type { MinimizeEffect, WindowBounds } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
 import { BadgeCheck } from '@swhi/system-ui/icons';
