@@ -21,6 +21,14 @@ export function savePendingDeepLink(appId: string, route: string): void {
   }
 }
 
+export function clearPendingDeepLink(): void {
+  try {
+    sessionStorage.removeItem(PENDING_LINK_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures
+  }
+}
+
 export function consumePendingDeepLink(): PendingDeepLink | null {
   try {
     const raw = sessionStorage.getItem(PENDING_LINK_STORAGE_KEY);

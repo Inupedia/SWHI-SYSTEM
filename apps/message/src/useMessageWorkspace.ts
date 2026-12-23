@@ -133,6 +133,9 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
       void refreshConversationsRef.current();
     },
     onSessionReady: () => refreshConversationsRef.current(),
+    onSessionReset: () => {
+      setConversations([]); setActiveConvId(null); setReactionsByMsg({}); evictConversationState(new Set());
+    },
   });
 
   const currentUserId = boot.authSession?.user.id ?? null;

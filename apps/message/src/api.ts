@@ -67,8 +67,18 @@ async function mapHttpError<T>(promise: Promise<T>): Promise<T> {
   }
 }
 
-export async function getAuthSession(): Promise<MessageAuthSession> {
-  return mapHttpError(httpClient.getSession<MessageAuthSession>());
+export async function getAuthSession(options?: {
+  forceVerify?: boolean;
+}): Promise<MessageAuthSession> {
+  return mapHttpError(
+    httpClient.getSession<MessageAuthSession>(
+      options?.forceVerify ? { query: { forceVerify: '1' } } : undefined
+    )
+  );
+}
+
+export async function logoutMessageSession(): Promise<void> {
+  await httpClient.logout();
 }
 
 export async function redeemLaunchTicket(ticket: string): Promise<MessageAuthSession> {

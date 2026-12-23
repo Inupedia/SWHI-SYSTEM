@@ -88,7 +88,9 @@ export function registerAuthRoutes(
   );
 
   typedApp.get('/api/v1/auth/me', async (request, reply) => {
-    const session = await requireMessageSession(request, reply, pool, config, false, platformClient);
+    const session = await requireMessageSession(request, reply, pool, config, false, platformClient, {
+      forceVerify: true,
+    });
     if (!session) return;
 
     return reply.code(200).send({

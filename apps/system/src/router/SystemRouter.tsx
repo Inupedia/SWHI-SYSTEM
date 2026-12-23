@@ -33,10 +33,12 @@ const OpenDeepLinkRoute: React.FC = () => {
 
 const ProtectedDesktopRoute: React.FC = () => {
   const status = useWorkspaceSnapshot((s) => s.session?.status ?? 'unauthenticated');
+  const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
+  const userId = useWorkspaceSnapshot((s) => s.session?.user?.id ?? 'anon');
   if (status === 'unauthenticated') {
     return <Navigate to="/login" replace />;
   }
-  return <DesktopShell />;
+  return <DesktopShell key={`${sessionEpoch}:${userId}`} />;
 };
 
 const LoginRoute: React.FC = () => {

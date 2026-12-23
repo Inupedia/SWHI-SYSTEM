@@ -128,7 +128,9 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
       const identityMatches = Boolean(
         existing?.authenticated &&
           existing.user &&
-          (!hostUser || (existing.user.id === hostUser.id && existing.user.login === hostUser.login))
+          hostUser &&
+          existing.user.id === hostUser.id &&
+          existing.user.login === hostUser.login
       );
       if (identityMatches && existing?.user) {
         setFactoryCsrfToken(existing.csrfToken);

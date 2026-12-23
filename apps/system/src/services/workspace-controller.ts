@@ -34,11 +34,13 @@ import {
   type FactoryPreviewDescriptor,
 } from './factory-preview';
 import {
+  clearPendingDeepLink,
   consumePendingDeepLink as readPendingDeepLink,
   savePendingDeepLink as persistPendingDeepLink,
   type PendingDeepLink,
 } from './pending-deep-link';
 import { PlatformApiClient, PlatformApiError } from './platform-api-client';
+import { resetSpotlightWindowExecutors } from '../spotlight/command-dispatcher';
 import {
   FILES_WORKSPACE_APP_ID,
   FilesIntentRouter,
@@ -73,6 +75,18 @@ export interface WorkspaceRuntimeSnapshot {
   activeFilePreviewRef: FileRef | null;
   /** Active host-native lightweight file picker overlay for reference attachment selection. */
   activeFilePickRequest: QuickFilePickRequest | null;
+}
+
+function unauthenticatedSession(): SessionInfo {
+  return {
+    status: 'unauthenticated',
+    user: null,
+    expiresAt: null,
+    lockedAt: null,
+    csrfToken: null,
+    serverTime: new Date().toISOString(),
+    timezone: 'Asia/Shanghai',
+  };
 }
 
 function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
@@ -196,7 +210,9 @@ export class WorkspaceController {
         critical: true,
         dependencies: ['runtime'],
         initialize: async (_ctx, signal) => {
+          const epoch = this.state.sessionEpoch;
           const apps = await this.api.getMyApps(signal);
+          if (this.state.sessionEpoch !== epoch) return;
           this.core.registerCatalog(apps);
         },
         dispose: async () => {
@@ -209,7 +225,9 @@ export class WorkspaceController {
         critical: false,
         dependencies: ['session-catalog'],
         initialize: async (_ctx, signal) => {
+          const epoch = this.state.sessionEpoch;
           const env = await this.api.getPreferences(signal);
+          if (this.state.sessionEpoch !== epoch) return;
           this.applyLoadedPreferences(env.preferences, env.revision);
         },
       })
@@ -530,14 +548,12 @@ export class WorkspaceController {
 
   async login(login: string, password: string): Promise<void> {
     const info = await this.api.login(login, password);
+    const hasResidual = Boolean(
+      this.state.session?.user || this.state.notifications.length || this.state.widgetCatalog.length || Object.keys(this.core.getState().windows).length
+    );
+    if (hasResidual) this.clearSensitiveSessionState('login');
     const nextEpoch = this.state.sessionEpoch + 1;
-    this.patchState({
-      sessionEpoch: nextEpoch,
-      session: info,
-      sessionHydrating: true,
-      catalogError: null,
-      bannerMessage: null,
-    });
+    this.patchState({ sessionEpoch: nextEpoch, session: info, sessionHydrating: true, catalogError: null, bannerMessage: null });
     if (info.user) {
       const cached = this.runtime.storage.readUserPreferences(info.user.id);
       if (cached) {
@@ -593,36 +609,14 @@ export class WorkspaceController {
       await this.api.logout();
     } finally {
       this.clearSensitiveSessionState('logout');
-      this.patchState({
-        session: {
-          status: 'unauthenticated',
-          user: null,
-          expiresAt: null,
-          lockedAt: null,
-          csrfToken: null,
-          serverTime: new Date().toISOString(),
-          timezone: 'Asia/Shanghai',
-        },
-        bannerMessage: null,
-      });
+      this.patchState({ session: unauthenticatedSession(), bannerMessage: null });
       this.runtime.lifecycle.broadcastSignal({ type: 'session.logged_out', timestamp: Date.now() });
     }
   }
 
   private handleSessionInvalidated(message: string): void {
     this.clearSensitiveSessionState('expired');
-    this.patchState({
-      session: {
-        status: 'unauthenticated',
-        user: null,
-        expiresAt: null,
-        lockedAt: null,
-        csrfToken: null,
-        serverTime: new Date().toISOString(),
-        timezone: 'Asia/Shanghai',
-      },
-      bannerMessage: { kind: 'error', text: message },
-    });
+    this.patchState({ session: unauthenticatedSession(), bannerMessage: { kind: 'error', text: message } });
   }
 
   private clearSensitiveSessionState(reason: string): void {
@@ -637,6 +631,8 @@ export class WorkspaceController {
     this.filesIntentRouter.cancelAll(reason, { notifyBroker: false });
     this.api.setCsrfToken(null);
     this.runtime.storage.clearUserPreferences();
+    clearPendingDeepLink();
+    resetSpotlightWindowExecutors();
     this.core.resetSession(reason);
     const deviceTheme = this.runtime.storage.readDeviceTheme() ?? 'dark';
     const cleanPrefs: UserPreferences = { ...DEFAULT_USER_PREFERENCES, theme: deviceTheme };
@@ -743,6 +739,7 @@ export class WorkspaceController {
         timestamp: Date.now(),
       });
     } catch (err) {
+      if (this.state.sessionEpoch !== epoch) return;
       if (err instanceof PlatformApiError && err.status === 409) {
         this.patchState({
           preferencesSync: 'conflict',

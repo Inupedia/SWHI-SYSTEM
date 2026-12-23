@@ -137,7 +137,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   // failed/unloaded recovery renders the new iframe key on the VERY FIRST render (single HTTP GET,
   // eliminating double-GET remounts). Benign catalog refreshes with identical config keep the live port.
   const coreMountVersion = win.mountVersion ?? 0;
-  const mountKey = configVersion === 0 ? `${coreMountVersion}` : `${coreMountVersion}-${configVersion}`;
+  const mountKey = configVersion === 0 ? `${sessionEpoch}-${coreMountVersion}` : `${sessionEpoch}-${coreMountVersion}-${configVersion}`;
   const initialRouteRef = useRef(win.route);
   const lastMountKeyRef = useRef(mountKey);
   if (lastMountKeyRef.current !== mountKey) {

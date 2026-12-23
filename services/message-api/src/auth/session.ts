@@ -76,7 +76,8 @@ export async function requireMessageSession(
   pool: Pool,
   config: MessageApiConfig,
   isMutation: boolean,
-  platformClient?: PlatformAuthClient
+  platformClient?: PlatformAuthClient,
+  options?: { forceVerify?: boolean }
 ): Promise<MessageSession | null> {
   const session = await requireBusinessSession(request, reply, pool, platformClient, {
     tableName: 'msg_business_sessions',
@@ -89,6 +90,7 @@ export async function requireMessageSession(
     trustedOrigins: config.trustedOrigins,
     isMutation,
     statusRevalidateMs: config.statusRevalidateMs,
+    forceVerify: options?.forceVerify,
     clearCookieOnRevoke: true,
     allowReadOnRevalidateError: true,
     errorCodes: {

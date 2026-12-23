@@ -8,6 +8,7 @@ import {
 } from '@swhi/system-theme-adapters';
 import {
   getAuthSession,
+  logoutMessageSession,
   MessageApiError,
   redeemLaunchTicket,
   type MessageAuthSession,
@@ -19,6 +20,7 @@ export function useMessageSessionBootstrap(params: {
   onOpenRoute?: (route: string) => void;
   onWindowBecameActive: () => void;
   onSessionReady: () => Promise<void>;
+  onSessionReset?: () => void;
 }) {
   const sdkRef = useRef<WorkspaceClient | null>(null);
   const [sdkConnected, setSdkConnected] = useState(false);
@@ -34,7 +36,10 @@ export function useMessageSessionBootstrap(params: {
   const [bootState, setBootState] = useState<BootState>('loading');
   const [bootError, setBootError] = useState<string | null>(null);
   const [authSession, setAuthSession] = useState<MessageAuthSession | null>(null);
+  const authSessionRef = useRef<MessageAuthSession | null>(null);
+  authSessionRef.current = authSession;
   const [hostUser, setHostUser] = useState<SdkUserSummary | null>(null);
+  const bootstrapRef = useRef<() => Promise<void>>(async () => {});
 
   const bootstrapSession = useCallback(async () => {
     if (initPromiseRef.current) return initPromiseRef.current;
@@ -78,36 +83,69 @@ export function useMessageSessionBootstrap(params: {
             setHostUser((prev) =>
               prev && prev.id === updated.id ? { ...prev, ...updated } : updated
             );
+            const activeUserId = authSessionRef.current?.user.id;
+            if (activeUserId && activeUserId !== updated.id) {
+              setAuthSession(null);
+              callbacksRef.current.onSessionReset?.();
+              void bootstrapRef.current();
+            }
           });
-          void sdk.session
-            .getUserSummary()
-            .then((summary) => {
-              setHostUser(summary);
-            })
-            .catch(() => {});
         }
 
         if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
 
+        // Always resolve the authoritative Host user identity BEFORE checking the
+        // business cookie so fast user switches can never reuse a previous user's session.
+        let resolvedHostUser: SdkUserSummary | null = null;
+        if (sdk) {
+          resolvedHostUser = await sdk.session.getUserSummary().catch(() => null);
+          if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
+          setHostUser(resolvedHostUser);
+        }
+
         let session: MessageAuthSession | null = null;
+        let existing: MessageAuthSession | null = null;
         try {
-          session = await getAuthSession();
+          existing = await getAuthSession({ forceVerify: true });
         } catch (err) {
           if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
           if (err instanceof MessageApiError && err.status === 423) {
             setBootState('locked');
             return;
           }
-          if (sdk) {
-            const ticket = await sdk.session.getLaunchTicket();
-            if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
-            session = await redeemLaunchTicket(ticket.ticket);
-          } else {
-            throw err;
-          }
+          if (!sdk) throw err;
         }
 
         if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
+
+        if (sdk) {
+          const identityMatches = Boolean(
+            existing?.authenticated &&
+              existing.user &&
+              resolvedHostUser &&
+              existing.user.id === resolvedHostUser.id &&
+              existing.user.login === resolvedHostUser.login
+          );
+          if (identityMatches && existing) {
+            session = existing;
+          } else {
+            if (existing?.authenticated) {
+              callbacksRef.current.onSessionReset?.();
+              await logoutMessageSession();
+              if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
+            }
+            const ticket = await sdk.session.getLaunchTicket();
+            if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
+            session = await redeemLaunchTicket(ticket.ticket);
+          }
+        } else {
+          session = existing;
+        }
+
+        if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
+        if (authSessionRef.current && session && authSessionRef.current.user.id !== session.user.id) {
+          callbacksRef.current.onSessionReset?.();
+        }
         setAuthSession(session);
         setBootState('ready');
         await callbacksRef.current.onSessionReady();
@@ -125,6 +163,7 @@ export function useMessageSessionBootstrap(params: {
     initPromiseRef.current = run;
     return run;
   }, []);
+  bootstrapRef.current = bootstrapSession;
 
   // Standalone appearance binding lives in its own effect so StrictMode remounts cleanly re-apply tokens.
   useEffect(() => {

@@ -131,9 +131,11 @@ export function useDiagnosticsSession(
     ): Promise<DiagnosticsAuthenticatedSession> => {
       const existing = await fetchDiagnosticsSession(abort.signal);
       if (existing.authenticated) {
-        const identityMatches =
-          !hostUser ||
-          (existing.user.id === hostUser.id && existing.user.login === hostUser.login);
+        const identityMatches = Boolean(
+          hostUser &&
+            existing.user.id === hostUser.id &&
+            existing.user.login === hostUser.login
+        );
         if (identityMatches) {
           return existing;
         }

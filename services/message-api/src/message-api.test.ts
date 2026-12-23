@@ -261,10 +261,11 @@ describe('@swhi/message-api', () => {
 
   it('redeems a valid Launch Ticket, issues HttpOnly cookie + CSRF, and authenticates /auth/me', async () => {
     const { pool } = makeMockPool();
+    const platformClient = makeMockPlatformClient();
     const app = await buildApp({
       pool,
       config: makeConfig(),
-      platformClient: makeMockPlatformClient(),
+      platformClient,
       logger: false,
     });
     try {
@@ -281,6 +282,19 @@ describe('@swhi/message-api', () => {
       const setCookie = redeem.headers['set-cookie'];
       expect(String(setCookie)).toContain('swhi_message_session=');
       expect(String(setCookie)).toContain('HttpOnly');
+
+      // Immediately after redeem (well within 60s statusRevalidateMs), platform revokes the session (user logout).
+      // GET /api/v1/auth/me MUST force-verify against platform-api and return 401 so a switched user never inherits the old cookie.
+      const cookieHeader = String(setCookie).split(';')[0]!;
+      vi.mocked(platformClient.checkBusinessSessionStatus).mockResolvedValueOnce({
+        status: 'inactive',
+      });
+      const meAfterLogout = await app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/me',
+        headers: { cookie: cookieHeader },
+      });
+      expect(meAfterLogout.statusCode).toBe(401);
     } finally {
       await app.close();
     }
