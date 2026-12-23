@@ -357,10 +357,12 @@ const GLASSES_ACCESSORIES = new Set<BotAccessory>([
 /** Builds a tailored 2.5D WebGL rig matched to our canonical 512x512 anchor geometry. */
 export function buildBotAvatarRig(spec: BotAvatarSpec): BotAvatarRig {
   const hasGlasses = GLASSES_ACCESSORIES.has(spec.accessory);
-  const isShort =
-    spec.backHair === 'buzzCrop' ||
-    spec.backHair === 'shortNeat' ||
-    spec.backHair === 'shortFluffy';
+  const isShortCrop = spec.backHair === 'buzzCrop' || spec.backHair === 'shortNeat';
+  const isShortOrUpdo =
+    isShortCrop ||
+    spec.backHair === 'shortFluffy' ||
+    spec.backHair === 'ponytail' ||
+    spec.backHair === 'twinBuns';
 
   const bumps: Array<Record<string, unknown>> = [
     { x: 0.5, y: 0.61, rx: 0.37, ry: 0.34, depth: 0.31, power: 1, mode: 'max' },
@@ -375,25 +377,34 @@ export function buildBotAvatarRig(spec: BotAvatarSpec): BotAvatarRig {
     bumps.push({ x: 0.74, y: 0.24, r: 0.17, depth: 0.08, mode: 'max' });
   }
 
+  // Fit skull ellipsoid strictly inside each hairstyle's contour.
+  // Short & updo cuts have exposed cheeks/chin below ear level, so omitting `backShell`
+  // prevents WebGL's full-ellipse back dome from protruding as a stray ring when turning.
+  const head = isShortCrop
+    ? { x: 0.5, y: 0.5, rx: 0.295, ry: 0.29, depth: 0.28, profile: 0.8 }
+    : isShortOrUpdo
+      ? { x: 0.5, y: 0.5, rx: 0.315, ry: 0.29, depth: 0.29, profile: 0.8 }
+      : { x: 0.5, y: 0.52, rx: 0.34, ry: 0.295, depth: 0.3, profile: 0.8 };
+
+  const backShell = isShortOrUpdo
+    ? undefined
+    : { depth: 0.28, taper: [0.58, 0.76], uv: 0.92 };
+
   return {
     schemaVersion: 2,
-    head: { x: 0.5, y: 0.54, rx: 0.355, ry: 0.325, depth: 0.3, profile: 0.8 },
+    head,
     bumps,
     outlineFill: 0,
     hairDepth: 0.055,
-    backDepth: -0.065,
-    backShell: {
-      depth: isShort ? 0.26 : 0.32,
-      taper: [0.64, 0.86],
-      uv: 0.92,
-    },
+    backDepth: isShortOrUpdo ? -0.04 : -0.06,
+    ...(backShell ? { backShell } : {}),
     locks: {
       root: hasGlasses ? 0.68 : 0.56,
       full: hasGlasses ? 0.78 : 0.7,
       x: hasGlasses ? [0.22, 0.78] : [0.33, 0.67],
       center: 0.29,
       rootBlur: 0.06,
-      swing: isShort ? 0.16 : 0.32,
+      swing: isShortOrUpdo ? 0.16 : 0.32,
       maxSwing: 0.11,
       straighten: [0.74, 0.88, 0.025],
       width: [0.95, 0.66, 0.78],
