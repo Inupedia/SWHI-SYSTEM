@@ -7,6 +7,7 @@ import { sanitizeThemeTokens } from '@swhi/system-theme';
 import { cn } from '../lib/cn';
 import {
   ThemeAuthMascot,
+  ThemePreviewMascot,
   ThemeSpotlightChrome,
   ThemeWindowChrome,
   getWallpaperTopTone,
@@ -780,6 +781,11 @@ describe('@swhi/system-ui appearance polish regressions', () => {
         React.createElement(ThemeAuthMascot, { themeId: 'default', mode: 'cover', enabled: true })
       )
     ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        React.createElement(ThemePreviewMascot, { themeId: 'default', enabled: true })
+      )
+    ).toBe('');
 
     const pandaFrame = renderToStaticMarkup(
       React.createElement(ThemeWindowChrome, { themeId: 'panda', focused: true, enabled: true })
@@ -805,11 +811,21 @@ describe('@swhi/system-ui appearance polish regressions', () => {
     );
     expect(spotlightHtml).toContain('data-slot="theme-spotlight-peek"');
     expect(spotlightHtml).toContain('data-slot="theme-spotlight-aura"');
+    expect(spotlightHtml).toContain('data-slot="theme-bot-avatar"');
+    expect(spotlightHtml).toContain('data-avatar-expression="happy"');
 
     const authCoverHtml = renderToStaticMarkup(
       React.createElement(ThemeAuthMascot, { themeId: 'shiba', mode: 'cover', enabled: true })
     );
     expect(authCoverHtml).toContain('data-auth-mode="cover"');
+    expect(authCoverHtml).toContain('data-slot="theme-bot-avatar"');
+    expect(authCoverHtml).toContain('data-avatar-expression="shy"');
+
+    const previewMascotHtml = renderToStaticMarkup(
+      React.createElement(ThemePreviewMascot, { themeId: 'koi', enabled: true })
+    );
+    expect(previewMascotHtml).toContain('data-testid="preview-theme-mascot"');
+    expect(previewMascotHtml).toContain('data-theme-avatar="koi"');
 
     // Accessibility & focus-mode toggles suppress decorative overlays cleanly
     expect(

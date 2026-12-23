@@ -131,4 +131,36 @@ describe('Auth overlay dark-card contrast scoping & reduceTransparency degradati
     expect(errHtml).toContain('应用权限目录加载失败');
     expect(errHtml).toContain('data-testid="launchpad-refresh-catalog"');
   });
+
+  it('renders 2.5D theme bot-avatar mascot on LoginScreen and LockScreenOverlay only for optional themes', () => {
+    const defaultLoginHtml = renderToStaticMarkup(
+      withMockWorkspace(<LoginScreen />, {
+        preferences: { themeId: 'default' },
+      })
+    );
+    expect(defaultLoginHtml).not.toContain('data-testid="auth-theme-mascot"');
+
+    const shibaLoginHtml = renderToStaticMarkup(
+      withMockWorkspace(<LoginScreen />, {
+        preferences: {
+          themeId: 'shiba',
+          immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
+        },
+      })
+    );
+    expect(shibaLoginHtml).toContain('data-testid="auth-theme-mascot"');
+    expect(shibaLoginHtml).toContain('data-slot="theme-bot-avatar"');
+    expect(shibaLoginHtml).toContain('data-theme-avatar="shiba"');
+
+    const koiLockHtml = renderToStaticMarkup(
+      withMockWorkspace(<LockScreenOverlay />, {
+        preferences: {
+          themeId: 'koi',
+          immersion: { frameMascotEnabled: true, cursorEnabled: true, themedEmojiEnabled: true },
+        },
+      })
+    );
+    expect(koiLockHtml).toContain('data-testid="auth-theme-mascot"');
+    expect(koiLockHtml).toContain('data-theme-avatar="koi"');
+  });
 });

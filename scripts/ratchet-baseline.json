@@ -47,7 +47,7 @@
     "apps/system/src/application-host/EmbeddedAppHost.tsx": 814,
     "apps/system/src/launchpad/LaunchpadOverlay.tsx": 670,
     "apps/system/src/menubar/MenuBar.tsx": 526,
-    "apps/system/src/services/workspace-controller.ts": 904,
+    "apps/system/src/services/workspace-controller.ts": 880,
     "apps/system/src/spotlight/command-dispatcher.ts": 912,
     "apps/system/src/widgets/WidgetGalleryDrawer.tsx": 761,
     "examples/sdk-test-app/src/App.tsx": 624,

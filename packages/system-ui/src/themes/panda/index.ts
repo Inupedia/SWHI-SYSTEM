@@ -2,12 +2,6 @@ import wallpaperDay from '../../assets/themes/panda/wallpapers/day.webp';
 import wallpaperNight from '../../assets/themes/panda/wallpapers/night.webp';
 import wallpaperDayPreview from '../../assets/themes/panda/wallpapers/day-preview.webp';
 import wallpaperNightPreview from '../../assets/themes/panda/wallpapers/night-preview.webp';
-import spotlightPeek from '../../assets/themes/panda/shell/spotlight-peek.webp';
-import authIdle from '../../assets/themes/panda/shell/auth-idle.webp';
-import authCover from '../../assets/themes/panda/shell/auth-cover.webp';
-import authPeek from '../../assets/themes/panda/shell/auth-peek.webp';
-import authHappy from '../../assets/themes/panda/shell/auth-happy.webp';
-import authConfused from '../../assets/themes/panda/shell/auth-confused.webp';
 import menubarEmblem from '../../assets/themes/panda/shell/menubar-emblem.webp';
 import clickParticle from '../../assets/themes/panda/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
@@ -30,12 +24,6 @@ export const PANDA_THEME_PACK: ThemeVisualPack = createRasterThemePack({
     nightPreview: wallpaperNightPreview,
   },
   shell: {
-    spotlightPeek,
-    authIdle,
-    authCover,
-    authPeek,
-    authHappy,
-    authConfused,
     menubarEmblem,
     clickParticle,
   },

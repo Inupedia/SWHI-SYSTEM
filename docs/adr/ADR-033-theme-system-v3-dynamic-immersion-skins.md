@@ -17,8 +17,8 @@ ADR-031 落地的 Theme System v2 虽扩展了圆角/字体/密度维度，但�
    - 全部 6 套内置主题均支持浅色（昼）与深色（夜）双态配色，经自动化测试保证 WCAG AA ≥ 4.5:1，受保护的 `status.*` 与 `domain.*` 水利语义色恒定锁定；
    - 通过 `migrateLegacyPreferencesInput()` 无损迁移历史 v1/v2 偏好（`default`/`jingwei`/`graphite` 归入原生 `default`，并剔除废弃的 `wallpaperId`/`festiveOverlay`/`immersion.petEnabled`）。
 2. **彻底移除窗框耳朵与桌宠，恪守空间克制与壳内分离**
-   - 主题插画与表情贴纸采用自产手办级透明 WebP，硬件指针采用高精矢量 SVG（`data:image/svg+xml`，支持 Retina 高分屏无锯齿渲染），并彻底移除窗框耳朵挂件、桌面宠物与壁纸鼠标视差晃动；
-   - 全系统窗口统一标准圆形 macOS 交通灯，Dock 与桌面小组件保持纯净液态玻璃；可选主题仅在 L0/L1 系统宿主层提供昼/夜静止场景 WebP 壁纸（3 热点 + 顶部菜单栏 46px 高可读性柔光罩）、聚焦窗微光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；
+   - 主题场景壁纸与表情贴纸采用自产手办级透明 WebP，硬件指针采用高精矢量 SVG（`data:image/svg+xml`，支持 Retina 高分屏无锯齿渲染），并彻底移除窗框耳朵挂件、桌面宠物与壁纸鼠标视差晃动；
+   - 全系统窗口统一标准圆形 macOS 交通灯，Dock 与桌面小组件保持纯净液态玻璃；可选主题仅在 L0/L1 系统宿主层提供昼/夜静止场景 WebP 壁纸（3 热点 + 顶部菜单栏 46px 高可读性柔光罩）、聚焦窗微光边、以及经 `@swhi/system-ui/desktop-themes` 隔离并按主题动态懒加载的 5 只 3D 完整球头动物 `bot-avatar` 2.5D WebGL 角色（`panda` 熊猫、`shiba` 柴犬、`jiangtun` 江豚、`cyber-cat` 机甲猫、`koi` 毛绒瑞龙）：用于 Spotlight 框顶全屏光标追踪与动作彩蛋、登录/锁屏密码扭头闭眼/偷瞄/摇头/开心互动、外观设置实时预览区互动试玩，并同步高清 `flat` 正脸为顶栏与切换器小徽标；原生 `default` 零加载、零渲染；
    - 独立 Origin 业务应用（iframe 内部 L2/L3）保持纯实色工作画布与零布局变更；原生 `default` 或在设置/控制中心关闭「使用主题自定义指针」时恢复系统默认光标，启用可选主题指针时由 `@swhi/system-theme-adapters` 按闭集 `BuiltinThemeId` 注入内置可信矢量 SVG 硬件光标（`sanitizeThemeTokens()` 持续阻断 `url()` 注入）。
 3. **Unicode 零侵入聊天 Emoji 实时换肤与三项独立开关**
    - `services/message-api` 与数据库继续存储标准 Unicode 字符；`@swhi/system-ui/themed-emoji`（独立于 `@swhi/system-ui/desktop-themes` 壁纸与外壳素材子路径，使非聊天业务应用打包零冗余 WebP、`apps/message` 零壁纸/外壳图打包）提供的 `<ThemedEmoji>` 在 `default` 主题下直接渲染原生 Unicode，在 5 套可选主题下将 `apps/message` 的 18 枚核心表情与快捷回应渲染为对应透明 WebP 贴纸；

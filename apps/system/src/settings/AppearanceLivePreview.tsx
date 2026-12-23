@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { UserPreferences } from '@swhi/system-contracts';
 import {
   CONTROL_DENSITY_OPTIONS,
@@ -19,9 +19,12 @@ import {
 import {
   ThemeDockChrome,
   ThemeMenubarEmblemBadge,
+  ThemePreviewMascot,
   ThemeWindowChrome,
   WallpaperLayer,
   getWallpaperTopTone,
+  type ThemePreviewMascotAction,
+  type ThemePreviewMascotHandle,
 } from '@swhi/system-ui/desktop-themes';
 import { ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import { FileText, FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
@@ -96,6 +99,13 @@ function DesktopScene({
   const menubarTone = getWallpaperTopTone(prefs.themeId, resolvedTheme);
   const reduceMotion = prefs.accessibility.reduceMotion;
   const highContrast = prefs.accessibility.highContrast;
+  const showCharacterPreview =
+    prefs.themeId !== 'default' && prefs.immersion.frameMascotEnabled && !highContrast;
+  const mascotRef = useRef<ThemePreviewMascotHandle>(null);
+
+  const triggerMascotAction = (action: ThemePreviewMascotAction) => {
+    mascotRef.current?.play(action);
+  };
 
   return (
     <div className="relative overflow-hidden rounded-md border border-border">
@@ -137,8 +147,8 @@ function DesktopScene({
                 生产项目管理
               </span>
             </div>
-            <div className="swhi-window-body flex items-center justify-between gap-3 px-4 py-4">
-              <div className="min-w-0">
+            <div className="swhi-window-body flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+              <div className="min-w-0 flex-1">
                 <p className="text-section-title font-semibold text-foreground">项目工作台</p>
                 <p className="mt-0.5 truncate text-caption text-muted-foreground">{sceneName}</p>
                 <div className="mt-2 flex items-center gap-1.5">
@@ -153,6 +163,53 @@ function DesktopScene({
                   ))}
                 </div>
               </div>
+              {showCharacterPreview && (
+                <div
+                  data-testid="appearance-character-preview"
+                  className="flex items-center gap-3 rounded-xl border border-border/75 bg-surface-secondary/75 px-3 py-2"
+                >
+                  <ThemePreviewMascot
+                    ref={mascotRef}
+                    themeId={prefs.themeId}
+                    size={76}
+                    enabled={prefs.immersion.frameMascotEnabled}
+                    reduceMotion={reduceMotion}
+                    highContrast={highContrast}
+                  />
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-caption font-medium text-muted-foreground">角色互动试玩</span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="secondary"
+                        data-testid="appearance-mascot-blink"
+                        onClick={() => triggerMascotAction('blink')}
+                      >
+                        眨眼
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="secondary"
+                        data-testid="appearance-mascot-nod"
+                        onClick={() => triggerMascotAction('nod')}
+                      >
+                        点头
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="secondary"
+                        data-testid="appearance-mascot-happy"
+                        onClick={() => triggerMascotAction('happy')}
+                      >
+                        开心
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
           <ThemeWindowChrome

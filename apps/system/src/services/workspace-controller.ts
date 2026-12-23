@@ -1,14 +1,12 @@
 import {
   DEFAULT_USER_PREFERENCES,
   SafeRelativeRouteSchema,
-  parseUserPreferencesWithMigration,
   type AppManifest,
   type CreateNotificationRequest,
   type FileRef,
   type NotificationItem,
   type SdkThemeState,
   type SessionInfo,
-  type ThemeMode,
   type UserAvatarSpec,
   type UserPreferences,
   type UserSummary,
@@ -40,6 +38,12 @@ import {
   type PendingDeepLink,
 } from './pending-deep-link';
 import { PlatformApiClient, PlatformApiError } from './platform-api-client';
+import {
+  buildCleanDevicePreferences,
+  normalizeLegacyPreferences,
+  resolveTheme,
+  unauthenticatedSession,
+} from './device-preferences';
 import { didAppearancePreferencesChange, didDockViewportPreferencesChange } from './preferences-diff';
 import { resetSpotlightWindowExecutors } from '../spotlight/command-dispatcher';
 import {
@@ -78,30 +82,6 @@ export interface WorkspaceRuntimeSnapshot {
   activeFilePickRequest: QuickFilePickRequest | null;
 }
 
-function unauthenticatedSession(): SessionInfo {
-  return {
-    status: 'unauthenticated',
-    user: null,
-    expiresAt: null,
-    lockedAt: null,
-    csrfToken: null,
-    serverTime: new Date().toISOString(),
-    timezone: 'Asia/Shanghai',
-  };
-}
-
-function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
-  if (mode === 'light' || mode === 'dark') return mode;
-  if (typeof window !== 'undefined' && window.matchMedia) {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  return 'dark';
-}
-
-function normalizeLegacyPreferences(prefs: UserPreferences): UserPreferences {
-  return parseUserPreferencesWithMigration(prefs);
-}
-
 export class WorkspaceController {
   readonly core: SystemCore;
   readonly runtime: SystemRuntime;
@@ -120,11 +100,7 @@ export class WorkspaceController {
   constructor(apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1') {
     this.runtime = createWebRuntime();
     this.themeEngine = new ThemeEngine(defaultThemeRegistry);
-    const initialDeviceTheme = this.runtime.storage.readDeviceTheme() ?? 'dark';
-    const initialPrefs: UserPreferences = {
-      ...DEFAULT_USER_PREFERENCES,
-      theme: initialDeviceTheme,
-    };
+    const initialPrefs = buildCleanDevicePreferences(this.runtime.storage);
 
     const viewport = this.runtime.lifecycle.getViewportSize();
     this.core = createSystem({
@@ -427,6 +403,7 @@ export class WorkspaceController {
     });
     this.hostThemeAdapter.apply(snapshot, { isHosted: false });
     this.runtime.storage.writeDeviceTheme(prefs.theme);
+    this.runtime.storage.writeDeviceThemeId(prefs.themeId);
     return snapshot;
   }
 
@@ -635,8 +612,7 @@ export class WorkspaceController {
     clearPendingDeepLink();
     resetSpotlightWindowExecutors();
     this.core.resetSession(reason);
-    const deviceTheme = this.runtime.storage.readDeviceTheme() ?? 'dark';
-    const cleanPrefs: UserPreferences = { ...DEFAULT_USER_PREFERENCES, theme: deviceTheme };
+    const cleanPrefs = buildCleanDevicePreferences(this.runtime.storage);
     const cleanSnapshot = this.resolveAndApplyTheme(cleanPrefs);
     this.patchState({
       sessionEpoch: this.state.sessionEpoch + 1,

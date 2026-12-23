@@ -188,7 +188,7 @@ export const KOI_THEME: ThemePackage = {
     name: '国风锦鲤',
     badge: '国潮',
     world: {
-      mascotName: '鎏金瑞鲤',
+      mascotName: '毛绒瑞龙',
       sceneName: '青绿荷塘 / 琉璃金池',
       topTone: { light: 'light', dark: 'dark' },
       particleColor: '#fbbf24',

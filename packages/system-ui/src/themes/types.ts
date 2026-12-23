@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import type { BotAvatarElement } from '@bot-avatar/core';
 import type { BuiltinThemeId } from '@swhi/system-contracts';
 
 export const THEME_CORE_EMOJIS = [
@@ -36,10 +37,16 @@ export interface ThemeSpotlightPeekProps {
 }
 
 export interface ThemeAuthPeekProps {
-  /** 'idle' = calm breathing; 'cover' = paws/visor covering eyes; 'peek' = one eye peeking; 'happy' = unlocked; 'confused' = wrong password. */
+  /** 'idle' = cursor tracking; 'cover' = turned away & eyes closed; 'peek' = turned back peeking; 'happy' = unlocked; 'confused' = wrong password. */
   mode: 'idle' | 'cover' | 'peek' | 'happy' | 'confused';
   gazeX?: number;
   reduceMotion?: boolean;
+}
+
+export interface ThemePreviewPeekProps {
+  size?: number;
+  reduceMotion?: boolean;
+  avatarRef?: React.Ref<BotAvatarElement>;
 }
 
 export interface SceneAnchorDefinition {
@@ -77,6 +84,7 @@ export interface ThemeVisualPack {
   anchors: readonly SceneAnchorDefinition[];
   SpotlightPeek: React.FC<ThemeSpotlightPeekProps>;
   AuthPeek: React.FC<ThemeAuthPeekProps>;
+  PreviewMascot: React.FC<ThemePreviewPeekProps>;
   SceneWallpaper: React.FC<ThemeSceneWallpaperProps>;
   DockChrome: React.FC;
   SpotlightAura: React.FC;

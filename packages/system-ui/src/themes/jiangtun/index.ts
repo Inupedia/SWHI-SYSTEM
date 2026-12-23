@@ -2,12 +2,6 @@ import wallpaperDay from '../../assets/themes/jiangtun/wallpapers/day.webp';
 import wallpaperNight from '../../assets/themes/jiangtun/wallpapers/night.webp';
 import wallpaperDayPreview from '../../assets/themes/jiangtun/wallpapers/day-preview.webp';
 import wallpaperNightPreview from '../../assets/themes/jiangtun/wallpapers/night-preview.webp';
-import spotlightPeek from '../../assets/themes/jiangtun/shell/spotlight-peek.webp';
-import authIdle from '../../assets/themes/jiangtun/shell/auth-idle.webp';
-import authCover from '../../assets/themes/jiangtun/shell/auth-cover.webp';
-import authPeek from '../../assets/themes/jiangtun/shell/auth-peek.webp';
-import authHappy from '../../assets/themes/jiangtun/shell/auth-happy.webp';
-import authConfused from '../../assets/themes/jiangtun/shell/auth-confused.webp';
 import menubarEmblem from '../../assets/themes/jiangtun/shell/menubar-emblem.webp';
 import clickParticle from '../../assets/themes/jiangtun/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
@@ -30,12 +24,6 @@ export const JIANGTUN_THEME_PACK: ThemeVisualPack = createRasterThemePack({
     nightPreview: wallpaperNightPreview,
   },
   shell: {
-    spotlightPeek,
-    authIdle,
-    authCover,
-    authPeek,
-    authHappy,
-    authConfused,
     menubarEmblem,
     clickParticle,
   },
