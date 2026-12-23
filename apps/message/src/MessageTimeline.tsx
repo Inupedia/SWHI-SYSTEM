@@ -15,7 +15,7 @@ import type {
   MessageItem,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button } from '@swhi/system-ui';
+import { AnimatedList, AnimatedListItem, Button } from '@swhi/system-ui';
 import { Bot, History } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import {
@@ -131,6 +131,11 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
     const lastNewestIdRef = useRef<string | null>(null);
     const prependSnapshotRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
     const nearBottomRef = useRef(true);
+    const liveWatermarkRef = useRef<{ convId: string; maxSeq: number; hydrated: boolean }>({
+      convId: '',
+      maxSeq: 0,
+      hydrated: false,
+    });
 
     const [flashedId, setFlashedId] = useState<string | null>(null);
 
@@ -203,6 +208,24 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       lastConvIdRef.current = conversationId;
       lastFirstIdRef.current = firstId;
       lastNewestIdRef.current = newestId;
+
+      const confirmedMaxSeq = messages.reduce(
+        (max, m) => (!m.sendState && m.seq > max ? m.seq : max),
+        0
+      );
+      if (liveWatermarkRef.current.convId !== conversationId) {
+        liveWatermarkRef.current = {
+          convId: conversationId,
+          maxSeq: confirmedMaxSeq,
+          hydrated: messages.length > 0,
+        };
+      } else {
+        liveWatermarkRef.current = {
+          convId: conversationId,
+          maxSeq: Math.max(liveWatermarkRef.current.maxSeq, confirmedMaxSeq),
+          hydrated: true,
+        };
+      }
     }, [conversationId, currentUserId, messages, scrollToBottom]);
 
     const membersById = React.useMemo(
@@ -298,73 +321,91 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
             </div>
           ) : null}
 
-          {messages.map((msg, idx) => {
-            const prev = idx > 0 ? messages[idx - 1] : null;
-            const showDate = !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
-            const grouped = Boolean(prev && !showDate && shouldGroupWithPrevious(prev, msg));
-            const quoted = msg.replyToMessageId ? msgById.get(msg.replyToMessageId) : undefined;
-            const isOwnConfirmed =
-              Boolean(currentUserId && msg.senderUserId === currentUserId) &&
-              (msg.senderKind ?? 'user') === 'user' &&
-              !msg.recalledAt &&
-              !msg.sendState;
-            const readReceipt =
-              isOwnConfirmed && members.length > 0
-                ? computeMessageReadReceipt({
-                    messageSeq: msg.seq,
-                    senderUserId: msg.senderUserId,
-                    conversationKind,
-                    members,
-                  })
-                : null;
-            return (
-              <React.Fragment key={msg.id}>
-                {showDate ? (
-                  <div className="my-1 flex items-center justify-center gap-4 text-caption text-muted-foreground">
-                    <span className="h-px max-w-16 flex-1 bg-border" />
-                    <span className="tabular">{formatDateDivider(msg.createdAt)}</span>
-                    <span className="h-px max-w-16 flex-1 bg-border" />
-                  </div>
-                ) : null}
+          <AnimatedList key={conversationId} presence={false} className="flex flex-col gap-1">
+            {messages.map((msg, idx) => {
+              const prev = idx > 0 ? messages[idx - 1] : null;
+              const showDate = !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
+              const grouped = Boolean(prev && !showDate && shouldGroupWithPrevious(prev, msg));
+              const quoted = msg.replyToMessageId ? msgById.get(msg.replyToMessageId) : undefined;
+              const isOwnConfirmed =
+                Boolean(currentUserId && msg.senderUserId === currentUserId) &&
+                (msg.senderKind ?? 'user') === 'user' &&
+                !msg.recalledAt &&
+                !msg.sendState;
+              const readReceipt =
+                isOwnConfirmed && members.length > 0
+                  ? computeMessageReadReceipt({
+                      messageSeq: msg.seq,
+                      senderUserId: msg.senderUserId,
+                      conversationKind,
+                      members,
+                    })
+                  : null;
+              const wm = liveWatermarkRef.current;
+              const animateEnter =
+                wm.convId === conversationId &&
+                wm.hydrated &&
+                (msg.sendState === 'sending' || (!msg.sendState && msg.seq > wm.maxSeq));
+              const origin =
+                msg.senderKind === 'system'
+                  ? 'bottom-center'
+                  : msg.senderKind !== 'agent' && currentUserId && msg.senderUserId === currentUserId
+                    ? 'bottom-end'
+                    : 'bottom-start';
+              return (
+                <AnimatedListItem
+                  key={msg.clientMessageId || msg.id}
+                  animateEnter={animateEnter}
+                  animateExit={false}
+                  origin={origin}
+                >
+                  {showDate ? (
+                    <div className="my-1 flex items-center justify-center gap-4 text-caption text-muted-foreground">
+                      <span className="h-px max-w-16 flex-1 bg-border" />
+                      <span className="tabular">{formatDateDivider(msg.createdAt)}</span>
+                      <span className="h-px max-w-16 flex-1 bg-border" />
+                    </div>
+                  ) : null}
 
-                <MessageBubbleRow
-                  msg={msg}
-                  quoted={quoted}
-                  grouped={grouped}
-                  currentUserId={currentUserId}
-                  senderAvatar={avatarByUserId?.[msg.senderUserId]}
-                  membersById={membersById}
-                  flashed={flashedId === msg.id}
-                  selectionMode={selectionMode}
-                  selected={selectedSet.has(msg.id)}
-                  onToggleSelect={onToggleSelectMessage}
-                  fileMetaByKey={fileMetaByKey}
-                  reactions={reactionsByMsg[msg.id]}
-                  readReceipt={readReceipt}
-                  avatarByUserId={avatarByUserId}
-                  onToggleReaction={onToggleReaction}
-                  onJumpToMessage={scrollToMessage}
-                  onResourceClick={(r) => handleResourceClick(r, msg.id)}
-                  onReply={onReply}
-                  onCopyMessage={onCopyMessage}
-                  onEditMessage={onEditMessage}
-                  onForward={onForwardMessage}
-                  onEnterSelectionMode={onEnterSelectionMode}
-                  onConvertToTask={onConvertToTask}
-                  onOpenTask={onOpenTask}
-                  onRecallMessage={onRecallMessage}
-                  onPreviewFile={onPreviewFile}
-                  onRevealFile={onRevealFile}
-                  onOpenApp={onOpenApp}
-                  onRetrySend={onRetrySend}
-                  onEditFailed={onEditFailed}
-                  onDiscardFailed={onDiscardFailed}
-                  onDirectMessageUser={onDirectMessageUser}
-                  onMentionUser={onMentionUser}
-                />
-              </React.Fragment>
-            );
-          })}
+                  <MessageBubbleRow
+                    msg={msg}
+                    quoted={quoted}
+                    grouped={grouped}
+                    currentUserId={currentUserId}
+                    senderAvatar={avatarByUserId?.[msg.senderUserId]}
+                    membersById={membersById}
+                    flashed={flashedId === msg.id}
+                    selectionMode={selectionMode}
+                    selected={selectedSet.has(msg.id)}
+                    onToggleSelect={onToggleSelectMessage}
+                    fileMetaByKey={fileMetaByKey}
+                    reactions={reactionsByMsg[msg.id]}
+                    readReceipt={readReceipt}
+                    avatarByUserId={avatarByUserId}
+                    onToggleReaction={onToggleReaction}
+                    onJumpToMessage={scrollToMessage}
+                    onResourceClick={(r) => handleResourceClick(r, msg.id)}
+                    onReply={onReply}
+                    onCopyMessage={onCopyMessage}
+                    onEditMessage={onEditMessage}
+                    onForward={onForwardMessage}
+                    onEnterSelectionMode={onEnterSelectionMode}
+                    onConvertToTask={onConvertToTask}
+                    onOpenTask={onOpenTask}
+                    onRecallMessage={onRecallMessage}
+                    onPreviewFile={onPreviewFile}
+                    onRevealFile={onRevealFile}
+                    onOpenApp={onOpenApp}
+                    onRetrySend={onRetrySend}
+                    onEditFailed={onEditFailed}
+                    onDiscardFailed={onDiscardFailed}
+                    onDirectMessageUser={onDirectMessageUser}
+                    onMentionUser={onMentionUser}
+                  />
+                </AnimatedListItem>
+              );
+            })}
+          </AnimatedList>
 
           {agentStatus && agentStatus.phase !== 'idle' ? (
             <div

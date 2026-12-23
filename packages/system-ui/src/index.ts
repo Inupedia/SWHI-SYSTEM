@@ -415,6 +415,13 @@ export {
   type SegmentedControlProps,
   type SegmentedOption,
 } from './primitives/SegmentedControl';
+export {
+  AnimatedList,
+  AnimatedListItem,
+  type AnimatedListProps,
+  type AnimatedListItemProps,
+  type AnimatedListItemOrigin,
+} from './primitives/AnimatedList';
 export { StageTransition, type StageTransitionProps } from './primitives/StageTransition';
 export {
   SideInspectorPanel,

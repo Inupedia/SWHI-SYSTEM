@@ -151,8 +151,7 @@ export function MessageBubbleRow({
         isSelf ? 'flex-row-reverse' : 'flex-row',
         canSelectForForward && 'cursor-pointer hover:bg-muted/40',
         selected && 'bg-primary/8',
-        flashed && 'msg-anim-flash',
-        msg.sendState === 'sending' && 'msg-anim-rise'
+        flashed && 'msg-anim-flash'
       )}
     >
       {selectionMode ? (

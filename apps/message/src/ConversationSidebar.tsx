@@ -5,6 +5,8 @@ import type {
   UserAvatarSpec,
 } from '@swhi/system-contracts';
 import {
+  AnimatedList,
+  AnimatedListItem,
   AppShellCollapsibleSection,
   Button,
   cn,
@@ -201,6 +203,11 @@ export function ConversationSidebarList({
   onUpdateSettings,
   onOpenSettings,
 }: ConversationSidebarListProps) {
+  const hydratedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (conversations.length > 0) hydratedRef.current = true;
+  }, [conversations.length]);
+
   const hasSearch = search.trim().length > 0;
   const showArchivedSection =
     !collapsed && filterTab === 'all' && archivedConversations.length > 0;
@@ -382,34 +389,49 @@ export function ConversationSidebarList({
 
     if (!collapsed) {
       return (
-        <ConversationContextMenu
+        <AnimatedListItem
           key={conv.id}
-          conversation={conv}
-          onUpdateSettings={onUpdateSettings}
-          onOpenSettings={onOpenSettings}
+          layout="position"
+          origin="top-center"
+          animateEnter={hydratedRef.current}
+          animateExit={false}
         >
-          {row}
-        </ConversationContextMenu>
+          <ConversationContextMenu
+            conversation={conv}
+            onUpdateSettings={onUpdateSettings}
+            onOpenSettings={onOpenSettings}
+          >
+            {row}
+          </ConversationContextMenu>
+        </AnimatedListItem>
       );
     }
     return (
-      <Tooltip key={conv.id}>
-        <ConversationContextMenu
-          conversation={conv}
-          onUpdateSettings={onUpdateSettings}
-          onOpenSettings={onOpenSettings}
-        >
-          <TooltipTrigger asChild>{row}</TooltipTrigger>
-        </ConversationContextMenu>
-        <TooltipContent side="right" className="flex items-center gap-1.5">
-          <span>{conv.title}</span>
-          {conv.unreadCount > 0 ? (
-            <span className="tabular rounded-full bg-accent px-1.5 py-0.5 text-caption font-medium leading-none text-accent-foreground">
-              {unreadText}
-            </span>
-          ) : null}
-        </TooltipContent>
-      </Tooltip>
+      <AnimatedListItem
+        key={conv.id}
+        layout={false}
+        origin="top-center"
+        animateEnter={hydratedRef.current}
+        animateExit={false}
+      >
+        <Tooltip>
+          <ConversationContextMenu
+            conversation={conv}
+            onUpdateSettings={onUpdateSettings}
+            onOpenSettings={onOpenSettings}
+          >
+            <TooltipTrigger asChild>{row}</TooltipTrigger>
+          </ConversationContextMenu>
+          <TooltipContent side="right" className="flex items-center gap-1.5">
+            <span>{conv.title}</span>
+            {conv.unreadCount > 0 ? (
+              <span className="tabular rounded-full bg-accent px-1.5 py-0.5 text-caption font-medium leading-none text-accent-foreground">
+                {unreadText}
+              </span>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
+      </AnimatedListItem>
     );
   };
 
@@ -417,15 +439,15 @@ export function ConversationSidebarList({
     <div className="space-y-2.5">
       <div className="space-y-0.5">
         <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">置顶</div>
-        {pinnedList.map(renderRow)}
+        <AnimatedList presence={false} className="space-y-0.5">{pinnedList.map(renderRow)}</AnimatedList>
       </div>
       <div className="space-y-0.5">
         <div className="px-2 py-0.5 text-caption font-medium text-muted-foreground">最近</div>
-        {regularList.map(renderRow)}
+        <AnimatedList presence={false} className="space-y-0.5">{regularList.map(renderRow)}</AnimatedList>
       </div>
     </div>
   ) : (
-    <div className="space-y-0.5">{conversations.map(renderRow)}</div>
+    <AnimatedList presence={false} className="space-y-0.5">{conversations.map(renderRow)}</AnimatedList>
   );
 
   return (
