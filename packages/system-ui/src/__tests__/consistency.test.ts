@@ -612,7 +612,7 @@ describe('@swhi/system-ui widget material tokens', () => {
   });
 
   it('derives wallpaper-adaptive MenuBar ink tones across all 5 dynamic themes and day/night modes', () => {
-    for (const id of ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const) {
+    for (const id of ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'red-panda'] as const) {
       expect(getWallpaperTopTone(id, 'light')).toBe('light');
       expect(getWallpaperTopTone(id, 'dark')).toBe('dark');
     }
@@ -642,7 +642,7 @@ describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
 
 describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token sanitization', () => {
   it('registers native macOS 26 default plus 5 themed packs with 18 bespoke chat emojis each', () => {
-    const ids = ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'koi'] as const;
+    const ids = ['default', 'panda', 'shiba', 'jiangtun', 'cyber-cat', 'red-panda'] as const;
     expect(Object.keys(THEME_VISUAL_PACKS)).toEqual(ids);
     expect(Object.keys(THEME_EMOJI_ASSETS)).toEqual(ids);
     expect(THEME_VISUAL_PACKS.default.isNative).toBe(true);
@@ -740,7 +740,7 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
     expect(recipes).toContain('html[data-swhi-theme="shiba"]');
     expect(recipes).toContain('html[data-swhi-theme="jiangtun"]');
     expect(recipes).toContain('html[data-swhi-theme="cyber-cat"]');
-    expect(recipes).toContain('html[data-swhi-theme="koi"]');
+    expect(recipes).toContain('html[data-swhi-theme="red-panda"]');
   });
 });
 

@@ -8,7 +8,7 @@ export const BUILTIN_THEME_IDS = [
   'shiba',
   'jiangtun',
   'cyber-cat',
-  'koi',
+  'red-panda',
 ] as const;
 
 export const BuiltinThemeIdSchema = z.enum(BUILTIN_THEME_IDS);

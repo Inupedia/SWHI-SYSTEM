@@ -188,7 +188,7 @@ const THEME_CURSOR_SPECS: Readonly<Record<Exclude<BuiltinThemeId, 'default'>, Cu
       '<circle cx="22" cy="21.9" r="0.8" fill="#67e8f9" stroke="none"/>' +
       '</g>',
   },
-  koi: {
+  'red-panda': {
     arrowFillStart: '#dc2626',
     arrowFillEnd: '#991b1b',
     arrowHalo: '#fffbeb',
@@ -198,11 +198,11 @@ const THEME_CURSOR_SPECS: Readonly<Record<Exclude<BuiltinThemeId, 'default'>, Cu
     handOuterHalo: '#fffbeb',
     cuffFill: '#b91c1c',
     cuffHighlight: '#fcd34d',
-    // Delicate crimson & gold koi fin fan
+    // Crisp crimson & gold autumn maple leaf badge
     badgeSvg:
-      '<g stroke="#fffbeb" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill">' +
-      '<path d="M17.4 21.7 C18.2 18.3 21.1 17 24.4 17.8 C22.9 19.7 22.7 21.1 24.2 23.1 C21.2 24.4 18.4 23.8 17.4 21.7 Z" fill="#dc2626"/>' +
-      '<path d="M19.2 21.4 C20.4 20.4 21.6 19.9 22.9 19.7" stroke="#fcd34d" stroke-width="1.1" stroke-linecap="round" paint-order="fill stroke"/>' +
+      '<g stroke="#fffbeb" stroke-width="1.8" stroke-linejoin="round" paint-order="stroke fill">' +
+      '<path d="M21 17.2 L22.1 19.6 L24.5 19.1 L23.1 21.1 L24.4 22.8 L21.7 22.5 L21 24.4 L20.3 22.5 L17.6 22.8 L18.9 21.1 L17.5 19.1 L19.9 19.6 Z" fill="#dc2626"/>' +
+      '<path d="M21 19.2 L21 23.2 M19.4 20.8 L21 21.8 L22.6 20.8" stroke="#fcd34d" stroke-width="1" stroke-linecap="round" fill="none" paint-order="fill stroke"/>' +
       '</g>',
   },
 };
@@ -218,7 +218,7 @@ export const BUILTIN_THEME_CURSORS: Readonly<Record<BuiltinThemeId, ThemeHardwar
   shiba: createThemeCursorSet('shiba', THEME_CURSOR_SPECS.shiba),
   jiangtun: createThemeCursorSet('jiangtun', THEME_CURSOR_SPECS.jiangtun),
   'cyber-cat': createThemeCursorSet('cyber-cat', THEME_CURSOR_SPECS['cyber-cat']),
-  koi: createThemeCursorSet('koi', THEME_CURSOR_SPECS.koi),
+  'red-panda': createThemeCursorSet('red-panda', THEME_CURSOR_SPECS['red-panda']),
 };
 
 export function getBuiltinThemeCursors(themeId: string): ThemeHardwareCursorSet {

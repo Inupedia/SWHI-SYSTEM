@@ -2,7 +2,7 @@ import type { BuiltinThemeId } from '@swhi/system-contracts';
 import { CYBER_CAT_THEME_PACK } from './cyber-cat';
 import { DEFAULT_THEME_PACK } from './default';
 import { JIANGTUN_THEME_PACK } from './jiangtun';
-import { KOI_THEME_PACK } from './koi';
+import { RED_PANDA_THEME_PACK } from './red-panda';
 import { PANDA_THEME_PACK } from './panda';
 import { SHIBA_THEME_PACK } from './shiba';
 import type { ThemeVisualPack } from './types';
@@ -13,7 +13,7 @@ export const THEME_VISUAL_PACKS: Readonly<Record<BuiltinThemeId, ThemeVisualPack
   shiba: SHIBA_THEME_PACK,
   jiangtun: JIANGTUN_THEME_PACK,
   'cyber-cat': CYBER_CAT_THEME_PACK,
-  koi: KOI_THEME_PACK,
+  'red-panda': RED_PANDA_THEME_PACK,
 };
 
 export function getThemeVisualPack(themeId?: string | null): ThemeVisualPack {

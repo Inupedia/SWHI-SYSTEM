@@ -21,7 +21,7 @@ describe('@swhi/system-theme v3 engine', () => {
       'shiba',
       'jiangtun',
       'cyber-cat',
-      'koi',
+      'red-panda',
     ]);
     for (const pkg of BUILTIN_THEME_PACKAGES) {
       const res = validateThemePackage(pkg);
@@ -36,7 +36,7 @@ describe('@swhi/system-theme v3 engine', () => {
     const shiba = engine.resolve({ resolvedTheme: 'light', themeId: 'shiba', density: 'comfortable' });
     const jiangtun = engine.resolve({ resolvedTheme: 'light', themeId: 'jiangtun', density: 'regular' });
     const cyberCat = engine.resolve({ resolvedTheme: 'dark', themeId: 'cyber-cat', density: 'compact' });
-    const koi = engine.resolve({ resolvedTheme: 'light', themeId: 'koi', density: 'regular' });
+    const redPanda = engine.resolve({ resolvedTheme: 'light', themeId: 'red-panda', density: 'regular' });
 
     expect(nativeDefault.tokens['--swhi-radius-md']).toBe('10px');
     expect(nativeDefault.immersion).toEqual({
@@ -48,9 +48,9 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(shiba.tokens['--swhi-radius-md']).toBe('14px');
     expect(jiangtun.tokens['--swhi-radius-md']).toBe('14px');
     expect(cyberCat.tokens['--swhi-radius-md']).toBe('6px');
-    expect(koi.tokens['--swhi-radius-md']).toBe('10px');
+    expect(redPanda.tokens['--swhi-radius-md']).toBe('10px');
 
-    expect(koi.tokens['--swhi-font-display']).toContain('SWHI Noto Serif SC');
+    expect(redPanda.tokens['--swhi-font-display']).toContain('SWHI Noto Serif SC');
     expect(cyberCat.tokens['--swhi-font-mono']).toContain('SWHI JetBrains Mono');
 
     expect(cyberCat.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.compact['--swhi-control-height']);
@@ -58,7 +58,7 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(shiba.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.comfortable['--swhi-control-height']);
 
     expect(cyberCat.tokens['--swhi-motion-press']).toBe('65ms');
-    expect(koi.tokens['--swhi-motion-press']).toBe('130ms');
+    expect(redPanda.tokens['--swhi-motion-press']).toBe('130ms');
 
     // All themes support both light and dark modes (including Cyber-Cat light holo mode)
     const cyberLight = engine.resolve({ resolvedTheme: 'light', themeId: 'cyber-cat' });
@@ -125,7 +125,7 @@ describe('@swhi/system-theme v3 engine', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'light',
-      themeId: 'koi',
+      themeId: 'red-panda',
       accentColor: 'custom',
       customAccentHex: '#ff0033',
       highContrast: true,
@@ -168,7 +168,8 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'default' }).themeId).toBe('default');
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'jingwei' }).themeId).toBe('default');
     expect(engine.resolve({ resolvedTheme: 'light', themeId: 'qingshan' }).themeId).toBe('jiangtun');
-    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'xuanzhi' }).themeId).toBe('koi');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'xuanzhi' }).themeId).toBe('red-panda');
+    expect(engine.resolve({ resolvedTheme: 'light', themeId: 'koi' }).themeId).toBe('red-panda');
   });
 
   it('blocks CSS url() injection in sanitizeThemeTokens', () => {

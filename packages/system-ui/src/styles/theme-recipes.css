@@ -139,37 +139,37 @@ html[data-swhi-theme="cyber-cat"] .swhi-menubar-glass {
 }
 
 /* ======================================================================== */
-/*  5. 国风锦鲤 (koi) — Cinnabar Silk, Noto Serif & Gold Ink                 */
+/*  5. 丹枫小熊猫 (red-panda) — Cinnabar Maple, Noto Serif & Gold Ink        */
 /* ======================================================================== */
 
-html[data-swhi-theme="koi"] .text-display,
-html[data-swhi-theme="koi"] .text-page-title,
-html[data-swhi-theme="koi"] .text-detail-title,
-html[data-swhi-theme="koi"] .text-section-title,
-html[data-swhi-theme="koi"] [data-slot="card-title"],
-html[data-swhi-theme="koi"] [data-slot="window-title"] {
+html[data-swhi-theme="red-panda"] .text-display,
+html[data-swhi-theme="red-panda"] .text-page-title,
+html[data-swhi-theme="red-panda"] .text-detail-title,
+html[data-swhi-theme="red-panda"] .text-section-title,
+html[data-swhi-theme="red-panda"] [data-slot="card-title"],
+html[data-swhi-theme="red-panda"] [data-slot="window-title"] {
   font-family: var(--font-display);
   letter-spacing: var(--swhi-tracking-heading, 0.01em);
 }
 
-html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) [data-slot="card"],
-html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) .surface-frame,
-html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
+html[data-swhi-theme="red-panda"]:not([data-high-contrast="true"]) [data-slot="card"],
+html[data-swhi-theme="red-panda"]:not([data-high-contrast="true"]) .surface-frame,
+html[data-swhi-theme="red-panda"]:not([data-high-contrast="true"]) [data-slot="content-surface"][data-variant="card"] {
   border-top-width: 2px;
   border-top-color: color-mix(in oklab, var(--primary) 36%, var(--border));
   box-shadow: var(--shadow-card);
 }
 
-html[data-swhi-theme="koi"] [data-slot="app-shell-nav-item"][aria-current="page"],
-html[data-swhi-theme="koi"] [data-slot="app-shell-nav-item"][data-active="true"] {
+html[data-swhi-theme="red-panda"] [data-slot="app-shell-nav-item"][aria-current="page"],
+html[data-swhi-theme="red-panda"] [data-slot="app-shell-nav-item"][data-active="true"] {
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
-html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
+html[data-swhi-theme="red-panda"]:not([data-high-contrast="true"]) [data-slot="window-titlebar"] {
   border-bottom-color: color-mix(in oklab, var(--primary) 24%, var(--border));
 }
 
-html[data-swhi-theme="koi"]:not([data-high-contrast="true"]) .swhi-dock-glass {
+html[data-swhi-theme="red-panda"]:not([data-high-contrast="true"]) .swhi-dock-glass {
   box-shadow:
     var(--swhi-dock-shadow),
     inset 0 0 0 1px color-mix(in oklab, var(--primary) 18%, transparent);

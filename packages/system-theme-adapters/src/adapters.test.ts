@@ -64,7 +64,7 @@ describe('@swhi/system-theme-adapters v3', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({
       resolvedTheme: 'dark',
-      themeId: 'koi',
+      themeId: 'red-panda',
       material: 'frosted',
       density: 'regular',
       fontScale: 'large',
@@ -75,8 +75,8 @@ describe('@swhi/system-theme-adapters v3', () => {
     adapter.apply(snap, { isHosted: true });
 
     expect(fake.attrs.get('data-theme')).toBe('dark');
-    expect(fake.attrs.get('data-theme-id')).toBe('koi');
-    expect(fake.attrs.get('data-swhi-theme')).toBe('koi');
+    expect(fake.attrs.get('data-theme-id')).toBe('red-panda');
+    expect(fake.attrs.get('data-swhi-theme')).toBe('red-panda');
     expect(fake.attrs.get('data-swhi-cursor')).toBe('on');
     expect(fake.attrs.get('data-swhi-emoji')).toBe('on');
     expect(fake.attrs.get('data-material')).toBe('frosted');

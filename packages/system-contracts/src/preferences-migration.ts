@@ -4,17 +4,19 @@ export const LEGACY_THEME_ID_MAP: Readonly<Record<string, BuiltinThemeId>> = {
   // v1 legacy IDs
   warm: 'shiba',
   'qing-shan': 'jiangtun',
-  'spring-festival': 'koi',
-  'mid-autumn': 'koi',
+  'spring-festival': 'red-panda',
+  'mid-autumn': 'red-panda',
   'dragon-boat': 'jiangtun',
-  'national-day': 'koi',
+  'national-day': 'red-panda',
   'new-year': 'default',
   // v2 static workstation IDs -> v3 canonical equivalents
   jingwei: 'default',
-  xuanzhi: 'koi',
+  xuanzhi: 'red-panda',
   graphite: 'default',
   qingshan: 'jiangtun',
   command: 'cyber-cat',
+  // Retired v3 koi skin -> red-panda
+  koi: 'red-panda',
 };
 
 export interface MigratedThemeIdentity {

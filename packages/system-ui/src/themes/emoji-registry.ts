@@ -1,7 +1,7 @@
 import type { BuiltinThemeId } from '@swhi/system-contracts';
 import { CYBER_CAT_THEME_EMOJIS } from './cyber-cat/emojis';
 import { JIANGTUN_THEME_EMOJIS } from './jiangtun/emojis';
-import { KOI_THEME_EMOJIS } from './koi/emojis';
+import { RED_PANDA_THEME_EMOJIS } from './red-panda/emojis';
 import { PANDA_THEME_EMOJIS } from './panda/emojis';
 import { SHIBA_THEME_EMOJIS } from './shiba/emojis';
 import type { ThemeCoreEmoji } from './types';
@@ -18,7 +18,7 @@ export const THEME_EMOJI_ASSETS: Readonly<
   shiba: SHIBA_THEME_EMOJIS,
   jiangtun: JIANGTUN_THEME_EMOJIS,
   'cyber-cat': CYBER_CAT_THEME_EMOJIS,
-  koi: KOI_THEME_EMOJIS,
+  'red-panda': RED_PANDA_THEME_EMOJIS,
 };
 
 export function getThemeEmojiSrc(
