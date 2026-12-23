@@ -61,6 +61,26 @@ export function buildAvatarByUserId(
   return map;
 }
 
+export function resolveConversationPeerAvatar(
+  conv: Pick<ConversationSummary, 'id' | 'kind' | 'peerUserId' | 'peerAvatar'>,
+  avatarByUserId?: Readonly<Record<string, UserAvatarSpec | null>>,
+  membersByConv?: Readonly<
+    Record<string, ReadonlyArray<{ userId: string; avatar?: UserAvatarSpec | null }>>
+  >,
+  currentUserId?: string | null
+): UserAvatarSpec | null | undefined {
+  if (conv.kind !== 'direct') return undefined;
+  if (conv.peerUserId) {
+    const fromMap = avatarByUserId?.[conv.peerUserId];
+    if (fromMap !== undefined) return fromMap;
+  }
+  if (conv.peerAvatar !== undefined) return conv.peerAvatar;
+  const members = membersByConv?.[conv.id];
+  const peer = members?.find((m) => m.userId !== currentUserId);
+  if (!peer) return undefined;
+  return avatarByUserId?.[peer.userId] ?? peer.avatar;
+}
+
 export function getMonogram(name: string): string {
   const clean = name.trim();
   if (!clean) return '?';

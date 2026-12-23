@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ConversationSummary, MessageItem } from '@swhi/system-contracts';
+import type { ConversationSummary, MessageItem, UserAvatarSpec } from '@swhi/system-contracts';
 import {
   Button,
   cn,
@@ -14,10 +14,12 @@ import {
 } from '@swhi/system-ui';
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import { Check, Forward } from '@swhi/system-ui/icons';
+import type { ConversationMemberItem } from './api';
 import {
   CONVERSATION_KIND_LABEL,
   formatMessageSummary,
   matchesPinyinQuery,
+  resolveConversationPeerAvatar,
 } from './chat-format';
 import { ConversationAvatar } from './ConversationAvatar';
 
@@ -25,6 +27,9 @@ export interface ForwardMessagesDialogProps {
   open: boolean;
   messages: MessageItem[];
   conversations: ConversationSummary[];
+  avatarByUserId?: Readonly<Record<string, UserAvatarSpec | null>>;
+  membersByConv?: Readonly<Record<string, readonly ConversationMemberItem[]>>;
+  currentUserId?: string | null;
   onClose: () => void;
   onConfirm: (targetConversationIds: string[], comment?: string) => Promise<boolean>;
 }
@@ -33,6 +38,9 @@ export function ForwardMessagesDialog({
   open,
   messages,
   conversations,
+  avatarByUserId,
+  membersByConv,
+  currentUserId,
   onClose,
   onConfirm,
 }: ForwardMessagesDialogProps) {
@@ -132,7 +140,12 @@ export function ForwardMessagesDialog({
                         kind={conv.kind}
                         title={conv.title}
                         seed={conv.peerUserId ?? conv.id}
-                        avatar={conv.peerAvatar}
+                        avatar={resolveConversationPeerAvatar(
+                          conv,
+                          avatarByUserId,
+                          membersByConv,
+                          currentUserId
+                        )}
                         size="sm"
                       />
                       <div className="min-w-0">

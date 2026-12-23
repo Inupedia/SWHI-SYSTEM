@@ -319,18 +319,23 @@ export function useConversationActions(params: {
       memberUserIds: string[];
     }): Promise<boolean> => {
       try {
-        const conv = await createConversation(input);
+        const created = await createConversation(input);
+        const conv: ConversationSummary =
+          created.kind === 'direct' && !created.peerUserId && input.memberUserIds.length === 1
+            ? { ...created, peerUserId: input.memberUserIds[0] }
+            : created;
         setConversations((prev) =>
           sortConversationsPinnedFirst([conv, ...prev.filter((c) => c.id !== conv.id)])
         );
         setActiveConvId(conv.id);
+        void refreshConversations();
         return true;
       } catch (err) {
         notifyStatus(err instanceof Error ? err.message : '创建会话失败');
         return false;
       }
     },
-    [notifyStatus, setActiveConvId, setConversations]
+    [notifyStatus, refreshConversations, setActiveConvId, setConversations]
   );
 
   const handleDirectMessageUser = useCallback(

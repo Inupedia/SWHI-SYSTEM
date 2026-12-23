@@ -6,7 +6,7 @@ import {
   useConfirm,
 } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
-import { computeEffectiveUnreadTotal } from './chat-format';
+import { computeEffectiveUnreadTotal, resolveConversationPeerAvatar } from './chat-format';
 import {
   ConversationAnnouncementBanner,
   ConversationHeaderActions,
@@ -296,6 +296,9 @@ export function App() {
             search={ui.sidebarSearch}
             activeConvId={ws.activeConvId}
             draftPreviewsByConv={ws.draftPreviewsByConv}
+            avatarByUserId={ws.avatarByUserId}
+            membersByConv={ws.membersByConv}
+            currentUserId={currentUserId}
             collapsed={collapsed}
             onSelect={(id) => {
               selectConversation(id);
@@ -316,6 +319,7 @@ export function App() {
           activeConv ? (
             <ConversationHeaderBreadcrumb
               conversation={activeConv}
+              peerAvatar={resolveConversationPeerAvatar(activeConv, ws.avatarByUserId, ws.membersByConv, currentUserId)}
               onOpenMembers={() => ui.togglePane('members')}
             />
           ) : (
@@ -472,6 +476,7 @@ export function App() {
         ui={ui}
         activeConv={activeConv}
         conversations={ws.conversations}
+        avatarByUserId={ws.avatarByUserId}
         membersByConv={ws.membersByConv}
         currentUserId={currentUserId}
         forwardTargets={ws.forwardTargets}

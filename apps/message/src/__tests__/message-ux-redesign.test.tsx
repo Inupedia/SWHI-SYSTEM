@@ -502,4 +502,60 @@ describe('Message UX simplification, Spotlight integration & PeoplePicker dialog
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('resolves direct conversation peer avatar from avatarByUserId and membersByConv in left sidebar', () => {
+    const directWithoutPeerAvatar: ConversationSummary = {
+      id: CONV_DIRECT,
+      kind: 'direct',
+      title: '林知夏',
+      memberCount: 2,
+      unreadCount: 0,
+      hasUnreadMentionMe: false,
+      createdAt: '2026-12-22T08:00:00.000Z',
+      updatedAt: '2026-12-22T10:00:00.000Z',
+    };
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <SystemUIProvider>
+          <ConversationSidebarList
+            conversations={[directWithoutPeerAvatar]}
+            totalCount={1}
+            search=""
+            activeConvId={CONV_DIRECT}
+            draftPreviewsByConv={{}}
+            avatarByUserId={{
+              [USER_LIN]: { kind: 'waterline', version: 1, portrait: 'spring' },
+            }}
+            membersByConv={{
+              [CONV_DIRECT]: [
+                {
+                  userId: USER_SELF,
+                  displayName: '许言',
+                  role: 'owner',
+                  lastReadSeq: 0,
+                  joinedAt: '2026-12-22T08:00:00.000Z',
+                },
+                {
+                  userId: USER_LIN,
+                  displayName: '林知夏',
+                  avatar: { kind: 'waterline', version: 1, portrait: 'spring' },
+                  role: 'member',
+                  lastReadSeq: 0,
+                  joinedAt: '2026-12-22T08:00:00.000Z',
+                },
+              ],
+            }}
+            currentUserId={USER_SELF}
+            collapsed={false}
+            onSelect={() => {}}
+          />
+        </SystemUIProvider>
+      );
+    });
+
+    const avatarEl = container.querySelector('[data-slot="user-avatar"]');
+    expect(avatarEl?.getAttribute('data-avatar-kind')).toBe('waterline');
+  });
 });

@@ -26,9 +26,11 @@ import type { RightPaneState } from './RightDetailPanel';
 
 export function ConversationHeaderBreadcrumb({
   conversation,
+  peerAvatar,
   onOpenMembers,
 }: {
   conversation: ConversationSummary;
+  peerAvatar?: UserAvatarSpec | null;
   onOpenMembers: () => void;
 }) {
   const muted = isConversationMuted(conversation);
@@ -46,7 +48,7 @@ export function ConversationHeaderBreadcrumb({
         kind={conversation.kind}
         title={conversation.title}
         seed={conversation.peerUserId ?? conversation.id}
-        avatar={conversation.peerAvatar}
+        avatar={peerAvatar !== undefined ? peerAvatar : conversation.peerAvatar}
         size="sm"
       />
       <div className="min-w-0">

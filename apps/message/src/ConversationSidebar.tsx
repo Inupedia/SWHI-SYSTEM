@@ -2,6 +2,7 @@ import React from 'react';
 import type {
   ConversationSummary,
   UpdateConversationMemberSettingsInput,
+  UserAvatarSpec,
 } from '@swhi/system-contracts';
 import {
   AppShellCollapsibleSection,
@@ -29,6 +30,7 @@ import type { ConversationMemberItem } from './api';
 import {
   formatRelativeChatTime,
   matchesPinyinQuery,
+  resolveConversationPeerAvatar,
   sortConversationsPinnedFirst,
 } from './chat-format';
 import { ConversationAvatar } from './ConversationAvatar';
@@ -167,6 +169,9 @@ export interface ConversationSidebarListProps {
   search: string;
   activeConvId: string | null;
   draftPreviewsByConv: Record<string, string>;
+  avatarByUserId?: Readonly<Record<string, UserAvatarSpec | null>>;
+  membersByConv?: Readonly<Record<string, readonly ConversationMemberItem[]>>;
+  currentUserId?: string | null;
   collapsed: boolean;
   onSelect: (id: string) => void;
   onCreateNew?: () => void;
@@ -187,6 +192,9 @@ export function ConversationSidebarList({
   search,
   activeConvId,
   draftPreviewsByConv,
+  avatarByUserId,
+  membersByConv,
+  currentUserId,
   collapsed,
   onSelect,
   onCreateNew,
@@ -282,7 +290,12 @@ export function ConversationSidebarList({
             kind={conv.kind}
             title={conv.title}
             seed={conv.peerUserId ?? conv.id}
-            avatar={conv.peerAvatar}
+            avatar={resolveConversationPeerAvatar(
+              conv,
+              avatarByUserId,
+              membersByConv,
+              currentUserId
+            )}
           />
           {collapsed && conv.unreadCount > 0 ? (
             <span

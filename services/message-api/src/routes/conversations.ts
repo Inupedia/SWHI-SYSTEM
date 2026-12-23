@@ -20,6 +20,35 @@ import {
   type ConversationRow,
 } from './message-helpers.js';
 
+async function resolveDirectPeerMeta(
+  platformClient: PlatformAuthClient,
+  actor: { userId: string; login: string; roles: string[] },
+  peerIds: readonly string[]
+): Promise<Map<string, { title: string; avatar?: UserAvatarSpec | null }>> {
+  const peerMeta = new Map<string, { title: string; avatar?: UserAvatarSpec | null }>();
+  if (peerIds.length === 0 || !platformClient.resolveCollaborationResources) {
+    return peerMeta;
+  }
+  try {
+    const resolved = await platformClient.resolveCollaborationResources(
+      actor,
+      peerIds.map((id) => ({ v: 1 as const, type: 'user', id, provider: 'system.platform' }))
+    );
+    for (const item of resolved) {
+      if (item.status === 'available' && item.title) {
+        const avatar = parseUserAvatarSpec(item.metadata?.avatar);
+        peerMeta.set(item.ref.id, {
+          title: item.title,
+          ...(avatar ? { avatar } : {}),
+        });
+      }
+    }
+  } catch {
+    // Fallback to stored title if platform resolver temporarily unavailable
+  }
+  return peerMeta;
+}
+
 export function registerConversationRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -63,26 +92,11 @@ export function registerConversationRoutes(
     const peerIds = Array.from(
       new Set(rows.filter((r) => r.kind === 'direct' && r.peer_user_id).map((r) => r.peer_user_id!))
     );
-    const peerMeta = new Map<string, { title: string; avatar?: UserAvatarSpec | null }>();
-    if (peerIds.length > 0 && platformClient.resolveCollaborationResources) {
-      try {
-        const resolved = await platformClient.resolveCollaborationResources(
-          { userId: session.userId, login: session.login, roles: session.roles },
-          peerIds.map((id) => ({ v: 1 as const, type: 'user', id, provider: 'system.platform' }))
-        );
-        for (const item of resolved) {
-          if (item.status === 'available' && item.title) {
-            const avatar = parseUserAvatarSpec(item.metadata?.avatar);
-            peerMeta.set(item.ref.id, {
-              title: item.title,
-              ...(avatar ? { avatar } : {}),
-            });
-          }
-        }
-      } catch {
-        // Fallback to stored title if platform resolver temporarily unavailable
-      }
-    }
+    const peerMeta = await resolveDirectPeerMeta(
+      platformClient,
+      { userId: session.userId, login: session.login, roles: session.roles },
+      peerIds
+    );
 
     return reply.code(200).send({
       items: rows.map((r) => {
@@ -175,8 +189,27 @@ export function registerConversationRoutes(
         }
       }
 
+      const directPeerId = body.kind === 'direct' ? peers[0] ?? null : null;
+      const peerMeta = directPeerId
+        ? await resolveDirectPeerMeta(
+            platformClient,
+            { userId: session.userId, login: session.login, roles: session.roles },
+            [directPeerId]
+          )
+        : undefined;
+      const peer = directPeerId ? peerMeta?.get(directPeerId) : undefined;
+
       return reply.code(created ? 201 : 200).send({
-        item: mapConversationRow({ ...conv, member_count: memberIds.length, unread_count: 0 }),
+        item: mapConversationRow(
+          {
+            ...conv,
+            ...(directPeerId ? { peer_user_id: directPeerId } : {}),
+            member_count: memberIds.length,
+            unread_count: 0,
+          },
+          peer?.title,
+          peer?.avatar
+        ),
       });
     }
   );

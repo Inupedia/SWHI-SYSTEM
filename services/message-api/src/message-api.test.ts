@@ -58,6 +58,18 @@ function makeMockPlatformClient(): PlatformAuthClient {
       status: 'active' as const,
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
     })),
+    resolveCollaborationResources: vi.fn(async (_actor, refs) =>
+      refs.map((ref) => ({
+        ref: { ...ref, label: ref.id === PEER_ID ? '李工' : '水工设总' },
+        title: ref.id === PEER_ID ? '李工' : '水工设总',
+        status: 'available' as const,
+        actions: [],
+        metadata:
+          ref.id === PEER_ID
+            ? { avatar: { kind: 'waterline', version: 1, portrait: 'spring' } }
+            : {},
+      }))
+    ),
     createCollaborationTask: vi.fn(async (_actor, input) => ({
       id: TASK_ID,
       title: input.title,
@@ -283,9 +295,14 @@ describe('@swhi/message-api', () => {
         payload: { kind: 'direct', title: '与李工私聊', memberUserIds: [PEER_ID] },
       });
       expect(d2.statusCode).toBe(200);
-      expect((d2.json() as { item: { id: string } }).item.id).toBe(
-        (d1.json() as { item: { id: string } }).item.id
-      );
+      const d1Item = (d1.json() as { item: { id: string; title: string; peerUserId?: string; peerAvatar?: unknown } }).item;
+      const d2Item = (d2.json() as { item: { id: string; title: string; peerUserId?: string; peerAvatar?: unknown } }).item;
+      expect(d2Item.id).toBe(d1Item.id);
+      expect(d1Item.peerUserId).toBe(PEER_ID);
+      expect(d1Item.title).toBe('李工');
+      expect(d1Item.peerAvatar).toEqual({ kind: 'waterline', version: 1, portrait: 'spring' });
+      expect(d2Item.peerUserId).toBe(PEER_ID);
+      expect(d2Item.peerAvatar).toEqual({ kind: 'waterline', version: 1, portrait: 'spring' });
 
       // Send message with mentions + attachment
       const sendPayload = {

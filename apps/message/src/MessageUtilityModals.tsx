@@ -7,6 +7,7 @@ import type {
   MessageItem,
   UpdateConversationInfoInput,
   UpdateConversationMemberSettingsInput,
+  UserAvatarSpec,
 } from '@swhi/system-contracts';
 import { ResourcePickerDialog } from '@swhi/system-ui';
 import { searchResources, type ConversationMemberItem } from './api';
@@ -24,6 +25,7 @@ export interface MessageUtilityModalsProps {
   ui: ReturnType<typeof useMessageUiOverlays>;
   activeConv: ConversationSummary | null;
   conversations: ConversationSummary[];
+  avatarByUserId?: Readonly<Record<string, UserAvatarSpec | null>>;
   membersByConv: Readonly<Record<string, readonly ConversationMemberItem[]>>;
   currentUserId: string | null;
   forwardTargets: MessageItem[];
@@ -56,6 +58,7 @@ export function MessageUtilityModals({
   ui,
   activeConv,
   conversations,
+  avatarByUserId,
   membersByConv,
   currentUserId,
   forwardTargets,
@@ -160,6 +163,9 @@ export function MessageUtilityModals({
         open={forwardTargets.length > 0}
         messages={forwardTargets}
         conversations={conversations}
+        avatarByUserId={avatarByUserId}
+        membersByConv={membersByConv}
+        currentUserId={currentUserId}
         onClose={onCloseForwardDialog}
         onConfirm={onConfirmForward}
       />
