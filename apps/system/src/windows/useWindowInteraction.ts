@@ -71,6 +71,7 @@ export interface UseWindowInteractionOptions {
   minHeight: number;
   getWorkArea: () => WindowBounds;
   getRestoreBounds: (workArea: WindowBounds) => WindowBounds;
+  frameRef?: React.RefObject<HTMLElement | null>;
   sectionRef: React.RefObject<HTMLElement | null>;
   onFocus: () => void;
   onUnmaximizeDrag: (nextBounds: WindowBounds) => void;
@@ -87,8 +88,11 @@ export interface WindowInteractionResult {
   startResize: (dir: WindowResizeDirection) => (e: React.PointerEvent) => void;
 }
 
+const NORMAL_DRAG_THRESHOLD_PX = 3;
+const UNMAX_DRAG_THRESHOLD_PX = 6;
+
 interface ActivePointerMeta {
-  kind: 'drag' | 'resize' | 'pending-unmax-drag';
+  kind: 'pending-drag' | 'drag' | 'resize' | 'pending-unmax-drag';
   dir?: WindowResizeDirection;
   startX: number;
   startY: number;
@@ -110,6 +114,7 @@ export function useWindowInteraction({
   minHeight,
   getWorkArea,
   getRestoreBounds,
+  frameRef,
   sectionRef,
   onFocus,
   onUnmaximizeDrag,
@@ -126,6 +131,7 @@ export function useWindowInteraction({
   const dragMetaRef = useRef<ActivePointerMeta | null>(null);
   const latestBoundsRef = useRef<WindowBounds>(bounds);
   const rafRef = useRef<number | null>(null);
+  const cleanupSessionRef = useRef<(() => void) | null>(null);
 
   const callbacksRef = useRef({
     getWorkArea,
@@ -133,6 +139,8 @@ export function useWindowInteraction({
     onUnmaximizeDrag,
     onCommitMove,
     onCommitResize,
+    minWidth,
+    minHeight,
   });
   callbacksRef.current = {
     getWorkArea,
@@ -140,15 +148,22 @@ export function useWindowInteraction({
     onUnmaximizeDrag,
     onCommitMove,
     onCommitResize,
+    minWidth,
+    minHeight,
   };
 
-  // Reset GPU drag offset in lockstep with committed bounds to guarantee zero post-drop jump/flash
+  // Synchronously flush GPU drag transform in lockstep with React's committed left/top so
+  // Motion's async frame.render never leaves 1 frame of double-offset overshoot on drop.
   useLayoutEffect(() => {
     if (interaction === 'idle') {
-      dragX.set(0);
-      dragY.set(0);
+      dragX.jump(0);
+      dragY.jump(0);
+      const frameEl = frameRef?.current;
+      if (frameEl) {
+        frameEl.style.transform = 'none';
+      }
     }
-  }, [bounds.x, bounds.y, interaction, dragX, dragY]);
+  }, [bounds.x, bounds.y, interaction, dragX, dragY, frameRef]);
 
   // Release focus inside a minimized (inert + aria-hidden) window so keyboard focus never hides inside
   useEffect(() => {
@@ -160,7 +175,14 @@ export function useWindowInteraction({
   }, [minimized, sectionRef]);
 
   useEffect(() => {
-    if (interaction === 'idle') return;
+    return () => {
+      cleanupSessionRef.current?.();
+      cleanupSessionRef.current = null;
+    };
+  }, []);
+
+  const attachPointerSession = () => {
+    cleanupSessionRef.current?.();
     document.documentElement.dataset.swhiWindowDragging = 'true';
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -168,13 +190,19 @@ export function useWindowInteraction({
       if (!meta) return;
       const dx = e.clientX - meta.startX;
       const dy = e.clientY - meta.startY;
-      const workArea = callbacksRef.current.getWorkArea();
-      const effectiveMinW = Math.min(minWidth, workArea.width);
-      const effectiveMinH = Math.min(minHeight, workArea.height);
+      const {
+        getWorkArea: readWorkArea,
+        getRestoreBounds: readRestoreBounds,
+        minWidth: curMinW,
+        minHeight: curMinH,
+      } = callbacksRef.current;
+      const workArea = readWorkArea();
+      const effectiveMinW = Math.min(curMinW, workArea.width);
+      const effectiveMinH = Math.min(curMinH, workArea.height);
 
       if (meta.kind === 'pending-unmax-drag') {
-        if (Math.hypot(dx, dy) < 6) return;
-        const restoredSize = callbacksRef.current.getRestoreBounds(workArea);
+        if (Math.hypot(dx, dy) < UNMAX_DRAG_THRESHOLD_PX) return;
+        const restoredSize = readRestoreBounds(workArea);
         const ratio =
           meta.orig.width > 0
             ? Math.min(0.85, Math.max(0.15, (meta.startX - meta.orig.x) / meta.orig.width))
@@ -195,9 +223,16 @@ export function useWindowInteraction({
         meta.startY = e.clientY;
         meta.orig = nextBounds;
         latestBoundsRef.current = nextBounds;
-        dragX.set(0);
-        dragY.set(0);
+        dragX.jump(0);
+        dragY.jump(0);
+        setInteraction('drag');
         return;
+      }
+
+      if (meta.kind === 'pending-drag') {
+        if (Math.hypot(dx, dy) < NORMAL_DRAG_THRESHOLD_PX) return;
+        meta.kind = 'drag';
+        setInteraction('drag');
       }
 
       if (meta.kind === 'drag') {
@@ -222,8 +257,8 @@ export function useWindowInteraction({
         dx,
         dy,
         workArea,
-        minWidth,
-        minHeight,
+        minWidth: curMinW,
+        minHeight: curMinH,
       });
       latestBoundsRef.current = clampedResize;
       if (rafRef.current === null) {
@@ -234,35 +269,39 @@ export function useWindowInteraction({
       }
     };
 
-    const handlePointerUp = () => {
-      const meta = dragMetaRef.current;
+    const cleanup = () => {
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      if (meta && meta.kind !== 'pending-unmax-drag') {
+      delete document.documentElement.dataset.swhiWindowDragging;
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      if (cleanupSessionRef.current === cleanup) cleanupSessionRef.current = null;
+    };
+
+    const handlePointerUp = () => {
+      const meta = dragMetaRef.current;
+      cleanup();
+      if (meta && meta.kind === 'drag') {
         const finalBounds = latestBoundsRef.current;
-        if (meta.kind === 'drag') {
+        if (finalBounds.x !== meta.orig.x || finalBounds.y !== meta.orig.y) {
           callbacksRef.current.onCommitMove(finalBounds);
-        } else {
-          callbacksRef.current.onCommitResize(finalBounds);
         }
+      } else if (meta && meta.kind === 'resize') {
+        callbacksRef.current.onCommitResize(latestBoundsRef.current);
       }
       dragMetaRef.current = null;
       setDraftBounds(null);
       setInteraction('idle');
     };
 
+    cleanupSessionRef.current = cleanup;
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
-    return () => {
-      delete document.documentElement.dataset.swhiWindowDragging;
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
-    };
-  }, [interaction, minWidth, minHeight, dragX, dragY]);
+  };
 
   const activeBounds = maximized ? bounds : (draftBounds ?? bounds);
 
@@ -270,14 +309,18 @@ export function useWindowInteraction({
     if (inLiveOverview || e.button !== 0 || minimized) return;
     e.preventDefault();
     onFocus();
+    if (dragX.get() !== 0 || dragY.get() !== 0) {
+      dragX.jump(0);
+      dragY.jump(0);
+    }
     latestBoundsRef.current = activeBounds;
     dragMetaRef.current = {
-      kind: maximized ? 'pending-unmax-drag' : 'drag',
+      kind: maximized ? 'pending-unmax-drag' : 'pending-drag',
       startX: e.clientX,
       startY: e.clientY,
       orig: { ...activeBounds },
     };
-    setInteraction('drag');
+    attachPointerSession();
   };
 
   const startResize = (dir: WindowResizeDirection) => (e: React.PointerEvent) => {
@@ -294,6 +337,7 @@ export function useWindowInteraction({
       orig: { ...bounds },
     };
     setInteraction('resize');
+    attachPointerSession();
   };
 
   return {

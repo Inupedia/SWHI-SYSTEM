@@ -416,9 +416,9 @@ export const App: React.FC = () => {
                         {ws.currentLocation.connectionStatus === 'auth_failed' ? '重新输入 NAS 账号' : '输入个人 NAS 账号'}
                       </Button>
                     </div>
-                  ) : ws.loading && ws.nodes.length === 0 ? (
+                  ) : ws.showSkeleton ? (
                     <FilesLoadingSkeleton mode={ws.viewMode === 'grid' ? 'grid' : 'list'} />
-                  ) : ws.nodes.length === 0 ? (
+                  ) : ws.nodes.length === 0 && !ws.loading ? (
                     <Empty
                       fill
                       variant={ws.searchQuery.trim() ? 'search' : 'empty'}

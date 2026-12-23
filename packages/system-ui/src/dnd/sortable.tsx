@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   DragOverlay,
@@ -146,21 +147,28 @@ export function SortableList({
         >
           {children}
         </SortableContext>
-        {hasOverlay ? (
-          <DragOverlay dropAnimation={reduced ? null : DEFAULT_DROP_ANIMATION}>
-            {activeId ? (
-              <div
-                data-slot="sortable-drag-overlay"
-                className={cn(
-                  'pointer-events-none origin-center scale-[1.035] shadow-float',
-                  overlayClassName
-                )}
-              >
-                {renderOverlay(activeId)}
-              </div>
-            ) : null}
-          </DragOverlay>
-        ) : null}
+        {hasOverlay
+          ? (() => {
+              const overlayNode = (
+                <DragOverlay dropAnimation={reduced ? null : DEFAULT_DROP_ANIMATION}>
+                  {activeId ? (
+                    <div
+                      data-slot="sortable-drag-overlay"
+                      className={cn(
+                        'pointer-events-none origin-center scale-[1.035] shadow-float',
+                        overlayClassName
+                      )}
+                    >
+                      {renderOverlay(activeId)}
+                    </div>
+                  ) : null}
+                </DragOverlay>
+              );
+              return typeof document !== 'undefined'
+                ? createPortal(overlayNode, document.body)
+                : overlayNode;
+            })()
+          : null}
       </DndContext>
     </SortableOverlayContext.Provider>
   );

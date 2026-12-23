@@ -440,14 +440,28 @@ describe('Files M3 — SSE Directory Invalidation (useFileEvents)', () => {
     });
     expect(onInvalidate).toHaveBeenCalledTimes(2);
 
-    // 5. visibilitychange (visible) & window focus trigger reconciliation refresh
+    // 5. visibilitychange (visible) reconciles immediately; immediate window focus within cooldown is skipped while SSE is healthy
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(DEFAULT_FILE_EVENTS_DEBOUNCE_MS);
+    });
+    expect(onInvalidate).toHaveBeenCalledTimes(3);
+
+    // Dragging the desktop window titlebar and clicking back into Files within cooldown must NOT trigger a redundant refetch
+    act(() => {
       window.dispatchEvent(new Event('focus'));
       vi.advanceTimersByTime(DEFAULT_FILE_EVENTS_DEBOUNCE_MS);
     });
     expect(onInvalidate).toHaveBeenCalledTimes(3);
+
+    // Once cooldown expires, focus reconciles again cleanly
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+      window.dispatchEvent(new Event('focus'));
+      vi.advanceTimersByTime(DEFAULT_FILE_EVENTS_DEBOUNCE_MS);
+    });
+    expect(onInvalidate).toHaveBeenCalledTimes(4);
 
     // 6. Logout (owner -> null) immediately closes EventSource & clears timers
     act(() => {
@@ -473,7 +487,7 @@ describe('Files M3 — SSE Directory Invalidation (useFileEvents)', () => {
       vi.advanceTimersByTime(500);
     });
     expect(stream.closed).toBe(true);
-    expect(onInvalidate).toHaveBeenCalledTimes(3); // Pending timer was canceled!
+    expect(onInvalidate).toHaveBeenCalledTimes(4); // Pending timer was canceled!
 
     // Helper unit assertions
     expect(parseNodeChangedEventData('not-json')).toBeNull();

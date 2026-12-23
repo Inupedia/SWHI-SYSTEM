@@ -344,7 +344,7 @@ export function useFilesWorkspace() {
 
   const {
     listing,
-    loading,
+    loading, showSkeleton,
     loadingMore,
     hasMore,
     error: directoryError,
@@ -737,7 +737,7 @@ export function useFilesWorkspace() {
     nodes,
     breadcrumbs,
     total,
-    loading,
+    loading, showSkeleton,
     loadingMore,
     hasMore,
     errorMsg,
