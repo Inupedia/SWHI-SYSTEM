@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SdkUserSummary } from '@swhi/system-contracts';
 import { createWorkspaceClient, type WorkspaceClient } from '@swhi/system-sdk';
-import { bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters';
+import {
+  bindStandaloneTheme,
+  bindWorkspaceTheme,
+  shadcnAdapter,
+} from '@swhi/system-theme-adapters';
 import {
   getAuthSession,
   MessageApiError,
@@ -18,6 +22,9 @@ export function useMessageSessionBootstrap(params: {
   onSessionReady: () => Promise<void>;
 }) {
   const sdkRef = useRef<WorkspaceClient | null>(null);
+  const themeUnsubRef = useRef<(() => void) | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
   const initPromiseRef = useRef<Promise<void> | null>(null);
   const sessionEpochRef = useRef(0);
   const windowActiveRef = useRef(true);
@@ -39,9 +46,18 @@ export function useMessageSessionBootstrap(params: {
       try {
         let sdk = sdkRef.current;
         if (!sdk && window.parent !== window) {
-          sdk = await createWorkspaceClient();
+          const ac = new AbortController();
+          abortRef.current?.abort();
+          abortRef.current = ac;
+          const created = await createWorkspaceClient({ signal: ac.signal });
+          if (!mountedRef.current || ac.signal.aborted || epoch !== sessionEpochRef.current) {
+            created.dispose();
+            return;
+          }
+          sdk = created;
           sdkRef.current = sdk;
-          bindWorkspaceTheme(sdk, { adapter: shadcnAdapter() });
+          themeUnsubRef.current?.();
+          themeUnsubRef.current = bindWorkspaceTheme(sdk, { adapter: shadcnAdapter() });
           sdk.lifecycle.onStateChange((state) => {
             windowActiveRef.current = state === 'active';
             if (state === 'active') callbacksRef.current.onWindowBecameActive();
@@ -89,37 +105,49 @@ export function useMessageSessionBootstrap(params: {
             .catch(() => {});
         }
 
+        if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
+
         let session: MessageAuthSession | null = null;
         try {
           session = await getAuthSession();
         } catch (err) {
+          if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
           if (err instanceof MessageApiError && err.status === 423) {
-            if (epoch === sessionEpochRef.current) setBootState('locked');
+            setBootState('locked');
             return;
           }
           if (sdk) {
             const ticket = await sdk.session.getLaunchTicket();
+            if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
             session = await redeemLaunchTicket(ticket.ticket);
           } else {
             throw err;
           }
         }
 
-        if (epoch !== sessionEpochRef.current) return;
+        if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
         setAuthSession(session);
         setBootState('ready');
         await callbacksRef.current.onSessionReady();
       } catch (err) {
-        if (epoch !== sessionEpochRef.current) return;
+        if (!mountedRef.current || epoch !== sessionEpochRef.current) return;
         setBootError(err instanceof Error ? err.message : '初始化即时通讯会话失败');
         setBootState('error');
       } finally {
-        initPromiseRef.current = null;
+        if (epoch === sessionEpochRef.current) {
+          initPromiseRef.current = null;
+        }
       }
     })();
 
     initPromiseRef.current = run;
     return run;
+  }, []);
+
+  // Standalone appearance binding lives in its own effect so StrictMode remounts cleanly re-apply tokens.
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.parent !== window) return;
+    return bindStandaloneTheme({ adapter: shadcnAdapter() });
   }, []);
 
   // Forward Cmd/Ctrl+K inside Message directly to unified SWHI System Spotlight
@@ -145,8 +173,16 @@ export function useMessageSessionBootstrap(params: {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void bootstrapSession();
     return () => {
+      mountedRef.current = false;
+      sessionEpochRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      initPromiseRef.current = null;
+      themeUnsubRef.current?.();
+      themeUnsubRef.current = null;
       sdkRef.current?.dispose();
       sdkRef.current = null;
     };

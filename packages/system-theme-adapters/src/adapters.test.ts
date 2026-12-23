@@ -104,6 +104,45 @@ describe('@swhi/system-theme-adapters v3', () => {
     expect(fake.styles.size).toBe(0);
   });
 
+  it('injects cursor CSS rules covering .cursor-default and interactive controls so embedded apps keep themed cursors', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    const snap = engine.resolve({
+      resolvedTheme: 'light',
+      themeId: 'panda',
+      material: 'liquid-glass',
+    });
+
+    const injectedStyles = new Map<string, { id: string; textContent: string }>();
+    const fakeDoc = {
+      head: {
+        appendChild(el: { id: string; textContent: string }) {
+          injectedStyles.set(el.id, el);
+        },
+      },
+      getElementById(id: string) {
+        return injectedStyles.get(id) ?? null;
+      },
+      createElement() {
+        return { id: '', textContent: '' };
+      },
+    };
+    const fake = createFakeRoot();
+    (fake.root as unknown as { ownerDocument: unknown }).ownerDocument = fakeDoc;
+
+    const adapter = cssVarsAdapter({ root: fake.root });
+    adapter.apply(snap, { isHosted: true });
+
+    const styleEl = injectedStyles.get('swhi-theme-cursor-rules');
+    expect(styleEl).toBeTruthy();
+    expect(styleEl!.textContent).toContain('.cursor-default');
+    expect(styleEl!.textContent).toContain('[role="tab"]:not([aria-disabled="true"]):not([data-disabled])');
+    expect(styleEl!.textContent).toContain('[role="option"]:not([aria-disabled="true"]):not([data-disabled])');
+    expect(styleEl!.textContent).toContain('[role="menuitem"]:not([aria-disabled="true"]):not([data-disabled])');
+    expect(styleEl!.textContent).toContain('[role="menuitemcheckbox"]:not([aria-disabled="true"]):not([data-disabled])');
+    expect(styleEl!.textContent).toContain('select:not(:disabled)');
+    expect(styleEl!.textContent).toContain('summary');
+  });
+
   it('maps Element Plus colors, radii, fonts, and component size tokens for Vue 3 apps', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const snap = engine.resolve({

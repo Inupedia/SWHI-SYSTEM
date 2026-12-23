@@ -10,7 +10,7 @@ import type {
   UpdateConversationMemberSettingsInput,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, cn, IconButton, ScrollArea, SearchInput } from '@swhi/system-ui';
+import { Button, cn, IconButton, renderTextWithThemedEmojis, ScrollArea, SearchInput } from '@swhi/system-ui';
 import {
   CheckSquare,
   Clock,
@@ -241,7 +241,10 @@ export function RightDetailPanel({
                       {m.senderDisplayName} · {formatMessageClock(m.createdAt)}
                     </span>
                     <span className="line-clamp-2 text-supporting text-foreground">
-                      {formatMessageSummary(m)}
+                      {renderTextWithThemedEmojis(formatMessageSummary(m), {
+                        keyPrefix: `hist-${m.id}`,
+                        size: 16,
+                      })}
                     </span>
                   </button>
                 ))}

@@ -5,7 +5,7 @@ import type {
   FileRef,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, Checkbox, cn, IconButton, ThemedEmoji, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Button, Checkbox, cn, IconButton, renderTextWithThemedEmojis, ThemedEmoji, ToneBadge, UserAvatar } from '@swhi/system-ui';
 import {
   AlertCircle,
   Bot,
@@ -311,7 +311,8 @@ export function MessageBubbleRow({
                 }}
                 className="mb-1.5 block max-w-full border-l-2 border-primary pl-2.5 text-left text-supporting text-muted-foreground hover:text-foreground"
               >
-                {quoted.senderDisplayName}：{formatMessageSummary(quoted).slice(0, 60)}
+                {quoted.senderDisplayName}：
+                {renderTextWithThemedEmojis(Array.from(formatMessageSummary(quoted)).slice(0, 60).join(''), { keyPrefix: `quoted-${msg.id}`, size: 16 })}
               </button>
             ) : null}
 

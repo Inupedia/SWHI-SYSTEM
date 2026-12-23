@@ -13,6 +13,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  renderTextWithThemedEmojis,
   ThemedEmoji,
 } from '@swhi/system-ui';
 import {
@@ -201,7 +202,10 @@ export function MessageComposer({
             <Pencil className="size-3.5 shrink-0 text-primary" />
             <span className="flex-1 truncate">
               <strong className="font-medium text-primary">正在编辑消息</strong>
-              ：{formatMessageSummary(editingTarget)}
+              ：{renderTextWithThemedEmojis(formatMessageSummary(editingTarget), {
+                keyPrefix: `edit-${editingTarget.id}`,
+                size: 16,
+              })}
             </span>
             <IconButton
               size="xs"
@@ -220,7 +224,10 @@ export function MessageComposer({
               <strong className="font-medium text-foreground">
                 {replyTarget.senderDisplayName}
               </strong>
-              ：{formatMessageSummary(replyTarget)}
+              ：{renderTextWithThemedEmojis(formatMessageSummary(replyTarget), {
+                keyPrefix: `reply-${replyTarget.id}`,
+                size: 16,
+              })}
             </span>
             <IconButton
               size="xs"

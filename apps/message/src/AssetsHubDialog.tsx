@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
   MiddleTruncate,
+  renderTextWithThemedEmojis,
   ScrollArea,
   SearchInput,
   SegmentedControl,
@@ -313,7 +314,10 @@ export function AssetsHubDialog({
                             {item.url}
                           </a>
                           <p className="mt-0.5 line-clamp-1 text-caption text-muted-foreground">
-                            {item.snippet}
+                            {renderTextWithThemedEmojis(item.snippet, {
+                              keyPrefix: `asset-link-${item.id}`,
+                              size: 15,
+                            })}
                           </p>
                         </div>
                       </div>

@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
   Kbd,
+  renderTextWithThemedEmojis,
   ScrollArea,
   SearchInput,
   ToneBadge,
@@ -18,7 +19,7 @@ import { CONVERSATION_KIND_LABEL, formatRelativeChatTime } from './chat-format';
 
 function HighlightedSnippet({ text, query }: { text: string; query: string }) {
   const q = query.trim();
-  if (!q) return <>{text}</>;
+  if (!q) return <>{renderTextWithThemedEmojis(text, { keyPrefix: 'gsearch-plain', size: 16 })}</>;
   const lower = text.toLowerCase();
   const qLower = q.toLowerCase();
   const parts: React.ReactNode[] = [];
@@ -27,21 +28,40 @@ function HighlightedSnippet({ text, query }: { text: string; query: string }) {
   let key = 0;
   while (matchIdx !== -1 && key < 12) {
     if (matchIdx > cursor) {
-      parts.push(text.slice(cursor, matchIdx));
+      parts.push(
+        <React.Fragment key={`pre-${key}`}>
+          {renderTextWithThemedEmojis(text.slice(cursor, matchIdx), {
+            keyPrefix: `gsearch-pre-${key}`,
+            size: 16,
+          })}
+        </React.Fragment>
+      );
     }
     parts.push(
       <mark
-        key={key}
+        key={`hit-${key}`}
         className="rounded bg-primary/18 px-0.5 font-medium text-foreground"
       >
-        {text.slice(matchIdx, matchIdx + q.length)}
+        {renderTextWithThemedEmojis(text.slice(matchIdx, matchIdx + q.length), {
+          keyPrefix: `gsearch-hit-${key}`,
+          size: 16,
+        })}
       </mark>
     );
     cursor = matchIdx + q.length;
     matchIdx = lower.indexOf(qLower, cursor);
     key += 1;
   }
-  if (cursor < text.length) parts.push(text.slice(cursor));
+  if (cursor < text.length) {
+    parts.push(
+      <React.Fragment key="tail">
+        {renderTextWithThemedEmojis(text.slice(cursor), {
+          keyPrefix: 'gsearch-tail',
+          size: 16,
+        })}
+      </React.Fragment>
+    );
+  }
   return <>{parts}</>;
 }
 

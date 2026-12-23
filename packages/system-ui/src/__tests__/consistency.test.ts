@@ -675,6 +675,37 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
     expect(mixed).toContain('干得好');
     expect(mixed).toContain('喝杯茶');
     expect(mixed).toContain('data-theme-emoji="panda"');
+
+    // Variation Selector-16 (\uFE0F) variants typed by OS emoji pickers (e.g. ☕️) must also resolve cleanly
+    const vs16Direct = renderToStaticMarkup(
+      React.createElement(ThemedEmoji, { emoji: '☕\uFE0F', themeId: 'panda', enabled: true, size: 22 })
+    );
+    expect(vs16Direct).toContain('data-slot="themed-emoji"');
+    expect(vs16Direct).toContain('data-theme-emoji="panda"');
+    expect(vs16Direct).toContain('<img');
+
+    const vs16Mixed = renderToStaticMarkup(
+      React.createElement(
+        'div',
+        null,
+        renderTextWithThemedEmojis('喝杯☕\uFE0F赞👍\uFE0F', { themeId: 'shiba', enabled: true })
+      )
+    );
+    expect(vs16Mixed).toContain('data-theme-emoji="shiba"');
+    expect(vs16Mixed).toContain('data-emoji-char="☕"');
+    expect(vs16Mixed).toContain('</span>赞<span');
+    expect(vs16Mixed).not.toContain('</span>\uFE0F');
+
+    // Fitzpatrick skin-tone modifiers must stay intact as native Unicode (never split off an orphaned modifier)
+    const skinToneMixed = renderToStaticMarkup(
+      React.createElement(
+        'div',
+        null,
+        renderTextWithThemedEmojis('收到 👍\u{1F3FB} 好的', { themeId: 'panda', enabled: true })
+      )
+    );
+    expect(skinToneMixed).not.toContain('data-slot="themed-emoji"');
+    expect(skinToneMixed).toContain('👍\u{1F3FB}');
   });
 
   it('allows safe v3 tokens and blocks CSS injection or protected tier overrides', () => {

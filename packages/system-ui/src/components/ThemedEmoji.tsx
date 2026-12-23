@@ -16,6 +16,11 @@ export interface ThemedEmojiProps {
   className?: string;
 }
 
+function normalizeCoreEmoji(raw: string): ThemeCoreEmoji | null {
+  const base = raw.endsWith('\uFE0F') ? raw.slice(0, -1) : raw;
+  return THEME_CORE_EMOJI_SET.has(base) ? (base as ThemeCoreEmoji) : null;
+}
+
 /**
  * Renders a core Unicode chat emoji as the active dynamic theme's character illustration
  * while preserving the underlying standard Unicode text for clipboard/search/accessibility.
@@ -32,7 +37,8 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
   const activeThemeId = themeId ?? domTheme.themeId;
 
   const pack = getThemeVisualPack(activeThemeId);
-  if (!isEnabled || pack.isNative || !THEME_CORE_EMOJI_SET.has(emoji)) {
+  const canonicalEmoji = normalizeCoreEmoji(emoji);
+  if (!isEnabled || pack.isNative || !canonicalEmoji) {
     return (
       <span
         data-slot="themed-emoji-native"
@@ -51,7 +57,7 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
       aria-label={emoji}
       data-slot="themed-emoji"
       data-theme-emoji={activeThemeId}
-      data-emoji-char={emoji}
+      data-emoji-char={canonicalEmoji}
       className={
         className
           ? `inline-flex shrink-0 items-center justify-center align-[-0.22em] ${className}`
@@ -59,15 +65,16 @@ export const ThemedEmoji: React.FC<ThemedEmojiProps> = ({
       }
       style={{ width: size, height: size }}
     >
-      <Glyph emoji={emoji as ThemeCoreEmoji} size={size} />
+      <Glyph emoji={canonicalEmoji} size={size} />
     </span>
   );
 };
 
-// Escape each core Unicode emoji for exact non-backtracking alternation matching.
+// Escape each core Unicode emoji (plus optional Variation Selector-16 \uFE0F from OS emoji pickers),
+// while refusing to split Fitzpatrick skin-tone modifiers or ZWJ sequences into broken trailing glyphs.
 const CORE_EMOJI_SPLIT_RE = new RegExp(
-  `(${THEME_CORE_EMOJIS.map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`,
-  'g'
+  `((?:${THEME_CORE_EMOJIS.map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\uFE0F?(?!\u200D|[\\u{1F3FB}-\\u{1F3FF}]))`,
+  'gu'
 );
 
 /**
@@ -86,7 +93,7 @@ export function renderTextWithThemedEmojis(
 
   return parts.map((part, idx) => {
     if (!part) return null;
-    if (THEME_CORE_EMOJI_SET.has(part)) {
+    if (normalizeCoreEmoji(part)) {
       return (
         <ThemedEmoji
           key={`${prefix}-e-${idx}`}

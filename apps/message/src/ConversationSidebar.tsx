@@ -4,6 +4,7 @@ import {
   AppShellCollapsibleSection,
   cn,
   IconButton,
+  renderTextWithThemedEmojis,
   SearchInput,
   Tooltip,
   TooltipContent,
@@ -406,7 +407,10 @@ export function ConversationSidebarList({
                   {flag}
                 </span>
               ) : null}
-              {previewText}
+              {renderTextWithThemedEmojis(previewText, {
+                keyPrefix: `conv-preview-${conv.id}`,
+                size: 15,
+              })}
             </span>
             {conv.unreadCount > 0 ? (
               <span

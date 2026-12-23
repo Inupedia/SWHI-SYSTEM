@@ -24,14 +24,25 @@ const CURSOR_STYLE_ELEMENT_ID = 'swhi-theme-cursor-rules';
 
 const CURSOR_ADAPTER_CSS = `
 html[data-swhi-cursor="on"]:not([data-high-contrast="true"]),
-html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) body {
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) body,
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) .cursor-default {
   cursor: var(--swhi-cursor-default, auto);
 }
 html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) a,
 html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) button:not(:disabled),
-html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="button"]:not([aria-disabled="true"]),
-html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="option"],
-html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="menuitem"],
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) summary,
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) select:not(:disabled),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) input[type="checkbox"]:not(:disabled),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) input[type="radio"]:not(:disabled),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) input[type="button"]:not(:disabled),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) input[type="submit"]:not(:disabled),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="button"]:not([aria-disabled="true"]):not([data-disabled]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="tab"]:not([aria-disabled="true"]):not([data-disabled]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="option"]:not([aria-disabled="true"]):not([data-disabled]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="menuitem"]:not([aria-disabled="true"]):not([data-disabled]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="menuitemcheckbox"]:not([aria-disabled="true"]):not([data-disabled]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="menuitemradio"]:not([aria-disabled="true"]):not([data-disabled]),
+html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) [role="treeitem"]:not([aria-disabled="true"]):not([data-disabled]),
 html[data-swhi-cursor="on"]:not([data-high-contrast="true"]) .cursor-pointer {
   cursor: var(--swhi-cursor-pointer, pointer);
 }

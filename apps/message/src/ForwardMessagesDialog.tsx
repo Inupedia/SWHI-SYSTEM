@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  renderTextWithThemedEmojis,
   ScrollArea,
   SearchInput,
 } from '@swhi/system-ui';
@@ -81,9 +82,18 @@ export function ForwardMessagesDialog({
         <DialogHeader>
           <DialogTitle>转发消息</DialogTitle>
           <DialogDescription>
-            {messages.length === 1
-              ? `转发「${messages[0]!.senderDisplayName}：${formatMessageSummary(messages[0]!).slice(0, 36)}」`
-              : `已选 ${messages.length} 条消息，可同时转发至多个会话`}
+            {messages.length === 1 ? (
+              <>
+                {`转发「${messages[0]!.senderDisplayName}：`}
+                {renderTextWithThemedEmojis(
+                  Array.from(formatMessageSummary(messages[0]!)).slice(0, 36).join(''),
+                  { keyPrefix: `fwd-${messages[0]!.id}`, size: 16 }
+                )}
+                {'」'}
+              </>
+            ) : (
+              `已选 ${messages.length} 条消息，可同时转发至多个会话`
+            )}
           </DialogDescription>
         </DialogHeader>
 
