@@ -12,7 +12,7 @@ ADR-031 落地的 Theme System v2 虽扩展了圆角/字体/密度维度，但�
 ## 决策
 
 1. **默认原生 macOS 26（`default`）+ 五套可选纯图皮肤（`THEME_TOKEN_VERSION = 3`）**
-   - 默认主题设为无皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**：采用昼/夜双态流体波浪 WebP 壁纸、标准系统光标、原生 Unicode 表情、纯净窗口/Dock/Spotlight/锁屏与零装饰外壳；
+   - 默认主题设为无皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**：采用无限清晰昼/夜双态纯 SVG 液态玻璃多景深曲面壁纸、标准系统光标、原生 Unicode 表情、纯净窗口/Dock/Spotlight/锁屏与零装饰外壳；
    - 另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳柴犬（`shiba`）**、**沧澜江豚（`jiangtun`）**、**赛博机甲猫（`cyber-cat`，默认深色）** 与 **国风锦鲤（`koi`）**；
    - 全部 6 套内置主题均支持浅色（昼）与深色（夜）双态配色，经自动化测试保证 WCAG AA ≥ 4.5:1，受保护的 `status.*` 与 `domain.*` 水利语义色恒定锁定；
    - 通过 `migrateLegacyPreferencesInput()` 无损迁移历史 v1/v2 偏好（`default`/`jingwei`/`graphite` 归入原生 `default`，并剔除废弃的 `wallpaperId`/`festiveOverlay`/`immersion.petEnabled`）。

@@ -88,7 +88,7 @@ shared_package: "@swhi/system-ui"
 
 | 层级 | Token | 值 | 说明 |
 |---|---|---|---|
-| 壁纸层 | `--z-wallpaper` | `0` | 主题日/夜双态 WebP 壁纸（原生 macOS 26 流体波浪及 5 套可选场景热点与视差） |
+| 壁纸层 | `--z-wallpaper` | `0` | 主题日/夜双态壁纸（原生 macOS 26 无限清晰纯 SVG 液态玻璃曲面 + 5 套可选 WebP 场景） |
 | 桌面小组件 | `--z-widgets` | `10` | `WidgetBoard` 网格 |
 | 应用窗口 | `--z-windows-base` | `20+` | Core 顺序不变；画面层叠压缩至 `≤ 480`，留在菜单栏之下 |
 | 顶部菜单栏 | `--z-menubar` | `500` | 固定 `28px`，全局状态与入口 |
@@ -200,9 +200,9 @@ shared_package: "@swhi/system-ui"
 为让系统外观突破单纯换色换壁纸，实现搜狗输入法皮肤式的全维感官联动，同时严守**「只换系统外壳、绝不侵入业务应用内容区」**的工程边界，主题系统演进至 v3（详见 [ADR-033](docs/adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md)）：
 
 1. **原生默认 macOS 26 + 五套可选主题皮肤（全部支持日/夜浅深双模式）**：
-   - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供纯净流体波浪日/夜壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳柴犬（`shiba`，致敬 Inupedia）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**国风锦鲤（`koi`，思源宋体标题 + 朱砂鎏金）**；
+   - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供无限清晰昼/夜双态纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳柴犬（`shiba`，致敬 Inupedia）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**国风锦鲤（`koi`，思源宋体标题 + 朱砂鎏金）**；
    - 切换主题时重置其默认搭配（`mode`、`material`、`density`、`accentColor`），之后用户可独立覆盖；旧版 v1/v2 偏好通过 `migrateLegacyPreferencesInput()` 无损迁移（中性旧主题 `jingwei`/`graphite`/`default` 归入原生 `default`）；
-   - 取消独立静态壁纸库与独立节日覆盖层，原生默认提供昼/夜流体波浪 WebP 壁纸，5 套可选主题自带统一手办级日/夜双态 WebP 微缩场景壁纸（3 个可点击热点 `SceneAnchor` 与柔和鼠标视差），零手绘粗糙矢量贴图。
+   - 取消独立静态壁纸库与独立节日覆盖层，原生默认采用纯 SVG 液态玻璃多景深曲面壁纸（全分辨率零模糊），5 套可选主题自带统一手办级日/夜双态 WebP 微缩场景壁纸（3 个可点击热点 `SceneAnchor` 与柔和鼠标视差）。
 2. **「默认纯净原生 · 可选皮肤克制 · 业务内区零侵入」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
    - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 3 项可选皮肤细粒度开关（`immersion`: `frameMascotEnabled` 主题互动装饰、`cursorEnabled` 主题光标与点击微粒、`themedEmojiEnabled` 聊天表情皮肤，在 `default` 原生模式下恒定关闭）；支持控制中心一键切换专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
    - **系统外壳层（L0/L1）**：全系统彻底移除窗口耳朵、角贴与桌面灵宠；保留标准圆形 macOS 交通灯、纯净毛玻璃 Dock 与纯净桌面小组件；原生 `default` 下零附加装饰，切换至 5 套可选主题皮肤时在 L0/L1 启用聚焦窗柔光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；

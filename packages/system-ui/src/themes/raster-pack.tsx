@@ -174,18 +174,18 @@ const NativeEmojiFallback: React.FC<ThemeEmojiGlyphProps> = ({ emoji }) => (
 
 /**
  * Native skinless macOS 26 (Tahoe / Liquid Glass) theme visual pack.
- * Renders pure day/night liquid-wave wallpaper with zero mascot overlays, zero ear decorations,
- * standard OS cursors, and native Unicode emojis.
+ * Renders an infinitely sharp pure-SVG day/night liquid-glass wallpaper with zero mascot overlays,
+ * zero ear decorations, standard OS cursors, and native Unicode emojis.
  */
 export function createNativeThemePack(config: {
   id: BuiltinThemeId;
-  wallpapers: WallpaperAssetSet;
+  SceneWallpaper: React.FC<ThemeSceneWallpaperProps>;
 }): ThemeVisualPack {
   return {
     id: config.id,
     isNative: true,
     anchors: [],
-    SceneWallpaper: createSceneWallpaperComponent(config.id, config.wallpapers, [], '10, 95, 214'),
+    SceneWallpaper: config.SceneWallpaper,
     SpotlightPeek: EmptySlot,
     AuthPeek: EmptySlot,
     DockChrome: EmptySlot,
