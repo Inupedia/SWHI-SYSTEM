@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ConversationSummary, MessageItem, UserAvatarSpec } from '@swhi/system-contracts';
+import type {
+  ConversationSummary,
+  FileAccessTier,
+  MessageItem,
+  UserAvatarSpec,
+} from '@swhi/system-contracts';
 import {
   Button,
   cn,
@@ -22,6 +27,14 @@ import {
   resolveConversationPeerAvatar,
 } from './chat-format';
 import { ConversationAvatar } from './ConversationAvatar';
+import {
+  buildAttachmentGrantFields,
+  DEFAULT_CHAT_FILE_ACCESS_TIER,
+  DEFAULT_CHAT_FILE_EXPIRY_HOURS,
+  draftHasFileRefs,
+  FileSharePermissionBar,
+  type ChatFileExpiryPreset,
+} from './FileSharePermissionBar';
 
 export interface ForwardMessagesDialogProps {
   open: boolean;
@@ -31,7 +44,11 @@ export interface ForwardMessagesDialogProps {
   membersByConv?: Readonly<Record<string, readonly ConversationMemberItem[]>>;
   currentUserId?: string | null;
   onClose: () => void;
-  onConfirm: (targetConversationIds: string[], comment?: string) => Promise<boolean>;
+  onConfirm: (
+    targetConversationIds: string[],
+    comment?: string,
+    grantOptions?: { attachmentAccessTier?: FileAccessTier; attachmentExpiresAt?: string }
+  ) => Promise<boolean>;
 }
 
 export function ForwardMessagesDialog({
@@ -47,13 +64,22 @@ export function ForwardMessagesDialog({
   const [query, setQuery] = useState('');
   const [selectedConvIds, setSelectedConvIds] = useState<string[]>([]);
   const [comment, setComment] = useState('');
+  const [accessTier, setAccessTier] = useState<FileAccessTier>(DEFAULT_CHAT_FILE_ACCESS_TIER);
+  const [expiryHours, setExpiryHours] = useState<ChatFileExpiryPreset>(DEFAULT_CHAT_FILE_EXPIRY_HOURS);
   const [submitting, setSubmitting] = useState(false);
+
+  const hasFiles = useMemo(
+    () => messages.some((m) => draftHasFileRefs(m.attachments, m.segments)),
+    [messages]
+  );
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setSelectedConvIds([]);
       setComment('');
+      setAccessTier(DEFAULT_CHAT_FILE_ACCESS_TIER);
+      setExpiryHours(DEFAULT_CHAT_FILE_EXPIRY_HOURS);
     }
   }, [open]);
 
@@ -77,7 +103,8 @@ export function ForwardMessagesDialog({
     if (selectedConvIds.length === 0 || submitting) return;
     setSubmitting(true);
     try {
-      await onConfirm(selectedConvIds, comment);
+      const grantOptions = hasFiles ? buildAttachmentGrantFields(accessTier, expiryHours) : undefined;
+      await onConfirm(selectedConvIds, comment, grantOptions);
     } finally {
       setSubmitting(false);
     }
@@ -175,6 +202,16 @@ export function ForwardMessagesDialog({
         </ScrollArea>
 
         <div className="space-y-3 border-t border-border/75 bg-card px-5 py-3.5">
+          {hasFiles ? (
+            <FileSharePermissionBar
+              compact
+              accessTier={accessTier}
+              expiryHours={expiryHours}
+              disabled={submitting}
+              onChangeAccessTier={setAccessTier}
+              onChangeExpiryHours={setExpiryHours}
+            />
+          ) : null}
           <Input
             size="sm"
             value={comment}

@@ -17,6 +17,8 @@ export interface EnsureProjectConversationResult {
 export interface PublishWorkflowCardInput {
   conversationId: string;
   senderUserId: string;
+  senderLogin?: string;
+  senderRoles?: readonly string[];
   senderDisplayName: string;
   cardKey: string;
   body: string;

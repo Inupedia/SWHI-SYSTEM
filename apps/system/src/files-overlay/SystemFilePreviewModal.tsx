@@ -15,6 +15,7 @@ import { useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 
 import { PdfQuickView } from './PdfQuickView';
+import { ForbiddenFileAccessPanel, SaveToPersonalButton } from './SystemFileAccessControls';
 import { parseWorkbook, previewRows, type Workbook } from './worksheet';
 
 interface ResolvedSystemFileItem extends FileAttachmentItem {
@@ -239,6 +240,15 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           </div>
         ) : null}
 
+        {item?.status === 'available' &&
+        item.actions?.includes('download') &&
+        !item.actions?.includes('reveal') ? (
+          <SaveToPersonalButton
+            previewRef={previewRef}
+            getCsrfToken={() => workspace.api.csrf.get()}
+          />
+        ) : null}
+
         {item?.status === 'available' && item.actions?.includes('download') ? (
           <Button
             size="xs"
@@ -303,19 +313,27 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
             </Button>
           </div>
         ) : item && (item.status !== 'available' || !item.actions?.includes('preview')) ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-            <AlertCircle className="size-8 text-destructive" />
-            <p className="text-control font-medium text-foreground">
-              {item.status === 'available' || item.unavailableReason === 'FORBIDDEN'
-                ? '您当前无权预览该文件'
-                : item.unavailableReason === 'VERSION_GONE'
+          item.status === 'available' || item.unavailableReason === 'FORBIDDEN' ? (
+            <ForbiddenFileAccessPanel
+              previewRef={previewRef}
+              fileName={item.name}
+              versionTag={versionTag}
+              initialDeniedBy={item.deniedBy}
+              getCsrfToken={() => workspace.api.csrf.get()}
+            />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+              <AlertCircle className="size-8 text-destructive" />
+              <p className="text-control font-medium text-foreground">
+                {item.unavailableReason === 'VERSION_GONE'
                   ? '该固定版本已失效或被清理'
                   : '目标文件不可用或已被删除'}
-            </p>
-            <p className="text-supporting text-muted-foreground">
-              {item.name} · {versionTag}
-            </p>
-          </div>
+              </p>
+              <p className="text-supporting text-muted-foreground">
+                {item.name} · {versionTag}
+              </p>
+            </div>
+          )
         ) : isPdf || isOfficePdf ? (
           <PdfQuickView
             key={buildContentUrl(previewRef)}
@@ -416,7 +434,16 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
                   在「文件」查看器中打开
                 </Button>
               ) : null}
-              {item?.status === 'available' && item.actions?.includes('download') ? (
+              {item?.status === 'available' &&
+        item.actions?.includes('download') &&
+        !item.actions?.includes('reveal') ? (
+          <SaveToPersonalButton
+            previewRef={previewRef}
+            getCsrfToken={() => workspace.api.csrf.get()}
+          />
+        ) : null}
+
+        {item?.status === 'available' && item.actions?.includes('download') ? (
                 <Button
                   size="sm"
                   variant="outline"

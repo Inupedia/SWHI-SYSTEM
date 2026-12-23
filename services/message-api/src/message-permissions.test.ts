@@ -4,6 +4,7 @@ import { buildApp } from './app.js';
 import type { PlatformAuthClient } from './auth/platform-client.js';
 import { messageCsrfToken, sha256Hex } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
+import { runMessageFileGrantsBackfill } from './scripts/backfill-file-grants.js';
 
 const ORIGIN = 'http://127.0.0.1:5179';
 const OWNER_TOKEN = 'owner-msg-session-token-0123456789abcdef';
@@ -149,14 +150,14 @@ function makeStatefulMessagePool() {
         return { rows: s ? [s] : [] };
       }
 
-      // Max seq lookup for resolveNextJoinVisibleSeq
+      // Max seq lookup for resolveCurrentMaxSeq / resolveNextJoinVisibleSeq
       if (sql.includes('MAX(m.seq)') && sql.includes('FROM msg_conversations c')) {
         const conv = conversations.get(String(params[0]));
         const maxMsgSeq = messages
           .filter((m) => m.conversation_id === String(params[0]))
           .reduce((acc, m) => Math.max(acc, Number(m.seq)), 0);
         const maxSeq = Math.max(Number(conv?.last_message_seq ?? 0), maxMsgSeq);
-        return { rows: [{ next_seq: String(maxSeq + 1) }] };
+        return { rows: [{ max_seq: String(maxSeq), next_seq: String(maxSeq + 1) }] };
       }
 
       // Member checks with c.kind / c.project_id / role / visible_from_seq
@@ -191,11 +192,50 @@ function makeStatefulMessagePool() {
         const mem = members.get(`${params[0]}:${params[1]}`);
         return { rows: mem ? [{ role: mem.role }] : [] };
       }
-      if (sql.includes('SELECT user_id, COALESCE(visible_from_seq, 0) AS visible_from_seq FROM msg_conversation_members')) {
+      if (
+        sql.includes('SELECT user_id, visible_from_seq FROM msg_conversation_members') ||
+        sql.includes('SELECT user_id, COALESCE(visible_from_seq, 0) AS visible_from_seq FROM msg_conversation_members')
+      ) {
         const list = [...members.values()]
           .filter((m) => m.conversation_id === String(params[0]))
           .map((m) => ({ user_id: m.user_id, visible_from_seq: m.visible_from_seq }));
         return { rows: list };
+      }
+      if (sql.includes('SELECT id, project_id FROM msg_conversations WHERE id = $1')) {
+        const conv = conversations.get(String(params[0]));
+        return { rows: conv ? [{ id: conv.id, project_id: conv.project_id }] : [] };
+      }
+      if (sql.includes('SELECT * FROM msg_messages WHERE conversation_id = $1 AND card_key = $2')) {
+        const found = messages.find((m) => m.conversation_id === params[0] && m.card_key === params[1]);
+        return { rows: found ? [found] : [] };
+      }
+      if (sql.includes('SELECT m.*, c.kind AS conv_kind, c.project_id AS conv_project_id')) {
+        const found = messages.find((m) => m.id === params[0]);
+        const mem = found ? members.get(`${found.conversation_id}:${params[1]}`) : undefined;
+        const conv = found ? conversations.get(String(found.conversation_id)) : undefined;
+        return {
+          rows:
+            found && mem && conv
+              ? [
+                  {
+                    ...found,
+                    conv_kind: conv.kind,
+                    conv_project_id: conv.project_id,
+                    conv_last_seq: conv.last_message_seq,
+                    member_role: mem.role,
+                  },
+                ]
+              : [],
+        };
+      }
+      if (sql.startsWith('UPDATE msg_messages SET body = $2, segments = $3::jsonb')) {
+        const found = messages.find((m) => m.id === params[0]);
+        if (!found) return { rows: [] };
+        found.body = params[1];
+        found.segments = params[2] ? JSON.parse(String(params[2])) : null;
+        found.mentions = JSON.parse(String(params[3]));
+        found.edited_at = new Date();
+        return { rows: [found] };
       }
 
       // Add / remove member
@@ -243,27 +283,47 @@ function makeStatefulMessagePool() {
       // Insert message / update attachments
       if (sql.startsWith('INSERT INTO msg_messages')) {
         const hasPreallocatedIdAndSeq = sql.includes('(id, seq, conversation_id,');
+        const isCardInsert = sql.includes('card_key');
         const id = hasPreallocatedIdAndSeq
           ? String(params[0])
           : `44444444-4444-4444-8444-${String(++seqCounter).padStart(12, '0')}`;
         const seq = hasPreallocatedIdAndSeq ? Number(params[1]) : seqCounter;
         const offset = hasPreallocatedIdAndSeq ? 2 : 0;
-        const row: Record<string, unknown> = {
-          id,
-          seq,
-          conversation_id: params[offset + 0],
-          sender_user_id: params[offset + 1],
-          sender_display_name: params[offset + 2],
-          body: params[offset + 3],
-          segments: params[offset + 4] ? JSON.parse(String(params[offset + 4])) : null,
-          mentions: JSON.parse(String(params[offset + 5] ?? '[]')),
-          attachments: JSON.parse(String(params[offset + 6] ?? '[]')),
-          reply_to_message_id: params[offset + 7] ?? null,
-          linked_task_id: null,
-          client_message_id: params[offset + 8],
-          recalled_at: null,
-          created_at: new Date('2026-12-22T09:00:00.000Z'),
-        };
+        const row: Record<string, unknown> = isCardInsert
+          ? {
+              id,
+              seq,
+              conversation_id: params[offset + 0],
+              sender_user_id: params[offset + 1],
+              sender_display_name: params[offset + 2],
+              body: params[offset + 3],
+              segments: null,
+              mentions: JSON.parse(String(params[offset + 4] ?? '[]')),
+              attachments: JSON.parse(String(params[offset + 5] ?? '[]')),
+              card: JSON.parse(String(params[offset + 6] ?? 'null')),
+              card_key: params[offset + 7],
+              reply_to_message_id: null,
+              linked_task_id: null,
+              client_message_id: null,
+              recalled_at: null,
+              created_at: new Date('2026-12-22T09:00:00.000Z'),
+            }
+          : {
+              id,
+              seq,
+              conversation_id: params[offset + 0],
+              sender_user_id: params[offset + 1],
+              sender_display_name: params[offset + 2],
+              body: params[offset + 3],
+              segments: params[offset + 4] ? JSON.parse(String(params[offset + 4])) : null,
+              mentions: JSON.parse(String(params[offset + 5] ?? '[]')),
+              attachments: JSON.parse(String(params[offset + 6] ?? '[]')),
+              reply_to_message_id: params[offset + 7] ?? null,
+              linked_task_id: null,
+              client_message_id: params[offset + 8],
+              recalled_at: null,
+              created_at: new Date('2026-12-22T09:00:00.000Z'),
+            };
         messages.push(row);
         const conv = conversations.get(String(params[offset + 0]));
         if (conv) conv.last_message_seq = Math.max(Number(conv.last_message_seq ?? 0), seq);
@@ -507,7 +567,7 @@ describe('@swhi/message-api Decision #1 visible_from_seq truncation & chat file 
       expect(lateHistoryAfter.json().items).toHaveLength(1);
       expect(lateHistoryAfter.json().items[0].seq).toBe(3);
 
-      // 6. Leave + Re-join resets visible_from_seq to 4 (hiding seq=3 as well!)
+      // 6. Leave records visibleUntilSeq so historical tenure files remain accessible, and Re-join resets visible_from_seq to 4
       const leaveRes = await app.inject({
         method: 'DELETE',
         url: `/api/v1/conversations/${CONV_ID}/members/${LATE_USER_ID}`,
@@ -518,7 +578,8 @@ describe('@swhi/message-api Decision #1 visible_from_seq truncation & chat file 
         fetchCalls.some(
           (c) =>
             c.url.endsWith('/api/v1/internal/principals/sync') &&
-            JSON.stringify(c.body).includes(`"active":false`)
+            JSON.stringify(c.body).includes(`"active":false`) &&
+            JSON.stringify(c.body).includes(`"visibleUntilSeq":3`)
         )
       ).toBe(true);
 
@@ -565,5 +626,248 @@ describe('@swhi/message-api Decision #1 visible_from_seq truncation & chat file 
     } finally {
       await app.close();
     }
+  });
+
+  it('authorizes and pins inline file mentions, edited file mentions, and workflow cards through the unified grant gate, and fails closed when fileApi is missing', async () => {
+    const grantPayloads: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body =
+          init?.body && typeof init.body === 'string'
+            ? (JSON.parse(init.body) as Record<string, unknown>)
+            : {};
+        if (url.endsWith('/api/v1/internal/grants/message')) {
+          grantPayloads.push(body);
+          const attachments = (body.attachments as Array<{ resourceId: string }>) ?? [];
+          return new Response(
+            JSON.stringify({
+              grantIds: attachments.map(() => '99999999-9999-4999-8999-999999999991'),
+              pinnedAttachments: attachments.map((att) => ({
+                v: 1,
+                resourceId: att.resourceId,
+                revision: { mode: 'pinned', versionId: PINNED_VER_ID },
+              })),
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      })
+    );
+
+    const { pool } = makeStatefulMessagePool();
+    const app = await buildApp({
+      pool,
+      config: TEST_CONFIG,
+      platformClient: makePlatformClient(),
+      logger: false,
+    });
+
+    try {
+      // 1. Inline file mention in segments/mentions (no attachments array) triggers grant + pins versionId + forwards accessTier
+      const mentionSend = await app.inject({
+        method: 'POST',
+        url: `/api/v1/conversations/${CONV_ID}/messages`,
+        headers: authHeaders(OWNER_TOKEN),
+        payload: {
+          body: '请审阅大坝渗流计算书',
+          segments: [
+            { kind: 'text', text: '请审阅 ' },
+            {
+              kind: 'resource',
+              resource: {
+                v: 1,
+                type: 'file',
+                id: FILE_ID,
+                provider: 'files.workspace',
+                label: '大坝渗流计算书.pdf',
+              },
+            },
+          ],
+          mentions: [],
+          attachments: [],
+          attachmentAccessTier: 'preview_only',
+          clientMessageId: 'inline-mention-1',
+        },
+      });
+      expect(mentionSend.statusCode, mentionSend.body).toBe(201);
+      const created = mentionSend.json().item;
+      expect(created.mentions[0].versionId).toBe(PINNED_VER_ID);
+      expect(created.segments[1].resource.versionId).toBe(PINNED_VER_ID);
+      expect(grantPayloads[0]).toMatchObject({
+        accessTier: 'preview_only',
+        attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
+      });
+
+      // 2. Editing a message to add a file reference also goes through bindMessageFileRefs & pins versionId
+      const editRes = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/messages/${created.id}`,
+        headers: authHeaders(OWNER_TOKEN),
+        payload: {
+          body: '补充图纸引用',
+          segments: [
+            {
+              kind: 'resource',
+              resource: {
+                v: 1,
+                type: 'drawing',
+                id: FILE_ID,
+                provider: 'files.workspace',
+                label: '断面图.dwg',
+              },
+            },
+          ],
+          mentions: [],
+          attachmentAccessTier: 'full',
+        },
+      });
+      expect(editRes.statusCode, editRes.body).toBe(200);
+      expect(editRes.json().item.mentions[0].versionId).toBe(PINNED_VER_ID);
+      expect(grantPayloads[1]).toMatchObject({ accessTier: 'full' });
+
+      // 3. Workflow card with card.actions[].fileRef grants & pins without sending displayName as actorLogin
+      const cardRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/messages/card',
+        headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
+        payload: {
+          conversationId: CONV_ID,
+          senderUserId: OWNER_ID,
+          senderDisplayName: '综合办张主任',
+          cardKey: 'pm:handoff:test-1',
+          body: '提资单已发布',
+          attachments: [],
+          mentions: [],
+          card: {
+            kind: 'handoff_updated',
+            title: '跨专业提资',
+            actions: [
+              {
+                id: 'preview-1',
+                label: '预览图纸',
+                kind: 'preview_file',
+                fileRef: { v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } },
+              },
+            ],
+          },
+        },
+      });
+      expect(cardRes.statusCode, cardRes.body).toBe(201);
+      expect(grantPayloads[2]?.actorLogin).toBeUndefined();
+      expect(grantPayloads[2]?.attachments).toEqual([
+        { v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } },
+      ]);
+    } finally {
+      await app.close();
+    }
+
+    // 4. Missing config.fileApi MUST fail closed (503) when sending any file or file mention
+    const { pool: noFilePool } = makeStatefulMessagePool();
+    const noFileApp = await buildApp({
+      pool: noFilePool,
+      config: { ...TEST_CONFIG, fileApi: null },
+      platformClient: makePlatformClient(),
+      logger: false,
+    });
+    try {
+      const failRes = await noFileApp.inject({
+        method: 'POST',
+        url: `/api/v1/conversations/${CONV_ID}/messages`,
+        headers: authHeaders(OWNER_TOKEN),
+        payload: {
+          body: '尝试在缺少 fileApi 配置时发送文件',
+          attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
+          clientMessageId: 'fail-closed-1',
+        },
+      });
+      expect(failRes.statusCode).toBe(503);
+      expect(failRes.json().error.code).toBe('FILE_SERVICE_NOT_CONFIGURED');
+    } finally {
+      await noFileApp.close();
+    }
+  });
+
+  it('backfills pre-ReBAC historical messages with file attachments/mentions and records failures cleanly', async () => {
+    const updatedRows: Array<{ id: string; attachments: string }> = [];
+    const mockPool = {
+      query: vi.fn(async (rawSql: string, params: unknown[] = []) => {
+        const sql = rawSql.replace(/\s+/g, ' ').trim();
+        if (sql.includes('FROM msg_messages m INNER JOIN msg_conversations c')) {
+          return {
+            rows: [
+              {
+                id: '44444444-4444-4444-8444-000000000001',
+                seq: 1,
+                conversation_id: CONV_ID,
+                project_id: 'proj-ydjm',
+                sender_user_id: OWNER_ID,
+                sender_login: 'func_sender',
+                segments: null,
+                mentions: [],
+                attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
+                card: null,
+              },
+              {
+                id: '44444444-4444-4444-8444-000000000002',
+                seq: 2,
+                conversation_id: CONV_ID,
+                project_id: 'proj-ydjm',
+                sender_user_id: LATE_USER_ID,
+                sender_login: null,
+                segments: null,
+                mentions: [{ v: 1, type: 'file', id: '99999999-9999-4999-8999-999999999999', provider: 'files.workspace' }],
+                attachments: [],
+                card: null,
+              },
+            ],
+          };
+        }
+        if (sql.includes('SELECT user_id, visible_from_seq FROM msg_conversation_members')) {
+          return { rows: [{ user_id: OWNER_ID, visible_from_seq: 0 }] };
+        }
+        if (sql.startsWith('UPDATE msg_messages SET attachments = $2::jsonb')) {
+          updatedRows.push({ id: String(params[0]), attachments: String(params[1]) });
+          return { rows: [] };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { messageId: string; attachments: Array<{ resourceId: string }> };
+        if (body.messageId.endsWith('0002')) {
+          return new Response(
+            JSON.stringify({ error: { code: 'FORBIDDEN', message: '原发送人已无权限' } }),
+            { status: 403 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            grantIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'],
+            pinnedAttachments: body.attachments.map((a) => ({
+              v: 1,
+              resourceId: a.resourceId,
+              revision: { mode: 'pinned', versionId: PINNED_VER_ID },
+            })),
+          }),
+          { status: 201 }
+        );
+      })
+    );
+
+    const dry = await runMessageFileGrantsBackfill(mockPool, TEST_CONFIG, { apply: false });
+    expect(dry).toMatchObject({ scanned: 2, withFileRefs: 2, granted: 0, dryRun: true });
+
+    const applied = await runMessageFileGrantsBackfill(mockPool, TEST_CONFIG, { apply: true });
+    expect(applied.granted).toBe(1);
+    expect(applied.updatedMessages).toBe(1);
+    expect(applied.failed).toHaveLength(1);
+    expect(applied.failed[0]?.code).toBe('FORBIDDEN');
+    expect(updatedRows[0]?.attachments).toContain(PINNED_VER_ID);
   });
 });

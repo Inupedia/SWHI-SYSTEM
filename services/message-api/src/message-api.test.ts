@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { buildApp } from './app.js';
 import type { PlatformAuthClient } from './auth/platform-client.js';
@@ -22,6 +22,10 @@ const TEST_CONFIG: MessageApiConfig = {
   sessionCookieName: 'swhi_message_session',
   trustedOrigins: [ORIGIN],
   statusRevalidateMs: 60_000,
+  fileApi: {
+    internalUrl: 'http://file-api:3003',
+    providerToken: 'file-provider-token-0123456789abcdef',
+  },
 };
 const CSRF_TOKEN = messageCsrfToken(SESSION_TOKEN, TEST_CONFIG);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -185,21 +189,39 @@ function makeMockPool() {
         );
         return { rows: found ? [found] : [] };
       }
+      if (sql.includes('SELECT user_id, visible_from_seq FROM msg_conversation_members')) {
+        return {
+          rows: members
+            .filter((m) => m.conversation_id === params[0])
+            .map((m) => ({ user_id: m.user_id, visible_from_seq: 0 })),
+        };
+      }
+      if (sql.includes("nextval(pg_get_serial_sequence('msg_messages', 'seq'))")) {
+        return { rows: [{ seq: String(messages.length + 1) }] };
+      }
       if (sql.includes('INSERT INTO msg_messages')) {
-        const id = messages.length === 0 ? MSG_ID : `44444444-4444-4444-8444-${String(messages.length + 1).padStart(12, '0')}`;
+        const hasExplicitId = sql.includes('(id, seq, conversation_id,');
+        const id =
+          messages.length === 0
+            ? MSG_ID
+            : hasExplicitId
+              ? String(params[0])
+              : `44444444-4444-4444-8444-${String(messages.length + 1).padStart(12, '0')}`;
+        const seq = hasExplicitId ? Number(params[1]) : messages.length + 1;
+        const offset = hasExplicitId ? 2 : 0;
         const row = {
           id,
-          seq: messages.length + 1,
-          conversation_id: params[0],
-          sender_user_id: params[1],
-          sender_display_name: params[2],
-          body: params[3],
-          segments: params[4] ? JSON.parse(String(params[4])) : null,
-          mentions: JSON.parse(String(params[5])),
-          attachments: JSON.parse(String(params[6])),
-          reply_to_message_id: params[7] ?? null,
+          seq,
+          conversation_id: params[offset + 0],
+          sender_user_id: params[offset + 1],
+          sender_display_name: params[offset + 2],
+          body: params[offset + 3],
+          segments: params[offset + 4] ? JSON.parse(String(params[offset + 4])) : null,
+          mentions: JSON.parse(String(params[offset + 5])),
+          attachments: JSON.parse(String(params[offset + 6])),
+          reply_to_message_id: params[offset + 7] ?? null,
           linked_task_id: null,
-          client_message_id: params[8],
+          client_message_id: params[offset + 8],
           created_at: new Date('2026-12-20T09:01:00.000Z'),
         };
         messages.push(row);
@@ -233,6 +255,10 @@ function makeMockPool() {
 }
 
 describe('@swhi/message-api', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('redeems a valid Launch Ticket, issues HttpOnly cookie + CSRF, and authenticates /auth/me', async () => {
     const { pool } = makeMockPool();
     const app = await buildApp({
@@ -261,6 +287,26 @@ describe('@swhi/message-api', () => {
   });
 
   it('deduplicates direct chats, enforces clientMessageId conflict, supports attachment-only messages, and creates tasks idempotently via BFF', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: string | URL, init?: RequestInit) => {
+        const body =
+          init?.body && typeof init.body === 'string'
+            ? (JSON.parse(init.body) as { attachments?: Array<{ resourceId: string }> })
+            : {};
+        return new Response(
+          JSON.stringify({
+            grantIds: ['88888888-8888-4888-8888-888888888881'],
+            pinnedAttachments: (body.attachments ?? []).map((att) => ({
+              v: 1,
+              resourceId: att.resourceId,
+              revision: { mode: 'pinned', versionId: '99999999-9999-4999-8999-999999999991' },
+            })),
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } }
+        );
+      })
+    );
     const { pool, mentions, outbox } = makeMockPool();
     const platformClient = makeMockPlatformClient();
     const app = await buildApp({ pool, config: makeConfig(), platformClient, logger: false });

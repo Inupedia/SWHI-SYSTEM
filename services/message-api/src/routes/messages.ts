@@ -15,7 +15,8 @@ import {
 } from '../events/outbox.js';
 import { registerConversationRoutes } from './conversations.js';
 import {
-  authorizeAndGrantMessageAttachments,
+  bindMessageFileRefs,
+  hasMessageFileRefs,
   revokeMessageAttachmentGrants,
 } from './message-grants.js';
 import {
@@ -201,15 +202,23 @@ export function registerMessageRoutes(
           }
         }
 
-        let effectiveAttachments = body.attachments;
+        let boundAttachments = body.attachments;
+        let boundSegments = derivedSegments;
+        let boundMentions = effectiveMentions;
         let rows: MessageRow[];
-        if (config.fileApi && body.attachments.length > 0) {
+        if (
+          hasMessageFileRefs({
+            attachments: body.attachments,
+            segments: derivedSegments,
+            mentions: effectiveMentions,
+          })
+        ) {
           const allocatedId = randomUUID();
           const seqRes = await db.query<{ seq: string | number }>(
             `SELECT nextval(pg_get_serial_sequence('msg_messages', 'seq'))::text AS seq`
           );
           const allocatedSeq = Number(seqRes.rows[0]?.seq ?? 1);
-          const grantRes = await authorizeAndGrantMessageAttachments({
+          const bound = await bindMessageFileRefs({
             db,
             config,
             actor: { userId: session.userId, login: session.login, roles: session.roles },
@@ -218,16 +227,22 @@ export function registerMessageRoutes(
             messageId: allocatedId,
             messageSeq: allocatedSeq,
             attachments: body.attachments,
+            segments: derivedSegments,
+            mentions: effectiveMentions,
+            accessTier: body.attachmentAccessTier,
+            expiresAt: body.attachmentExpiresAt,
           });
-          if (!grantRes.ok) {
+          if (!bound.ok) {
             return {
               status: 'grant_denied' as const,
-              statusCode: grantRes.statusCode,
-              code: grantRes.code,
-              errorMessage: grantRes.message,
+              statusCode: bound.statusCode,
+              code: bound.code,
+              errorMessage: bound.message,
             };
           }
-          effectiveAttachments = grantRes.pinnedAttachments;
+          boundAttachments = bound.attachments;
+          boundSegments = bound.segments;
+          boundMentions = bound.mentions;
           try {
             const ins = await db.query<MessageRow>(
               `INSERT INTO msg_messages
@@ -241,9 +256,9 @@ export function registerMessageRoutes(
                 session.userId,
                 session.displayName,
                 effectiveBody,
-                derivedSegments ? JSON.stringify(derivedSegments) : null,
-                JSON.stringify(effectiveMentions),
-                JSON.stringify(effectiveAttachments),
+                boundSegments ? JSON.stringify(boundSegments) : null,
+                JSON.stringify(boundMentions),
+                JSON.stringify(boundAttachments),
                 body.replyToMessageId ?? null,
                 body.clientMessageId ?? null,
               ]
@@ -264,9 +279,9 @@ export function registerMessageRoutes(
               session.userId,
               session.displayName,
               effectiveBody,
-              derivedSegments ? JSON.stringify(derivedSegments) : null,
-              JSON.stringify(effectiveMentions),
-              JSON.stringify(effectiveAttachments),
+              boundSegments ? JSON.stringify(boundSegments) : null,
+              JSON.stringify(boundMentions),
+              JSON.stringify(boundAttachments),
               body.replyToMessageId ?? null,
               body.clientMessageId ?? null,
             ]
@@ -275,7 +290,7 @@ export function registerMessageRoutes(
         }
         const message = mapMessageRow(rows[0]!);
 
-        for (const mention of effectiveMentions) {
+        for (const mention of boundMentions) {
           await db.query(
             `INSERT INTO msg_message_mentions
                (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
@@ -305,13 +320,13 @@ export function registerMessageRoutes(
           conversationId: request.params.id,
           senderUserId: session.userId,
           messageSeq: message.seq,
-          mentions: effectiveMentions,
+          mentions: boundMentions,
         });
 
         const summary = buildConversationPatchSummary({
           message,
           previewText,
-          mentions: effectiveMentions,
+          mentions: boundMentions,
         });
         const streamEvent = {
           type: 'message.created' as const,
@@ -334,8 +349,8 @@ export function registerMessageRoutes(
           },
           payload: {
             conversationId: request.params.id,
-            mentionsCount: effectiveMentions.length,
-            attachmentsCount: effectiveAttachments.length,
+            mentionsCount: boundMentions.length,
+            attachmentsCount: boundAttachments.length,
           },
           streamEvent,
         });

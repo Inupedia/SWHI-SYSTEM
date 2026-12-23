@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
 import { authorize, explainResourceAccess } from './auth/authorize.js';
 import type { MatchedGrantSummary } from './auth/authorize-query.js';
+import { evaluateMandatoryConstraints } from './auth/constraints.js';
 import type { PlatformAuthClient } from './auth/platform-client.js';
+import { grantSubjectMatchesActor } from './auth/principals.js';
 import type { FileActor, FileQueries } from './auth/scope.js';
 import { fileCsrfToken, sha256Hex, type AuthenticatedFileSession } from './auth/session.js';
 import type { FileApiConfig } from './config/env.js';
@@ -760,5 +762,315 @@ describe('ADR-031 ReBAC principals, unified fs_grants, MAC constraints & waterma
     expect(nodeId).toBe(FILE_ID);
     expect(insertedStorageKey).toBe('blobs/canonical-existing-object');
     expect(deletedKeys).toEqual(['blobs/newly-uploaded-duplicate']);
+  });
+
+  it('retains departed conversation member access for in-tenure files, blocks post-leave files, and preserves prior windows across rejoin', () => {
+    const convId = 'conv-tenure-01';
+    const baseActor = {
+      actorId: EXTERNAL_USER_ID,
+      actorLogin: 'departed_eng',
+      actorRoles: ['employee'],
+    };
+
+    // Departed member who was active from seq 5 through seq 10
+    const departedMemberships = [
+      {
+        principalType: 'conversation' as const,
+        principalId: convId,
+        visibleFromSeq: 5,
+        visibleUntilSeq: 10,
+        active: false,
+      },
+    ];
+    expect(
+      grantSubjectMatchesActor({
+        ...baseActor,
+        subjectType: 'conversation',
+        subjectId: convId,
+        sourceSeq: 4,
+        memberships: departedMemberships,
+      })
+    ).toBe(false);
+    expect(
+      grantSubjectMatchesActor({
+        ...baseActor,
+        subjectType: 'conversation',
+        subjectId: convId,
+        sourceSeq: 8,
+        memberships: departedMemberships,
+      })
+    ).toBe(true);
+    expect(
+      grantSubjectMatchesActor({
+        ...baseActor,
+        subjectType: 'conversation',
+        subjectId: convId,
+        sourceSeq: 11,
+        memberships: departedMemberships,
+      })
+    ).toBe(false);
+
+    // Rejoined at seq 16 with prior tenure [5, 10] preserved
+    const rejoinedMemberships = [
+      {
+        principalType: 'conversation' as const,
+        principalId: convId,
+        visibleFromSeq: 16,
+        visibleUntilSeq: null,
+        active: true,
+        retainedWindows: [{ fromSeq: 5, untilSeq: 10 }],
+      },
+    ];
+    expect(
+      grantSubjectMatchesActor({
+        ...baseActor,
+        subjectType: 'conversation',
+        subjectId: convId,
+        sourceSeq: 8,
+        memberships: rejoinedMemberships,
+      })
+    ).toBe(true);
+    expect(
+      grantSubjectMatchesActor({
+        ...baseActor,
+        subjectType: 'conversation',
+        subjectId: convId,
+        sourceSeq: 12,
+        memberships: rejoinedMemberships,
+      })
+    ).toBe(false);
+    expect(
+      grantSubjectMatchesActor({
+        ...baseActor,
+        subjectType: 'conversation',
+        subjectId: convId,
+        sourceSeq: 18,
+        memberships: rejoinedMemberships,
+      })
+    ).toBe(true);
+  });
+
+  it('auto-watermarks read-only viewers without edit permission on controlled files while exempting editors', () => {
+    const readOnlyControlled = evaluateMandatoryConstraints({
+      candidateActions: new Set(['browse', 'preview', 'download']),
+      candidateTier: 'full',
+      candidateWatermark: false,
+      hasOwnershipOrContainerAccess: true,
+      hasOnlyExternalGrantAccess: false,
+      isOwnerOrManager: false,
+      isArchivist: false,
+      locationCategory: 'project',
+      locationReadOnly: false,
+      projectArchived: false,
+      isFormalDelivery: false,
+      policy: { sensitivityLevel: 'controlled', noExternalShare: false, maxAccessTier: 'full' },
+      actorClearance: 'controlled',
+    });
+    expect(readOnlyControlled.effectiveTier).toBe('download_watermarked');
+    expect(readOnlyControlled.watermark).toBe(true);
+
+    const editorControlled = evaluateMandatoryConstraints({
+      candidateActions: new Set(['browse', 'preview', 'download', 'edit']),
+      candidateTier: 'full',
+      candidateWatermark: false,
+      hasOwnershipOrContainerAccess: true,
+      hasOnlyExternalGrantAccess: false,
+      isOwnerOrManager: false,
+      isArchivist: false,
+      locationCategory: 'project',
+      locationReadOnly: false,
+      projectArchived: false,
+      isFormalDelivery: false,
+      policy: { sensitivityLevel: 'controlled', noExternalShare: false, maxAccessTier: 'full' },
+      actorClearance: 'controlled',
+    });
+    expect(editorControlled.effectiveTier).toBe('full');
+    expect(editorControlled.watermark).toBe(false);
+  });
+
+  it('defaults /internal/grants/message to download_watermarked (no reshare), grants share only on full (Option A), and supports access-request + save-to-personal', async () => {
+    const insertedGrants: Array<{ actions: string[]; tier: string; watermark: boolean; expiresAt: string | null }> = [];
+    const pool = {
+      query: vi.fn(async (rawSql: string, params: unknown[] = []) => {
+        const sql = rawSql.replace(/\s+/g, ' ').trim();
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK' || sql.startsWith('SELECT pg_advisory_xact_lock')) {
+          return { rows: [] };
+        }
+        if (sql.includes('INSERT INTO fs_platform_users') || sql.includes('SELECT user_login, user_roles FROM fs_platform_users')) {
+          return { rows: [{ user_login: 'owner_lead', user_roles: ['employee'] }] };
+        }
+        if (sql.includes('WITH RECURSIVE anc AS') && sql.includes('matched_grants')) {
+          const actorId = String(params[1]);
+          if (actorId === OWNER_ID) {
+            return { rows: [makeBaseNode({ membership: 'admin' })] };
+          }
+          return {
+            rows: [
+              makeBaseNode({
+                matched_grants: [
+                  {
+                    id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd9',
+                    versionId: V5_ID,
+                    subjectType: 'conversation',
+                    subjectId: '33333333-3333-4333-8333-333333333333',
+                    actions: ['preview', 'download'],
+                    accessTier: 'download_watermarked',
+                    watermark: true,
+                    sourceType: 'message',
+                    sourceId: '44444444-4444-4444-8444-444444444441',
+                    sourceSeq: 1,
+                    projectId: 'proj-ydjm',
+                    grantedByLogin: 'owner_lead',
+                  },
+                ],
+              }),
+            ],
+          };
+        }
+        if (sql.includes('WITH RECURSIVE anc AS') && sql.includes('owning_dept_id')) {
+          return {
+            rows: [
+              {
+                id: FILE_ID,
+                location_id: 'space.project',
+                name: '大坝渗流计算书.pdf',
+                status: 'active',
+                owner_user_id: OWNER_ID,
+                owning_project_id: 'proj-ydjm',
+                owning_dept_id: null,
+              },
+            ],
+          };
+        }
+        if (sql.includes('FROM fs_file_versions') && sql.includes('WHERE node_id = $1 AND id = $2')) {
+          return {
+            rows: [
+              {
+                id: V5_ID,
+                version: 5,
+                storage_key: 'blobs/dam-v5.pdf',
+                size_bytes: '512',
+                sha256: 'abc',
+                etag: '"v5"',
+                mime_type: 'application/pdf',
+                retention_state: 'standard',
+                created_at: new Date('2026-12-20T00:00:00.000Z'),
+              },
+            ],
+          };
+        }
+        if (sql.startsWith('INSERT INTO fs_grants')) {
+          insertedGrants.push({
+            actions: params[4] as string[],
+            tier: String(params[5]),
+            watermark: Boolean(params[6]),
+            expiresAt: (params[12] as string | null) ?? null,
+          });
+          return { rows: [{ id: String(params[0]) }] };
+        }
+        if (sql.startsWith('INSERT INTO fs_nodes')) {
+          return { rows: [{ id: '99999999-9999-4999-8999-999999999998' }] };
+        }
+        return { rows: [] };
+      }),
+      connect: vi.fn(async () => ({
+        query: (rawSql: string, params?: unknown[]) => pool.query(rawSql, params),
+        release: () => {},
+      })),
+    } as unknown as Pool;
+
+    const app = await buildApp({
+      pool,
+      config: CONFIG,
+      platformClient: {
+        redeemLaunchTicket: vi.fn(async () => null),
+        checkBusinessSessionStatus: vi.fn(async () => ({ status: 'active' as const, expiresAt: new Date(Date.now() + 3600_000).toISOString() })),
+      },
+      adapters: {
+        managed: {
+          mode: 'managed',
+          readOnly: false,
+          ensureReady: vi.fn(async () => {}),
+          stat: vi.fn(async () => ({ exists: true, sizeBytes: 512, mtimeMs: 0, fingerprint: 'fp' })),
+          openReadStream: vi.fn(),
+        },
+        externalNas: null,
+      } as unknown as FileRouteAdapters,
+      enableBackgroundWorkers: false,
+      logger: false,
+    });
+
+    const authHeader = { authorization: `Bearer ${PROVIDER_TOKEN}` };
+    try {
+      // 1. Default message grant (accessTier omitted) -> download_watermarked, watermark=true, no share
+      const defaultRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/grants/message',
+        headers: authHeader,
+        payload: {
+          actorUserId: OWNER_ID,
+          conversationId: '33333333-3333-4333-8333-333333333333',
+          messageId: '44444444-4444-4444-8444-444444444441',
+          messageSeq: 1,
+          attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
+        },
+      });
+      expect(defaultRes.statusCode, defaultRes.body).toBe(201);
+      expect(insertedGrants[0]).toEqual({
+        actions: ['preview', 'download'],
+        tier: 'download_watermarked',
+        watermark: true,
+        expiresAt: null,
+      });
+
+      // 2. Explicit accessTier='full' -> grants 'share' so recipient can forward (Option A)
+      const fullRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/grants/message',
+        headers: authHeader,
+        payload: {
+          actorUserId: OWNER_ID,
+          actorLogin: 'owner_lead',
+          conversationId: '33333333-3333-4333-8333-333333333333',
+          messageId: '44444444-4444-4444-8444-444444444442',
+          messageSeq: 2,
+          accessTier: 'full',
+          attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
+        },
+      });
+      expect(fullRes.statusCode, fullRes.body).toBe(201);
+      expect(insertedGrants[1]).toEqual({
+        actions: ['preview', 'download', 'share'],
+        tier: 'full',
+        watermark: false,
+        expiresAt: null,
+      });
+
+      // 3. Recipient with download_watermarked grant can zero-copy save-to-personal
+      const saveRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/internal/files/${FILE_ID}/save-to-personal`,
+        headers: authHeader,
+        payload: { actorUserId: EXTERNAL_USER_ID, actorLogin: 'guest', versionId: V5_ID },
+      });
+      expect(saveRes.statusCode, saveRes.body).toBe(201);
+      expect(saveRes.json()).toMatchObject({ ok: true, name: '大坝渗流计算书.pdf' });
+
+      // 4. Access request resolves owner approver without leaking to browser
+      const reqRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/internal/resources/${FILE_ID}/access-request`,
+        headers: authHeader,
+        payload: {
+          actorUserId: EXTERNAL_USER_ID,
+          actorDisplayName: '外部工程师',
+          reason: '需要校核参考',
+        },
+      });
+      expect(reqRes.statusCode, reqRes.body).toBe(200);
+      expect(reqRes.json().approverUserIds).toContain(OWNER_ID);
+    } finally {
+      await app.close();
+    }
   });
 });

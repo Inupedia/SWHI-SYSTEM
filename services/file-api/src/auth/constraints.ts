@@ -61,6 +61,17 @@ export function defaultActionsForTier(tier: FileAccessTier): FileAclAction[] {
   return tierAllowsDownload(tier) ? ['preview', 'download'] : ['preview'];
 }
 
+/**
+ * Chat / message grant actions per tier:
+ * - `full`: allows preview, download, and reshare/forwarding (Option A)
+ * - `download_watermarked`: allows preview & watermarked download, blocks reshare/forwarding
+ * - `preview_only` / `preview_only_timed`: preview only with server watermark
+ */
+export function actionsForMessageGrantTier(tier: FileAccessTier): FileAclAction[] {
+  if (tier === 'full') return ['preview', 'download', 'share'];
+  return defaultActionsForTier(tier);
+}
+
 export function formatWatermarkText(params: {
   displayName?: string | null;
   login: string;
@@ -229,9 +240,20 @@ export function evaluateMandatoryConstraints(
 
   // Owners and managers are not capped by resource maxAccessTier when managing their own files,
   // whereas all other viewers / grant recipients take strictest(candidateTier, policy.maxAccessTier).
+  // Read-only viewers (without `edit`) on `controlled` sensitivity files automatically carry watermark.
+  const controlledReadOnlyFloor: FileAccessTier =
+    !input.isOwnerOrManager &&
+    input.policy.sensitivityLevel === 'controlled' &&
+    !actions.has('edit')
+      ? 'download_watermarked'
+      : 'full';
+
   const effectiveTier = input.isOwnerOrManager
     ? input.candidateTier
-    : strictestAccessTier(input.candidateTier, input.policy.maxAccessTier);
+    : strictestAccessTier(
+        strictestAccessTier(input.candidateTier, input.policy.maxAccessTier),
+        controlledReadOnlyFloor
+      );
 
   const watermark = input.isOwnerOrManager
     ? input.candidateWatermark

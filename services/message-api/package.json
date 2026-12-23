@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "db:migrate": "tsx src/scripts/migrate.ts",
+    "grants:backfill": "tsx src/scripts/backfill-file-grants.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

@@ -1,15 +1,138 @@
 import { randomUUID } from 'node:crypto';
-import type { FileRef, MessageForwardOrigin, MessageSegment, PinnedFileRef } from '@swhi/system-contracts';
+import type {
+  BusinessResourceRef,
+  FileAccessTier,
+  FileRef,
+  MessageCard,
+  MessageForwardOrigin,
+  MessageSegment,
+  PinnedFileRef,
+} from '@swhi/system-contracts';
 import type { Pool, PoolClient } from 'pg';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageRow } from './message-helpers.js';
 
 type Queryable = Pick<Pool | PoolClient, 'query'>;
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface ConversationMemberVisibilityRecord {
   userId: string;
   visibleFromSeq: number;
+  visibleUntilSeq?: number | null;
   active: boolean;
+}
+
+export function isFileBackedResourceRef(ref: BusinessResourceRef): boolean {
+  if (!UUID_RE.test(ref.id)) return false;
+  if (ref.type === 'file' || ref.type === 'drawing') return true;
+  if (ref.type === 'submission' && ref.provider !== 'production.management') return true;
+  return false;
+}
+
+function fileRefLookupKey(ref: FileRef): string {
+  return ref.revision.mode === 'pinned'
+    ? `${ref.resourceId}:${ref.revision.versionId}`
+    : `${ref.resourceId}:latest`;
+}
+
+function businessFileRefToFileRef(ref: BusinessResourceRef): FileRef {
+  return ref.versionId && UUID_RE.test(ref.versionId)
+    ? { v: 1, resourceId: ref.id, revision: { mode: 'pinned', versionId: ref.versionId } }
+    : { v: 1, resourceId: ref.id, revision: { mode: 'latest' } };
+}
+
+export function collectMessageFileRefs(input: {
+  attachments?: readonly FileRef[];
+  segments?: readonly MessageSegment[] | null;
+  mentions?: readonly BusinessResourceRef[];
+  card?: MessageCard | null;
+}): FileRef[] {
+  const byKey = new Map<string, FileRef>();
+  const addRef = (ref: FileRef) => {
+    const key = fileRefLookupKey(ref);
+    if (!byKey.has(key)) byKey.set(key, ref);
+  };
+
+  for (const att of input.attachments ?? []) addRef(att);
+  for (const seg of input.segments ?? []) {
+    if (seg.kind === 'resource' && isFileBackedResourceRef(seg.resource)) {
+      addRef(businessFileRefToFileRef(seg.resource));
+    }
+  }
+  for (const m of input.mentions ?? []) {
+    if (isFileBackedResourceRef(m)) {
+      addRef(businessFileRefToFileRef(m));
+    }
+  }
+  if (input.card) {
+    if (input.card.resourceRef && isFileBackedResourceRef(input.card.resourceRef)) {
+      addRef(businessFileRefToFileRef(input.card.resourceRef));
+    }
+    for (const action of input.card.actions ?? []) {
+      if (action.fileRef) addRef(action.fileRef);
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+export function hasMessageFileRefs(input: {
+  attachments?: readonly FileRef[];
+  segments?: readonly MessageSegment[] | null;
+  mentions?: readonly BusinessResourceRef[];
+  card?: MessageCard | null;
+}): boolean {
+  return collectMessageFileRefs(input).length > 0;
+}
+
+function applyPinnedVersions(
+  input: {
+    attachments?: readonly FileRef[];
+    segments?: readonly MessageSegment[] | null;
+    mentions?: readonly BusinessResourceRef[];
+    card?: MessageCard | null;
+  },
+  pinnedByKey: ReadonlyMap<string, string>
+): {
+  attachments: FileRef[];
+  segments: MessageSegment[] | null;
+  mentions: BusinessResourceRef[];
+  card: MessageCard | null;
+} {
+  const pinFileRef = (ref: FileRef): FileRef => {
+    const versionId = pinnedByKey.get(fileRefLookupKey(ref));
+    return versionId
+      ? { v: 1, resourceId: ref.resourceId, revision: { mode: 'pinned', versionId } }
+      : ref;
+  };
+  const pinBusinessRef = (ref: BusinessResourceRef): BusinessResourceRef => {
+    if (!isFileBackedResourceRef(ref)) return ref;
+    const versionId = pinnedByKey.get(fileRefLookupKey(businessFileRefToFileRef(ref)));
+    return versionId ? { ...ref, versionId } : ref;
+  };
+
+  const attachments = (input.attachments ?? []).map(pinFileRef);
+  const segments = input.segments
+    ? input.segments.map((seg) =>
+        seg.kind === 'resource' ? { ...seg, resource: pinBusinessRef(seg.resource) } : seg
+      )
+    : null;
+  const mentions = (input.mentions ?? []).map(pinBusinessRef);
+  const card = input.card
+    ? {
+        ...input.card,
+        ...(input.card.resourceRef ? { resourceRef: pinBusinessRef(input.card.resourceRef) } : {}),
+        ...(input.card.actions
+          ? {
+              actions: input.card.actions.map((act) =>
+                act.fileRef ? { ...act, fileRef: pinFileRef(act.fileRef) } : act
+              ),
+            }
+          : {}),
+      }
+    : null;
+
+  return { attachments, segments, mentions, card };
 }
 
 export async function syncConversationMembersToFileApi(
@@ -31,6 +154,7 @@ export async function syncConversationMembersToFileApi(
           principalId: conversationId,
           userId: r.userId,
           visibleFromSeq: r.visibleFromSeq,
+          ...(r.visibleUntilSeq !== undefined ? { visibleUntilSeq: r.visibleUntilSeq } : {}),
           active: r.active,
         })),
       }),
@@ -42,23 +166,71 @@ export async function syncConversationMembersToFileApi(
   }
 }
 
-export async function authorizeAndGrantMessageAttachments(params: {
+/**
+ * Single unified authorization gate for ALL message paths that persist file references
+ * (`attachments`, inline `segments` / `mentions`, and workflow `card` fileRefs).
+ * Fails closed when `config.fileApi` is missing or file-api rejects the grant.
+ */
+export async function bindMessageFileRefs(params: {
   db: Queryable;
   config: MessageApiConfig;
-  actor: { userId: string; login: string; roles?: readonly string[] };
+  actor: { userId: string; login?: string; roles?: readonly string[] };
   conversationId: string;
   projectId: string | null;
   messageId: string;
   messageSeq: number;
-  attachments: readonly FileRef[];
+  attachments?: readonly FileRef[];
+  segments?: readonly MessageSegment[] | null;
+  mentions?: readonly BusinessResourceRef[];
+  card?: MessageCard | null;
+  accessTier?: FileAccessTier;
+  expiresAt?: string | null;
 }): Promise<
-  | { ok: true; pinnedAttachments: FileRef[] }
+  | {
+      ok: true;
+      hasFileRefs: boolean;
+      attachments: FileRef[];
+      segments: MessageSegment[] | null;
+      mentions: BusinessResourceRef[];
+      card: MessageCard | null;
+    }
   | { ok: false; statusCode: number; code: string; message: string }
 > {
-  const { db, config, actor, conversationId, projectId, messageId, messageSeq, attachments } =
-    params;
-  if (!config.fileApi || attachments.length === 0) {
-    return { ok: true, pinnedAttachments: [...attachments] };
+  const {
+    db,
+    config,
+    actor,
+    conversationId,
+    projectId,
+    messageId,
+    messageSeq,
+    attachments = [],
+    segments = null,
+    mentions = [],
+    card = null,
+    accessTier,
+    expiresAt,
+  } = params;
+
+  const collected = collectMessageFileRefs({ attachments, segments, mentions, card });
+  if (collected.length === 0) {
+    return {
+      ok: true,
+      hasFileRefs: false,
+      attachments: [...attachments],
+      segments: segments ? [...segments] : null,
+      mentions: [...mentions],
+      card,
+    };
+  }
+
+  if (!config.fileApi) {
+    return {
+      ok: false,
+      statusCode: 503,
+      code: 'FILE_SERVICE_NOT_CONFIGURED',
+      message: '文件权限服务未配置（缺少 FILE_API_PROVIDER_TOKEN），无法发送文件附件或文件引用',
+    };
   }
 
   const membersRes = await db.query<{ user_id: string; visible_from_seq: string | number | null }>(
@@ -80,14 +252,16 @@ export async function authorizeAndGrantMessageAttachments(params: {
       },
       body: JSON.stringify({
         actorUserId: actor.userId,
-        actorLogin: actor.login,
+        ...(actor.login?.trim() ? { actorLogin: actor.login.trim() } : {}),
         ...(actor.roles ? { actorRoles: [...actor.roles] } : {}),
         conversationId,
         projectId,
         messageId,
         messageSeq,
+        ...(accessTier ? { accessTier } : {}),
+        ...(expiresAt ? { expiresAt } : {}),
         members,
-        attachments,
+        attachments: collected,
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -96,7 +270,7 @@ export async function authorizeAndGrantMessageAttachments(params: {
       ok: false,
       statusCode: 503,
       code: 'FILE_SERVICE_UNAVAILABLE',
-      message: '文件权限服务暂不可用，附件授权失败',
+      message: '文件权限服务暂不可用，附件或引用授权失败',
     };
   }
 
@@ -117,13 +291,28 @@ export async function authorizeAndGrantMessageAttachments(params: {
       ok: false,
       statusCode: res.status === 404 ? 404 : res.status === 400 ? 400 : 403,
       code: parsed?.error?.code ?? 'ATTACHMENT_ACCESS_DENIED',
-      message: parsed?.error?.message ?? '无权发送该文件附件或违反外发约束',
+      message: parsed?.error?.message ?? '无权发送该文件或违反外发约束',
     };
   }
 
+  const pinnedList = parsed?.pinnedAttachments ?? [];
+  const pinnedByKey = new Map<string, string>();
+  for (let i = 0; i < collected.length; i += 1) {
+    const reqRef = collected[i]!;
+    const pinned =
+      pinnedList[i]?.resourceId === reqRef.resourceId
+        ? pinnedList[i]
+        : pinnedList.find((p) => p.resourceId === reqRef.resourceId);
+    if (pinned?.revision.mode === 'pinned') {
+      pinnedByKey.set(fileRefLookupKey(reqRef), pinned.revision.versionId);
+    }
+  }
+
+  const applied = applyPinnedVersions({ attachments, segments, mentions, card }, pinnedByKey);
   return {
     ok: true,
-    pinnedAttachments: parsed?.pinnedAttachments ?? [...attachments],
+    hasFileRefs: true,
+    ...applied,
   };
 }
 
@@ -153,23 +342,28 @@ export async function revokeMessageAttachmentGrants(
   }
 }
 
-export async function resolveNextJoinVisibleSeq(
+export async function resolveCurrentMaxSeq(
   db: Queryable,
   conversationId: string
 ): Promise<number> {
-  const res = await db.query<{ next_seq: string | number }>(
-    `SELECT (
-       GREATEST(
-         COALESCE(c.last_message_seq, 0),
-         COALESCE((SELECT MAX(m.seq) FROM msg_messages m WHERE m.conversation_id = c.id), 0)
-       ) + 1
-     )::text AS next_seq
+  const res = await db.query<{ max_seq: string | number }>(
+    `SELECT GREATEST(
+       COALESCE(c.last_message_seq, 0),
+       COALESCE((SELECT MAX(m.seq) FROM msg_messages m WHERE m.conversation_id = c.id), 0)
+     )::text AS max_seq
      FROM msg_conversations c
      WHERE c.id = $1`,
     [conversationId]
   );
-  const val = Number(res.rows[0]?.next_seq ?? 1);
-  return Number.isFinite(val) && val >= 0 ? val : 1;
+  const val = Number(res.rows[0]?.max_seq ?? 0);
+  return Number.isFinite(val) && val >= 0 ? val : 0;
+}
+
+export async function resolveNextJoinVisibleSeq(
+  db: Queryable,
+  conversationId: string
+): Promise<number> {
+  return (await resolveCurrentMaxSeq(db, conversationId)) + 1;
 }
 
 export async function insertForwardedMessageWithGrants(params: {
@@ -180,12 +374,14 @@ export async function insertForwardedMessageWithGrants(params: {
   targetProjectId: string | null;
   body: string;
   safeSegments: MessageSegment[] | null;
-  safeMentions: unknown[];
+  safeMentions: BusinessResourceRef[];
   attachments: readonly FileRef[];
-  card: unknown;
+  card: MessageCard | null;
   origin: MessageForwardOrigin;
+  accessTier?: FileAccessTier;
+  expiresAt?: string | null;
 }): Promise<
-  | { ok: true; row: MessageRow }
+  | { ok: true; row: MessageRow; mentions: BusinessResourceRef[] }
   | { ok: false; statusCode: number; code: string; message: string }
 > {
   const {
@@ -200,15 +396,17 @@ export async function insertForwardedMessageWithGrants(params: {
     attachments,
     card,
     origin,
+    accessTier,
+    expiresAt,
   } = params;
 
-  if (config.fileApi && attachments.length > 0) {
+  if (hasMessageFileRefs({ attachments, segments: safeSegments, mentions: safeMentions, card })) {
     const allocatedId = randomUUID();
     const seqRes = await db.query<{ seq: string | number }>(
       `SELECT nextval(pg_get_serial_sequence('msg_messages', 'seq'))::text AS seq`
     );
     const allocatedSeq = Number(seqRes.rows[0]?.seq ?? 1);
-    const grantRes = await authorizeAndGrantMessageAttachments({
+    const bound = await bindMessageFileRefs({
       db,
       config,
       actor,
@@ -217,8 +415,13 @@ export async function insertForwardedMessageWithGrants(params: {
       messageId: allocatedId,
       messageSeq: allocatedSeq,
       attachments,
+      segments: safeSegments,
+      mentions: safeMentions,
+      card,
+      accessTier,
+      expiresAt,
     });
-    if (!grantRes.ok) return grantRes;
+    if (!bound.ok) return bound;
     try {
       const ins = await db.query<MessageRow>(
         `INSERT INTO msg_messages
@@ -232,14 +435,14 @@ export async function insertForwardedMessageWithGrants(params: {
           actor.userId,
           actor.displayName,
           body,
-          safeSegments ? JSON.stringify(safeSegments) : null,
-          JSON.stringify(safeMentions),
-          JSON.stringify(grantRes.pinnedAttachments),
-          card ? JSON.stringify(card) : null,
+          bound.segments ? JSON.stringify(bound.segments) : null,
+          JSON.stringify(bound.mentions),
+          JSON.stringify(bound.attachments),
+          bound.card ? JSON.stringify(bound.card) : null,
           JSON.stringify(origin),
         ]
       );
-      return { ok: true, row: ins.rows[0]! };
+      return { ok: true, row: ins.rows[0]!, mentions: bound.mentions };
     } catch (err) {
       await revokeMessageAttachmentGrants(config, actor.userId, allocatedId);
       throw err;
@@ -263,5 +466,5 @@ export async function insertForwardedMessageWithGrants(params: {
       JSON.stringify(origin),
     ]
   );
-  return { ok: true, row: ins.rows[0]! };
+  return { ok: true, row: ins.rows[0]!, mentions: safeMentions };
 }

@@ -14,6 +14,7 @@ import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import { insertOutboxStreamEvent } from '../events/outbox.js';
+import { bindMessageFileRefs, hasMessageFileRefs } from './message-grants.js';
 import {
   deriveMessageContent,
   loadReactionsByMessageIds,
@@ -202,9 +203,15 @@ export function registerConversationSettingsRoutes(
 
       const outcome = await runInTransaction(pool, async (db) => {
         const msgRes = await db.query<
-          MessageRow & { conv_kind: string; conv_last_seq: string | number; member_role: string }
+          MessageRow & {
+            conv_kind: string;
+            conv_project_id: string | null;
+            conv_last_seq: string | number;
+            member_role: string;
+          }
         >(
-          `SELECT m.*, c.kind AS conv_kind, c.last_message_seq AS conv_last_seq, cm.role AS member_role
+          `SELECT m.*, c.kind AS conv_kind, c.project_id AS conv_project_id,
+                  c.last_message_seq AS conv_last_seq, cm.role AS member_role
            FROM msg_messages m
            INNER JOIN msg_conversations c ON c.id = m.conversation_id
            INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $2
@@ -227,6 +234,34 @@ export function registerConversationSettingsRoutes(
           return { status: 'mention_all_forbidden' as const };
         }
 
+        let boundSegments = derivedSegments;
+        let boundMentions = effectiveMentions;
+        if (hasMessageFileRefs({ segments: derivedSegments, mentions: effectiveMentions })) {
+          const bound = await bindMessageFileRefs({
+            db,
+            config,
+            actor: { userId: session.userId, login: session.login, roles: session.roles },
+            conversationId: existing.conversation_id,
+            projectId: existing.conv_project_id ?? null,
+            messageId: existing.id,
+            messageSeq: Number(existing.seq),
+            segments: derivedSegments,
+            mentions: effectiveMentions,
+            accessTier: request.body.attachmentAccessTier,
+            expiresAt: request.body.attachmentExpiresAt,
+          });
+          if (!bound.ok) {
+            return {
+              status: 'grant_denied' as const,
+              statusCode: bound.statusCode,
+              code: bound.code,
+              errorMessage: bound.message,
+            };
+          }
+          boundSegments = bound.segments;
+          boundMentions = bound.mentions;
+        }
+
         const upd = await db.query<MessageRow>(
           `UPDATE msg_messages
            SET body = $2,
@@ -238,13 +273,13 @@ export function registerConversationSettingsRoutes(
           [
             existing.id,
             effectiveBody,
-            derivedSegments ? JSON.stringify(derivedSegments) : null,
-            JSON.stringify(effectiveMentions),
+            boundSegments ? JSON.stringify(boundSegments) : null,
+            JSON.stringify(boundMentions),
           ]
         );
 
         await db.query(`DELETE FROM msg_message_mentions WHERE message_id = $1`, [existing.id]);
-        for (const mention of effectiveMentions) {
+        for (const mention of boundMentions) {
           await db.query(
             `INSERT INTO msg_message_mentions
                (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
@@ -295,6 +330,9 @@ export function registerConversationSettingsRoutes(
           '仅群主可在群聊中提及 @所有人',
           request.id
         );
+      }
+      if (outcome.status === 'grant_denied') {
+        return sendError(reply, outcome.statusCode, outcome.code, outcome.errorMessage, request.id);
       }
 
       const reactionsMap = await loadReactionsByMessageIds(pool, [outcome.row.id]);

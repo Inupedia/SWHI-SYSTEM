@@ -8,10 +8,12 @@ import {
 } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
+import { registerSystemFilesActionRoutes } from './system-files-actions.js';
 
 const ResolveBatchBodySchema = z.object({
   refs: z.array(FileRefSchema).min(1).max(50),
@@ -76,9 +78,11 @@ function applySameOriginEmbedHeaders(reply: FastifyReply): void {
 
 export function registerSystemFilesRoutes(
   app: FastifyInstance,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  pool?: Pool
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  registerSystemFilesActionRoutes(app, config, getFileApiConfig, pool);
 
   // 1. Batch resolve FileRef metadata for Host Quick Preview / Picker
   typedApp.post(

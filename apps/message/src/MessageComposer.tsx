@@ -2,6 +2,7 @@ import { AttachmentButton } from './AttachmentButton';
 import React from 'react';
 import type {
   BusinessResourceRef,
+  FileAccessTier,
   FileRef,
   MessageItem,
   MessageSegment,
@@ -38,6 +39,13 @@ import {
   type AnchorBox,
 } from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
+import {
+  DEFAULT_CHAT_FILE_ACCESS_TIER,
+  DEFAULT_CHAT_FILE_EXPIRY_HOURS,
+  draftHasFileRefs,
+  FileSharePermissionBar,
+  type ChatFileExpiryPreset,
+} from './FileSharePermissionBar';
 import type { FileCardMeta } from './useFileMetadataCache';
 import { formatTypingSummary, type TypingPeer } from './useRealtimePresence';
 
@@ -56,6 +64,11 @@ export interface MessageComposerProps {
   canMentionAll?: boolean;
   typingUsers?: readonly Pick<TypingPeer, 'userId' | 'displayName'>[];
   attachments: FileRef[];
+  draftSegments?: readonly MessageSegment[];
+  attachmentAccessTier?: FileAccessTier;
+  attachmentExpiryHours?: ChatFileExpiryPreset;
+  onChangeAttachmentAccessTier?: (tier: FileAccessTier) => void;
+  onChangeAttachmentExpiryHours?: (hours: ChatFileExpiryPreset) => void;
   fileMetaByKey: Record<string, FileCardMeta>;
   replyTarget: MessageItem | null;
   editingTarget?: MessageItem | null;
@@ -90,6 +103,11 @@ export function MessageComposer({
   canMentionAll = false,
   typingUsers = [],
   attachments,
+  draftSegments,
+  attachmentAccessTier = DEFAULT_CHAT_FILE_ACCESS_TIER,
+  attachmentExpiryHours = DEFAULT_CHAT_FILE_EXPIRY_HOURS,
+  onChangeAttachmentAccessTier,
+  onChangeAttachmentExpiryHours,
   fileMetaByKey,
   replyTarget,
   editingTarget = null,
@@ -263,6 +281,18 @@ export function MessageComposer({
               );
             })}
           </div>
+        ) : null}
+
+        {draftHasFileRefs(attachments, draftSegments) &&
+        onChangeAttachmentAccessTier &&
+        onChangeAttachmentExpiryHours ? (
+          <FileSharePermissionBar
+            accessTier={attachmentAccessTier}
+            expiryHours={attachmentExpiryHours}
+            disabled={disabled}
+            onChangeAccessTier={onChangeAttachmentAccessTier}
+            onChangeExpiryHours={onChangeAttachmentExpiryHours}
+          />
         ) : null}
 
         <RichMessageEditor

@@ -421,6 +421,11 @@ export function App() {
                   canMentionAll={isActiveOwner}
                   typingUsers={ws.activeTypingUsers}
                   attachments={ws.activeDraft.attachments}
+                  draftSegments={ws.activeDraft.segments}
+                  attachmentAccessTier={ws.activeDraft.attachmentAccessTier}
+                  attachmentExpiryHours={ws.activeDraft.attachmentExpiryHours}
+                  onChangeAttachmentAccessTier={(tier) => ws.updateDraft(activeConv.id, (p) => ({ ...p, attachmentAccessTier: tier }))}
+                  onChangeAttachmentExpiryHours={(hours) => ws.updateDraft(activeConv.id, (p) => ({ ...p, attachmentExpiryHours: hours }))}
                   fileMetaByKey={fileMetaByKey}
                   replyTarget={replyTarget}
                   editingTarget={ws.editingMessage}

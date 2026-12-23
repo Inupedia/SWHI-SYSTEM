@@ -1,4 +1,4 @@
-import type { FileAccessTier, FileAccessVia } from '@swhi/system-contracts';
+import type { FileAccessDeniedBy, FileAccessTier, FileAccessVia } from '@swhi/system-contracts';
 import { authorize, type AuthorizedVersionRow } from './authorize.js';
 import {
   ownsPersonalOrChatNode,
@@ -28,6 +28,7 @@ export type VersionReadAccessResult =
   | {
       allowed: false;
       reason: 'NOT_FOUND' | 'FORBIDDEN' | 'VERSION_GONE' | 'NOT_A_FILE';
+      deniedBy?: FileAccessDeniedBy | null;
     };
 
 /**
@@ -90,7 +91,7 @@ export async function checkVersionReadAccess(
           : decision.reason === 'FORBIDDEN'
             ? 'FORBIDDEN'
             : 'NOT_FOUND';
-    return { allowed: false, reason };
+    return { allowed: false, reason, ...(decision.deniedBy ? { deniedBy: decision.deniedBy } : {}) };
   }
 
   const { node, version, effectiveActions } = decision;

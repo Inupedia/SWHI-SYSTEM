@@ -164,6 +164,8 @@ export function registerWorkflowTaskRoutes(
         await publishWorkflowCard(config, {
           conversationId: proj.conversation_id,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:task:${taskId}`,
           body: `派发${body.discipline}设计任务：${body.title}（设计人：${assigneeName}）`,
@@ -277,6 +279,8 @@ export function registerWorkflowTaskRoutes(
         await publishWorkflowCard(config, {
           conversationId: proj.conversation_id,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:task:${task.id}`,
           body: `${session.user.displayName} 提交了「${task.title}」第 ${round} 版成果送校核`,
@@ -372,6 +376,8 @@ export function registerWorkflowTaskRoutes(
         await publishWorkflowCard(config, {
           conversationId: proj.conversation_id,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:task:${task.id}`,
           body: `${session.user.displayName} 完成「${task.title}」${stage === 'check' ? '校核' : '审查'}：${nextState}`,

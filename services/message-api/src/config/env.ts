@@ -37,15 +37,6 @@ export function loadMessageApiConfig(): MessageApiConfig {
     serviceSecret;
   const audienceOrigin = process.env.SWHI_AUDIENCE_ORIGIN ?? trustedOrigins[0] ?? 'http://127.0.0.1:5179';
 
-  if (nodeEnv === 'production') {
-    if (!process.env.SWHI_SERVICE_SECRET || serviceSecret.length < 16) {
-      throw new Error('SWHI_SERVICE_SECRET (>= 16 chars) is required in production');
-    }
-    if (!process.env.SWHI_AUDIENCE_ORIGIN || !process.env.TRUSTED_ORIGINS) {
-      throw new Error('SWHI_AUDIENCE_ORIGIN and TRUSTED_ORIGINS are required in production');
-    }
-  }
-
   const fileApiToken =
     process.env.FILE_API_PROVIDER_TOKEN?.trim() ||
     process.env.FILES_PROVIDER_TOKEN?.trim() ||
@@ -57,6 +48,20 @@ export function loadMessageApiConfig(): MessageApiConfig {
     fileApiToken.length >= 16
       ? { internalUrl: fileApiInternalUrl, providerToken: fileApiToken }
       : null;
+
+  if (nodeEnv === 'production') {
+    if (!process.env.SWHI_SERVICE_SECRET || serviceSecret.length < 16) {
+      throw new Error('SWHI_SERVICE_SECRET (>= 16 chars) is required in production');
+    }
+    if (!process.env.SWHI_AUDIENCE_ORIGIN || !process.env.TRUSTED_ORIGINS) {
+      throw new Error('SWHI_AUDIENCE_ORIGIN and TRUSTED_ORIGINS are required in production');
+    }
+    if (!fileApi) {
+      throw new Error(
+        'FILE_API_PROVIDER_TOKEN (or FILES_PROVIDER_TOKEN, >= 16 chars) is required in production'
+      );
+    }
+  }
 
   const databaseUrl =
     process.env.DATABASE_URL ??

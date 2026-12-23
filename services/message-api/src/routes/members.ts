@@ -9,6 +9,7 @@ import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import { insertOutboxStreamEvent } from '../events/outbox.js';
 import {
+  resolveCurrentMaxSeq,
   resolveNextJoinVisibleSeq,
   syncConversationMembersToFileApi,
 } from './message-grants.js';
@@ -260,6 +261,13 @@ export function registerMemberRoutes(
         return sendError(reply, 403, 'FORBIDDEN', 'Only conversation owner can remove other members', request.id);
       }
 
+      const targetRow = await pool.query<{ visible_from_seq?: string | number | null }>(
+        `SELECT visible_from_seq FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, request.params.userId]
+      );
+      const leavingVisibleFromSeq = Number(targetRow.rows[0]?.visible_from_seq ?? 0);
+      const leaveMaxSeq = await resolveCurrentMaxSeq(pool, request.params.id);
+
       await pool.query(
         `DELETE FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
         [request.params.id, request.params.userId]
@@ -281,7 +289,12 @@ export function registerMemberRoutes(
       }
 
       await syncConversationMembersToFileApi(config, request.params.id, [
-        { userId: request.params.userId, visibleFromSeq: 0, active: false },
+        {
+          userId: request.params.userId,
+          visibleFromSeq: leavingVisibleFromSeq,
+          visibleUntilSeq: leaveMaxSeq,
+          active: false,
+        },
       ]);
 
       const streamEvent = {

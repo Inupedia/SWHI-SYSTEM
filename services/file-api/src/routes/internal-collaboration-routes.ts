@@ -394,6 +394,12 @@ export function registerInternalCollaborationFileRoutes(
               actions: [],
               metadata: {
                 unavailableReason: resolved.unavailableReason ?? 'UNAVAILABLE',
+                ...(resolved.deniedBy
+                  ? {
+                      deniedReason: resolved.deniedBy.reason,
+                      deniedConstraint: resolved.deniedBy.constraint,
+                    }
+                  : {}),
               },
             };
           }
@@ -409,8 +415,17 @@ export function registerInternalCollaborationFileRoutes(
             .filter(Boolean)
             .join(' · ');
           const resolvedActions: ResolvedBusinessResource['actions'] = [];
-          if (resolved.actions?.includes('preview')) {
+          const canPreview = Boolean(resolved.actions?.includes('preview'));
+          const canDownload = Boolean(resolved.actions?.includes('download'));
+          const canReveal = Boolean(resolved.actions?.includes('reveal'));
+          if (canPreview) {
             resolvedActions.push({ id: 'preview', label: '快速预览', kind: 'preview' as const });
+          }
+          if (canDownload) {
+            resolvedActions.push({ id: 'download', label: '下载文件', kind: 'download' as const });
+          }
+          if (canReveal) {
+            resolvedActions.push({ id: 'reveal', label: '在文件中心定位', kind: 'reveal' as const });
           }
           resolvedActions.push({ id: 'open', label: '在文件中打开', kind: 'open' as const });
           return {
@@ -430,6 +445,11 @@ export function registerInternalCollaborationFileRoutes(
               versionId: resolved.versionId,
               retentionState: resolved.retentionState,
               previewRepresentation: previewRep,
+              canPreview,
+              canDownload,
+              canReveal,
+              accessTier: resolved.accessTier,
+              watermark: resolved.watermark,
             },
           };
         })

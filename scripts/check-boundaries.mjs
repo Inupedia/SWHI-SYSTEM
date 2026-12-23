@@ -286,6 +286,27 @@ for (const [name, { dir }] of packages.entries()) {
         errors.push(`[DOM_IN_CORE] ${rel} references browser global in headless package ${name}`);
       }
     }
+    // Enforce unified message file-grant gate: any route writing file-bearing columns of msg_messages
+    // MUST route through bindMessageFileRefs or insertForwardedMessageWithGrants.
+    if (
+      name === '@swhi/message-api' &&
+      rel.startsWith('services/message-api/src/routes/') &&
+      rel !== 'services/message-api/src/routes/message-grants.ts' &&
+      !/\.test\.ts$/.test(file)
+    ) {
+      const writesFileBearingMessage =
+        /INSERT\s+INTO\s+msg_messages\b/i.test(content) ||
+        /UPDATE\s+msg_messages\s+SET\s+[\s\S]{0,240}\b(?:attachments|mentions|segments|card)\s*=/i.test(
+          content
+        );
+      const usesUnifiedGate =
+        /\b(?:bindMessageFileRefs|insertForwardedMessageWithGrants)\s*\(/.test(content);
+      if (writesFileBearingMessage && !usesUnifiedGate) {
+        errors.push(
+          `[MESSAGE_GRANT_BYPASS] ${rel} writes msg_messages file-bearing fields without calling bindMessageFileRefs() or insertForwardedMessageWithGrants()`
+        );
+      }
+    }
   }
 }
 

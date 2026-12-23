@@ -1,6 +1,7 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   BusinessResourceRefSchema,
+  FileAccessTierSchema,
   FileRefSchema,
   MessageCardSchema,
 } from '@swhi/system-contracts';
@@ -18,8 +19,10 @@ import {
 } from '../events/outbox.js';
 import { registerInternalCollabSearchRoutes } from './internal-collab-search.js';
 import {
-  authorizeAndGrantMessageAttachments,
+  bindMessageFileRefs,
+  hasMessageFileRefs,
   resolveNextJoinVisibleSeq,
+  revokeMessageAttachmentGrants,
   syncConversationMembersToFileApi,
 } from './message-grants.js';
 import {
@@ -67,12 +70,15 @@ const EnsureProjectConvBodySchema = z.object({
 const PublishCardBodySchema = z.object({
   conversationId: z.string().uuid(),
   senderUserId: z.string().uuid(),
+  senderLogin: z.string().trim().min(1).max(120).optional(),
+  senderRoles: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
   senderDisplayName: z.string().trim().min(1).max(120),
   cardKey: z.string().trim().min(1).max(160),
   body: z.string().max(4000),
   card: MessageCardSchema,
   attachments: z.array(FileRefSchema).max(20).default([]),
   mentions: z.array(BusinessResourceRefSchema).max(30).default([]),
+  attachmentAccessTier: FileAccessTierSchema.optional(),
 });
 
 export function registerInternalCollabRoutes(
@@ -179,6 +185,12 @@ export function registerInternalCollabRoutes(
         if (convRes.rows.length === 0) return { found: false as const };
         const convProjectId = convRes.rows[0]!.project_id;
 
+        const cardActor = {
+          userId: b.senderUserId,
+          ...(b.senderLogin ? { login: b.senderLogin } : {}),
+          ...(b.senderRoles ? { roles: b.senderRoles } : {}),
+        };
+
         const existing = await db.query<MessageRow>(
           `SELECT * FROM msg_messages WHERE conversation_id = $1 AND card_key = $2`,
           [b.conversationId, b.cardKey]
@@ -190,25 +202,41 @@ export function registerInternalCollabRoutes(
               : Array.isArray(existing.rows[0].attachments)
                 ? existing.rows[0].attachments
                 : [];
-          if (b.attachments.length > 0 && config.fileApi) {
-            const granted = await authorizeAndGrantMessageAttachments({
+          let boundCard = b.card;
+          let boundMentions = b.mentions;
+          if (hasMessageFileRefs({ attachments: mergedAttachments, mentions: b.mentions, card: b.card })) {
+            const bound = await bindMessageFileRefs({
               db,
               config,
-              actor: { userId: b.senderUserId, login: b.senderDisplayName },
+              actor: cardActor,
               conversationId: b.conversationId,
               projectId: convProjectId,
               messageId: existing.rows[0].id,
               messageSeq: Number(existing.rows[0].seq),
-              attachments: b.attachments,
+              attachments: mergedAttachments,
+              mentions: b.mentions,
+              card: b.card,
+              accessTier: b.attachmentAccessTier,
             });
-            if (granted.ok) mergedAttachments = granted.pinnedAttachments;
+            if (!bound.ok) {
+              return { found: true as const, grantDenied: bound };
+            }
+            mergedAttachments = bound.attachments;
+            boundCard = bound.card ?? b.card;
+            boundMentions = bound.mentions;
           }
           const upd = await db.query<MessageRow>(
             `UPDATE msg_messages
-             SET body = $2, card = $3::jsonb, attachments = $4::jsonb
+             SET body = $2, card = $3::jsonb, attachments = $4::jsonb, mentions = $5::jsonb
              WHERE id = $1
              RETURNING *`,
-            [existing.rows[0].id, b.body, JSON.stringify(b.card), JSON.stringify(mergedAttachments)]
+            [
+              existing.rows[0].id,
+              b.body,
+              JSON.stringify(boundCard),
+              JSON.stringify(mergedAttachments),
+              JSON.stringify(boundMentions),
+            ]
           );
           await db.query(
             `UPDATE msg_conversations SET last_message_preview = $2, updated_at = now() WHERE id = $1`,
@@ -218,7 +246,7 @@ export function registerInternalCollabRoutes(
           const summary = buildConversationPatchSummary({
             message: mapped,
             previewText: preview,
-            mentions: b.mentions,
+            mentions: boundMentions,
           });
           const streamEvent = {
             type: 'message.updated' as const,
@@ -238,36 +266,79 @@ export function registerInternalCollabRoutes(
           return { found: true as const, updated: true, message: mapped, streamEvent, outboxSeq };
         }
 
-        const ins = await db.query<MessageRow>(
-          `INSERT INTO msg_messages
-             (conversation_id, sender_user_id, sender_display_name, body, mentions, attachments, card, card_key)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8)
-           RETURNING *`,
-          [
-            b.conversationId,
-            b.senderUserId,
-            b.senderDisplayName,
-            b.body,
-            JSON.stringify(b.mentions),
-            JSON.stringify(b.attachments),
-            JSON.stringify(b.card),
-            b.cardKey,
-          ]
-        );
-        const msg = ins.rows[0]!;
-        if (b.attachments.length > 0 && config.fileApi) {
-          await authorizeAndGrantMessageAttachments({
+        let boundAttachments = b.attachments;
+        let boundMentions = b.mentions;
+        let boundCard = b.card;
+        let msg: MessageRow;
+        if (hasMessageFileRefs({ attachments: b.attachments, mentions: b.mentions, card: b.card })) {
+          const allocatedId = randomUUID();
+          const seqRes = await db.query<{ seq: string | number }>(
+            `SELECT nextval(pg_get_serial_sequence('msg_messages', 'seq'))::text AS seq`
+          );
+          const allocatedSeq = Number(seqRes.rows[0]?.seq ?? 1);
+          const bound = await bindMessageFileRefs({
             db,
             config,
-            actor: { userId: b.senderUserId, login: b.senderDisplayName },
+            actor: cardActor,
             conversationId: b.conversationId,
             projectId: convProjectId,
-            messageId: msg.id,
-            messageSeq: Number(msg.seq),
+            messageId: allocatedId,
+            messageSeq: allocatedSeq,
             attachments: b.attachments,
+            mentions: b.mentions,
+            card: b.card,
+            accessTier: b.attachmentAccessTier,
           });
+          if (!bound.ok) {
+            return { found: true as const, grantDenied: bound };
+          }
+          boundAttachments = bound.attachments;
+          boundMentions = bound.mentions;
+          boundCard = bound.card ?? b.card;
+          try {
+            const ins = await db.query<MessageRow>(
+              `INSERT INTO msg_messages
+                 (id, seq, conversation_id, sender_user_id, sender_display_name, body, mentions, attachments, card, card_key)
+               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10)
+               RETURNING *`,
+              [
+                allocatedId,
+                allocatedSeq,
+                b.conversationId,
+                b.senderUserId,
+                b.senderDisplayName,
+                b.body,
+                JSON.stringify(boundMentions),
+                JSON.stringify(boundAttachments),
+                JSON.stringify(boundCard),
+                b.cardKey,
+              ]
+            );
+            msg = ins.rows[0]!;
+          } catch (err) {
+            await revokeMessageAttachmentGrants(config, b.senderUserId, allocatedId);
+            throw err;
+          }
+        } else {
+          const ins = await db.query<MessageRow>(
+            `INSERT INTO msg_messages
+               (conversation_id, sender_user_id, sender_display_name, body, mentions, attachments, card, card_key)
+             VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8)
+             RETURNING *`,
+            [
+              b.conversationId,
+              b.senderUserId,
+              b.senderDisplayName,
+              b.body,
+              JSON.stringify(boundMentions),
+              JSON.stringify(boundAttachments),
+              JSON.stringify(boundCard),
+              b.cardKey,
+            ]
+          );
+          msg = ins.rows[0]!;
         }
-        for (const m of b.mentions) {
+        for (const m of boundMentions) {
           await db.query(
             `INSERT INTO msg_message_mentions
                (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
@@ -286,12 +357,12 @@ export function registerInternalCollabRoutes(
           conversationId: b.conversationId,
           senderUserId: b.senderUserId,
           messageSeq: mapped.seq,
-          mentions: b.mentions,
+          mentions: boundMentions,
         });
         const summary = buildConversationPatchSummary({
           message: mapped,
           previewText: preview,
-          mentions: b.mentions,
+          mentions: boundMentions,
         });
         const streamEvent = {
           type: 'message.created' as const,
@@ -313,6 +384,15 @@ export function registerInternalCollabRoutes(
 
       if (!outcome.found) {
         return sendError(reply, 404, 'NOT_FOUND', 'Conversation not found', request.id);
+      }
+      if ('grantDenied' in outcome && outcome.grantDenied) {
+        return sendError(
+          reply,
+          outcome.grantDenied.statusCode,
+          outcome.grantDenied.code,
+          outcome.grantDenied.message,
+          request.id
+        );
       }
       eventBus.publish(outcome.streamEvent, outcome.outboxSeq);
       return reply.code(outcome.updated ? 200 : 201).send({

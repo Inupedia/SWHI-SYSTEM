@@ -123,14 +123,32 @@ export function registerMessageForwardingRoutes(
               safeSegments,
               safeMentions,
               attachments,
-              card: src.card,
+              card: src.card ?? null,
               origin,
+              accessTier: request.body.attachmentAccessTier,
+              expiresAt: request.body.attachmentExpiresAt,
             });
             if (!insRes.ok) {
               forwardGrantError = insRes;
               throw new Error('FORWARD_GRANT_DENIED');
             }
             const mapped = mapMessageRow(insRes.row);
+            for (const mention of insRes.mentions) {
+              await db.query(
+                `INSERT INTO msg_message_mentions
+                   (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                [
+                  mapped.id,
+                  target.conversation_id,
+                  mention.provider,
+                  mention.type,
+                  mention.id,
+                  mention.versionId ?? null,
+                  mention.label ?? null,
+                ]
+              );
+            }
             createdMessages.push(mapped);
             lastSeq = mapped.seq;
             lastPreview =
@@ -140,12 +158,12 @@ export function registerMessageForwardingRoutes(
               conversationId: target.conversation_id,
               senderUserId: session.userId,
               messageSeq: mapped.seq,
-              mentions: safeMentions,
+              mentions: insRes.mentions,
             });
             const summary = buildConversationPatchSummary({
               message: mapped,
               previewText: lastPreview,
-              mentions: safeMentions,
+              mentions: insRes.mentions,
             });
             const streamEvent = {
               type: 'message.created' as const,

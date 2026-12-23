@@ -102,6 +102,8 @@ export function registerWorkflowHandoffAndDeliveryRoutes(
         const posted = await publishWorkflowCard(config, {
           conversationId: proj.conversation_id,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:handoff:${handoffId}`,
           body: `【跨专业提资】${request.body.fromDiscipline} → ${request.body.toDiscipline}：${request.body.title}`,
@@ -204,6 +206,8 @@ export function registerWorkflowHandoffAndDeliveryRoutes(
         await publishWorkflowCard(config, {
           conversationId: h.conversation_id,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:handoff:${h.id}`,
           body: `【跨专业提资】${h.title} 已由 ${session.user.displayName} ${request.body.decision === 'accepted' ? '确认接收' : '退回修改'}`,
@@ -300,6 +304,8 @@ export function registerWorkflowHandoffAndDeliveryRoutes(
         const posted = await publishWorkflowCard(config, {
           conversationId: proj.conversation_id,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:delivery:${deliveryId}`,
           body: `【成果交付归档】${request.body.title} 已完成归档`,

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import {
   FileAccessTierSchema,
   FileDepartmentSyncRecordSchema,
-  FileGrantSourceTypeSchema,
   FilePrincipalSyncRecordSchema,
   FileRefSchema,
   FileSensitivityLevelSchema,
@@ -16,7 +15,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authorize } from '../auth/authorize.js';
 import {
-  defaultActionsForTier,
+  actionsForMessageGrantTier,
   isExternalGrantTarget,
   strictestAccessTier,
   tierRequiresWatermark,
@@ -58,33 +57,33 @@ const EnsureDepartmentSpaceBodySchema = z.object({
   memberUserIds: z.array(z.uuid()).max(500).optional(),
 });
 
-const InternalMessageGrantBodySchema = z.object({
-  actorUserId: z.uuid(),
-  actorLogin: z.string().trim().min(1).max(120),
-  actorRoles: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
-  conversationId: z.uuid(),
-  projectId: z.string().trim().max(128).nullable().optional(),
-  messageId: z.uuid(),
-  messageSeq: z.number().int().nonnegative(),
-  accessTier: FileAccessTierSchema.optional(),
-  followLatest: z.boolean().default(false),
-  members: z
-    .array(
-      z.object({
-        userId: z.uuid(),
-        visibleFromSeq: z.number().int().nonnegative().default(0),
-      })
-    )
-    .max(500)
-    .optional(),
-  attachments: z.array(FileRefSchema).min(1).max(20),
-});
-
-const InternalRevokeGrantBySourceBodySchema = z.object({
-  actorUserId: z.uuid(),
-  sourceType: FileGrantSourceTypeSchema,
-  sourceId: z.string().trim().min(1).max(192),
-});
+const InternalMessageGrantBodySchema = z
+  .object({
+    actorUserId: z.uuid(),
+    actorLogin: z.string().trim().min(1).max(120).optional(),
+    actorRoles: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
+    conversationId: z.uuid(),
+    projectId: z.string().trim().max(128).nullable().optional(),
+    messageId: z.uuid(),
+    messageSeq: z.number().int().nonnegative(),
+    accessTier: FileAccessTierSchema.optional(),
+    expiresAt: z.string().datetime().nullable().optional(),
+    followLatest: z.boolean().default(false),
+    members: z
+      .array(
+        z.object({
+          userId: z.uuid(),
+          visibleFromSeq: z.number().int().nonnegative().default(0),
+        })
+      )
+      .max(500)
+      .optional(),
+    attachments: z.array(FileRefSchema).min(1).max(60),
+  })
+  .refine((b) => b.accessTier !== 'preview_only_timed' || Boolean(b.expiresAt), {
+    message: 'expiresAt is required for preview_only_timed access tier',
+    path: ['expiresAt'],
+  });
 
 export function registerInternalPermissionRoutes(
   app: FastifyInstance,
@@ -340,11 +339,12 @@ export function registerInternalPermissionRoutes(
             };
           }
 
+          const requestedTier: FileAccessTier = b.accessTier ?? 'download_watermarked';
           const effectiveTier: FileAccessTier = strictestAccessTier(
-            b.accessTier ?? decision.effectiveTier,
+            strictestAccessTier(requestedTier, decision.effectiveTier),
             decision.policy.maxAccessTier
           );
-          const grantedActions = defaultActionsForTier(effectiveTier).filter((act) =>
+          const grantedActions = actionsForMessageGrantTier(effectiveTier).filter((act) =>
             decision.effectiveActions.has(act)
           );
           if (grantedActions.length === 0) {
@@ -359,13 +359,19 @@ export function registerInternalPermissionRoutes(
 
           const grantVersionColumn = b.followLatest ? null : pinnedVersionId;
           const watermark = tierRequiresWatermark(effectiveTier) || decision.watermark;
+          const grantExpiresAt =
+            b.expiresAt ??
+            (effectiveTier === 'preview_only_timed'
+              ? new Date(Date.now() + 7 * 86_400_000).toISOString()
+              : null);
+          const granterLogin = actor.login || `user-${actor.id.slice(0, 8)}`;
           const inserted = await db.query<{ id: string }>(
             `INSERT INTO fs_grants (
                id, resource_id, version_id, subject_type, subject_id, actions,
                access_tier, watermark, source_type, source_id, source_seq, project_id,
-               granted_by_user_id, granted_by_login
+               granted_by_user_id, granted_by_login, expires_at
              )
-             VALUES ($1, $2, $3::uuid, 'conversation', $4, $5::text[], $6, $7, 'message', $8, $9, $10, $11::uuid, $12)
+             VALUES ($1, $2, $3::uuid, 'conversation', $4, $5::text[], $6, $7, 'message', $8, $9, $10, $11::uuid, $12, $13::timestamptz)
              ON CONFLICT (
                resource_id,
                COALESCE(version_id, '00000000-0000-0000-0000-000000000000'::uuid),
@@ -379,6 +385,7 @@ export function registerInternalPermissionRoutes(
                access_tier = EXCLUDED.access_tier,
                watermark = EXCLUDED.watermark,
                source_seq = EXCLUDED.source_seq,
+               expires_at = EXCLUDED.expires_at,
                granted_at = now()
              RETURNING id`,
             [
@@ -393,7 +400,8 @@ export function registerInternalPermissionRoutes(
               b.messageSeq,
               b.projectId ?? null,
               actor.id,
-              actor.login,
+              granterLogin,
+              grantExpiresAt,
             ]
           );
           grantIds.push(inserted.rows[0]!.id);
@@ -408,7 +416,7 @@ export function registerInternalPermissionRoutes(
              VALUES ($1::uuid, $2, 'files.grant.message', 'file', $3, 'success', $4, $5::jsonb)`,
             [
               actor.id,
-              actor.login,
+              granterLogin,
               node.id,
               request.id,
               JSON.stringify({
@@ -417,6 +425,7 @@ export function registerInternalPermissionRoutes(
                 messageSeq: b.messageSeq,
                 versionId: grantVersionColumn,
                 accessTier: effectiveTier,
+                expiresAt: grantExpiresAt,
                 actions: grantedActions,
               }),
             ]
@@ -436,50 +445,6 @@ export function registerInternalPermissionRoutes(
         );
       }
       return reply.code(201).send(outcome);
-    }
-  );
-
-  typedApp.post(
-    '/api/v1/internal/grants/revoke-by-source',
-    {
-      schema: {
-        hide: true,
-        tags: ['Internal'],
-        body: InternalRevokeGrantBySourceBodySchema,
-        response: {
-          200: z.object({ ok: z.literal(true), revokedCount: z.number().int().nonnegative() }),
-          400: ApiErrorEnvelopeSchema,
-          401: ApiErrorEnvelopeSchema,
-        },
-      },
-      preValidation: providerGuard,
-    },
-    async (request, reply) => {
-      const { actorUserId, sourceType, sourceId } = request.body;
-      const revokedCount = await withFileTransaction(pool, async (db) => {
-        const res = await db.query<{ resource_id: string }>(
-          `UPDATE fs_grants
-           SET revoked_at = now(), revoked_by_user_id = $1::uuid
-           WHERE source_type = $2 AND source_id = $3 AND revoked_at IS NULL
-           RETURNING resource_id`,
-          [actorUserId, sourceType, sourceId]
-        );
-        if (res.rowCount && res.rowCount > 0) {
-          await db.query(
-            `INSERT INTO fs_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id, metadata)
-             VALUES ($1::uuid, 'files.grant.revoke_source', $2, $3, 'success', $4, $5::jsonb)`,
-            [
-              actorUserId,
-              sourceType,
-              sourceId,
-              request.id,
-              JSON.stringify({ revokedCount: res.rowCount }),
-            ]
-          );
-        }
-        return res.rowCount ?? 0;
-      });
-      return reply.code(200).send({ ok: true, revokedCount });
     }
   );
 }

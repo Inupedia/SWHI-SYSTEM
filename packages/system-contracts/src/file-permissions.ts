@@ -130,6 +130,7 @@ export const FilePrincipalSyncRecordSchema = z.object({
   principalId: z.string().trim().min(1).max(192),
   userId: z.uuid(),
   visibleFromSeq: z.number().int().nonnegative().default(0),
+  visibleUntilSeq: z.number().int().nonnegative().nullable().optional(),
   active: z.boolean().default(true),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });

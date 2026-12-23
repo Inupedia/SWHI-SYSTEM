@@ -49,7 +49,8 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
   const [subjectType, setSubjectType] = useState<FileGrantSubjectType>('user');
   const [selected, setSelected] = useState('');
   const [customSubjectId, setCustomSubjectId] = useState('');
-  const [accessTier, setAccessTier] = useState<FileAccessTier>('full');
+  const [accessTier, setAccessTier] = useState<FileAccessTier>('download_watermarked');
+  const [allowReshare, setAllowReshare] = useState(false);
   const [expiryHours, setExpiryHours] = useState('168');
   const [pinCurrentVersion, setPinCurrentVersion] = useState(false);
   const [sharing, setSharing] = useState<FileSharing>();
@@ -116,7 +117,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
         permission: 'read',
         accessTier,
         pinCurrentVersion: node.kind === 'file' ? pinCurrentVersion : false,
-        allowReshare: false,
+        allowReshare: accessTier === 'full' ? allowReshare : false,
         ...(expiresAt ? { expiresAt } : {}),
       })
     );
@@ -195,7 +196,11 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                   label="访问权限档位"
                   value={accessTier}
                   disabled={loading || saving}
-                  onChange={(val) => setAccessTier(val as FileAccessTier)}
+                  onChange={(val) => {
+                    const nextTier = val as FileAccessTier;
+                    setAccessTier(nextTier);
+                    setAllowReshare(nextTier === 'full');
+                  }}
                   options={ACCESS_TIER_OPTIONS}
                 />
               </div>
@@ -290,6 +295,16 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                       onCheckedChange={setPinCurrentVersion}
                     />
                     固定当前版本 V{node.version}（后续升版不自动可见）
+                  </label>
+                )}
+                {accessTier === 'full' && (
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-muted-foreground">
+                    <Switch
+                      checked={allowReshare}
+                      disabled={loading || saving}
+                      onCheckedChange={setAllowReshare}
+                    />
+                    允许被分享人继续转发或共享
                   </label>
                 )}
                 {accessTier === 'preview_only_timed' && (

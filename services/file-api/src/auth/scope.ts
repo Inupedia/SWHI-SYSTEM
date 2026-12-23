@@ -1,4 +1,5 @@
 import type {
+  FileAccessDeniedBy,
   FileAccessTier,
   FileAclAction,
   FileAclPrincipalType,
@@ -463,6 +464,7 @@ export async function checkNodeAccess(
   effectiveTier?: FileAccessTier;
   watermark?: boolean;
   watermarkText?: string | null;
+  deniedBy?: FileAccessDeniedBy | null;
 }> {
   const decision = await authorize(
     db,
@@ -491,5 +493,6 @@ export async function checkNodeAccess(
     allowed: false,
     reason: mappedReason,
     ...(mappedReason === 'FORBIDDEN' ? { effectiveActions: decision.effectiveActions } : {}),
+    ...(decision.deniedBy ? { deniedBy: decision.deniedBy } : {}),
   };
 }

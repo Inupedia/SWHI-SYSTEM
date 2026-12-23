@@ -17,8 +17,8 @@ export async function runMigrations(databaseUrl: string): Promise<string[]> {
 
 const isMain = Boolean(process.argv[1] && path.resolve(process.argv[1]) === __filename);
 if (isMain) {
-  const config = loadMessageApiConfig();
-  runMigrations(config.databaseUrl)
+  const databaseUrl = process.env.DATABASE_URL?.trim() || loadMessageApiConfig().databaseUrl;
+  runMigrations(databaseUrl)
     .then((applied) => {
       if (applied.length === 0) {
         console.log('Message database is up to date.');

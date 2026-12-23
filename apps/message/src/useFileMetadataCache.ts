@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { BusinessResourceRef, FileRef, MessageItem } from '@swhi/system-contracts';
+import type {
+  BusinessResourceRef,
+  FileAccessTier,
+  FileRef,
+  MessageItem,
+} from '@swhi/system-contracts';
 import { resolveResources } from './api';
 import { fileRefKey } from './chat-format';
 
@@ -12,6 +17,11 @@ export interface FileCardMeta {
   versionId?: string | null;
   status: 'available' | 'forbidden' | 'not_found' | 'unavailable';
   unavailableReason?: string;
+  deniedReason?: string;
+  canReveal?: boolean;
+  canDownload?: boolean;
+  accessTier?: FileAccessTier;
+  watermark?: boolean;
   subtitle?: string;
 }
 
@@ -80,6 +90,23 @@ export function useFileMetadataCache(
             status: item.status,
             unavailableReason:
               typeof meta.unavailableReason === 'string' ? meta.unavailableReason : undefined,
+            deniedReason: typeof meta.deniedReason === 'string' ? meta.deniedReason : undefined,
+            canReveal:
+              typeof meta.canReveal === 'boolean'
+                ? meta.canReveal
+                : item.actions.some((a) => a.kind === 'reveal'),
+            canDownload:
+              typeof meta.canDownload === 'boolean'
+                ? meta.canDownload
+                : item.actions.some((a) => a.kind === 'download'),
+            accessTier:
+              meta.accessTier === 'full' ||
+              meta.accessTier === 'download_watermarked' ||
+              meta.accessTier === 'preview_only' ||
+              meta.accessTier === 'preview_only_timed'
+                ? meta.accessTier
+                : undefined,
+            watermark: typeof meta.watermark === 'boolean' ? meta.watermark : undefined,
             subtitle: item.subtitle,
           };
         }

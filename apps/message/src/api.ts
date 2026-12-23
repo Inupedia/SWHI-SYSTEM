@@ -9,6 +9,7 @@ import type {
   ConversationSummary,
   CreateConversationInput,
   EditMessageInput,
+  FileAccessTier,
   FileRef,
   ForwardMessagesInput,
   GlobalMessageSearchHit,
@@ -157,6 +158,8 @@ export async function sendMessage(
     segments?: MessageSegment[];
     mentions: BusinessResourceRef[];
     attachments: FileRef[];
+    attachmentAccessTier?: FileAccessTier;
+    attachmentExpiresAt?: string;
     replyToMessageId?: string;
     clientMessageId: string;
   }

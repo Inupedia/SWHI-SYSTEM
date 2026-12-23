@@ -1,8 +1,9 @@
 import React from 'react';
 import type { FileRef } from '@swhi/system-contracts';
-import { cn, IconButton, MiddleTruncate } from '@swhi/system-ui';
+import { cn, IconButton, MiddleTruncate, ToneBadge } from '@swhi/system-ui';
 import { Expand, FolderOpen } from '@swhi/system-ui/icons';
 import { formatFileSize, getDocBadgeMeta } from './chat-format';
+import { formatChatAccessTierShortLabel } from './FileSharePermissionBar';
 import type { FileCardMeta } from './useFileMetadataCache';
 
 interface AttachmentButtonProps {
@@ -20,11 +21,16 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
   const version = file.revision.mode === 'pinned'
     ? meta?.version ? `固定 V${meta.version}` : '固定版本'
     : meta?.version ? `最新版 V${meta.version}` : '跟随最新';
-  const issue = meta?.status === 'forbidden' ? '暂无访问权限'
+  const issue = meta?.status === 'forbidden'
+    ? (meta.deniedReason || '暂无访问权限（点击可申请）')
     : meta?.status === 'not_found' ? '文件或版本已不可用'
     : meta?.status === 'unavailable' ? '点击尝试预览' : '';
   const detail = [sender, issue || formatFileSize(meta?.sizeBytes), !issue && version]
     .filter(Boolean).join(' · ');
+  const tierBadge = !draft && meta?.status === 'available'
+    ? formatChatAccessTierShortLabel(meta.accessTier)
+    : null;
+  const canShowReveal = !draft && Boolean(onReveal) && meta?.status === 'available' && meta.canReveal === true;
 
   return (
     <div
@@ -49,17 +55,20 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
           {doc.ext}
         </span>
         <span className="min-w-0 flex-1 space-y-0.5">
-          <MiddleTruncate
-            text={name}
-            className="block text-control font-medium text-foreground"
-          />
+          <span className="flex min-w-0 items-center gap-1.5">
+            <MiddleTruncate
+              text={name}
+              className="block min-w-0 flex-1 text-control font-medium text-foreground"
+            />
+            {tierBadge ? <ToneBadge tone="warning">{tierBadge}</ToneBadge> : null}
+          </span>
           <span className={cn('block truncate text-caption tabular', issue ? 'text-destructive' : 'text-muted-foreground')}>
             {detail}
           </span>
         </span>
         {!draft && <Expand className="size-4 shrink-0 text-muted-foreground group-hover/file:text-foreground" />}
       </button>
-      {!draft && onReveal ? (
+      {canShowReveal ? (
         <IconButton
           type="button"
           size="xs"
@@ -68,7 +77,7 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
           tooltip="在文件中心定位"
           onClick={(e) => {
             e.stopPropagation();
-            onReveal(file);
+            onReveal?.(file);
           }}
         >
           <FolderOpen className="size-3.5 text-muted-foreground" />

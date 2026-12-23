@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
-import type { ConversationSummary, FileRef, MessageItem, MessageSegment } from '@swhi/system-contracts';
+import type { ConversationSummary, FileAccessTier, FileRef, MessageItem, MessageSegment } from '@swhi/system-contracts';
 import type { WorkspaceClient } from '@swhi/system-sdk';
 import {
   createTaskFromMessageBff,
@@ -17,11 +17,18 @@ import type { DisplayMessageItem } from './MessageTimeline';
 import { mergeMessagesById as mergeById } from './useMessageStream';
 import type { CreateChatTaskPayload } from './CreateTaskDialog';
 import { buildTodoMessageSegments, createClientMessageId } from './slash-commands';
+import {
+  buildAttachmentGrantFields,
+  draftHasFileRefs,
+  type ChatFileExpiryPreset,
+} from './FileSharePermissionBar';
 
 export interface ConversationDraft {
   segments: MessageSegment[];
   attachments: FileRef[];
   replyToMessageId: string | null;
+  attachmentAccessTier?: FileAccessTier;
+  attachmentExpiryHours?: ChatFileExpiryPreset;
   revision: number;
 }
 
@@ -107,17 +114,14 @@ export function useMessageDispatch(params: {
     (failedMsg: DisplayMessageItem) => {
       const cid = failedMsg.conversationId;
       const segments: MessageSegment[] =
-        failedMsg.segments && failedMsg.segments.length > 0
-          ? failedMsg.segments
-          : failedMsg.body
-            ? [{ kind: 'text', text: failedMsg.body }]
-            : [];
+        failedMsg.segments?.length ? failedMsg.segments : failedMsg.body ? [{ kind: 'text', text: failedMsg.body }] : [];
       setDraftsByConv((prev) => ({
         ...prev,
         [cid]: {
           segments,
           attachments: failedMsg.attachments,
           replyToMessageId: failedMsg.replyToMessageId ?? null,
+          attachmentAccessTier: failedMsg.attachmentAccessTier,
           revision: (prev[cid]?.revision ?? 0) + 1,
         },
       }));
@@ -153,6 +157,8 @@ export function useMessageDispatch(params: {
             : {}),
           mentions: optimistic.mentions,
           attachments: optimistic.attachments,
+          ...(optimistic.attachmentAccessTier ? { attachmentAccessTier: optimistic.attachmentAccessTier } : {}),
+          ...(optimistic.attachmentExpiresAt ? { attachmentExpiresAt: optimistic.attachmentExpiresAt } : {}),
           ...(optimistic.replyToMessageId ? { replyToMessageId: optimistic.replyToMessageId } : {}),
           clientMessageId,
         });
@@ -252,6 +258,9 @@ export function useMessageDispatch(params: {
       return false;
     }
     const clientMessageId = createClientMessageId();
+    const grantFields = draftHasFileRefs(snapshot.attachments, snapshot.segments)
+      ? buildAttachmentGrantFields(snapshot.attachmentAccessTier, snapshot.attachmentExpiryHours)
+      : {};
     const optimistic: DisplayMessageItem = {
       id: `pending:${clientMessageId}`,
       seq: Number.MAX_SAFE_INTEGER - 1,
@@ -262,6 +271,7 @@ export function useMessageDispatch(params: {
       segments: snapshot.segments,
       mentions: extractMentionsFromSegments(snapshot.segments),
       attachments: dedupeFileRefs(snapshot.attachments),
+      ...grantFields,
       replyToMessageId: snapshot.replyToMessageId,
       linkedTaskId: null,
       clientMessageId,
@@ -367,6 +377,10 @@ export function useMessageDispatch(params: {
       const clientMessageId = createClientMessageId();
       const attachments = opts?.clearDraft ? dedupeFileRefs(activeDraft.attachments) : [];
       const replyToMessageId = opts?.clearDraft ? activeDraft.replyToMessageId : null;
+      const grantFields =
+        opts?.clearDraft && draftHasFileRefs(attachments, segments)
+          ? buildAttachmentGrantFields(activeDraft.attachmentAccessTier, activeDraft.attachmentExpiryHours)
+          : {};
       const optimistic: DisplayMessageItem = {
         id: `pending:${clientMessageId}`,
         seq: Number.MAX_SAFE_INTEGER - 1,
@@ -377,6 +391,7 @@ export function useMessageDispatch(params: {
         segments,
         mentions: extractMentionsFromSegments(segments),
         attachments,
+        ...grantFields,
         replyToMessageId,
         linkedTaskId: null,
         clientMessageId,
@@ -408,16 +423,12 @@ export function useMessageDispatch(params: {
   const previewFile = useCallback(
     (fileRef: FileRef) => {
       const sdk = sdkRef.current;
-      if (!sdk) {
-        notifyStatus('请在桌面环境内打开即时通讯以预览文件');
-        return;
-      }
+      if (!sdk) { notifyStatus('请在桌面环境内打开即时通讯以预览文件'); return; }
       void sdk.files.preview({ ref: fileRef }).catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : '';
         if (/forbidden|403|权限/i.test(msg)) notifyStatus('无权预览该文件');
-        else if (/version|conflict|409|404/i.test(msg)) {
-          notifyStatus('该固定版本已失效或不存在，请联系发送人确认');
-        } else notifyStatus(msg || '文件预览打开失败，请稍后重试');
+        else if (/version|conflict|409|404/i.test(msg)) notifyStatus('该固定版本已失效或不存在，请联系发送人确认');
+        else notifyStatus(msg || '文件预览打开失败，请稍后重试');
       });
     },
     [notifyStatus, sdkRef]
@@ -426,10 +437,7 @@ export function useMessageDispatch(params: {
   const revealFile = useCallback(
     (fileRef: FileRef) => {
       const sdk = sdkRef.current;
-      if (!sdk) {
-        notifyStatus('请在桌面环境内打开即时通讯以在文件中心定位');
-        return;
-      }
+      if (!sdk) { notifyStatus('请在桌面环境内打开即时通讯以在文件中心定位'); return; }
       void sdk.files.reveal({ ref: fileRef }).catch((err: unknown) => {
         notifyStatus(err instanceof Error ? err.message : '无法在文件中心定位该文件');
       });
@@ -440,10 +448,7 @@ export function useMessageDispatch(params: {
   const openApp = useCallback(
     (appId: string, route?: string) => {
       const sdk = sdkRef.current;
-      if (!sdk) {
-        notifyStatus('请在桌面环境内打开即时通讯以跨应用跳转');
-        return;
-      }
+      if (!sdk) { notifyStatus('请在桌面环境内打开即时通讯以跨应用跳转'); return; }
       void sdk.navigation.openApp({ appId, ...(route ? { route } : {}) }).catch((err: unknown) => {
         notifyStatus(err instanceof Error ? err.message : '无法打开目标应用');
       });

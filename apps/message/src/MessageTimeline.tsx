@@ -10,6 +10,7 @@ import type {
   AgentStatusEvent,
   BusinessResourceRef,
   ConversationKind,
+  FileAccessTier,
   FileRef,
   MessageItem,
   UserAvatarSpec,
@@ -30,6 +31,8 @@ import { buildMemberLookupMap } from './user-profile-meta';
 export interface DisplayMessageItem extends MessageItem {
   sendState?: 'sending' | 'sent' | 'failed';
   sendError?: string;
+  attachmentAccessTier?: FileAccessTier;
+  attachmentExpiresAt?: string;
 }
 
 export interface MessageTimelineHandle {

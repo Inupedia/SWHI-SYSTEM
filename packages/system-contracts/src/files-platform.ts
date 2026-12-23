@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  FileAccessDeniedBySchema,
   FileAccessTierSchema,
   FileGrantSourceTypeSchema,
 } from './file-permissions.js';
@@ -97,6 +98,7 @@ export const FileAttachmentItemSchema = z.object({
   accessibleViaRetention: z.boolean().optional(),
   status: z.enum(['available', 'unavailable', 'legacy_oss']).default('available'),
   unavailableReason: z.string().optional(),
+  deniedBy: FileAccessDeniedBySchema.optional(),
   downloadUrl: z.string().optional(),
   createdByName: z.string().optional(),
   updatedAt: z.string().optional(),

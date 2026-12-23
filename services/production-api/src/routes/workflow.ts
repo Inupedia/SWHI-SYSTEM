@@ -135,6 +135,8 @@ export function registerWorkflowRoutes(
         await publishWorkflowCard(config, {
           conversationId: links.conversationId,
           senderUserId: session.user.id,
+          senderLogin: session.user.login,
+          senderRoles: session.user.roles,
           senderDisplayName: session.user.displayName,
           cardKey: `pm:project:${projectId}:created`,
           body: `项目「${body.name}」已完成立项建档并建立协同工作空间`,

@@ -12,6 +12,9 @@ export interface ActivePrincipalMembership {
   principalType: Exclude<FileGrantSubjectType, 'user'>;
   principalId: string;
   visibleFromSeq: number;
+  visibleUntilSeq?: number | null;
+  active?: boolean;
+  retainedWindows?: ReadonlyArray<{ fromSeq: number; untilSeq: number }>;
 }
 
 export function buildProjectRolePrincipalId(
@@ -95,8 +98,10 @@ export function aclPrincipalMatchesActor(params: {
 }
 
 /**
- * Checks whether a contextual Grant (`subjectType`, `subjectId`, `sourceSeq`) applies to the actor,
- * enforcing post-join conversation truncation (`sourceSeq >= member.visibleFromSeq`).
+ * Checks whether a contextual Grant (`subjectType`, `subjectId`, `sourceSeq`) applies to the actor:
+ * - Active conversation member: `sourceSeq == null || sourceSeq >= visibleFromSeq` (hides pre-join files)
+ * - Departed conversation member: retains access to files shared during tenure (`visibleFromSeq <= sourceSeq <= visibleUntilSeq`)
+ * - Rejoined member: also retains access to prior completed tenure windows (`retainedWindows`)
  */
 export function grantSubjectMatchesActor(params: {
   subjectType: FileGrantSubjectType;
@@ -113,10 +118,29 @@ export function grantSubjectMatchesActor(params: {
       (m) => m.principalType === 'conversation' && m.principalId === params.subjectId
     );
     if (!convMember) return false;
-    if (params.sourceSeq != null && params.sourceSeq < convMember.visibleFromSeq) {
-      return false;
+    const isActive = convMember.active !== false;
+    if (isActive && (params.sourceSeq == null || params.sourceSeq >= convMember.visibleFromSeq)) {
+      return true;
     }
-    return true;
+    if (
+      !isActive &&
+      convMember.visibleUntilSeq != null &&
+      params.sourceSeq != null &&
+      params.sourceSeq >= convMember.visibleFromSeq &&
+      params.sourceSeq <= convMember.visibleUntilSeq
+    ) {
+      return true;
+    }
+    if (
+      params.sourceSeq != null &&
+      Array.isArray(convMember.retainedWindows) &&
+      convMember.retainedWindows.some(
+        (w) => params.sourceSeq! >= w.fromSeq && params.sourceSeq! <= w.untilSeq
+      )
+    ) {
+      return true;
+    }
+    return false;
   }
 
   return aclPrincipalMatchesActor({
@@ -274,8 +298,26 @@ export function activeGrantSubjectMatchSql(params: {
         WHERE pm.user_id = ${uid}::uuid
           AND pm.principal_type = 'conversation'
           AND pm.principal_id = ${g}.subject_id
-          AND pm.valid_to IS NULL
-          AND (${g}.source_seq IS NULL OR ${g}.source_seq >= pm.visible_from_seq)
+          AND (
+            (pm.valid_to IS NULL AND (${g}.source_seq IS NULL OR ${g}.source_seq >= pm.visible_from_seq))
+            OR (
+              pm.valid_to IS NOT NULL
+              AND pm.visible_until_seq IS NOT NULL
+              AND ${g}.source_seq IS NOT NULL
+              AND ${g}.source_seq >= pm.visible_from_seq
+              AND ${g}.source_seq <= pm.visible_until_seq
+            )
+            OR (
+              ${g}.source_seq IS NOT NULL
+              AND jsonb_typeof(pm.metadata->'retainedWindows') = 'array'
+              AND EXISTS (
+                SELECT 1
+                FROM jsonb_array_elements(pm.metadata->'retainedWindows') w
+                WHERE ${g}.source_seq >= COALESCE((w->>'fromSeq')::bigint, 0)
+                  AND ${g}.source_seq <= COALESCE((w->>'untilSeq')::bigint, -1)
+              )
+            )
+          )
       ))
     )`;
 }
@@ -289,26 +331,70 @@ export async function syncPrincipalMemberships(
     if (rec.active) {
       await db.query(
         `INSERT INTO fs_principal_members
-           (principal_type, principal_id, user_id, visible_from_seq, valid_from, valid_to, metadata, updated_at)
-         VALUES ($1, $2, $3::uuid, $4, now(), NULL, $5::jsonb, now())
+           (principal_type, principal_id, user_id, visible_from_seq, visible_until_seq, valid_from, valid_to, metadata, updated_at)
+         VALUES ($1, $2, $3::uuid, $4, NULL, now(), NULL, $5::jsonb, now())
          ON CONFLICT (principal_type, principal_id, user_id)
          DO UPDATE SET
+           metadata = CASE
+             WHEN fs_principal_members.principal_type = 'conversation'
+               AND fs_principal_members.valid_to IS NOT NULL
+               AND fs_principal_members.visible_until_seq IS NOT NULL
+               AND fs_principal_members.visible_until_seq >= fs_principal_members.visible_from_seq
+             THEN jsonb_set(
+               COALESCE(fs_principal_members.metadata, '{}'::jsonb) || COALESCE(EXCLUDED.metadata, '{}'::jsonb),
+               '{retainedWindows}',
+               COALESCE(
+                 CASE WHEN jsonb_typeof(fs_principal_members.metadata->'retainedWindows') = 'array'
+                   THEN fs_principal_members.metadata->'retainedWindows'
+                   ELSE '[]'::jsonb
+                 END,
+                 '[]'::jsonb
+               ) || jsonb_build_array(jsonb_build_object(
+                 'fromSeq', fs_principal_members.visible_from_seq,
+                 'untilSeq', fs_principal_members.visible_until_seq
+               )),
+               true
+             )
+             ELSE COALESCE(fs_principal_members.metadata, '{}'::jsonb) || COALESCE(EXCLUDED.metadata, '{}'::jsonb)
+           END,
            visible_from_seq = CASE
              WHEN fs_principal_members.valid_to IS NOT NULL THEN EXCLUDED.visible_from_seq
              ELSE GREATEST(fs_principal_members.visible_from_seq, EXCLUDED.visible_from_seq)
            END,
+           visible_until_seq = NULL,
            valid_from = CASE
              WHEN fs_principal_members.valid_to IS NOT NULL THEN now()
              ELSE fs_principal_members.valid_from
            END,
            valid_to = NULL,
-           metadata = COALESCE(EXCLUDED.metadata, fs_principal_members.metadata),
            updated_at = now()`,
         [
           rec.principalType,
           rec.principalId,
           rec.userId,
           rec.visibleFromSeq ?? 0,
+          JSON.stringify(rec.metadata ?? {}),
+        ]
+      );
+    } else if (rec.principalType === 'conversation' && rec.visibleUntilSeq != null) {
+      await db.query(
+        `INSERT INTO fs_principal_members
+           (principal_type, principal_id, user_id, visible_from_seq, visible_until_seq, valid_from, valid_to, metadata, updated_at)
+         VALUES ($1, $2, $3::uuid, $4, $5, now(), now(), $6::jsonb, now())
+         ON CONFLICT (principal_type, principal_id, user_id)
+         DO UPDATE SET
+           visible_until_seq = CASE
+             WHEN fs_principal_members.valid_to IS NULL THEN EXCLUDED.visible_until_seq
+             ELSE COALESCE(fs_principal_members.visible_until_seq, EXCLUDED.visible_until_seq)
+           END,
+           valid_to = COALESCE(fs_principal_members.valid_to, now()),
+           updated_at = now()`,
+        [
+          rec.principalType,
+          rec.principalId,
+          rec.userId,
+          rec.visibleFromSeq ?? 0,
+          rec.visibleUntilSeq,
           JSON.stringify(rec.metadata ?? {}),
         ]
       );

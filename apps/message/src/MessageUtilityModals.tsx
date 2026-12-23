@@ -2,6 +2,7 @@ import React from 'react';
 import type {
   ConversationKind,
   ConversationSummary,
+  FileAccessTier,
   FileRef,
   GlobalMessageSearchHit,
   MessageItem,
@@ -31,7 +32,11 @@ export interface MessageUtilityModalsProps {
   currentUserId: string | null;
   forwardTargets: MessageItem[];
   onCloseForwardDialog: () => void;
-  onConfirmForward: (targetConversationIds: string[], comment?: string) => Promise<boolean>;
+  onConfirmForward: (
+    targetConversationIds: string[],
+    comment?: string,
+    grantOptions?: { attachmentAccessTier?: FileAccessTier; attachmentExpiresAt?: string }
+  ) => Promise<boolean>;
   onSelectConversation: (conversationId: string) => void;
   onCreateConversation: (input: {
     kind: ConversationKind;

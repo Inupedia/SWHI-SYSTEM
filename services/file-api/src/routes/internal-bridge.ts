@@ -39,6 +39,7 @@ import {
 import { registerInternalCollaborationFileRoutes } from './internal-collaboration-routes.js';
 import { registerInternalFileStreamRoutes } from './internal-file-streams.js';
 import { registerInternalPermissionRoutes } from './internal-permissions.js';
+import { registerInternalResourceAccessRoutes } from './internal-resource-access.js';
 import { requireProviderToken } from './providers.js';
 
 export function registerInternalBridgeRoutes(
@@ -51,6 +52,7 @@ export function registerInternalBridgeRoutes(
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   registerInternalCollaborationFileRoutes(app, pool, config, adapters);
   registerInternalPermissionRoutes(app, pool, config);
+  registerInternalResourceAccessRoutes(app, pool, config);
   registerInternalFileStreamRoutes(app, pool, config, adapters);
   const providerGuard = async (request: Parameters<typeof requireProviderToken>[0], reply: FastifyReply) => {
     if (!requireProviderToken(request, reply, config)) return reply;

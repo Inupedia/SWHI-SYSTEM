@@ -8,6 +8,7 @@ import {
 import type {
   ConversationKind,
   ConversationSummary,
+  FileAccessTier,
   MessageItem,
   MessageSegment,
   UpdateConversationInfoInput,
@@ -29,6 +30,7 @@ import {
   sortConversationsPinnedFirst,
 } from './chat-format';
 import { EMPTY_DRAFT, type ConversationDraft } from './useMessageDispatch';
+import { buildAttachmentGrantFields, draftHasFileRefs } from './FileSharePermissionBar';
 import { mergeMessagesById as mergeById } from './useMessageStream';
 
 export function useConversationActions(params: {
@@ -115,10 +117,14 @@ export function useConversationActions(params: {
       return false;
     }
     try {
+      const grantFields = draftHasFileRefs([], activeDraft.segments)
+        ? buildAttachmentGrantFields(activeDraft.attachmentAccessTier, activeDraft.attachmentExpiryHours)
+        : {};
       const updated = await editMessage(editingMessage.id, {
         body: bodyText,
         segments: activeDraft.segments,
         mentions,
+        ...grantFields,
       });
       setMessagesByConv((prev) => ({
         ...prev,
@@ -141,6 +147,8 @@ export function useConversationActions(params: {
       return false;
     }
   }, [
+    activeDraft.attachmentAccessTier,
+    activeDraft.attachmentExpiryHours,
     activeDraft.segments,
     editingMessage,
     notifyStatus,
@@ -281,13 +289,23 @@ export function useConversationActions(params: {
   }, []);
 
   const handleConfirmForward = useCallback(
-    async (targetConversationIds: string[], comment?: string): Promise<boolean> => {
+    async (
+      targetConversationIds: string[],
+      comment?: string,
+      grantOptions?: { attachmentAccessTier?: FileAccessTier; attachmentExpiresAt?: string }
+    ): Promise<boolean> => {
       if (forwardTargets.length === 0 || targetConversationIds.length === 0) return false;
       try {
         const res = await forwardMessages({
           messageIds: forwardTargets.map((m) => m.id),
           targetConversationIds,
           ...(comment?.trim() ? { comment: comment.trim() } : {}),
+          ...(grantOptions?.attachmentAccessTier
+            ? { attachmentAccessTier: grantOptions.attachmentAccessTier }
+            : {}),
+          ...(grantOptions?.attachmentExpiresAt
+            ? { attachmentExpiresAt: grantOptions.attachmentExpiresAt }
+            : {}),
         });
         setMessagesByConv((prev) => {
           const next = { ...prev };

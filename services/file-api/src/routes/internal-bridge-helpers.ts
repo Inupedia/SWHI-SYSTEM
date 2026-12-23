@@ -169,6 +169,7 @@ export async function resolveSingleRefForActor(
         name: `文件 ${ref.resourceId.slice(0, 8)}`,
         status: 'unavailable',
         unavailableReason: versionAccess.reason,
+        ...(versionAccess.deniedBy ? { deniedBy: versionAccess.deniedBy } : {}),
         actions: [],
       };
     }
@@ -223,6 +224,7 @@ export async function resolveSingleRefForActor(
       name: `文件 ${ref.resourceId.slice(0, 8)}`,
       status: 'unavailable',
       unavailableReason: access.reason ?? 'NOT_FOUND',
+      ...(access.deniedBy ? { deniedBy: access.deniedBy } : {}),
       actions: [],
     };
   }

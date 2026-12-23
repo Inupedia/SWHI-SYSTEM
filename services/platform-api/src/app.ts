@@ -341,7 +341,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerUserAdminRoutes(scopedApp, pool, config);
     registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
-    registerSystemFilesRoutes(scopedApp, config);
+    registerSystemFilesRoutes(scopedApp, config, pool);
     registerDirectoryPrincipalSyncRoutes(scopedApp, pool, config);
 
     // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox)

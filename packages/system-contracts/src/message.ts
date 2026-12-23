@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UserAvatarSpecSchema } from './avatar.js';
 import { BusinessResourceRefSchema } from './business-resource.js';
+import { FileAccessTierSchema } from './file-permissions.js';
 import { FileRefSchema } from './files-intent.js';
 
 export const MENTION_ALL_USER_ID = 'all' as const;
@@ -171,6 +172,8 @@ export const SendMessageInputSchema = z
     segments: z.array(MessageSegmentSchema).max(100).optional(),
     mentions: z.array(BusinessResourceRefSchema).max(30).default([]),
     attachments: z.array(FileRefSchema).max(20).default([]),
+    attachmentAccessTier: FileAccessTierSchema.optional(),
+    attachmentExpiresAt: z.string().datetime().nullable().optional(),
     replyToMessageId: z.string().uuid().optional(),
     clientMessageId: z.string().trim().min(1).max(128).optional(),
   })
@@ -181,6 +184,13 @@ export const SendMessageInputSchema = z
       v.mentions.length > 0 ||
       (Array.isArray(v.segments) && v.segments.length > 0),
     'Message must contain text, segments, attachments, or mentions'
+  )
+  .refine(
+    (v) => v.attachmentAccessTier !== 'preview_only_timed' || Boolean(v.attachmentExpiresAt),
+    {
+      message: 'attachmentExpiresAt is required when attachmentAccessTier is preview_only_timed',
+      path: ['attachmentExpiresAt'],
+    }
   );
 export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
 
@@ -189,6 +199,8 @@ export const EditMessageInputSchema = z
     body: z.string().max(8000).default(''),
     segments: z.array(MessageSegmentSchema).max(100).optional(),
     mentions: z.array(BusinessResourceRefSchema).max(30).default([]),
+    attachmentAccessTier: FileAccessTierSchema.optional(),
+    attachmentExpiresAt: z.string().datetime().nullable().optional(),
   })
   .refine(
     (v) =>
@@ -196,14 +208,31 @@ export const EditMessageInputSchema = z
       v.mentions.length > 0 ||
       (Array.isArray(v.segments) && v.segments.length > 0),
     'Edited message must contain text, segments, or mentions'
+  )
+  .refine(
+    (v) => v.attachmentAccessTier !== 'preview_only_timed' || Boolean(v.attachmentExpiresAt),
+    {
+      message: 'attachmentExpiresAt is required when attachmentAccessTier is preview_only_timed',
+      path: ['attachmentExpiresAt'],
+    }
   );
 export type EditMessageInput = z.infer<typeof EditMessageInputSchema>;
 
-export const ForwardMessagesInputSchema = z.object({
-  messageIds: z.array(z.string().uuid()).min(1).max(20),
-  targetConversationIds: z.array(z.string().uuid()).min(1).max(10),
-  comment: z.string().trim().max(1000).optional(),
-});
+export const ForwardMessagesInputSchema = z
+  .object({
+    messageIds: z.array(z.string().uuid()).min(1).max(20),
+    targetConversationIds: z.array(z.string().uuid()).min(1).max(10),
+    comment: z.string().trim().max(1000).optional(),
+    attachmentAccessTier: FileAccessTierSchema.optional(),
+    attachmentExpiresAt: z.string().datetime().nullable().optional(),
+  })
+  .refine(
+    (v) => v.attachmentAccessTier !== 'preview_only_timed' || Boolean(v.attachmentExpiresAt),
+    {
+      message: 'attachmentExpiresAt is required when attachmentAccessTier is preview_only_timed',
+      path: ['attachmentExpiresAt'],
+    }
+  );
 export type ForwardMessagesInput = z.infer<typeof ForwardMessagesInputSchema>;
 
 export const AgentStatusPhaseSchema = z.enum(['idle', 'thinking', 'calling_tool', 'responding']);
