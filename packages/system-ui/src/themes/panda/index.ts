@@ -13,7 +13,7 @@ import clickParticle from '../../assets/themes/panda/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
 import type { SceneAnchorDefinition, ThemeVisualPack } from '../types';
 
-export const PANDA_SCENE_ANCHORS = [
+const PANDA_SCENE_ANCHORS = [
   { id: 'bamboo-grove', label: '翠竹林', xPct: 0.12, yPct: 0.60, actionLabel: '摇竹落露' },
   { id: 'tea-stone', label: '青石茶席', xPct: 0.74, yPct: 0.79, actionLabel: '青石品茶' },
   { id: 'bamboo-shoot', label: '嫩竹笋', xPct: 0.87, yPct: 0.73, actionLabel: '轻触竹笋' },

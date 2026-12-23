@@ -4,6 +4,39 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
+const BUSINESS_APP_RESTRICTED_PATHS = [
+  { name: 'antd', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+  { name: 'element-plus', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+  { name: 'lucide-react', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+  { name: 'sonner', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+  { name: 'motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+  { name: 'framer-motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+  {
+    name: '@swhi/system-ui',
+    importNames: ['SearchField', 'GlassSearchField'],
+    message: 'Business apps must use SearchInput from @swhi/system-ui (SearchField is deprecated; GlassSearchField is desktop-shell only).',
+  },
+  {
+    name: '@swhi/system-ui/desktop-themes',
+    message: 'Desktop shell wallpapers and chrome are exclusive to apps/system to prevent bundling unused theme WebP assets into business apps.',
+  },
+];
+
+const BUSINESS_APP_RESTRICTED_PATTERNS = [
+  {
+    group: ['../../*/src/*', '../../../*/src/*', '**/packages/*/src/*', '**/apps/*/src/*'],
+    message: 'Cross-package deep src imports are forbidden; use package public exports.',
+  },
+  {
+    group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
+    message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
+  },
+  {
+    group: ['@swhi/system-ui/patterns/*'],
+    message: 'Deep @swhi/system-ui/patterns/* imports are forbidden in business apps; import from root @swhi/system-ui.',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -264,11 +297,23 @@ export default tseslint.config(
       ],
     },
   },
-  // Business apps: compose @swhi/system-ui root barrel only; forbid deep pattern imports, SearchField, and GlassSearchField.
+  // Business apps: compose @swhi/system-ui root barrel; forbid deep pattern imports, desktop-themes, SearchField, and GlassSearchField.
+  {
+    files: ['apps/message/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: BUSINESS_APP_RESTRICTED_PATHS,
+          patterns: BUSINESS_APP_RESTRICTED_PATTERNS,
+        },
+      ],
+    },
+  },
+  // Non-chat business apps additionally forbid themed-emoji (90 WebP stickers reserved for apps/message & apps/system).
   {
     files: [
       'apps/files/src/**/*.{ts,tsx}',
-      'apps/message/src/**/*.{ts,tsx}',
       'apps/production-management/src/**/*.{ts,tsx}',
       'apps/app-factory/src/**/*.{ts,tsx}',
       'apps/dev-diagnostics/src/**/*.{ts,tsx}',
@@ -278,32 +323,13 @@ export default tseslint.config(
         'error',
         {
           paths: [
-            { name: 'antd', message: 'First-party apps must consume UI through @swhi/system-ui.' },
-            { name: 'element-plus', message: 'First-party apps must consume UI through @swhi/system-ui.' },
-            { name: 'lucide-react', message: 'First-party apps must consume UI through @swhi/system-ui.' },
-            { name: 'sonner', message: 'First-party apps must consume UI through @swhi/system-ui.' },
-            { name: 'motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
-            { name: 'framer-motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            ...BUSINESS_APP_RESTRICTED_PATHS,
             {
-              name: '@swhi/system-ui',
-              importNames: ['SearchField', 'GlassSearchField'],
-              message: 'Business apps must use SearchInput from @swhi/system-ui (SearchField is deprecated; GlassSearchField is desktop-shell only).',
+              name: '@swhi/system-ui/themed-emoji',
+              message: 'Themed chat emoji assets are reserved for apps/message and apps/system.',
             },
           ],
-          patterns: [
-            {
-              group: ['../../*/src/*', '../../../*/src/*', '**/packages/*/src/*', '**/apps/*/src/*'],
-              message: 'Cross-package deep src imports are forbidden; use package public exports.',
-            },
-            {
-              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
-              message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
-            },
-            {
-              group: ['@swhi/system-ui/patterns/*'],
-              message: 'Deep @swhi/system-ui/patterns/* imports are forbidden in business apps; import from root @swhi/system-ui.',
-            },
-          ],
+          patterns: BUSINESS_APP_RESTRICTED_PATTERNS,
         },
       ],
     },

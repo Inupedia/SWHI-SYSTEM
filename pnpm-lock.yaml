@@ -565,9 +565,6 @@ importers:
       '@swhi/system-theme':
         specifier: workspace:*
         version: link:../system-theme
-      '@swhi/system-theme-adapters':
-        specifier: workspace:*
-        version: link:../system-theme-adapters
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

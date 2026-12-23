@@ -22,7 +22,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/system-runtime': ['@swhi/system-contracts'],
   '@swhi/system-theme': ['@swhi/system-contracts'],
   '@swhi/system-theme-adapters': ['@swhi/system-contracts', '@swhi/system-theme'],
-  '@swhi/system-ui': ['@swhi/system-contracts', '@swhi/system-theme', '@swhi/system-theme-adapters'],
+  '@swhi/system-ui': ['@swhi/system-contracts', '@swhi/system-theme'],
   '@swhi/system': [
     '@swhi/api-client',
     '@swhi/system-contracts',

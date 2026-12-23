@@ -20,11 +20,6 @@ export {
 } from './lib/motion';
 export { notify, messageOf, type FeedbackOptions } from './lib/feedback';
 export {
-  applySystemAppearance,
-  type SystemAppearanceState,
-  type SystemFontScale,
-} from './lib/appearance';
-export {
   SystemUIProvider,
   useEffectiveReduceMotion,
   type SystemUIProviderProps,

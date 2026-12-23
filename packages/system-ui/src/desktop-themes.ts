@@ -19,7 +19,5 @@ export {
 export {
   type SceneAnchorDefinition,
   type ThemeAuthPeekProps,
-  type ThemeSceneWallpaperProps,
   type ThemeSpotlightPeekProps,
-  type ThemeVisualPack,
 } from './themes/types';

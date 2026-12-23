@@ -17,7 +17,7 @@ export const THEME_VISUAL_PACKS: Readonly<Record<BuiltinThemeId, ThemeVisualPack
 };
 
 export function getThemeVisualPack(themeId?: string | null): ThemeVisualPack {
-  if (themeId && themeId in THEME_VISUAL_PACKS) {
+  if (themeId && Object.hasOwn(THEME_VISUAL_PACKS, themeId)) {
     return THEME_VISUAL_PACKS[themeId as BuiltinThemeId];
   }
   return THEME_VISUAL_PACKS.default;

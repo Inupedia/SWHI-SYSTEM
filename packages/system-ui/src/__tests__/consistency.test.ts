@@ -12,8 +12,8 @@ import {
   getWallpaperTopTone,
 } from '../desktop-themes';
 import { THEME_CORE_EMOJIS, ThemedEmoji, renderTextWithThemedEmojis } from '../themed-emoji';
-import { THEME_EMOJI_ASSETS } from '../themes/emoji-registry';
-import { THEME_VISUAL_PACKS } from '../themes/registry';
+import { THEME_EMOJI_ASSETS, getThemeEmojiSrc } from '../themes/emoji-registry';
+import { THEME_VISUAL_PACKS, getThemeVisualPack } from '../themes/registry';
 import {
   AppPage,
   Button,
@@ -648,6 +648,11 @@ describe('@swhi/system-ui Theme System v3 visual packs, recipes, emojis & token 
     expect(THEME_VISUAL_PACKS.default.isNative).toBe(true);
     expect(THEME_VISUAL_PACKS.default.anchors).toEqual([]);
     expect(THEME_EMOJI_ASSETS.default).toBeNull();
+    // Prototype-chain keys must never resolve as valid theme packs or emoji maps
+    expect(getThemeVisualPack('toString').id).toBe('default');
+    expect(getThemeVisualPack('constructor').id).toBe('default');
+    expect(getThemeEmojiSrc('toString', '👍')).toBeNull();
+    expect(getThemeEmojiSrc('constructor', '👍')).toBeNull();
 
     const nativeEmojiHtml = renderToStaticMarkup(
       React.createElement(ThemedEmoji, { emoji: '👍', themeId: 'default', enabled: true, size: 22 })

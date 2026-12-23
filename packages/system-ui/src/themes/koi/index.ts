@@ -13,7 +13,7 @@ import clickParticle from '../../assets/themes/koi/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
 import type { SceneAnchorDefinition, ThemeVisualPack } from '../types';
 
-export const KOI_SCENE_ANCHORS = [
+const KOI_SCENE_ANCHORS = [
   { id: 'lotus-pond', label: '翠荷莲池', xPct: 0.18, yPct: 0.66, actionLabel: '戏荷荡漪' },
   { id: 'river-lantern', label: '朱砂荷灯', xPct: 0.53, yPct: 0.70, actionLabel: '点亮河灯' },
   { id: 'jade-bridge', label: '白玉拱桥', xPct: 0.82, yPct: 0.64, actionLabel: '映月拱桥' },

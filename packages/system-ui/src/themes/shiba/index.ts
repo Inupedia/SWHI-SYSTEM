@@ -13,7 +13,7 @@ import clickParticle from '../../assets/themes/shiba/shell/click-particle.webp';
 import { createRasterThemePack } from '../raster-pack';
 import type { SceneAnchorDefinition, ThemeVisualPack } from '../types';
 
-export const SHIBA_SCENE_ANCHORS = [
+const SHIBA_SCENE_ANCHORS = [
   { id: 'frisbee', label: '庭院飞盘', xPct: 0.19, yPct: 0.76, actionLabel: '掷出飞盘' },
   { id: 'dandelion', label: '向阳花丛', xPct: 0.48, yPct: 0.71, actionLabel: '吹散蒲公英' },
   { id: 'doghouse', label: '红顶小屋', xPct: 0.80, yPct: 0.64, actionLabel: '轻叩小屋' },

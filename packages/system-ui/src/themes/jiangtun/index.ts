@@ -13,7 +13,7 @@ import clickParticle from '../../assets/themes/jiangtun/shell/click-particle.web
 import { createRasterThemePack } from '../raster-pack';
 import type { SceneAnchorDefinition, ThemeVisualPack } from '../types';
 
-export const JIANGTUN_SCENE_ANCHORS = [
+const JIANGTUN_SCENE_ANCHORS = [
   { id: 'river-wave', label: '碧波江面', xPct: 0.17, yPct: 0.68, actionLabel: '激起浪花' },
   { id: 'lighthouse', label: '观江灯塔', xPct: 0.53, yPct: 0.54, actionLabel: '点亮灯塔' },
   { id: 'hydro-buoy', label: '水文浮标', xPct: 0.82, yPct: 0.65, actionLabel: '遥测水位' },

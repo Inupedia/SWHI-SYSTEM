@@ -13,7 +13,7 @@ import clickParticle from '../../assets/themes/cyber-cat/shell/click-particle.we
 import { createRasterThemePack } from '../raster-pack';
 import type { SceneAnchorDefinition, ThemeVisualPack } from '../types';
 
-export const CYBER_CAT_SCENE_ANCHORS = [
+const CYBER_CAT_SCENE_ANCHORS = [
   { id: 'charge-pad', label: '充能矩阵', xPct: 0.19, yPct: 0.77, actionLabel: '超频充能' },
   { id: 'signal-tower', label: '全息信号塔', xPct: 0.52, yPct: 0.61, actionLabel: '扫频脉冲' },
   { id: 'holo-city', label: '霓虹天际线', xPct: 0.81, yPct: 0.62, actionLabel: '链路巡检' },

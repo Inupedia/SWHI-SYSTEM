@@ -25,7 +25,7 @@ export function getThemeEmojiSrc(
   themeId: string | null | undefined,
   emoji: ThemeCoreEmoji
 ): string | null {
-  if (!themeId || !(themeId in THEME_EMOJI_ASSETS)) return null;
+  if (!themeId || !Object.hasOwn(THEME_EMOJI_ASSETS, themeId)) return null;
   const pack = THEME_EMOJI_ASSETS[themeId as BuiltinThemeId];
   return pack ? pack[emoji] : null;
 }
