@@ -1,10 +1,24 @@
 import { useCallback, useState } from 'react';
-import type { ConversationAssetKind } from '@swhi/system-contracts';
+import { MENTION_ALL_USER_ID, type ConversationAssetKind } from '@swhi/system-contracts';
 import type { ConversationFilterTab } from './ConversationSidebar';
 import type { NewConversationDialogMode } from './messageSpotlight';
 import type { DisplayMessageItem } from './MessageTimeline';
 import type { ActiveMessagePopover } from './popover-types';
 import type { RightPaneState } from './RightDetailPanel';
+
+export type TaskDialogState =
+  | null
+  | {
+      mode: 'from-message';
+      sourceMsg: DisplayMessageItem;
+      initialTitle: string;
+      initialAssigneeUserId?: string;
+    }
+  | {
+      mode: 'slash-todo';
+      initialTitle: string;
+      initialAssigneeUserId?: string;
+    };
 
 export function useMessageUiOverlays() {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -27,9 +41,39 @@ export function useMessageUiOverlays() {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [rightPane, setRightPane] = useState<RightPaneState>(null);
   const [showScrollLatest, setShowScrollLatest] = useState(false);
-  const [taskSourceMsg, setTaskSourceMsg] = useState<DisplayMessageItem | null>(null);
-  const [taskTitle, setTaskTitle] = useState('');
+  const [taskDialogState, setTaskDialogState] = useState<TaskDialogState>(null);
   const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
+
+  const openConvertTaskDialog = useCallback((msg: DisplayMessageItem) => {
+    setActivePopover(null);
+    const mentionedUser = msg.mentions?.find(
+      (m) => m.type === 'user' && m.id !== MENTION_ALL_USER_ID
+    );
+    setTaskDialogState({
+      mode: 'from-message',
+      sourceMsg: msg,
+      initialTitle: (msg.body || '消息跟进任务').slice(0, 60),
+      ...(mentionedUser ? { initialAssigneeUserId: mentionedUser.id } : {}),
+    });
+  }, []);
+
+  const openSlashTodoDialog = useCallback(
+    (opts?: { initialTitle?: string; initialAssigneeUserId?: string }) => {
+      setActivePopover(null);
+      setTaskDialogState({
+        mode: 'slash-todo',
+        initialTitle: opts?.initialTitle ?? '',
+        ...(opts?.initialAssigneeUserId
+          ? { initialAssigneeUserId: opts.initialAssigneeUserId }
+          : {}),
+      });
+    },
+    []
+  );
+
+  const closeTaskDialog = useCallback(() => {
+    setTaskDialogState(null);
+  }, []);
 
   const openNewConversation = useCallback((mode: NewConversationDialogMode = 'default') => {
     setActivePopover(null);
@@ -114,10 +158,10 @@ export function useMessageUiOverlays() {
     setRightPane,
     showScrollLatest,
     setShowScrollLatest,
-    taskSourceMsg,
-    setTaskSourceMsg,
-    taskTitle,
-    setTaskTitle,
+    taskDialogState,
+    openConvertTaskDialog,
+    openSlashTodoDialog,
+    closeTaskDialog,
     activePopover,
     setActivePopover,
     openNewConversation,

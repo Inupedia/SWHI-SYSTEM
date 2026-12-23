@@ -11,6 +11,8 @@ GRANT CONNECT ON DATABASE swhi_system TO swhi_app;
 GRANT USAGE ON SCHEMA public TO swhi_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE swhi_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO swhi_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE swhi_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO swhi_app;
 
 -- Create dedicated isolated test database (P0-01: destructive tests NEVER touch dev/prod DB)
 SELECT 'CREATE DATABASE swhi_system_test OWNER swhi_migrator'
@@ -22,3 +24,5 @@ GRANT CONNECT ON DATABASE swhi_system_test TO swhi_app;
 GRANT USAGE ON SCHEMA public TO swhi_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE swhi_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO swhi_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE swhi_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO swhi_app;

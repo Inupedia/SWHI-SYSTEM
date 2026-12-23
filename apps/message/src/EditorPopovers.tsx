@@ -2,20 +2,23 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-contracts';
 import { Button, cn, ScrollArea, ToneBadge, UserAvatar } from '@swhi/system-ui';
-import { Bot, Building2, CornerDownLeft, PanelRight, Users, X } from '@swhi/system-ui/icons';
+import { Bot, Building2, CheckSquare, CornerDownLeft, PanelRight, Users, X } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
+import type { SlashCommandDefinition } from './slash-commands';
 import { UserProfileHoverCard } from './UserProfileHoverCard';
 import { parseMemberProfileMeta } from './user-profile-meta';
 
 export interface EditorPopoversProps {
   activePopover: ActiveMessagePopover;
   candidates: ConversationMemberItem[];
+  slashCommands?: readonly SlashCommandDefinition[];
   allMembers?: readonly ConversationMemberItem[];
   pickIndex: number;
   onHoverIndex: (idx: number) => void;
   onChooseMember: (member: ConversationMemberItem) => void;
+  onChooseSlashCommand?: (cmd: SlashCommandDefinition) => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
   onRemoveToken: (el: HTMLElement) => void;
   onClosePopover: () => void;
@@ -24,32 +27,39 @@ export interface EditorPopoversProps {
 export function EditorPopovers({
   activePopover,
   candidates,
+  slashCommands = [],
   allMembers = [],
   pickIndex,
   onHoverIndex,
   onChooseMember,
+  onChooseSlashCommand,
   onInspectResource,
   onRemoveToken,
   onClosePopover,
 }: EditorPopoversProps) {
   const mentionOpen = activePopover?.kind === 'mention';
+  const slashOpen = activePopover?.kind === 'slash';
   const editingToken = activePopover?.kind === 'tokenMenu' ? activePopover : null;
 
   const panel = React.useRef<HTMLDivElement>(null);
   const [height, setHeight] = React.useState(0);
   React.useLayoutEffect(() => {
     setHeight(panel.current?.offsetHeight ?? 0);
-  }, [activePopover, candidates.length]);
+  }, [activePopover, candidates.length, slashCommands.length]);
   React.useLayoutEffect(() => {
-    if (mentionOpen) {
+    if (mentionOpen || slashOpen) {
       panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
     }
-  }, [mentionOpen, pickIndex, candidates]);
+  }, [mentionOpen, slashOpen, pickIndex, candidates, slashCommands]);
 
   if (typeof document === 'undefined') return null;
 
   const mentionPos = mentionOpen
     ? computeFloatingCoords(activePopover.anchor, 320, height || 300, { preferAbove: true })
+    : null;
+
+  const slashPos = slashOpen
+    ? computeFloatingCoords(activePopover.anchor, 340, height || 180, { preferAbove: true })
     : null;
 
   const tokenMenuPos = editingToken
@@ -184,6 +194,66 @@ export function EditorPopovers({
               <ToneBadge tone="neutral">即将开放</ToneBadge>
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {slashOpen && slashPos ? (
+        <div
+          role="listbox"
+          aria-label="快捷斜杠指令"
+          data-message-popover="slash"
+          ref={panel}
+          style={{ position: 'fixed', left: slashPos.left, top: slashPos.top }}
+          className="macos-popover-glass msg-anim-rise z-[var(--z-popover)] w-[340px] overflow-hidden rounded-xl border border-border/80 bg-popover/95 p-1.5 shadow-float"
+        >
+          <div className="flex items-center justify-between px-2.5 py-1.5 text-caption text-muted-foreground">
+            <span className="font-semibold text-foreground">快捷指令</span>
+            <span>↑↓ 选择 · ↵ 确认</span>
+          </div>
+          {slashCommands.length === 0 ? (
+            <div className="py-5 text-center text-supporting text-muted-foreground">
+              没有匹配的快捷指令
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              {slashCommands.map((cmd, i) => {
+                const active = i === pickIndex;
+                return (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    data-ui-surface="custom-trigger"
+                    data-testid={`slash-command-${cmd.id}`}
+                    role="option"
+                    aria-selected={active}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => onHoverIndex(i)}
+                    onClick={() => onChooseSlashCommand?.(cmd)}
+                    className={cn(
+                      'flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
+                      active
+                        ? 'bg-primary/12 text-primary dark:text-blue-200'
+                        : 'text-foreground hover:bg-muted/70'
+                    )}
+                  >
+                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200">
+                      <CheckSquare className="size-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className="font-mono text-control font-semibold">{cmd.command}</span>
+                        <span className="truncate text-caption text-muted-foreground">{cmd.usage}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-caption text-muted-foreground">
+                        {cmd.description}
+                      </span>
+                    </span>
+                    {active ? <CornerDownLeft className="mt-1 size-3.5 shrink-0" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : null}
 

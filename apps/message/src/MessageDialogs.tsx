@@ -15,7 +15,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   Input,
@@ -346,48 +345,6 @@ export function NewConversationDialog({
             </Button>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export interface CreateTaskFromMessageDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  taskTitle: string;
-  onTaskTitleChange: (value: string) => void;
-  onConfirm: () => void;
-}
-
-export function CreateTaskFromMessageDialog({
-  open,
-  onOpenChange,
-  taskTitle,
-  onTaskTitleChange,
-  onConfirm,
-}: CreateTaskFromMessageDialogProps) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>消息转为协作任务</DialogTitle>
-          <DialogDescription>将自动关联原消息、提及资源与附件</DialogDescription>
-        </DialogHeader>
-        <div className="py-1">
-          <Input
-            value={taskTitle}
-            onChange={(e) => onTaskTitleChange(e.target.value)}
-            placeholder="输入任务标题"
-          />
-        </div>
-        <DialogFooter>
-          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button size="sm" onClick={onConfirm} disabled={!taskTitle.trim()}>
-            创建任务
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -19,6 +19,7 @@ import {
   ArrowDown,
   AtSign,
   Bot,
+  CheckSquare,
   Code2,
   Forward,
   Paperclip,
@@ -72,6 +73,7 @@ export interface MessageComposerProps {
   onForwardSelected?: () => void;
   onExitSelectionMode?: () => void;
   onOpenResourcePicker: () => void;
+  onOpenTodoDialog?: () => void;
   onPickFiles: () => void;
   onUploadFiles?: (files: File[]) => void;
   onSend: () => void;
@@ -105,6 +107,7 @@ export function MessageComposer({
   onForwardSelected,
   onExitSelectionMode,
   onOpenResourcePicker,
+  onOpenTodoDialog,
   onPickFiles,
   onUploadFiles,
   onSend,
@@ -265,16 +268,18 @@ export function MessageComposer({
         <RichMessageEditor
           ref={editorRef}
           disabled={disabled}
-          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员，支持 ``` 代码块'}
+          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员，/todo 快速建待办，支持 ``` 代码块'}
           currentUserId={currentUserId}
           members={members}
           canMentionAll={canMentionAll}
+          disableSlashCommands={Boolean(editingTarget)}
           activePopover={activePopover}
           onSetPopover={onSetPopover}
           onSegmentsChange={onSegmentsChange}
           onSubmit={() => {
             if (canSend) onSend();
           }}
+          onOpenSlashTodoDialog={onOpenTodoDialog}
           onInspectResource={onInspectResource}
         />
 
@@ -399,6 +404,22 @@ export function MessageComposer({
           >
             <PlusCircle className="size-[19px]" />
           </IconButton>
+          {!editingTarget && onOpenTodoDialog ? (
+            <IconButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="新建待办任务"
+              tooltip="新建待办任务 (/todo)"
+              disabled={disabled}
+              onClick={() => {
+                onSetPopover(null);
+                onOpenTodoDialog();
+              }}
+            >
+              <CheckSquare className="size-[19px]" />
+            </IconButton>
+          ) : null}
           <IconButton
             type="button"
             size="sm"

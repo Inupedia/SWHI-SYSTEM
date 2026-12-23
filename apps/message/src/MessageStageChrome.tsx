@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { BusinessResourceRef, FileRef, MessageSegment } from '@swhi/system-contracts';
+import type { BusinessResourceRef, FileRef, MessageItem, MessageSegment } from '@swhi/system-contracts';
 import { Button, Empty } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
 import type { DisplayMessageItem, MessageTimelineHandle } from './MessageTimeline';
 import type { ActiveMessagePopover } from './popover-types';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import type { RightPaneState } from './RightDetailPanel';
+import { parseTodoSlashSegments } from './slash-commands';
+import type { CreateChatTaskPayload } from './CreateTaskDialog';
 
 export function useIsWideSplitScreen(): boolean {
   const [isWide, setIsWide] = useState(() =>
@@ -116,6 +118,7 @@ export function useMessageOverlayDismissal(params: {
         e.preventDefault();
         const shouldRestoreEditor =
           activePopover.kind === 'mention' ||
+          activePopover.kind === 'slash' ||
           activePopover.kind === 'emoji' ||
           activePopover.kind === 'tokenMenu';
         setActivePopover(null);
@@ -222,6 +225,55 @@ export function useMessageStageEffects(params: {
     setActivePopover,
     setShowScrollLatest,
   ]);
+}
+
+export function submitComposerWithSlashSupport(params: {
+  editingMessage: MessageItem | null;
+  draftSegments: readonly MessageSegment[];
+  submitEditMessage: () => Promise<unknown> | void;
+  clearActiveDraft: () => void;
+  openSlashTodoDialog: (opts?: { initialTitle?: string; initialAssigneeUserId?: string }) => void;
+  handleCreateTodoMessage: (
+    payload: CreateChatTaskPayload,
+    opts?: { segments?: MessageSegment[]; clearDraft?: boolean }
+  ) => Promise<unknown>;
+  handleSend: () => boolean;
+  editorRef: React.RefObject<RichMessageEditorHandle | null>;
+}): void {
+  const {
+    editingMessage,
+    draftSegments,
+    submitEditMessage,
+    clearActiveDraft,
+    openSlashTodoDialog,
+    handleCreateTodoMessage,
+    handleSend,
+    editorRef,
+  } = params;
+  if (editingMessage) {
+    void submitEditMessage();
+    return;
+  }
+  const todoCmd = parseTodoSlashSegments(draftSegments);
+  if (todoCmd) {
+    if (todoCmd.mode === 'empty') {
+      clearActiveDraft();
+      editorRef.current?.loadSegments([]);
+      openSlashTodoDialog({ initialAssigneeUserId: todoCmd.assigneeUserId });
+      return;
+    }
+    editorRef.current?.loadSegments([]);
+    editorRef.current?.focus();
+    void handleCreateTodoMessage(
+      { title: todoCmd.title, priority: 'normal', assigneeUserId: todoCmd.assigneeUserId },
+      { segments: todoCmd.displaySegments, clearDraft: true }
+    );
+    return;
+  }
+  if (handleSend()) {
+    editorRef.current?.loadSegments([]);
+    editorRef.current?.focus();
+  }
 }
 
 export function inspectComposerResource(params: {

@@ -14,7 +14,6 @@ import {
 } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
 import type { ConversationMemberItem } from './api';
-import { matchesPinyinQuery } from './chat-format';
 import { EditorPopovers } from './EditorPopovers';
 import {
   toAnchorBox,
@@ -22,15 +21,23 @@ import {
   type AnchorBox,
 } from './popover-types';
 import {
+  buildDomNodesFromSegments,
   createEditorEndRange,
-  createTokenElement,
+  filterMentionCandidates,
   findAdjacentTokenForDelete,
   getCaretAnchorBox,
   getEditorSelectionRange,
+  insertPayloadIntoRange,
   matchAtRangeInEditor,
   readSegmentsFromDom,
+  removeTokenNodeInEditor,
   type MentionMatch,
 } from './rich-editor-dom';
+import {
+  filterSlashCommands,
+  matchSlashRangeInEditor,
+  type SlashCommandDefinition,
+} from './slash-commands';
 
 export interface RichMessageEditorHandle {
   focus: () => void;
@@ -46,21 +53,14 @@ export interface RichMessageEditorProps {
   currentUserId: string | null;
   members: ConversationMemberItem[];
   canMentionAll?: boolean;
+  disableSlashCommands?: boolean;
   activePopover: ActiveMessagePopover;
   onSetPopover: (next: ActiveMessagePopover) => void;
   onSegmentsChange: (segments: MessageSegment[]) => void;
   onSubmit: () => void;
+  onOpenSlashTodoDialog?: () => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
 }
-
-const MENTION_ALL_CANDIDATE: ConversationMemberItem = {
-  userId: MENTION_ALL_USER_ID,
-  displayName: '所有人',
-  subtitle: '通知群内全体成员',
-  role: 'owner',
-  lastReadSeq: 0,
-  joinedAt: '',
-};
 
 export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessageEditorProps>(
   function RichMessageEditor(
@@ -70,10 +70,12 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       currentUserId,
       members,
       canMentionAll = false,
+      disableSlashCommands = false,
       activePopover,
       onSetPopover,
       onSegmentsChange,
       onSubmit,
+      onOpenSlashTodoDialog,
       onInspectResource,
     },
     ref
@@ -83,29 +85,23 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
     const composingRef = useRef(false);
     const armedTokenRef = useRef<HTMLElement | null>(null);
     const mentionMatchRef = useRef<MentionMatch | null>(null);
+    const slashMatchRef = useRef<MentionMatch | null>(null);
     const activePopoverRef = useRef(activePopover);
     activePopoverRef.current = activePopover;
 
     const [mentionQuery, setMentionQuery] = useState('');
+    const [slashQuery, setSlashQuery] = useState('');
     const [pickIndex, setPickIndex] = useState(0);
 
     const mentionOpen = activePopover?.kind === 'mention';
+    const slashOpen = activePopover?.kind === 'slash';
     const editingToken = activePopover?.kind === 'tokenMenu' ? activePopover : null;
 
-    const candidates = useMemo(() => {
-      const matchedMembers = members
-        .filter((m) => m.userId !== currentUserId)
-        .filter((m) =>
-          matchesPinyinQuery(
-            `${m.displayName} ${m.subtitle ?? ''} ${m.departmentPath ?? ''} ${m.username ?? ''}`,
-            mentionQuery
-          )
-        );
-      if (canMentionAll && matchesPinyinQuery('所有人 all 全体', mentionQuery)) {
-        return [MENTION_ALL_CANDIDATE, ...matchedMembers];
-      }
-      return matchedMembers;
-    }, [canMentionAll, currentUserId, members, mentionQuery]);
+    const candidates = useMemo(
+      () => filterMentionCandidates(members, currentUserId, canMentionAll, mentionQuery),
+      [canMentionAll, currentUserId, members, mentionQuery]
+    );
+    const slashCommands = useMemo(() => filterSlashCommands(slashQuery), [slashQuery]);
 
     const disarmToken = useCallback(() => {
       if (armedTokenRef.current) {
@@ -142,32 +138,40 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       if (!ed || composingRef.current) return;
       const r = getEditorRange();
       const matched = matchAtRangeInEditor(ed, r);
-      if (!matched) {
-        mentionMatchRef.current = null;
-        if (activePopoverRef.current?.kind === 'mention') onSetPopover(null);
+      if (matched) {
+        slashMatchRef.current = null;
+        mentionMatchRef.current = matched;
+        setMentionQuery(matched.query);
+        setPickIndex(0);
+        onSetPopover({ kind: 'mention', anchor: getCaretAnchorBox(ed, matched.range) });
         return;
       }
-      mentionMatchRef.current = matched;
-      setMentionQuery(matched.query);
-      setPickIndex(0);
-      onSetPopover({ kind: 'mention', anchor: getCaretAnchorBox(ed, matched.range) });
-    }, [getEditorRange, onSetPopover]);
+      mentionMatchRef.current = null;
+      const slashMatched = disableSlashCommands ? null : matchSlashRangeInEditor(ed, r);
+      if (slashMatched) {
+        slashMatchRef.current = slashMatched;
+        setSlashQuery(slashMatched.query);
+        setPickIndex(0);
+        onSetPopover({ kind: 'slash', anchor: getCaretAnchorBox(ed, slashMatched.range) });
+        return;
+      }
+      slashMatchRef.current = null;
+      if (
+        activePopoverRef.current?.kind === 'mention' ||
+        activePopoverRef.current?.kind === 'slash'
+      ) {
+        onSetPopover(null);
+      }
+    }, [disableSlashCommands, getEditorRange, onSetPopover]);
 
     const removeTokenEl = useCallback(
       (tokenEl: HTMLElement) => {
         const ed = editorRef.current;
-        if (!ed || !ed.contains(tokenEl)) return;
-        const before = document.createRange();
-        before.setStartBefore(tokenEl);
-        before.collapse(true);
-        const next = tokenEl.nextSibling;
-        if (next?.nodeType === Node.TEXT_NODE && next.textContent?.startsWith(' ')) {
-          (next as Text).deleteData(0, 1);
-        }
-        tokenEl.remove();
+        if (!ed) return;
+        const before = removeTokenNodeInEditor(ed, tokenEl);
+        if (!before) return;
         disarmToken();
         if (activePopoverRef.current?.kind === 'tokenMenu') onSetPopover(null);
-        ed.normalize();
         selectRange(before);
         emitChange();
       },
@@ -191,33 +195,12 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
             ? lastRangeRef.current
             : endRange());
         if (!r) return;
-        r.deleteContents();
-        if (typeof payload === 'string') {
-          const textNode = document.createTextNode(payload);
-          r.insertNode(textNode);
-          r.setStart(textNode, textNode.length);
-        } else {
-          const tokenEl = createTokenElement(payload, currentUserId, true);
-          r.insertNode(tokenEl);
-          const space = document.createTextNode(' ');
-          tokenEl.after(space);
-          r.setStart(space, 1);
-        }
-        r.collapse(true);
+        insertPayloadIntoRange(r, payload, currentUserId);
         selectRange(r);
         ed.normalize();
         emitChange();
       },
-      [
-        currentUserId,
-        disarmToken,
-        emitChange,
-        endRange,
-        getEditorRange,
-        onSetPopover,
-        removeTokenEl,
-        selectRange,
-      ]
+      [currentUserId, disarmToken, emitChange, endRange, getEditorRange, onSetPopover, removeTokenEl, selectRange]
     );
 
     const chooseMember = useCallback(
@@ -238,6 +221,21 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         );
       },
       [insertNodeAtRange, onSetPopover]
+    );
+
+    const chooseSlashCommand = useCallback(
+      (cmd: SlashCommandDefinition) => {
+        const range = slashMatchRef.current?.range ?? null;
+        slashMatchRef.current = null;
+        onSetPopover(null);
+        if (cmd.id === 'todo-dialog') {
+          if (range) insertNodeAtRange('', range);
+          onOpenSlashTodoDialog?.();
+          return;
+        }
+        insertNodeAtRange('/todo ', range);
+      },
+      [insertNodeAtRange, onOpenSlashTodoDialog, onSetPopover]
     );
 
     useImperativeHandle(
@@ -275,22 +273,15 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           disarmToken();
           if (
             activePopoverRef.current?.kind === 'mention' ||
+            activePopoverRef.current?.kind === 'slash' ||
             activePopoverRef.current?.kind === 'tokenMenu'
           ) {
             onSetPopover(null);
           }
           lastRangeRef.current = null;
           mentionMatchRef.current = null;
-          const nodes = segments.map((seg) => {
-            if (seg.kind === 'text') return document.createTextNode(seg.text);
-            if (seg.kind === 'code') {
-              return document.createTextNode(
-                `\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`
-              );
-            }
-            return createTokenElement(seg.resource, currentUserId, false);
-          });
-          ed.replaceChildren(...nodes);
+          slashMatchRef.current = null;
+          ed.replaceChildren(...buildDomNodesFromSegments(segments, currentUserId));
         },
       }),
       [
@@ -329,7 +320,13 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         if (!r) return;
         lastRangeRef.current = r.cloneRange();
         disarmToken();
-        if (r.collapsed || activePopoverRef.current?.kind === 'mention') refreshMentionState();
+        if (
+          r.collapsed ||
+          activePopoverRef.current?.kind === 'mention' ||
+          activePopoverRef.current?.kind === 'slash'
+        ) {
+          refreshMentionState();
+        }
       };
       document.addEventListener('selectionchange', handleSelectionChange);
       return () => document.removeEventListener('selectionchange', handleSelectionChange);
@@ -358,10 +355,12 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         <EditorPopovers
           activePopover={activePopover}
           candidates={candidates}
+          slashCommands={slashCommands}
           allMembers={members}
           pickIndex={pickIndex}
           onHoverIndex={setPickIndex}
           onChooseMember={chooseMember}
+          onChooseSlashCommand={chooseSlashCommand}
           onInspectResource={onInspectResource}
           onRemoveToken={removeTokenEl}
           onClosePopover={() => onSetPopover(null)}
@@ -426,18 +425,25 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || composingRef.current || e.keyCode === 229) return;
-            if (mentionOpen) {
-              if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && candidates.length > 0) {
+            if (mentionOpen || slashOpen) {
+              const listLen = mentionOpen ? candidates.length : slashCommands.length;
+              if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && listLen > 0) {
                 e.preventDefault();
                 setPickIndex(
-                  (prev) => (prev + (e.key === 'ArrowDown' ? 1 : -1) + candidates.length) % candidates.length
+                  (prev) => (prev + (e.key === 'ArrowDown' ? 1 : -1) + listLen) % listLen
                 );
                 return;
               }
-              if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && candidates.length > 0)) {
+              if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && listLen > 0)) {
                 e.preventDefault();
-                if (candidates[pickIndex]) chooseMember(candidates[pickIndex]!);
-                else onSetPopover(null);
+                if (mentionOpen) {
+                  if (candidates[pickIndex]) chooseMember(candidates[pickIndex]!);
+                  else onSetPopover(null);
+                } else if (slashCommands[pickIndex]) {
+                  chooseSlashCommand(slashCommands[pickIndex]!);
+                } else {
+                  onSetPopover(null);
+                }
                 return;
               }
               if (e.key === 'Escape') {

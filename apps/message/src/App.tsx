@@ -23,6 +23,7 @@ import {
   inspectComposerResource,
   MessageBootScreen,
   MessageEmptyStage,
+  submitComposerWithSlashSupport,
   useIsWideSplitScreen,
   useMessageOverlayDismissal,
   useMessageStageEffects,
@@ -187,14 +188,16 @@ export function App() {
 
   const handleSubmitComposer = () => {
     ui.setActivePopover(null);
-    if (ws.editingMessage) {
-      void ws.submitEditMessage();
-      return;
-    }
-    if (ws.handleSend()) {
-      editorRef.current?.loadSegments([]);
-      editorRef.current?.focus();
-    }
+    submitComposerWithSlashSupport({
+      editingMessage: ws.editingMessage,
+      draftSegments: ws.activeDraft.segments,
+      submitEditMessage: ws.submitEditMessage,
+      clearActiveDraft: ws.clearActiveDraft,
+      openSlashTodoDialog: ui.openSlashTodoDialog,
+      handleCreateTodoMessage: ws.handleCreateTodoMessage,
+      handleSend: ws.handleSend,
+      editorRef,
+    });
   };
 
   const handleConfirmRecall = async (msg: DisplayMessageItem) => {
@@ -381,10 +384,7 @@ export function App() {
                   onEditMessage={ws.startEditingMessage}
                   onForwardMessage={ws.openForwardDialogForSingle}
                   onRecallMessage={(msg) => void handleConfirmRecall(msg)}
-                  onConvertToTask={(msg) => {
-                    ui.setTaskSourceMsg(msg);
-                    ui.setTaskTitle((msg.body || '消息跟进任务').slice(0, 60));
-                  }}
+                  onConvertToTask={ui.openConvertTaskDialog}
                   onOpenTask={(taskId, sourceMessageId) =>
                     ui.setRightPane({ kind: 'task', taskId, sourceMessageId })
                   }
@@ -436,28 +436,17 @@ export function App() {
                   }}
                   onRemoveAttachment={ws.removeAttachment}
                   onPreviewAttachment={ws.previewFile}
-                  onCancelReply={() =>
-                    ws.updateDraft(activeConv.id, (prev) => ({ ...prev, replyToMessageId: null }))
-                  }
+                  onCancelReply={() => ws.updateDraft(activeConv.id, (p) => ({ ...p, replyToMessageId: null }))}
                   onCancelEdit={ws.cancelEditingMessage}
                   onForwardSelected={() => ws.openForwardDialogForSelected(ws.activeConfirmed)}
                   onExitSelectionMode={ws.exitSelectionMode}
-                  onOpenResourcePicker={() => {
-                    ui.setActivePopover(null);
-                    ui.setPickerOpen(true);
-                  }}
+                  onOpenResourcePicker={() => { ui.setActivePopover(null); ui.setPickerOpen(true); }}
+                  onOpenTodoDialog={() => ui.openSlashTodoDialog()}
                   onPickFiles={() => void ws.handlePickFiles()}
                   onUploadFiles={(files) => void ws.handleUploadFiles(files)}
                   onSend={handleSubmitComposer}
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
-                  onInspectResource={(resource) =>
-                    inspectComposerResource({
-                      resource,
-                      setRightPane: ui.setRightPane,
-                      openApp: ws.openApp,
-                      previewFile: ws.previewFile,
-                    })
-                  }
+                  onInspectResource={(resource) => inspectComposerResource({ resource, setRightPane: ui.setRightPane, openApp: ws.openApp, previewFile: ws.previewFile })}
                 />
               </>
             ) : (
@@ -487,6 +476,7 @@ export function App() {
         onUpdateConversationSettings={ws.handleUpdateConversationSettings}
         onUpdateConversationInfo={ws.handleUpdateConversationInfo}
         onConvertToTask={ws.handleConvertToTask}
+        onCreateTodoMessage={ws.handleCreateTodoMessage}
         onSelectSearchHit={(hit) =>
           ws.handleJumpToConversationMessage(hit.conversationId, hit.messageId, hit.seq)
         }

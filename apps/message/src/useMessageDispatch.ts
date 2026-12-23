@@ -15,6 +15,8 @@ import {
 } from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { mergeMessagesById as mergeById } from './useMessageStream';
+import type { CreateChatTaskPayload } from './CreateTaskDialog';
+import { buildTodoMessageSegments, createClientMessageId } from './slash-commands';
 
 export interface ConversationDraft {
   segments: MessageSegment[];
@@ -33,22 +35,6 @@ export const EMPTY_DRAFT: ConversationDraft = {
 function isDraftEmpty(d: ConversationDraft | undefined): boolean {
   if (!d) return true;
   return segmentsToPlainText(d.segments).trim().length === 0 && d.attachments.length === 0;
-}
-
-function createClientMessageId(): string {
-  const c = globalThis.crypto;
-  if (typeof c?.randomUUID === 'function') {
-    return c.randomUUID();
-  }
-  if (typeof c?.getRandomValues === 'function') {
-    const bytes = new Uint8Array(16);
-    c.getRandomValues(bytes);
-    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-  return `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export function useMessageDispatch(params: {
@@ -157,7 +143,7 @@ export function useMessageDispatch(params: {
   );
 
   const dispatchMessage = useCallback(
-    async (convId: string, optimistic: DisplayMessageItem) => {
+    async (convId: string, optimistic: DisplayMessageItem): Promise<MessageItem | null> => {
       const clientMessageId = optimistic.clientMessageId!;
       try {
         const confirmed = await sendMessage(convId, {
@@ -187,6 +173,7 @@ export function useMessageDispatch(params: {
         } else {
           void refreshConversations();
         }
+        return confirmed;
       } catch (err) {
         const msg = err instanceof Error ? err.message : '发送失败';
         const isValidation4xx =
@@ -220,7 +207,7 @@ export function useMessageDispatch(params: {
               [convId]: (prev[convId] ?? []).filter((p) => p.clientMessageId !== clientMessageId),
             }));
             setEditorSyncNonce((n) => n + 1);
-            return;
+            return null;
           }
         }
         setPendingByConv((prev) => ({
@@ -231,6 +218,7 @@ export function useMessageDispatch(params: {
               : p
           ),
         }));
+        return null;
       }
     },
     [
@@ -327,11 +315,13 @@ export function useMessageDispatch(params: {
   );
 
   const handleConvertToTask = useCallback(
-    async (msg: MessageItem, title: string): Promise<string | null> => {
+    async (msg: MessageItem, payload: CreateChatTaskPayload): Promise<string | null> => {
       try {
         const res = await createTaskFromMessageBff(msg.id, {
-          title: title.trim(),
-          priority: 'normal',
+          title: payload.title.trim(),
+          priority: payload.priority,
+          ...(payload.assigneeUserId ? { assigneeUserId: payload.assigneeUserId } : {}),
+          ...(payload.dueAt ? { dueAt: payload.dueAt } : {}),
           operationId: `msg-task:${msg.id}`,
         });
         setMessagesByConv((prev) => ({
@@ -340,7 +330,7 @@ export function useMessageDispatch(params: {
             m.id === msg.id ? { ...m, linkedTaskId: res.taskId } : m
           ),
         }));
-        notifyStatus('已转为协作任务并关联原消息');
+        notifyStatus('已创建协作任务并关联消息');
         return res.taskId;
       } catch (err) {
         notifyStatus(err instanceof Error ? err.message : '转为协作任务失败');
@@ -348,6 +338,71 @@ export function useMessageDispatch(params: {
       }
     },
     [notifyStatus, setMessagesByConv]
+  );
+
+  const clearActiveDraft = useCallback(() => {
+    if (!activeConvId) return;
+    setDraftsByConv((prev) => ({
+      ...prev,
+      [activeConvId]: { ...EMPTY_DRAFT, revision: (prev[activeConvId]?.revision ?? 0) + 1 },
+    }));
+    onStopTyping?.(activeConvId);
+    onDraftCleared?.(activeConvId);
+  }, [activeConvId, onDraftCleared, onStopTyping, setDraftsByConv]);
+
+  const handleCreateTodoMessage = useCallback(
+    async (
+      payload: CreateChatTaskPayload,
+      opts?: { segments?: MessageSegment[]; assigneeLabel?: string; clearDraft?: boolean }
+    ): Promise<{ messageId: string; taskId: string } | null> => {
+      const targetConvId = activeConvId;
+      const user = authSession?.user;
+      if (!targetConvId || !user) return null;
+      const title = payload.title.trim();
+      if (!title) return null;
+
+      const segments =
+        opts?.segments ??
+        buildTodoMessageSegments(title, payload.assigneeUserId, opts?.assigneeLabel);
+      const clientMessageId = createClientMessageId();
+      const attachments = opts?.clearDraft ? dedupeFileRefs(activeDraft.attachments) : [];
+      const replyToMessageId = opts?.clearDraft ? activeDraft.replyToMessageId : null;
+      const optimistic: DisplayMessageItem = {
+        id: `pending:${clientMessageId}`,
+        seq: Number.MAX_SAFE_INTEGER - 1,
+        conversationId: targetConvId,
+        senderUserId: user.id,
+        senderDisplayName: user.displayName,
+        body: segmentsToPlainText(segments).trim(),
+        segments,
+        mentions: extractMentionsFromSegments(segments),
+        attachments,
+        replyToMessageId,
+        linkedTaskId: null,
+        clientMessageId,
+        createdAt: new Date().toISOString(),
+        sendState: 'sending',
+      };
+      setPendingByConv((prev) => ({
+        ...prev,
+        [targetConvId]: [...(prev[targetConvId] ?? []), optimistic],
+      }));
+      if (opts?.clearDraft) clearActiveDraft();
+      const confirmed = await dispatchMessage(targetConvId, optimistic);
+      if (!confirmed) return null;
+      const taskId = await handleConvertToTask(confirmed, { ...payload, title });
+      return taskId ? { messageId: confirmed.id, taskId } : null;
+    },
+    [
+      activeConvId,
+      activeDraft.attachments,
+      activeDraft.replyToMessageId,
+      authSession?.user,
+      clearActiveDraft,
+      dispatchMessage,
+      handleConvertToTask,
+      setPendingByConv,
+    ]
   );
 
   const previewFile = useCallback(
@@ -428,6 +483,8 @@ export function useMessageDispatch(params: {
     handleEditFailedMessage,
     handleDiscardFailedMessage,
     handleConvertToTask,
+    handleCreateTodoMessage,
+    clearActiveDraft,
     previewFile,
     revealFile,
     openApp,

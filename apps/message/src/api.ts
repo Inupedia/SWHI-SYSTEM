@@ -220,7 +220,14 @@ export async function sendTypingStatus(
 
 export async function createTaskFromMessageBff(
   messageId: string,
-  input: { title: string; priority?: 'low' | 'normal' | 'high' | 'urgent'; operationId?: string }
+  input: {
+    title: string;
+    description?: string;
+    priority?: 'low' | 'normal' | 'high' | 'urgent';
+    assigneeUserId?: string;
+    dueAt?: string;
+    operationId?: string;
+  }
 ): Promise<{ taskId: string; alreadyLinked: boolean }> {
   return mapHttpError(
     httpClient.requestJson(`/api/v1/messages/${encodeURIComponent(messageId)}/create-task`, {

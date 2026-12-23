@@ -4,7 +4,8 @@ import {
   type MessageSegment,
 } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
-import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
+import { formatResourceLabel, getAvatarToneClass, getMonogram, matchesPinyinQuery } from './chat-format';
+import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type AnchorBox } from './popover-types';
 
 export function getEditorSelectionRange(ed: HTMLElement | null): Range | null {
@@ -23,7 +24,7 @@ export function createEditorEndRange(ed: HTMLElement | null): Range | null {
 }
 
 export function getCaretAnchorBox(ed: HTMLElement | null, r: Range | null): AnchorBox {
-  if (r) {
+  if (r && typeof r.getBoundingClientRect === 'function') {
     const rect = r.getBoundingClientRect();
     if (rect.width > 0 || rect.height > 0 || rect.top > 0 || rect.left > 0) {
       return toAnchorBox(rect);
@@ -39,6 +40,35 @@ export interface MentionMatch {
 }
 
 export const AT_PATTERN = /(?:^|[^A-Za-z0-9._%+@-])@([^\s@，。！？、：；]{0,20})$/u;
+
+const MENTION_ALL_CANDIDATE: ConversationMemberItem = {
+  userId: MENTION_ALL_USER_ID,
+  displayName: '所有人',
+  subtitle: '通知群内全体成员',
+  role: 'owner',
+  lastReadSeq: 0,
+  joinedAt: '',
+};
+
+export function filterMentionCandidates(
+  members: readonly ConversationMemberItem[],
+  currentUserId: string | null,
+  canMentionAll: boolean,
+  query: string
+): ConversationMemberItem[] {
+  const matchedMembers = members
+    .filter((m) => m.userId !== currentUserId)
+    .filter((m) =>
+      matchesPinyinQuery(
+        `${m.displayName} ${m.subtitle ?? ''} ${m.departmentPath ?? ''} ${m.username ?? ''}`,
+        query
+      )
+    );
+  if (canMentionAll && matchesPinyinQuery('所有人 all 全体', query)) {
+    return [MENTION_ALL_CANDIDATE, ...matchedMembers];
+  }
+  return matchedMembers;
+}
 
 export function createTokenElement(
   resource: BusinessResourceRef,
@@ -173,4 +203,51 @@ export function findAdjacentTokenForDelete(
   if (target?.nodeType !== Node.ELEMENT_NODE) return null;
   const el = target as HTMLElement;
   return el.dataset.swhiResource ? el : null;
+}
+
+export function buildDomNodesFromSegments(
+  segments: readonly MessageSegment[],
+  currentUserId: string | null
+): Node[] {
+  return segments.map((seg) => {
+    if (seg.kind === 'text') return document.createTextNode(seg.text);
+    if (seg.kind === 'code') {
+      return document.createTextNode(`\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`);
+    }
+    return createTokenElement(seg.resource, currentUserId, false);
+  });
+}
+
+export function removeTokenNodeInEditor(ed: HTMLElement, tokenEl: HTMLElement): Range | null {
+  if (!ed.contains(tokenEl)) return null;
+  const before = document.createRange();
+  before.setStartBefore(tokenEl);
+  before.collapse(true);
+  const next = tokenEl.nextSibling;
+  if (next?.nodeType === Node.TEXT_NODE && next.textContent?.startsWith(' ')) {
+    (next as Text).deleteData(0, 1);
+  }
+  tokenEl.remove();
+  ed.normalize();
+  return before;
+}
+
+export function insertPayloadIntoRange(
+  r: Range,
+  payload: string | BusinessResourceRef,
+  currentUserId: string | null
+): void {
+  r.deleteContents();
+  if (typeof payload === 'string') {
+    const textNode = document.createTextNode(payload);
+    r.insertNode(textNode);
+    r.setStart(textNode, textNode.length);
+  } else {
+    const tokenEl = createTokenElement(payload, currentUserId, true);
+    r.insertNode(tokenEl);
+    const space = document.createTextNode(' ');
+    tokenEl.after(space);
+    r.setStart(space, 1);
+  }
+  r.collapse(true);
 }

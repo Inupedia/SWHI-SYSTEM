@@ -13,10 +13,11 @@ import { ResourcePickerDialog } from '@swhi/system-ui';
 import { searchResources, type ConversationMemberItem } from './api';
 import { AssetsHubDialog } from './AssetsHubDialog';
 import { ConversationSettingsDialog } from './ConversationSettingsDialog';
+import { CreateTaskDialog, type CreateChatTaskPayload } from './CreateTaskDialog';
 import { ForwardMessagesDialog } from './ForwardMessagesDialog';
 import { GlobalSearchDialog } from './GlobalSearchDialog';
 import { KeyboardShortcutsDialog } from './KeyboardShortcutsDialog';
-import { CreateTaskFromMessageDialog, NewConversationDialog } from './MessageDialogs';
+import { NewConversationDialog } from './MessageDialogs';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import type { useMessageUiOverlays } from './useMessageUiOverlays';
 
@@ -46,7 +47,11 @@ export interface MessageUtilityModalsProps {
     conversationId: string,
     patch: UpdateConversationInfoInput
   ) => Promise<boolean> | boolean;
-  onConvertToTask: (msg: MessageItem, title: string) => Promise<string | null>;
+  onConvertToTask: (msg: MessageItem, payload: CreateChatTaskPayload) => Promise<string | null>;
+  onCreateTodoMessage: (
+    payload: CreateChatTaskPayload,
+    opts?: { assigneeLabel?: string }
+  ) => Promise<{ messageId: string; taskId: string } | null>;
   onSelectSearchHit: (hit: GlobalMessageSearchHit) => void;
   onPreviewFile: (ref: FileRef) => void;
   onOpenApp: (appId: string, route?: string) => void;
@@ -69,6 +74,7 @@ export function MessageUtilityModals({
   onUpdateConversationSettings,
   onUpdateConversationInfo,
   onConvertToTask,
+  onCreateTodoMessage,
   onSelectSearchHit,
   onPreviewFile,
   onOpenApp,
@@ -169,21 +175,32 @@ export function MessageUtilityModals({
         onClose={onCloseForwardDialog}
         onConfirm={onConfirmForward}
       />
-      <CreateTaskFromMessageDialog
-        open={Boolean(ui.taskSourceMsg)}
-        onOpenChange={(o) => !o && ui.setTaskSourceMsg(null)}
-        taskTitle={ui.taskTitle}
-        onTaskTitleChange={ui.setTaskTitle}
-        onConfirm={() => {
-          if (!ui.taskSourceMsg || !ui.taskTitle.trim()) return;
-          void onConvertToTask(ui.taskSourceMsg, ui.taskTitle).then((taskId) => {
-            if (taskId) {
-              const srcId = ui.taskSourceMsg!.id;
-              ui.setTaskSourceMsg(null);
-              ui.setTaskTitle('');
-              ui.setRightPane({ kind: 'task', taskId, sourceMessageId: srcId });
-            }
-          });
+      <CreateTaskDialog
+        open={Boolean(ui.taskDialogState)}
+        mode={ui.taskDialogState?.mode ?? 'from-message'}
+        initialTitle={ui.taskDialogState?.initialTitle ?? ''}
+        initialAssigneeUserId={ui.taskDialogState?.initialAssigneeUserId}
+        members={activeConv ? (membersByConv[activeConv.id] ?? []) : []}
+        onOpenChange={(open) => {
+          if (!open) ui.closeTaskDialog();
+        }}
+        onConfirm={async (payload) => {
+          const state = ui.taskDialogState;
+          if (!state) return false;
+          if (state.mode === 'from-message') {
+            const taskId = await onConvertToTask(state.sourceMsg, payload);
+            if (!taskId) return false;
+            ui.setRightPane({ kind: 'task', taskId, sourceMessageId: state.sourceMsg.id });
+            return true;
+          }
+          const members = activeConv ? (membersByConv[activeConv.id] ?? []) : [];
+          const assigneeLabel = payload.assigneeUserId
+            ? members.find((m) => m.userId === payload.assigneeUserId)?.displayName
+            : undefined;
+          const result = await onCreateTodoMessage(payload, { assigneeLabel });
+          if (!result) return false;
+          ui.setRightPane({ kind: 'task', taskId: result.taskId, sourceMessageId: result.messageId });
+          return true;
         }}
       />
     </>

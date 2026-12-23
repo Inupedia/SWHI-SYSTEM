@@ -23,6 +23,7 @@ export function toAnchorBox(rect: DOMRect | AnchorBox): AnchorBox {
 export type ActiveMessagePopover =
   | null
   | { kind: 'mention'; anchor: AnchorBox }
+  | { kind: 'slash'; anchor: AnchorBox }
   | { kind: 'emoji'; anchor: AnchorBox }
   | { kind: 'tokenMenu'; anchor: AnchorBox; el: HTMLElement; resource: BusinessResourceRef };
 

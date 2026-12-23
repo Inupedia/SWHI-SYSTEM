@@ -18,6 +18,21 @@ wait_for_postgres() {
   return 1
 }
 
+ensure_db_app_grants() {
+  local target_db="$1" target_user="$2"
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$target_db" \
+    -v target_db="$target_db" \
+    -v target_user="$target_user" \
+    -v migrator_user="$POSTGRES_MIGRATOR_USER" <<'EOSQL'
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'target_db', :'target_user')\gexec
+SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'target_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'migrator_user', :'target_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'migrator_user', :'target_user')\gexec
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'target_user')\gexec
+SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'target_user')\gexec
+EOSQL
+}
+
 ensure_module_db() {
   local mod_db="$1" mod_user="$2" mod_pass="$3"
   "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
@@ -30,22 +45,14 @@ SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATER
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'target_user')\gexec
 SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'target_user', :'target_pass')\gexec
 EOSQL
-  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$mod_db" \
-    -v target_db="$mod_db" \
-    -v target_user="$mod_user" \
-    -v migrator_user="$POSTGRES_MIGRATOR_USER" <<'EOSQL'
-SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'target_db', :'target_user')\gexec
-SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'target_user')\gexec
-SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'migrator_user', :'target_user')\gexec
-SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'migrator_user', :'target_user')\gexec
-SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'target_user')\gexec
-SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'target_user')\gexec
-EOSQL
+  ensure_db_app_grants "$mod_db" "$mod_user"
 }
 
 migrate_platform_api() {
+  local app_user="${POSTGRES_APP_USER:-swhi_app}"
   "${DC[@]}" stop platform-api || true
   "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js </dev/null
+  ensure_db_app_grants "$POSTGRES_DB" "$app_user"
 }
 
 migrate_production_api() {

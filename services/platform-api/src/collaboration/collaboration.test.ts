@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { buildPlatformApiApp } from '../app.js';
@@ -245,5 +248,21 @@ describe('@swhi/platform-api Collaboration layer', () => {
     } finally {
       await close();
     }
+  });
+
+  it('ensures platform DB role init, migration, and deploy scripts grant USAGE, SELECT on sequences', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+    const initSql = readFileSync(path.join(repoRoot, 'infra/postgres/init-roles.sql'), 'utf8');
+    const initSh = readFileSync(path.join(repoRoot, 'infra/postgres/init-roles.sh'), 'utf8');
+    const migrateSh = readFileSync(path.join(repoRoot, 'scripts/deploy/lib/migrate.sh'), 'utf8');
+    const grantMigration = readFileSync(
+      path.join(repoRoot, 'services/platform-api/migrations/0017_grant_sequence_privileges.sql'),
+      'utf8'
+    );
+
+    expect(initSql).toMatch(/GRANT USAGE, SELECT ON SEQUENCES TO swhi_app/i);
+    expect(initSh).toMatch(/GRANT USAGE, SELECT ON SEQUENCES TO/i);
+    expect(migrateSh).toMatch(/migrate_platform_api[\s\S]*ensure_db_app_grants/);
+    expect(grantMigration).toMatch(/GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO swhi_app/i);
   });
 });

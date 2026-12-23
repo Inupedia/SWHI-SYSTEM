@@ -154,27 +154,42 @@ export function registerCollaborationBffRoutes(
       }
 
       const operationId = request.body.operationId ?? `msg-task:${msg.id}`;
-      const task = await platformClient.createCollaborationTask(
-        { userId: session.userId, login: session.login, roles: session.roles },
-        {
-          title: request.body.title,
-          description: request.body.description ?? msg.body,
-          priority: request.body.priority,
-          ...(msg.project_id ? { projectId: msg.project_id } : {}),
-          ...(request.body.assigneeUserId ? { assigneeUserId: request.body.assigneeUserId } : {}),
-          ...(request.body.dueAt ? { dueAt: request.body.dueAt } : {}),
-          sourceRef: {
-            v: 1,
-            type: 'message',
-            id: msg.id,
-            provider: 'system.message',
+      let task;
+      try {
+        task = await platformClient.createCollaborationTask(
+          { userId: session.userId, login: session.login, roles: session.roles },
+          {
+            title: request.body.title,
+            description: (request.body.description ?? msg.body).slice(0, 4000),
+            priority: request.body.priority,
             ...(msg.project_id ? { projectId: msg.project_id } : {}),
-            label: msg.body.slice(0, 80) || '消息附件',
-          },
-          linkedResources: Array.from(linkedMap.values()).slice(0, 30),
-          operationId,
-        }
-      );
+            ...(request.body.assigneeUserId ? { assigneeUserId: request.body.assigneeUserId } : {}),
+            ...(request.body.dueAt ? { dueAt: request.body.dueAt } : {}),
+            sourceRef: {
+              v: 1,
+              type: 'message',
+              id: msg.id,
+              provider: 'system.message',
+              ...(msg.project_id ? { projectId: msg.project_id } : {}),
+              label: msg.body.slice(0, 80) || '消息附件',
+            },
+            linkedResources: Array.from(linkedMap.values()).slice(0, 30),
+            operationId,
+          }
+        );
+      } catch (err) {
+        request.log.error(
+          { err, messageId: msg.id, operationId },
+          'Failed to create collaboration task via platform-api'
+        );
+        return sendError(
+          reply,
+          502,
+          'COLLABORATION_UNAVAILABLE',
+          err instanceof Error ? err.message : 'Unable to create collaboration task',
+          request.id
+        );
+      }
 
       // Cross-service link back-propagation with retry compensation:
       // Platform task creation uses deterministic `operationId` (`msg-task:<messageId>`),

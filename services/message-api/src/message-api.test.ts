@@ -364,6 +364,31 @@ describe('@swhi/message-api', () => {
       expect(t2.statusCode).toBe(200);
       expect((t2.json() as { alreadyLinked: boolean }).alreadyLinked).toBe(true);
       expect(platformClient.createCollaborationTask).toHaveBeenCalledTimes(1);
+
+      // Upstream platform-api error returns structured 502 COLLABORATION_UNAVAILABLE (never unhandled 500)
+      const longMsgRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/conversations/${DIRECT_CONV_ID}/messages`,
+        headers,
+        payload: { body: 'x'.repeat(4500), attachments: [] },
+      });
+      expect(longMsgRes.statusCode).toBe(201);
+      const longMsgId = (longMsgRes.json() as { item: { id: string } }).item.id;
+      vi.mocked(platformClient.createCollaborationTask!).mockRejectedValueOnce(
+        new Error('Collaboration task creation failed (HTTP 500)')
+      );
+      const tErr = await app.inject({
+        method: 'POST',
+        url: `/api/v1/messages/${longMsgId}/create-task`,
+        headers,
+        payload: { title: '失败场景验证', priority: 'normal' },
+      });
+      expect(tErr.statusCode).toBe(502);
+      expect((tErr.json() as { error: { code: string } }).error.code).toBe(
+        'COLLABORATION_UNAVAILABLE'
+      );
+      const lastCallInput = vi.mocked(platformClient.createCollaborationTask!).mock.calls.at(-1)?.[1];
+      expect(lastCallInput?.description?.length).toBe(4000);
     } finally {
       await app.close();
     }
