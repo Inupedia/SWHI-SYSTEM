@@ -225,7 +225,8 @@ export function NodesBrowser(props: NodesBrowserProps) {
   const handleViewportClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!onClearSelection || selected.length === 0) return;
     const target = event.target as HTMLElement | null;
-    if (!target?.closest('[data-file-item="true"], button, a, input, thead')) {
+    if (!target || !event.currentTarget.contains(target)) return;
+    if (!target.closest('[data-file-item="true"], button, a, input, thead, [role="menuitem"]')) {
       onClearSelection();
     }
   };

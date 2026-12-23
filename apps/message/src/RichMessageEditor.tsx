@@ -18,6 +18,7 @@ import { cn } from '@swhi/system-ui';
 import { useActiveThemeMeta } from '@swhi/system-ui/themed-emoji';
 import type { ConversationMemberItem } from './api';
 import { EditorPopovers } from './EditorPopovers';
+import { RichEditorContextMenu } from './RichEditorContextMenu';
 import {
   toAnchorBox,
   type ActiveMessagePopover,
@@ -101,12 +102,9 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
     ref
   ) {
     const domTheme = useActiveThemeMeta();
-    const emojiTheme = useMemo<EditorEmojiTheme>(
-      () => ({ themeId: domTheme.themeId, enabled: domTheme.emojiEnabled }),
-      [domTheme.themeId, domTheme.emojiEnabled]
-    );
-    const emojiThemeRef = useRef(emojiTheme);
-    emojiThemeRef.current = emojiTheme;
+  const emojiTheme = useMemo<EditorEmojiTheme>(() => ({ themeId: domTheme.themeId, enabled: domTheme.emojiEnabled }), [domTheme.themeId, domTheme.emojiEnabled]);
+  const emojiThemeRef = useRef(emojiTheme);
+  emojiThemeRef.current = emojiTheme;
 
     const editorRef = useRef<HTMLDivElement>(null);
     const lastRangeRef = useRef<Range | null>(null);
@@ -187,9 +185,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       if (
         activePopoverRef.current?.kind === 'mention' ||
         activePopoverRef.current?.kind === 'slash'
-      ) {
-        onSetPopover(null);
-      }
+      ) onSetPopover(null);
     }, [disableSlashCommands, getEditorRange, onSetPopover]);
 
     const removeTokenEl = useCallback(
@@ -257,13 +253,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         onSetPopover(null);
         const isAll = member.userId === MENTION_ALL_USER_ID;
         insertNodeAtRange(
-          {
-            v: 1,
-            type: 'user',
-            id: member.userId,
-            provider: isAll ? 'system.message' : 'system.platform',
-            label: member.displayName,
-          },
+          { v: 1, type: 'user', id: member.userId, provider: isAll ? 'system.message' : 'system.platform', label: member.displayName },
           range
         );
       },
@@ -275,13 +265,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
         const range = slashMatchRef.current?.range ?? null;
         slashMatchRef.current = null;
         onSetPopover(null);
-        executeSlashCommandSelection(cmd, range, {
-          insertCodeBlockAtRange,
-          insertNodeAtRange,
-          onPickFiles,
-          onOpenResourcePicker,
-          onOpenSlashTodoDialog,
-        });
+        executeSlashCommandSelection(cmd, range, { insertCodeBlockAtRange, insertNodeAtRange, onPickFiles, onOpenResourcePicker, onOpenSlashTodoDialog });
       },
       [insertCodeBlockAtRange, insertNodeAtRange, onOpenResourcePicker, onOpenSlashTodoDialog, onPickFiles, onSetPopover]
     );
@@ -410,82 +394,95 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           onClosePopover={() => onSetPopover(null)}
         />
 
-        <div
-          ref={editorRef}
-          role="textbox"
-          aria-label="输入消息"
-          aria-multiline="true"
-          aria-autocomplete="list"
-          contentEditable={!disabled}
-          suppressContentEditableWarning
-          spellCheck={false}
-          data-placeholder={placeholder}
-          className={cn(
-            'msg-editor px-4 pt-3 pb-1.5 text-body leading-relaxed text-foreground',
-            disabled && 'pointer-events-none opacity-55'
-          )}
-          onClick={(e) => {
-            const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('[data-swhi-resource]');
-            if (tokenEl?.dataset.swhiResource) {
-              try {
-                const resource = JSON.parse(tokenEl.dataset.swhiResource) as BusinessResourceRef;
-                onSetPopover({
-                  kind: 'tokenMenu',
-                  anchor: toAnchorBox(tokenEl.getBoundingClientRect()),
-                  el: tokenEl,
-                  resource,
-                });
-                return;
-              } catch {
-                // ignore
+        <RichEditorContextMenu
+          disabled={disabled}
+          disableSlashCommands={disableSlashCommands}
+          editorRef={editorRef}
+          lastRangeRef={lastRangeRef}
+          onInsertText={(text) => insertNodeAtRange(text)}
+          onInsertCodeBlock={() => insertCodeBlockAtRange()}
+          onEmitChange={emitChange}
+          onRefreshState={refreshMentionState}
+          onPasteFileRefs={onPasteFileRefs}
+          onUploadFiles={onUploadFiles}
+        >
+          <div
+            ref={editorRef}
+            role="textbox"
+            aria-label="输入消息"
+            aria-multiline="true"
+            aria-autocomplete="list"
+            contentEditable={!disabled}
+            suppressContentEditableWarning
+            spellCheck={false}
+            data-placeholder={placeholder}
+            className={cn(
+              'msg-editor px-4 pt-3 pb-1.5 text-body leading-relaxed text-foreground',
+              disabled && 'pointer-events-none opacity-55'
+            )}
+            onClick={(e) => {
+              const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('[data-swhi-resource]');
+              if (tokenEl?.dataset.swhiResource) {
+                try {
+                  const resource = JSON.parse(tokenEl.dataset.swhiResource) as BusinessResourceRef;
+                  onSetPopover({
+                    kind: 'tokenMenu',
+                    anchor: toAnchorBox(tokenEl.getBoundingClientRect()),
+                    el: tokenEl,
+                    resource,
+                  });
+                  return;
+                } catch {
+                  // ignore
+                }
               }
-            }
-            if (activePopoverRef.current?.kind === 'tokenMenu') onSetPopover(null);
-            refreshMentionState();
-          }}
-          onCompositionStart={() => {
-            if (armedTokenRef.current && editorRef.current?.contains(armedTokenRef.current)) {
-              removeTokenEl(armedTokenRef.current);
-            }
-            composingRef.current = true;
-          }}
-          onCompositionEnd={() => {
-            composingRef.current = false;
-            emitChange();
-            refreshMentionState();
-          }}
-          onInput={() => {
-            if (composingRef.current) return;
-            disarmToken();
-            if (activePopoverRef.current?.kind === 'tokenMenu') onSetPopover(null);
-            emitChange();
-            refreshMentionState();
-          }}
-          onPaste={(e) => {
-            if (
-              dispatchComposerClipboardPaste(e, {
-                disabled: disableSlashCommands,
-                onUploadFiles,
-                onPasteFileRefs,
+              if (activePopoverRef.current?.kind === 'tokenMenu') onSetPopover(null);
+              refreshMentionState();
+            }}
+            onCompositionStart={() => {
+              if (armedTokenRef.current && editorRef.current?.contains(armedTokenRef.current)) {
+                removeTokenEl(armedTokenRef.current);
+              }
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+              emitChange();
+              refreshMentionState();
+            }}
+            onInput={() => {
+              if (composingRef.current) return;
+              disarmToken();
+              if (activePopoverRef.current?.kind === 'tokenMenu') onSetPopover(null);
+              emitChange();
+              refreshMentionState();
+            }}
+            onPaste={(e) => {
+              if (
+                dispatchComposerClipboardPaste(e, {
+                  disabled: disableSlashCommands,
+                  onUploadFiles,
+                  onPasteFileRefs,
+                })
+              ) {
+                return;
+              }
+              e.preventDefault();
+              const text = e.clipboardData?.getData('text/plain') ?? '';
+              if (text) insertNodeAtRange(text);
+              refreshMentionState();
+            }}
+            onKeyDown={(e) =>
+              handleRichEditorKeyDown(e, {
+                composing: composingRef.current, mentionOpen, slashOpen, candidates, slashCommands,
+                pickIndex, setPickIndex, chooseMember, chooseSlashCommand, onSetPopover,
+                handleTwoStepDelete, armedToken: armedTokenRef.current, editorEl: editorRef.current,
+                removeTokenEl, insertNodeAtRange, refreshMentionState, onSubmit,
+                editingToken: Boolean(editingToken), disarmToken,
               })
-            ) {
-              return;
             }
-            e.preventDefault();
-            const text = e.clipboardData?.getData('text/plain') ?? '';
-            if (text) insertNodeAtRange(text);
-            refreshMentionState();
-          }}
-          onKeyDown={(e) =>
-            handleRichEditorKeyDown(e, {
-              composing: composingRef.current, mentionOpen, slashOpen, candidates, slashCommands,
-              pickIndex, setPickIndex, chooseMember, chooseSlashCommand, onSetPopover,
-              handleTwoStepDelete, armedToken: armedTokenRef.current, editorEl: editorRef.current,
-              removeTokenEl, insertNodeAtRange, refreshMentionState, onSubmit,
-              editingToken: Boolean(editingToken), disarmToken,
-            })
-          }
-        />
+          />
+        </RichEditorContextMenu>
       </div>
     );
   }

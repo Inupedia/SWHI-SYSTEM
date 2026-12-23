@@ -473,7 +473,7 @@ export const App: React.FC = () => {
                             canWriteHere={ws.canWriteHere}
                             onQuickLook={(target) => ws.preview.openRemotePreview(target, 'quick')}
                             onOpen={(target) => ws.preview.openRemotePreview(target, 'document')}
-                            onInspect={(target) => { ws.setSelectedId(target.id); ws.setInspectorOpen(true); }}
+                            onInspect={(target) => { ws.setSelectedId(target.id); ws.setInspectorTarget(target); }}
                             onViewSources={(target) => ws.setSourcesTarget(target)}
                             onToggleFavorite={(target) => void ws.ops.handleToggleFavorite(target)}
                             onToggleShortcut={(target, enabled) => {
@@ -575,7 +575,7 @@ export const App: React.FC = () => {
         inspectorNode={ws.inspectorNode}
         inspectorOpen={ws.inspectorPanelOpen}
         transferOwner={ws.transferOwner}
-        onCloseInspector={() => ws.setInspectorOpen(false)}
+        onCloseInspector={() => ws.setInspectorTarget(null)}
         onPreviewNode={(node) => ws.preview.openRemotePreview(node)}
         onOpenDirectPreview={(target, mode) => ws.preview.openDirectPreview(target, mode)}
         onOpenApp={ws.openApp}

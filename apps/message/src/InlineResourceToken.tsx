@@ -1,8 +1,22 @@
 import React from 'react';
 import { MENTION_ALL_USER_ID, type BusinessResourceRef } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
-import { CheckSquare, FileText, FolderKanban, MessageSquare, Users } from '@swhi/system-ui/icons';
+import {
+  AppWindow,
+  ArrowUpRight,
+  Briefcase,
+  CheckSquare,
+  FileText,
+  Layers,
+  MessageSquare,
+  Users,
+} from '@swhi/system-ui/icons';
 import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
+import {
+  getResourceIconWellClass,
+  getResourceTokenClassName,
+  resolveResourceVisualKind,
+} from './resource-token-styles';
 import { UserProfileHoverCard } from './UserProfileHoverCard';
 import type { UserProfileLookupItem } from './user-profile-meta';
 
@@ -27,34 +41,24 @@ export function InlineResourceToken({
 }: InlineResourceTokenProps) {
   const isUser = resource.type === 'user';
   const isAll = isUser && resource.id === MENTION_ALL_USER_ID;
-  const isMe = isUser && (isAll || Boolean(currentUserId && resource.id === currentUserId));
-  const isTask = resource.type === 'task';
-  const isFile =
-    resource.type === 'file' || resource.type === 'drawing' || resource.type === 'submission';
-  const isMessage = resource.type === 'message' || resource.type === 'conversation';
+  const kind = resolveResourceVisualKind(resource, currentUserId);
   const label = formatResourceLabel(resource);
-
-  const toneClass = isMe
-    ? 'bg-amber-500/18 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200'
-    : isTask
-      ? 'bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200'
-      : inOwnBubble
-        ? 'bg-background text-primary dark:text-blue-200 shadow-soft'
-        : 'bg-primary/12 text-primary dark:text-blue-200 dark:bg-primary/25';
+  const iconWell = getResourceIconWellClass(kind);
 
   const chip = (
     <button
       type="button"
       data-ui-surface="custom-trigger"
+      data-resource-kind={kind}
       onClick={(e) => {
         e.stopPropagation();
         if (!isAll) onClick?.(resource, e.currentTarget);
       }}
       className={cn(
-        'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline text-control font-medium leading-snug transition-shadow',
+        'mx-0.5 inline-flex max-w-full items-center gap-1 align-baseline text-control font-medium leading-snug transition-[box-shadow,background-color]',
         !isAll &&
-          'hover:ring-1 hover:ring-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-        toneClass
+          'hover:ring-1 hover:ring-current/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        getResourceTokenClassName(kind, { inOwnBubble })
       )}
     >
       {isAll ? (
@@ -63,23 +67,32 @@ export function InlineResourceToken({
         <span
           className={cn(
             'inline-flex size-4 shrink-0 items-center justify-center rounded-full text-caption font-semibold leading-none whitespace-nowrap',
-            isMe
+            kind === 'mention-self'
               ? 'bg-amber-500/25 text-amber-900 dark:text-amber-100'
               : getAvatarToneClass(resource.id || resource.label || '')
           )}
         >
           {getMonogram(resource.label || resource.id)}
         </span>
-      ) : isTask ? (
-        <CheckSquare className="size-3.5 shrink-0" />
-      ) : isFile ? (
-        <FileText className="size-3.5 shrink-0" />
-      ) : isMessage ? (
-        <MessageSquare className="size-3.5 shrink-0" />
+      ) : kind === 'task' ? (
+        <CheckSquare className={cn('size-3.5 shrink-0', iconWell)} />
+      ) : kind === 'project' ? (
+        <span className={iconWell} aria-hidden="true">
+          <Briefcase className="size-2.5" />
+        </span>
+      ) : kind === 'app' ? (
+        <span className={iconWell} aria-hidden="true">
+          <AppWindow className="size-2.5" />
+        </span>
+      ) : kind === 'file' ? (
+        <FileText className={cn('size-3.5 shrink-0', iconWell)} />
+      ) : kind === 'message' ? (
+        <MessageSquare className={cn('size-3.5 shrink-0', iconWell)} />
       ) : (
-        <FolderKanban className="size-3.5 shrink-0" />
+        <Layers className={cn('size-3.5 shrink-0', iconWell)} />
       )}
       <span className="truncate">{label}</span>
+      {kind === 'app' && <ArrowUpRight className="size-3 shrink-0 opacity-55" aria-hidden="true" />}
     </button>
   );
 

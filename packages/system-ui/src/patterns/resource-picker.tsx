@@ -117,11 +117,49 @@ export function ResourceMentionChip({
 
 const DEFAULT_FILTER_TYPES: BusinessResourceType[] = ['user', 'file', 'project', 'task', 'app'];
 
+const RESOURCE_DOMAIN_META: Record<
+  string,
+  { title: string; placeholder: string; empty: string; iconBg: string }
+> = {
+  task: {
+    title: '引用任务',
+    placeholder: '搜索任务名称、编号或负责人…',
+    empty: '未找到匹配的任务',
+    iconBg: 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200',
+  },
+  project: {
+    title: '引用项目',
+    placeholder: '搜索项目名称或编号…',
+    empty: '未找到匹配的项目',
+    iconBg: 'bg-indigo-500/12 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200',
+  },
+  app: {
+    title: '引用应用',
+    placeholder: '搜索系统应用名称…',
+    empty: '未找到匹配的应用',
+    iconBg: 'bg-orange-500/12 text-orange-700 dark:bg-orange-500/20 dark:text-orange-200',
+  },
+  file: {
+    title: '引用文件',
+    placeholder: '搜索文件名或目录…',
+    empty: '未找到匹配的文件',
+    iconBg: 'bg-amber-500/12 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  },
+  user: {
+    title: '选择人员',
+    placeholder: '搜索成员姓名或部门…',
+    empty: '未找到匹配的成员',
+    iconBg: 'bg-primary/12 text-primary dark:bg-primary/22 dark:text-blue-200',
+  },
+};
+
 export interface ResourcePickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title?: string;
   description?: string;
+  placeholder?: string;
+  emptyText?: string;
   allowedTypes?: BusinessResourceType[];
   initialType?: BusinessResourceType | 'all';
   projectId?: string;
@@ -132,16 +170,30 @@ export interface ResourcePickerDialogProps {
 export function ResourcePickerDialog({
   open,
   onOpenChange,
-  title = '引用协作资源',
-  description = '搜索并引用人员、文件、项目、任务或应用',
+  title,
+  description,
+  placeholder,
+  emptyText,
   allowedTypes = DEFAULT_FILTER_TYPES,
   initialType = 'all',
   projectId,
   onSearch,
   onSelect,
 }: ResourcePickerDialogProps) {
+  const singleType = allowedTypes.length === 1 ? allowedTypes[0]! : null;
+  const domainMeta = singleType ? RESOURCE_DOMAIN_META[singleType] : undefined;
+  const resolvedTitle = title ?? domainMeta?.title ?? '引用协作资源';
+  const resolvedDescription =
+    description ?? (domainMeta ? domainMeta.placeholder : '搜索并引用人员、文件、项目、任务或应用');
+  const resolvedPlaceholder =
+    placeholder ?? domainMeta?.placeholder ?? '搜索人员、文件、项目、任务或应用…';
+  const resolvedEmpty = emptyText ?? domainMeta?.empty ?? '未找到匹配的协作资源';
+  const effectiveInitialType: BusinessResourceType | 'all' = singleType ?? initialType;
+
   const [queryText, setQueryText] = React.useState('');
-  const [activeType, setActiveType] = React.useState<BusinessResourceType | 'all'>(initialType);
+  const [activeType, setActiveType] = React.useState<BusinessResourceType | 'all'>(
+    effectiveInitialType
+  );
   const [items, setItems] = React.useState<ResolvedBusinessResource[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -149,10 +201,10 @@ export function ResourcePickerDialog({
 
   React.useEffect(() => {
     if (open) {
-      setActiveType(initialType);
+      setActiveType(effectiveInitialType);
       setQueryText('');
     }
-  }, [open, initialType]);
+  }, [open, effectiveInitialType]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -160,7 +212,7 @@ export function ResourcePickerDialog({
     setLoading(true);
     setError(null);
     const timer = setTimeout(() => {
-      const types = activeType === 'all' ? allowedTypes : [activeType];
+      const types = singleType ? [singleType] : activeType === 'all' ? allowedTypes : [activeType];
       void onSearch({
         query: queryText.trim(),
         types,
@@ -185,7 +237,7 @@ export function ResourcePickerDialog({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, queryText, activeType, allowedTypes, projectId, onSearch, retryNonce]);
+  }, [open, queryText, activeType, allowedTypes, singleType, projectId, onSearch, retryNonce]);
 
   const filterOptions = React.useMemo(
     () => [
@@ -200,10 +252,29 @@ export function ResourcePickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scrollable={false} className="max-w-lg gap-0 p-0 sm:p-0">
+      <DialogContent
+        scrollable={false}
+        data-testid={singleType ? `resource-picker-${singleType}` : 'resource-picker-dialog'}
+        className="max-w-lg gap-0 p-0 sm:p-0"
+      >
         <DialogHeader className="px-5 pb-3 pt-5">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
+          <div className="flex items-center gap-2.5">
+            {singleType ? (
+              <span
+                className={cn(
+                  'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                  domainMeta?.iconBg ?? 'bg-muted text-muted-foreground'
+                )}
+                aria-hidden="true"
+              >
+                {renderResourceIcon(singleType, 'size-4')}
+              </span>
+            ) : null}
+            <div className="min-w-0">
+              <DialogTitle>{resolvedTitle}</DialogTitle>
+              <DialogDescription className="sr-only">{resolvedDescription}</DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
 
         <div className="space-y-2.5 px-5 pb-3.5">
@@ -211,18 +282,20 @@ export function ResourcePickerDialog({
             value={queryText}
             onChange={setQueryText}
             onClear={() => setQueryText('')}
-            placeholder="搜索人员、文件、项目、任务或应用…"
+            placeholder={resolvedPlaceholder}
             autoFocus
           />
 
-          <SegmentedControl<BusinessResourceType | 'all'>
-            size="xs"
-            fullWidth
-            ariaLabel="资源类型筛选"
-            value={activeType}
-            onValueChange={setActiveType}
-            options={filterOptions}
-          />
+          {!singleType ? (
+            <SegmentedControl<BusinessResourceType | 'all'>
+              size="xs"
+              fullWidth
+              ariaLabel="资源类型筛选"
+              value={activeType}
+              onValueChange={setActiveType}
+              options={filterOptions}
+            />
+          ) : null}
         </div>
 
         <ScrollArea className="h-[320px] max-h-[50dvh] border-t border-border/75">
@@ -255,12 +328,13 @@ export function ResourcePickerDialog({
               </div>
             ) : items.length === 0 ? (
               <div className="py-10 text-center text-supporting text-muted-foreground">
-                未找到匹配的协作资源
+                {resolvedEmpty}
               </div>
             ) : (
               <ul className="space-y-0.5">
                 {items.map((item) => {
                   const typeLabel = BUSINESS_RESOURCE_TYPE_LABELS[item.ref.type] ?? item.ref.type;
+                  const itemMeta = RESOURCE_DOMAIN_META[item.ref.type];
                   return (
                     <li key={`${item.ref.provider}:${item.ref.type}:${item.ref.id}`}>
                       <button
@@ -271,7 +345,12 @@ export function ResourcePickerDialog({
                         }}
                         className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-control transition-colors hover:bg-muted/70"
                       >
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                        <span
+                          className={cn(
+                            'flex size-8 shrink-0 items-center justify-center rounded-md',
+                            itemMeta?.iconBg ?? 'bg-muted text-muted-foreground'
+                          )}
+                        >
                           {renderResourceIcon(item.ref.type, 'size-4')}
                         </span>
                         <span className="min-w-0 flex-1">
@@ -284,7 +363,7 @@ export function ResourcePickerDialog({
                             </span>
                           ) : null}
                         </span>
-                        <ToneBadge tone="neutral">{typeLabel}</ToneBadge>
+                        {!singleType ? <ToneBadge tone="neutral">{typeLabel}</ToneBadge> : null}
                       </button>
                     </li>
                   );

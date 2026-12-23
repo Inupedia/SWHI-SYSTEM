@@ -76,7 +76,7 @@ export function useFilesWorkspace() {
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<FilesViewMode>('list');
   const [gridColumns, setGridColumns] = useState(2);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorTarget, setInspectorTarget] = useState<FileNode | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [mountsOpen, setMountsOpen] = useState(false);
   const [connectNasTarget, setConnectNasTarget] = useState<StorageLocation | null>(null);
@@ -441,7 +441,7 @@ export function useFilesWorkspace() {
       setShareUserFilter('');
       setSourcesTarget(null);
       setSortBy('view-default');
-      setInspectorOpen(false);
+      setInspectorTarget(null);
       picker.resetPickerState();
       preview.clearPreview();
     }
@@ -590,7 +590,7 @@ export function useFilesWorkspace() {
       preview.previewTarget ||
         ops.hasOpenOperationDialog ||
         Boolean(sourcesTarget) ||
-        inspectorOpen ||
+        Boolean(inspectorTarget) ||
         transfersOpen ||
         mountsOpen ||
         Boolean(connectNasTarget) ||
@@ -649,8 +649,8 @@ export function useFilesWorkspace() {
   });
 
   const currentCount = section.kind === 'local' ? localVisibleEntries.length : total;
-  const inspectorPanelOpen = Boolean(selectedNode && !reference.referenceView && inspectorOpen);
-  const inspectorNode = selectedNode;
+  const inspectorNode = inspectorTarget ? (nodes.find((n) => n.id === inspectorTarget.id) ?? inspectorTarget) : null;
+  const inspectorPanelOpen = Boolean(inspectorNode && !reference.referenceView);
   const pickerIneligibleSectionHint = resolvePickerIneligibleHint(
     picker.pickerSession,
     section,
@@ -705,8 +705,8 @@ export function useFilesWorkspace() {
     viewMode,
     setViewMode,
     setGridColumns,
-    inspectorOpen,
-    setInspectorOpen,
+    inspectorTarget,
+    setInspectorTarget,
     dragOver,
     setDragOver,
     mountsOpen,

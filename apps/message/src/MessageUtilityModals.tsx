@@ -137,10 +137,40 @@ export function MessageUtilityModals({
         onUpdateInfo={onUpdateConversationInfo}
       />
       <ResourcePickerDialog
-        open={ui.pickerOpen}
-        onOpenChange={ui.setPickerOpen}
-        initialType={ui.pickerInitialType}
+        open={ui.pickerKind === 'task'}
+        onOpenChange={(open) => { if (!open) ui.closeResourcePicker(); }}
+        allowedTypes={['task']}
+        initialType="task"
+        title="引用任务"
+        description="搜索并插入协作任务或生产任务引用"
         projectId={activeConv?.projectId ?? undefined}
+        onSearch={searchResources}
+        onSelect={(item) => {
+          editorRef.current?.insertResource(item.ref);
+          editorRef.current?.focus();
+        }}
+      />
+      <ResourcePickerDialog
+        open={ui.pickerKind === 'project'}
+        onOpenChange={(open) => { if (!open) ui.closeResourcePicker(); }}
+        allowedTypes={['project']}
+        initialType="project"
+        title="引用项目"
+        description="搜索并插入工程项目引用"
+        projectId={activeConv?.projectId ?? undefined}
+        onSearch={searchResources}
+        onSelect={(item) => {
+          editorRef.current?.insertResource(item.ref);
+          editorRef.current?.focus();
+        }}
+      />
+      <ResourcePickerDialog
+        open={ui.pickerKind === 'app'}
+        onOpenChange={(open) => { if (!open) ui.closeResourcePicker(); }}
+        allowedTypes={['app']}
+        initialType="app"
+        title="引用应用"
+        description="搜索并插入系统应用快捷引用"
         onSearch={searchResources}
         onSelect={(item) => {
           editorRef.current?.insertResource(item.ref);

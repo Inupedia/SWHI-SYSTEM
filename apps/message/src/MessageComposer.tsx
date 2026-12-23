@@ -26,12 +26,12 @@ import {
   Forward,
   Paperclip,
   Pencil,
-  PlusCircle,
   Reply,
   Send,
   Smile,
   X,
 } from '@swhi/system-ui/icons';
+import { ResourceInsertMenu } from './ResourceInsertMenu';
 import type { ConversationMemberItem } from './api';
 import { fileRefKey, formatMessageSummary } from './chat-format';
 import {
@@ -427,20 +427,11 @@ export function MessageComposer({
 
           <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
 
-          <IconButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="插入任务或项目"
-            tooltip="插入任务、项目或应用 (/)"
+          <ResourceInsertMenu
             disabled={disabled}
-            onClick={() => {
-              onSetPopover(null);
-              onOpenResourcePicker('all');
-            }}
-          >
-            <PlusCircle className="size-[19px]" />
-          </IconButton>
+            onBeforeOpen={() => onSetPopover(null)}
+            onSelect={onOpenResourcePicker}
+          />
           {!editingTarget && onOpenTodoDialog ? (
             <IconButton
               type="button"

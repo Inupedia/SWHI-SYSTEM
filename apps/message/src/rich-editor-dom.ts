@@ -12,6 +12,12 @@ import {
 import { formatResourceLabel, getAvatarToneClass, getMonogram, matchesPinyinQuery } from './chat-format';
 import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type AnchorBox } from './popover-types';
+import {
+  createResourceGlyphSvg,
+  getResourceIconWellClass,
+  getResourceTokenClassName,
+  resolveResourceVisualKind,
+} from './resource-token-styles';
 
 export interface EditorEmojiTheme {
   themeId: string | null;
@@ -186,16 +192,12 @@ export function createTokenElement(
   el.dataset.swhiResource = JSON.stringify(resource);
   const isUser = resource.type === 'user';
   const isAll = isUser && resource.id === MENTION_ALL_USER_ID;
-  const isMe = isUser && (isAll || Boolean(currentUserId && resource.id === currentUserId));
-  const isTask = resource.type === 'task';
+  const kind = resolveResourceVisualKind(resource, currentUserId);
+  el.dataset.resourceKind = kind;
 
   el.className = cn(
-    'mx-0.5 inline-flex max-w-full cursor-pointer select-all items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline text-control font-medium leading-snug',
-    isMe
-      ? 'bg-amber-500/18 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200'
-      : isTask
-        ? 'bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200'
-        : 'bg-primary/12 text-primary dark:text-blue-200 dark:bg-primary/25',
+    'mx-0.5 inline-flex max-w-full cursor-pointer select-all items-center gap-1 align-baseline text-control font-medium leading-snug',
+    getResourceTokenClassName(kind),
     animate && 'msg-anim-popin'
   );
 
@@ -204,20 +206,19 @@ export function createTokenElement(
     avatar.setAttribute('aria-hidden', 'true');
     avatar.className = cn(
       'inline-flex size-4 shrink-0 items-center justify-center rounded-full text-caption font-semibold leading-none whitespace-nowrap',
-      isMe
+      kind === 'mention-self'
         ? 'bg-amber-500/25 text-amber-900 dark:text-amber-100'
         : getAvatarToneClass(resource.id || resource.label || '')
     );
     avatar.textContent = isAll ? '全' : getMonogram(resource.label || resource.id);
     el.appendChild(avatar);
   } else {
-    const badge = document.createElement('span');
-    badge.setAttribute('aria-hidden', 'true');
-    badge.className =
-      'inline-flex size-4 shrink-0 items-center justify-center rounded bg-current/12 text-caption font-semibold leading-none';
-    badge.textContent =
-      isTask ? '✓' : resource.type === 'file' || resource.type === 'drawing' ? '📄' : '#';
-    el.appendChild(badge);
+    const glyphKind = kind as Exclude<typeof kind, 'mention-self' | 'mention-user'>;
+    const well = document.createElement('span');
+    well.setAttribute('aria-hidden', 'true');
+    well.className = cn('inline-flex shrink-0 items-center justify-center', getResourceIconWellClass(kind));
+    well.appendChild(createResourceGlyphSvg(glyphKind, kind === 'project' || kind === 'app' ? 10 : 13));
+    el.appendChild(well);
   }
 
   const labelEl = document.createElement('span');

@@ -24,9 +24,10 @@ export type TaskDialogState =
       initialAssigneeUserId?: string;
     };
 
+export type ResourcePickerKind = 'task' | 'project' | 'app';
+
 export function useMessageUiOverlays() {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerInitialType, setPickerInitialType] = useState<BusinessResourceType | 'all'>('all');
+  const [pickerKind, setPickerKind] = useState<ResourcePickerKind | null>(null);
   const [newConvState, setNewConvState] = useState<{
     open: boolean;
     mode: NewConversationDialogMode;
@@ -49,10 +50,15 @@ export function useMessageUiOverlays() {
   const [taskDialogState, setTaskDialogState] = useState<TaskDialogState>(null);
   const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
 
-  const openResourcePicker = useCallback((initialType: BusinessResourceType | 'all' = 'all') => {
+  const openResourcePicker = useCallback((initialType: BusinessResourceType | 'all' = 'task') => {
     setActivePopover(null);
-    setPickerInitialType(initialType);
-    setPickerOpen(true);
+    const resolved: ResourcePickerKind =
+      initialType === 'project' || initialType === 'app' ? initialType : 'task';
+    setPickerKind(resolved);
+  }, []);
+
+  const closeResourcePicker = useCallback(() => {
+    setPickerKind(null);
   }, []);
 
   const openConvertTaskDialog = useCallback((msg: DisplayMessageItem) => {
@@ -147,10 +153,9 @@ export function useMessageUiOverlays() {
   );
 
   return {
-    pickerOpen,
-    setPickerOpen,
-    pickerInitialType,
+    pickerKind,
     openResourcePicker,
+    closeResourcePicker,
     newConvState,
     setNewConvState,
     globalSearchState,

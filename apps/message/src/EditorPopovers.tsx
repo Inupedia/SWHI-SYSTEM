@@ -21,6 +21,25 @@ import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
 import type { SlashCommandDefinition, SlashCommandId } from './slash-commands';
 
+function getSlashCommandTone(id: SlashCommandId): string {
+  switch (id) {
+    case 'code':
+      return 'bg-muted text-foreground';
+    case 'file':
+      return 'bg-amber-500/14 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200';
+    case 'task':
+      return 'bg-emerald-500/14 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200';
+    case 'project':
+      return 'bg-indigo-500/14 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200';
+    case 'app':
+      return 'bg-orange-500/14 text-orange-700 dark:bg-orange-500/20 dark:text-orange-200';
+    case 'todo':
+    case 'todo-dialog':
+    default:
+      return 'bg-violet-500/14 text-violet-700 dark:bg-violet-500/20 dark:text-violet-200';
+  }
+}
+
 function renderSlashCommandIcon(id: SlashCommandId) {
   switch (id) {
     case 'code':
@@ -269,7 +288,7 @@ export function EditorPopovers({
                           : 'text-foreground hover:bg-muted/70'
                       )}
                     >
-                      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <span className={cn('mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg', getSlashCommandTone(cmd.id))}>
                         {renderSlashCommandIcon(cmd.id)}
                       </span>
                       <span className="min-w-0 flex-1">

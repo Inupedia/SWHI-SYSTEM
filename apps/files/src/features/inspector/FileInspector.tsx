@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
 import {
   AnimatedDisclosure,
@@ -8,13 +8,11 @@ import {
   Input,
   ScrollArea,
   SelectControl,
-  Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
-import { Download, Eye, Lock, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
+import { Eye, FolderOpen, Lock, Shield, Tag, X } from '@swhi/system-ui/icons';
 import {
   fetchFileVersions,
-  restoreFileVersion,
   updateFileTags,
   type FileVersion,
   type ResourceLink,
@@ -29,6 +27,7 @@ import {
 } from '../preview/permission-labels';
 import { FileInspectorCollabSections } from './FileInspectorCollabSections';
 import { FileInspectorLockSection } from './FileInspectorLockSection';
+import { FileInspectorVersionsSection } from './FileInspectorVersionsSection';
 import { NodePermissionsDialog } from './NodePermissionsDialog';
 
 export const TAG_COLORS: Record<FileTag['color'], { label: string; swatch: string }> = {
@@ -54,6 +53,7 @@ export interface FileInspectorProps {
   onChange: () => Promise<void>;
   onClose?: () => void;
   embedded?: boolean;
+  defaultVersionsOpen?: boolean;
 }
 
 export function FileInspector({
@@ -68,10 +68,13 @@ export function FileInspector({
   onChange,
   onClose,
   embedded = false,
+  defaultVersionsOpen = false,
 }: FileInspectorProps) {
   const canManageVersions = node.capabilities.includes('version');
   const canViewVersions =
-    node.kind === 'file' && node.status === 'active' && Boolean(isManagedLocation ?? (canManageVersions || node.capabilities.includes('copy')));
+    node.kind === 'file' &&
+    node.status === 'active' &&
+    Boolean(isManagedLocation ?? (canManageVersions || node.capabilities.includes('copy')));
   const canViewLinks = node.kind === 'file' && node.status === 'active';
   const canCheckout = node.kind === 'file' && node.status === 'active' && node.capabilities.includes('checkout');
   const canTag = node.capabilities.includes('tag');
@@ -79,16 +82,13 @@ export function FileInspector({
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(defaultVersionsOpen);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
-
   const [activeLockToken, setActiveLockToken] = useState<string | null>(null);
-
   const [newTag, setNewTag] = useState('');
   const [color, setColor] = useState<FileTag['color']>('blue');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const versionPicker = useRef<HTMLInputElement>(null);
 
   const loadVersions = useCallback(
     (signal: AbortSignal) => {
@@ -157,17 +157,22 @@ export function FileInspector({
           ? 'min-h-0 flex-1 text-control'
           : 'max-h-80 w-full shrink-0 border-t border-border bg-card text-control lg:max-h-none lg:w-72 lg:border-s lg:border-t-0'
       }
-      contentClassName={embedded ? 'pe-2' : 'p-4'}
+      contentClassName={embedded ? 'px-6 py-4' : 'p-4'}
     >
       {!embedded && (
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="mb-4 flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <FileGlyph kind={node.kind} extension={node.extension} className="size-7 shrink-0" />
             <div className="min-w-0">
               <div className="truncate font-medium" title={node.name}>{node.name}</div>
-              <span className="text-caption text-muted-foreground">
-                {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
-              </span>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span className="text-caption text-muted-foreground">
+                  {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
+                </span>
+                <ToneBadge tone={node.capabilities.includes('rename') ? 'success' : 'warning'}>
+                  {node.capabilities.includes('rename') ? '可编辑' : '只读'}
+                </ToneBadge>
+              </div>
             </div>
           </div>
           {onClose && (
@@ -177,50 +182,43 @@ export function FileInspector({
           )}
         </div>
       )}
-      <dl className={embedded ? 'space-y-2' : 'mt-4 space-y-2'}>
-        {embedded && (
-          <div>
-            <dt className="text-caption text-muted-foreground">大小</dt>
-            <dd className="tabular">{node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}</dd>
-          </div>
-        )}
+
+      {/* Structured 2-column metadata grid */}
+      <dl className={embedded ? 'grid grid-cols-2 gap-x-6 gap-y-3 pb-4' : 'space-y-2 pb-3'}>
         <div>
-          <dt className="text-caption text-muted-foreground">所在位置</dt>
-          <dd className="break-all">
-            {location}
-            {node.virtualPath}
+          <dt className="text-caption text-muted-foreground">所有者</dt>
+          <dd className="mt-0.5 truncate font-medium text-foreground">
+            {formatUserDisplayName(node.ownerDisplayName, node.ownerLogin)}
           </dd>
         </div>
         <div>
-          <dt className="text-caption text-muted-foreground">所有者</dt>
-          <dd>{formatUserDisplayName(node.ownerDisplayName, node.ownerLogin)}</dd>
+          <dt className="text-caption text-muted-foreground">{node.kind === 'file' ? '大小与版本' : '类型'}</dt>
+          <dd className="tabular mt-0.5 text-foreground">
+            {node.kind === 'folder' ? '文件夹' : `${formatBytes(node.sizeBytes)} · V${node.version}`}
+          </dd>
         </div>
         <div>
           <dt className="text-caption text-muted-foreground">创建时间</dt>
-          <dd className="tabular">{new Date(node.createdAt).toLocaleString('zh-CN')}</dd>
+          <dd className="tabular mt-0.5 text-foreground/90">{new Date(node.createdAt).toLocaleString('zh-CN')}</dd>
         </div>
         <div>
           <dt className="text-caption text-muted-foreground">修改时间</dt>
-          <dd className="tabular">{new Date(node.updatedAt).toLocaleString('zh-CN')}</dd>
+          <dd className="tabular mt-0.5 text-foreground/90">{new Date(node.updatedAt).toLocaleString('zh-CN')}</dd>
         </div>
-        {node.kind === 'file' && (
-          <div>
-            <dt className="text-caption text-muted-foreground">当前版本</dt>
-            <dd className="tabular">V{node.version}</dd>
-          </div>
-        )}
-        <div>
-          <dt className="text-caption text-muted-foreground">访问权限</dt>
-          <dd>
-            <ToneBadge tone={node.capabilities.includes('rename') ? 'success' : 'warning'}>
-              {node.capabilities.includes('rename') ? '可编辑' : '只读'}
-            </ToneBadge>
+        <div className={embedded ? 'col-span-2' : undefined}>
+          <dt className="text-caption text-muted-foreground">所在位置</dt>
+          <dd className="mt-1 flex items-center gap-1.5 rounded-lg bg-surface-secondary/65 px-2.5 py-1.5 text-supporting text-foreground/90 break-all">
+            <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>
+              {location}
+              {node.virtualPath}
+            </span>
           </dd>
         </div>
       </dl>
 
-      {node.capabilities.includes('preview') && (
-        <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onPreview}>
+      {!embedded && node.capabilities.includes('preview') && (
+        <Button type="button" variant="outline" size="sm" className="mb-3" onClick={onPreview}>
           <Eye className="size-4" />
           快速预览
         </Button>
@@ -235,233 +233,104 @@ export function FileInspector({
         onCommit={commit}
       />
 
+      {canViewVersions && (
+        <FileInspectorVersionsSection
+          node={node}
+          canManageVersions={canManageVersions}
+          versions={versions}
+          versionsLoading={versionsLoading}
+          versionsError={versionsError}
+          versionsOpen={versionsOpen}
+          busy={busy}
+          onToggleOpen={() => setVersionsOpen((open) => !open)}
+          onRetry={() => loadVersions(new AbortController().signal)}
+          onVersionUpload={onVersionUpload}
+          onVersionPreview={onVersionPreview}
+          onVersionDownload={onVersionDownload}
+          onCommit={commit}
+        />
+      )}
+
       {(canTag || node.tags.length > 0) && (
-        <section className="mt-4 space-y-2 border-t border-border pt-3">
-          <h2 className="font-medium">标签</h2>
-          <ul className="flex flex-wrap gap-1">
-            {node.tags.map((tag) => (
-              <li
-                key={tag.name}
-                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-caption"
-              >
-                <span
-                  style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }}
-                  className="size-2 rounded-full"
-                />
-                {tag.name}
-                {canTag && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`移除 ${tag.name}`}
-                    disabled={busy}
-                    className="size-4 p-0 text-muted-foreground hover:text-foreground"
-                    onClick={() =>
-                      void commit(() =>
-                        updateFileTags(
-                          node.id,
-                          node.tags.filter((item) => item.name !== tag.name)
+        <section className="border-t border-border/70 py-4">
+          <div className="mb-2.5 flex items-center gap-1.5 text-control font-semibold text-foreground">
+            <Tag className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span>标签</span>
+          </div>
+          {node.tags.length > 0 && (
+            <ul className="mb-2.5 flex flex-wrap gap-1.5">
+              {node.tags.map((tag) => (
+                <li
+                  key={tag.name}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface-secondary/60 px-2.5 py-0.5 text-caption font-medium text-foreground"
+                >
+                  <span
+                    style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }}
+                    className="size-2 rounded-full"
+                  />
+                  {tag.name}
+                  {canTag && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`移除 ${tag.name}`}
+                      disabled={busy}
+                      className="size-4 p-0 text-muted-foreground hover:text-foreground"
+                      onClick={() =>
+                        void commit(() =>
+                          updateFileTags(
+                            node.id,
+                            node.tags.filter((item) => item.name !== tag.name)
+                          )
                         )
-                      )
-                    }
-                  >
-                    <X className="size-3" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+                      }
+                    >
+                      <X className="size-3" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {canTag && (
-            <form onSubmit={addTag} className="space-y-2">
+            <form onSubmit={addTag} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <Input
+                size="sm"
                 aria-label="新标签"
-                placeholder="输入标签名称"
+                placeholder="输入标签名称…"
                 maxLength={40}
                 value={newTag}
                 onChange={(event) => setNewTag(event.target.value)}
+                className="min-w-0 flex-1"
               />
-              <div className="flex items-center gap-2">
-                <SelectControl
-                  label="标签颜色"
-                  width="compact"
-                  controlSize="sm"
-                  className="min-w-0 flex-1"
-                  value={color}
-                  onChange={(value) => setColor(value as FileTag['color'])}
-                  options={Object.entries(TAG_COLORS).map(([id, definition]) => ({
-                    value: id,
-                    label: definition.label,
-                  }))}
-                />
-                <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>
-                  添加
-                </Button>
-              </div>
+              <SelectControl
+                label="标签颜色"
+                width="compact"
+                controlSize="sm"
+                className="w-24 shrink-0"
+                value={color}
+                onChange={(value) => setColor(value as FileTag['color'])}
+                options={Object.entries(TAG_COLORS).map(([id, definition]) => ({
+                  value: id,
+                  label: definition.label,
+                }))}
+              />
+              <Button type="submit" size="sm" variant="secondary" disabled={busy || !newTag.trim()}>
+                添加
+              </Button>
             </form>
           )}
         </section>
       )}
 
-      {canViewVersions && (
-        <section data-testid="inspector-versions-section" className="mt-4 space-y-2 border-t border-border pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="ghost" size="sm" data-testid="inspector-versions-toggle" aria-expanded={versionsOpen} onClick={() => setVersionsOpen((open) => !open)}>
-              历史版本
-            </Button>
-            {canManageVersions && (
-              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => versionPicker.current?.click()}>
-                <Upload className="size-3" />
-                新版本
-              </Button>
-            )}
-          </div>
-          {canManageVersions && (
-            <input
-              type="file"
-              className="hidden"
-              ref={versionPicker}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) onVersionUpload(file);
-                event.target.value = '';
-              }}
-            />
-          )}
-          <AnimatedDisclosure open={versionsOpen}>
-            {versionsLoading ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="正在加载历史版本"
-                className="space-y-2 py-1"
-              >
-                <span className="sr-only">正在加载历史版本</span>
-                <Skeleton className="h-3.5 w-32 rounded" />
-                <Skeleton className="h-3 w-40 rounded" />
-                <Skeleton className="h-3.5 w-28 rounded" />
-              </div>
-            ) : versionsError ? (
-              <div className="flex items-center justify-between gap-2 py-1 text-caption text-muted-foreground">
-                <span>历史版本暂不可用</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => loadVersions(new AbortController().signal)}
-                >
-                  <RefreshCw className="size-3" />
-                  重试
-                </Button>
-                <FeedbackModal
-                  open
-                  tone="error"
-                  title="无法加载历史版本"
-                  message={versionsError}
-                  onRetry={() => loadVersions(new AbortController().signal)}
-                />
-              </div>
-            ) : versions.length === 0 ? (
-              <p className="text-caption text-muted-foreground">暂无历史版本记录</p>
-            ) : (
-              <ScrollArea className="max-h-60">
-                <ul className="divide-y">
-                  {versions.map((revision) => (
-                    <li
-                      key={revision.versionId}
-                      data-testid={`inspector-version-${revision.version}`}
-                      className="space-y-1 py-2"
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5 text-caption">
-                        <span className="tabular font-medium">V{revision.version}</span>
-                        <span className="text-muted-foreground">
-                          · {formatUserDisplayName(revision.authorDisplayName, revision.authorLogin)}
-                        </span>
-                        {revision.retentionState === 'pinned_submission' && (
-                          <ToneBadge tone="brand" data-testid={`version-pinned-badge-${revision.version}`}>
-                            <span className="inline-flex items-center gap-0.5">
-                              <Lock className="size-2.5" aria-hidden="true" />
-                              提资锁定
-                            </span>
-                          </ToneBadge>
-                        )}
-                        {revision.retentionState === 'pending_submission' && (
-                          <ToneBadge tone="warning" data-testid={`version-pending-badge-${revision.version}`}>
-                            待提资确认
-                          </ToneBadge>
-                        )}
-                        {revision.retentionState === 'archived' && (
-                          <ToneBadge tone="neutral">已归档</ToneBadge>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground tabular">
-                        <time>{new Date(revision.createdAt).toLocaleString('zh-CN')}</time>
-                        <span>· {formatBytes(revision.sizeBytes)}</span>
-                      </div>
-                      {revision.sha256 && (
-                        <div
-                          className="truncate font-mono text-caption text-muted-foreground"
-                          title={revision.sha256}
-                          data-testid={`version-sha256-${revision.version}`}
-                        >
-                          SHA-256: {revision.sha256.slice(0, 12)}…
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {onVersionPreview && node.capabilities.includes('preview') && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            data-testid={`version-preview-${revision.version}`}
-                            onClick={() => onVersionPreview(revision)}
-                          >
-                            <Eye className="size-3" />
-                            预览
-                          </Button>
-                        )}
-                        {node.capabilities.includes('download') && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            data-testid={`version-download-${revision.version}`}
-                            onClick={() => onVersionDownload(revision)}
-                          >
-                            <Download className="size-3" />
-                            下载
-                          </Button>
-                        )}
-                        {canManageVersions && revision.version !== node.version && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            disabled={busy}
-                            onClick={() =>
-                              void commit(() => restoreFileVersion(node.id, revision.version))
-                            }
-                          >
-                            恢复为新版本
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </ScrollArea>
-            )}
-          </AnimatedDisclosure>
-        </section>
-      )}
-
       {node.status === 'active' && (
-        <section
-          data-testid="inspector-permissions-section"
-          className="mt-4 space-y-2 border-t border-border pt-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-caption font-medium text-muted-foreground">安全与访问权限</span>
+        <section data-testid="inspector-permissions-section" className="border-t border-border/70 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-control font-semibold text-foreground">
+              <Shield className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span>安全与访问权限</span>
+            </div>
             <div className="flex flex-wrap items-center gap-1">
               <ToneBadge tone={node.sensitivityLevel === 'controlled' ? 'warning' : 'neutral'}>
                 {formatSensitivityLabel(node.sensitivityLevel)}
@@ -479,12 +348,12 @@ export function FileInspector({
             type="button"
             variant="outline"
             size="sm"
-            className="w-full justify-center"
+            className="mt-3 w-full justify-center"
             onClick={() => setPermissionsOpen(true)}
           >
-            <Lock className="size-3.5" />
+            <Lock className="size-3.5" aria-hidden="true" />
             {node.capabilities.includes('manageAcl')
-              ? '权限规则、安全策略与诊断…'
+              ? '管理权限规则与安全策略…'
               : '查看权限来源诊断…'}
           </Button>
           {permissionsOpen && (
@@ -512,27 +381,28 @@ export function FileInspector({
         message={message}
         onDismiss={() => setMessage('')}
       />
+
       <AnimatedDisclosure
         summary="高级属性"
-        className="mt-4 border-t border-border pt-3"
-        summaryClassName="text-caption font-normal text-muted-foreground hover:text-foreground"
-        contentClassName="pt-2"
+        className="border-t border-border/70 pt-3.5"
+        summaryClassName="text-caption font-medium text-muted-foreground hover:text-foreground"
+        contentClassName="pt-2.5"
       >
-        <dl className="space-y-2 text-caption">
-          <div>
-            <dt>Resource ID</dt>
-            <dd className="break-all font-mono">{node.resourceRef.resourceId}</dd>
+        <dl className="space-y-2 rounded-lg bg-surface-secondary/50 p-3 text-caption">
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground">Resource ID</dt>
+            <dd className="break-all font-mono text-foreground/90">{node.resourceRef.resourceId}</dd>
           </div>
           {node.sha256 && (
-            <div>
-              <dt>SHA-256</dt>
-              <dd className="break-all font-mono">{node.sha256}</dd>
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-muted-foreground">SHA-256</dt>
+              <dd className="break-all font-mono text-foreground/90">{node.sha256}</dd>
             </div>
           )}
           {node.etag && (
-            <div>
-              <dt>ETag</dt>
-              <dd className="break-all font-mono">{node.etag}</dd>
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-muted-foreground">ETag</dt>
+              <dd className="break-all font-mono text-foreground/90">{node.etag}</dd>
             </div>
           )}
         </dl>

@@ -23,9 +23,8 @@ export interface StageTransitionProps {
 
 /**
  * Iframe- and OOPIF-safe view/route transition primitive.
- * Uses subtle macOS desktop enter (`opacity: 0.88 -> 1`, `y: 4 -> 0`, `180ms`, `EASE_APPLE`)
- * without invoking `document.startViewTransition`, and collapses spatial movement to gentle
- * opacity confirmation when reduced motion is active.
+ * Uses pure subtle opacity confirmation (`0.94 -> 1`, zero vertical translation) so page
+ * headers, toolbars, and selectors stay rock-solid without sliding upward on route changes.
  */
 export function StageTransition({
   transitionKey,
@@ -48,8 +47,8 @@ export function StageTransition({
         aria-label={ariaLabel}
         data-slot="stage-transition"
         data-testid={testId}
-        initial={reduced ? { opacity: 0.94 } : { opacity: 0.88, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0.94 }}
+        animate={{ opacity: 1 }}
         exit={
           mode === 'wait'
             ? {
@@ -63,7 +62,7 @@ export function StageTransition({
         transition={
           reduced
             ? REDUCED_OPACITY_TRANSITION
-            : { duration: MOTION_DURATIONS.stage, ease: EASE_APPLE }
+            : { duration: 0.12, ease: EASE_APPLE }
         }
         className={cn('min-h-0 min-w-0', className)}
       >
