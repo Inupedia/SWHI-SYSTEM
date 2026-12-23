@@ -111,6 +111,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/admin/users',
         '/api/v1/admin/users/{id}',
         '/api/v1/apps/{appId}/launch-ticket',
+        '/api/v1/auth/avatar-lookup',
         '/api/v1/auth/change-password',
         '/api/v1/auth/lock',
         '/api/v1/auth/login',
@@ -149,7 +150,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(52);
+      expect(operations).toHaveLength(53);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -191,6 +192,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'loginAuthSession',
         'logoutAuthSession',
         'logoutDiagnosticsSession',
+        'lookupLoginAvatar',
         'markAllMyNotificationsRead',
         'patchMyNotification',
         'redeemDiagnosticsLaunchTicket',

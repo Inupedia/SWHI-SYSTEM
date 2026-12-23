@@ -1,7 +1,7 @@
 import {
-  DEFAULT_PINECONE_AVATAR,
+  DEFAULT_BOT_AVATAR,
   isSameAvatarSpec,
-  type PineconeAvatarSpec,
+  type BotAvatarSpec,
   type UserAvatarSpec,
   type WaterlineAvatarSpec,
 } from '@swhi/system-contracts';
@@ -10,8 +10,8 @@ export interface AvatarEditorHistoryState {
   past: UserAvatarSpec[];
   present: UserAvatarSpec;
   future: UserAvatarSpec[];
-  /** Remembers the last Pinecone draft so switching Monogram -> Pinecone restores user's edits. */
-  lastPinecone: PineconeAvatarSpec;
+  /** Remembers the last 2.5D Bot draft so switching modes preserves user's edits. */
+  lastBot: BotAvatarSpec;
   lastWaterline: WaterlineAvatarSpec;
 }
 
@@ -21,14 +21,17 @@ export function createInitialAvatarEditorState(
   savedAvatar: UserAvatarSpec | null | undefined
 ): AvatarEditorHistoryState {
   const present: UserAvatarSpec = savedAvatar ?? { kind: 'monogram' };
-  const lastPinecone: PineconeAvatarSpec =
-    present.kind === 'pinecone' ? present : { ...DEFAULT_PINECONE_AVATAR };
+  const lastBot: BotAvatarSpec =
+    present.kind === 'bot' ? present : { ...DEFAULT_BOT_AVATAR };
   return {
     past: [],
     present,
     future: [],
-    lastPinecone,
-    lastWaterline: present.kind === 'waterline' ? present : { kind: 'waterline', version: 1, portrait: 'current' },
+    lastBot,
+    lastWaterline:
+      present.kind === 'waterline'
+        ? present
+        : { kind: 'waterline', version: 1, portrait: 'current' },
   };
 }
 
@@ -45,7 +48,7 @@ export function pushAvatarDraft(
     present: next,
     future: [],
     lastWaterline: next.kind === 'waterline' ? next : state.lastWaterline,
-    lastPinecone: next.kind === 'pinecone' ? next : state.lastPinecone,
+    lastBot: next.kind === 'bot' ? next : state.lastBot,
   };
 }
 
@@ -56,18 +59,18 @@ export function switchAvatarMode(
   if (state.present.kind === mode) return state;
   if (mode === 'waterline') return pushAvatarDraft(state, state.lastWaterline);
   const next: UserAvatarSpec =
-    mode === 'monogram' ? { kind: 'monogram' } : { ...state.lastPinecone };
+    mode === 'monogram' ? { kind: 'monogram' } : { ...state.lastBot };
   return pushAvatarDraft(state, next);
 }
 
-export function updatePineconeField<K extends keyof Omit<PineconeAvatarSpec, 'kind' | 'version'>>(
+export function updateBotField<K extends keyof Omit<BotAvatarSpec, 'kind' | 'version'>>(
   state: AvatarEditorHistoryState,
   key: K,
-  value: PineconeAvatarSpec[K]
+  value: BotAvatarSpec[K]
 ): AvatarEditorHistoryState {
-  const base: PineconeAvatarSpec =
-    state.present.kind === 'pinecone' ? state.present : state.lastPinecone;
-  const next: PineconeAvatarSpec = {
+  const base: BotAvatarSpec =
+    state.present.kind === 'bot' ? state.present : state.lastBot;
+  const next: BotAvatarSpec = {
     ...base,
     [key]: value,
   };
@@ -82,7 +85,7 @@ export function undoAvatarDraft(state: AvatarEditorHistoryState): AvatarEditorHi
     present: previous,
     future: [state.present, ...state.future].slice(0, MAX_HISTORY),
     lastWaterline: previous.kind === 'waterline' ? previous : state.lastWaterline,
-    lastPinecone: previous.kind === 'pinecone' ? previous : state.lastPinecone,
+    lastBot: previous.kind === 'bot' ? previous : state.lastBot,
   };
 }
 
@@ -94,6 +97,6 @@ export function redoAvatarDraft(state: AvatarEditorHistoryState): AvatarEditorHi
     present: next,
     future: state.future.slice(1),
     lastWaterline: next.kind === 'waterline' ? next : state.lastWaterline,
-    lastPinecone: next.kind === 'pinecone' ? next : state.lastPinecone,
+    lastBot: next.kind === 'bot' ? next : state.lastBot,
   };
 }

@@ -84,6 +84,9 @@ export function createPlatformSdk(
       /** Revoke the current session family and clear the session cookie (POST /api/v1/auth/logout) */
       logoutAuthSession: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/auth/logout"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/logout", undefined, options),
+      /** Look up a custom avatar spec for the login screen without exposing user identity metadata (POST /api/v1/auth/avatar-lookup) */
+      lookupLoginAvatar: (body: NonNullable<paths["/api/v1/auth/avatar-lookup"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/avatar-lookup"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/avatar-lookup", { body }, options),
       /** Re-authenticate to unlock a locked session and rotate session credentials (POST /api/v1/auth/unlock) */
       unlockAuthSession: (body: NonNullable<paths["/api/v1/auth/unlock"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/auth/unlock"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/unlock", { body }, options),

@@ -15,6 +15,10 @@ import {
   shadcnAdapter,
 } from '@swhi/system-theme-adapters';
 import { checkFileSession, logoutFileSession, redeemFileLaunchTicket } from '../../api';
+import {
+  upsertFilesDirectoryAvatars,
+  upsertFilesUserAvatar,
+} from './files-user-avatars';
 import type { LocalMountState } from '../../local-fs';
 import { parseFilesIntentRoute, type FilesIntentRoute } from '../intents/files-intent';
 import { resolveFilesRoute, type Directory } from '../navigator/useFilesNavigation';
@@ -393,6 +397,41 @@ export function useFilesSession({
     }
     prevSpotlightUserRef.current = activeUserId;
   }, [activeUserId]);
+
+  useEffect(() => {
+    if (!userSummary) return;
+    upsertFilesUserAvatar(
+      [userSummary.id, userSummary.login, userSummary.enterpriseLogin],
+      userSummary.avatar ?? null
+    );
+  }, [userSummary]);
+
+  useEffect(() => {
+    if (!hostConnected) return;
+    const client = sdkClientRef.current;
+    if (!client || !client.isConnected() || !client.collaboration) return;
+    let active = true;
+    void client.collaboration
+      .searchResources({ query: '', types: ['user'], limit: 100 })
+      .then((res) => {
+        if (!active || !res?.items) return;
+        upsertFilesDirectoryAvatars(
+          res.items.map((item) => ({
+            id: item.ref.id,
+            login: typeof item.metadata?.login === 'string' ? item.metadata.login : null,
+            enterpriseLogin:
+              typeof item.metadata?.enterpriseLogin === 'string'
+                ? item.metadata.enterpriseLogin
+                : null,
+            avatar: item.metadata?.avatar,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [hostConnected, userSummary?.avatarRevision]);
 
   const setWindowDirty = useCallback((dirty: boolean, reason?: string) => {
     const client = sdkClientRef.current;

@@ -39,6 +39,7 @@ export function ConversationHeaderBreadcrumb({
     <button
       type="button"
       data-ui-surface="custom-trigger"
+      data-bot-zone=""
       onClick={() => {
         if (conversation.kind !== 'direct') onOpenMembers();
       }}
@@ -50,6 +51,7 @@ export function ConversationHeaderBreadcrumb({
         seed={conversation.peerUserId ?? conversation.id}
         avatar={peerAvatar !== undefined ? peerAvatar : conversation.peerAvatar}
         size="sm"
+        interactive={conversation.kind === 'direct' ? 'hover' : 'static'}
       />
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">

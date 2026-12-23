@@ -1,6 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DEFAULT_PINECONE_AVATAR } from '@swhi/system-contracts';
+import { DEFAULT_BOT_AVATAR } from '@swhi/system-contracts';
 import { describe, expect, it } from 'vitest';
 import {
   createInitialAvatarEditorState,
@@ -8,7 +8,7 @@ import {
   redoAvatarDraft,
   switchAvatarMode,
   undoAvatarDraft,
-  updatePineconeField,
+  updateBotField,
 } from './avatar-editor-state';
 import { AccountSettingsTab } from './AccountSettingsTab';
 
@@ -19,33 +19,44 @@ describe('Avatar editor history state & AccountSettingsTab avatar integration', 
     state = pushAvatarDraft(state, { ...saved, portrait: 'tide' });
     expect(undoAvatarDraft(state).present).toEqual(saved);
     state = redoAvatarDraft(undoAvatarDraft(state));
-    state = switchAvatarMode(state, 'pinecone');
+    state = switchAvatarMode(state, 'bot');
     state = switchAvatarMode(state, 'monogram');
     expect(switchAvatarMode(state, 'waterline').present).toEqual({ ...saved, portrait: 'tide' });
   });
 
-  it('supports undo, redo, field updates, and remembers Pinecone draft across mode toggles', () => {
+  it('supports undo, redo, modular field updates, and remembers 2.5D Bot draft across mode toggles', () => {
     let state = createInitialAvatarEditorState(null);
     expect(state.present).toEqual({ kind: 'monogram' });
 
-    state = switchAvatarMode(state, 'pinecone');
-    expect(state.present).toEqual(DEFAULT_PINECONE_AVATAR);
+    state = switchAvatarMode(state, 'bot');
+    expect(state.present).toEqual(DEFAULT_BOT_AVATAR);
 
-    state = updatePineconeField(state, 'hair', 'wavyCenterPart');
-    state = updatePineconeField(state, 'expression', 'starry');
-    expect(state.present).toMatchObject({ kind: 'pinecone', hair: 'wavyCenterPart', expression: 'starry' });
+    state = updateBotField(state, 'backHair', 'ponytail');
+    state = updateBotField(state, 'headwear', 'catEars');
+    state = updateBotField(state, 'accessory', 'whiskers');
+    expect(state.present).toMatchObject({
+      kind: 'bot',
+      backHair: 'ponytail',
+      headwear: 'catEars',
+      accessory: 'whiskers',
+    });
 
-    // Switch to monogram and back: remembers customized Pinecone draft
+    // Switch to monogram and back: remembers customized Bot draft
     state = switchAvatarMode(state, 'monogram');
     expect(state.present).toEqual({ kind: 'monogram' });
-    state = switchAvatarMode(state, 'pinecone');
-    expect(state.present).toMatchObject({ kind: 'pinecone', hair: 'wavyCenterPart', expression: 'starry' });
+    state = switchAvatarMode(state, 'bot');
+    expect(state.present).toMatchObject({
+      kind: 'bot',
+      backHair: 'ponytail',
+      headwear: 'catEars',
+      accessory: 'whiskers',
+    });
 
     // Undo / redo traverse history cleanly
     state = undoAvatarDraft(state);
     expect(state.present).toEqual({ kind: 'monogram' });
     state = redoAvatarDraft(state);
-    expect(state.present).toMatchObject({ kind: 'pinecone', hair: 'wavyCenterPart' });
+    expect(state.present).toMatchObject({ kind: 'bot', backHair: 'ponytail', headwear: 'catEars' });
 
     // No-op push does not pollute history
     const pastLen = state.past.length;
@@ -53,7 +64,7 @@ describe('Avatar editor history state & AccountSettingsTab avatar integration', 
     expect(state.past.length).toBe(pastLen);
   });
 
-  it('renders Pinecone avatar and edit trigger in AccountSettingsTab', () => {
+  it('renders 2.5D Bot avatar and hover-zone edit trigger in AccountSettingsTab', () => {
     const html = renderToStaticMarkup(
       <AccountSettingsTab
         session={{
@@ -64,7 +75,7 @@ describe('Avatar editor history state & AccountSettingsTab avatar integration', 
             displayName: '张敏',
             roles: ['employee'],
             status: 'active',
-            avatar: DEFAULT_PINECONE_AVATAR,
+            avatar: DEFAULT_BOT_AVATAR,
             avatarRevision: 2,
           },
           expiresAt: '2027-01-01T00:00:00.000Z',
@@ -79,9 +90,10 @@ describe('Avatar editor history state & AccountSettingsTab avatar integration', 
       />
     );
 
-    expect(html).toContain('data-avatar-kind="pinecone"');
+    expect(html).toContain('data-avatar-kind="bot"');
+    expect(html).toContain('data-bot-zone=""');
     expect(html).toContain('data-testid="account-edit-avatar-btn"');
     expect(html).toContain('更换头像');
-    expect(html).toContain('虚拟形象');
+    expect(html).toContain('2.5D 形象');
   });
 });

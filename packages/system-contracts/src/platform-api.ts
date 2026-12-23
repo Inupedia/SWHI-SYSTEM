@@ -88,4 +88,14 @@ export type UpdateMyAvatarRequest = z.infer<typeof UpdateMyAvatarRequestSchema>;
 export const UpdateMyAvatarResponseSchema = z.object({
   user: UserSummarySchema,
 });
+
+export const AvatarLookupRequestSchema = z.object({
+  login: z.string().trim().min(1).max(128),
+});
+export type AvatarLookupRequest = z.infer<typeof AvatarLookupRequestSchema>;
+
+export const AvatarLookupResponseSchema = z.object({
+  avatar: UserAvatarSpecSchema.nullable(),
+});
+export type AvatarLookupResponse = z.infer<typeof AvatarLookupResponseSchema>;
 export type UpdateMyAvatarResponse = z.infer<typeof UpdateMyAvatarResponseSchema>;

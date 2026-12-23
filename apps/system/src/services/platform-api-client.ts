@@ -149,6 +149,14 @@ export class PlatformApiClient {
     return info;
   }
 
+  async lookupLoginAvatar(login: string, signal?: AbortSignal): Promise<UserAvatarSpec | null> {
+    const res = await this.sdk.auth.lookupLoginAvatar(
+      { login },
+      { signal, suppressAuthHook: true }
+    );
+    return (res.avatar ?? null) as UserAvatarSpec | null;
+  }
+
   async logout(): Promise<void> {
     try {
       await this.sdk.auth.logoutAuthSession({ suppressAuthHook: true });

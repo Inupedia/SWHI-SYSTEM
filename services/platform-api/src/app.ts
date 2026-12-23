@@ -28,6 +28,7 @@ import { EnterpriseAuthProvider } from './auth/enterprise-provider.js';
 import { LocalAuthProvider, type AuthProvider } from './auth/auth-provider.js';
 import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerUserUpstreamTokenRoutes } from './auth/user-upstream-token-routes.js';
+import { registerAvatarLookupRoute } from './auth/avatar-lookup-route.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
 import { registerInternalCollaborationRoutes } from './collaboration/internal-routes.js';
@@ -336,6 +337,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
 
     // Layer 1: Platform Core (identity, sessions, catalog, preferences, notifications, admin)
     registerAuthRoutes(scopedApp, { pool, config, authProvider, authRateLimiter });
+    registerAvatarLookupRoute(scopedApp, { pool, config });
     registerLaunchTicketRoutes(scopedApp, pool, config);
     registerUserUpstreamTokenRoutes(scopedApp, pool, config);
     registerCatalogRoutes(scopedApp, pool, config, authProvider);

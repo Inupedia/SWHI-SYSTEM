@@ -20,6 +20,8 @@ describe('Auth overlay dark-card contrast scoping & reduceTransparency degradati
     );
 
     expect(html).toContain('data-testid="login-card"');
+    expect(html).toContain('data-testid="login-avatar-medallion"');
+    expect(html).toContain('data-medallion-mode="brand"');
     expect(html).toContain('backdrop-blur-2xl');
     expect(html).toContain(`--danger-soft:${PROTECTED_BASE_TOKENS.dark['--swhi-color-status-danger-soft']}`);
     expect(html).toContain(`--warning-soft:${PROTECTED_BASE_TOKENS.dark['--swhi-color-status-warning-soft']}`);

@@ -1,104 +1,153 @@
 import { z } from 'zod';
 
-export const PINECONE_BACKGROUNDS = [
-  'babyBlue',
-  'coralRed',
-  'darkGray',
-  'lightGray',
-  'mintGreen',
-  'pastelGreen',
-  'peach',
-  'softPink',
-] as const;
-export const PineconeBackgroundSchema = z.enum(PINECONE_BACKGROUNDS);
-export type PineconeBackground = z.infer<typeof PineconeBackgroundSchema>;
-
-export const PINECONE_SKINS = ['softPeach'] as const;
-export const PineconeSkinSchema = z.enum(PINECONE_SKINS);
-export type PineconeSkin = z.infer<typeof PineconeSkinSchema>;
-
-export const PINECONE_TSHIRTS = [
-  'amber',
-  'blue',
-  'charcoal',
-  'green',
-  'orange',
-  'pink',
-  'raspberry',
-  'white',
-  'yellow',
-] as const;
-export const PineconeTshirtSchema = z.enum(PINECONE_TSHIRTS);
-export type PineconeTshirt = z.infer<typeof PineconeTshirtSchema>;
-
-export const PINECONE_EXPRESSIONS = [
-  'angry',
-  'focused',
-  'furious',
-  'happy',
-  'laughing',
-  'sad',
-  'shocked',
-  'sideGlance',
-  'sleepy',
-  'starry',
-  'suspicious',
-  'tired',
-  'worried',
-] as const;
-export const PineconeExpressionSchema = z.enum(PINECONE_EXPRESSIONS);
-export type PineconeExpression = z.infer<typeof PineconeExpressionSchema>;
-
-export const PINECONE_HAIRS = [
-  'afroPuffs',
-  'asymmetricBuns',
+export const BOT_BACK_HAIRS = [
   'bob',
-  'bobSidePart',
-  'bowlCut',
-  'braids',
-  'bunnyEars',
-  'curlyHeadband',
-  'curlyMessy',
-  'curlyPigtails',
-  'curlyPuff',
-  'fullCurly',
-  'longAfro',
-  'longPeak',
-  'longStraight',
-  'messyArtistic',
-  'pigtailBuns',
-  'shortBuns',
-  'shortBuzz',
-  'shortCurly',
-  'sideBangs',
-  'spaceBuns',
-  'spikyEarmuffs',
-  'tinyBun',
-  'topKnot',
-  'wavyCenterPart',
-  'wavyPuffs',
+  'shortNeat',
+  'shortFluffy',
+  'buzzCrop',
+  'wavyMedium',
+  'shoulder',
+  'ponytail',
+  'twinBuns',
 ] as const;
-export const PineconeHairSchema = z.enum(PINECONE_HAIRS);
-export type PineconeHair = z.infer<typeof PineconeHairSchema>;
+export const BotBackHairSchema = z.enum(BOT_BACK_HAIRS);
+export type BotBackHair = z.infer<typeof BotBackHairSchema>;
+
+export const BOT_FRONT_HAIRS = [
+  'straightBob',
+  'centerPart',
+  'airyBangs',
+  'sideSweep',
+  'commaBangs',
+  'shortFringe',
+  'sweptBack',
+  'ahoge',
+] as const;
+export const BotFrontHairSchema = z.enum(BOT_FRONT_HAIRS);
+export type BotFrontHair = z.infer<typeof BotFrontHairSchema>;
+
+export const BOT_HAIR_COLORS = [
+  'slate',
+  'midnight',
+  'espresso',
+  'chestnut',
+  'honey',
+  'cobalt',
+  'sage',
+  'coral',
+  'plum',
+  'silver',
+] as const;
+export const BotHairColorSchema = z.enum(BOT_HAIR_COLORS);
+export type BotHairColor = z.infer<typeof BotHairColorSchema>;
+
+export const BOT_SKIN_TONES = [
+  'ivory',
+  'porcelain',
+  'peach',
+  'warmBeige',
+  'tan',
+  'deepBrown',
+] as const;
+export const BotSkinToneSchema = z.enum(BOT_SKIN_TONES);
+export type BotSkinTone = z.infer<typeof BotSkinToneSchema>;
+
+export const BOT_BLUSH_STYLES = ['soft', 'subtle', 'none'] as const;
+export const BotBlushStyleSchema = z.enum(BOT_BLUSH_STYLES);
+export type BotBlushStyle = z.infer<typeof BotBlushStyleSchema>;
+
+export const BOT_EYE_STYLES = ['classic', 'bright', 'gentle', 'cool'] as const;
+export const BotEyeStyleSchema = z.enum(BOT_EYE_STYLES);
+export type BotEyeStyle = z.infer<typeof BotEyeStyleSchema>;
+
+export const BOT_EYE_COLORS = [
+  'navy',
+  'charcoal',
+  'espresso',
+  'cobalt',
+  'emerald',
+  'amber',
+  'plum',
+  'rose',
+  'teal',
+  'slate',
+] as const;
+export const BotEyeColorSchema = z.enum(BOT_EYE_COLORS);
+export type BotEyeColor = z.infer<typeof BotEyeColorSchema>;
+
+export const BOT_HEADWEARS = [
+  'none',
+  'hardHat',
+  'cap',
+  'beanie',
+  'beret',
+  'headphones',
+  'catEars',
+  'bearEars',
+  'waterClip',
+  'ribbon',
+] as const;
+export const BotHeadwearSchema = z.enum(BOT_HEADWEARS);
+export type BotHeadwear = z.infer<typeof BotHeadwearSchema>;
+
+export const BOT_ACCESSORIES = [
+  'none',
+  'squareGlasses',
+  'roundGlasses',
+  'goldGlasses',
+  'sunglasses',
+  'earrings',
+  'bandaid',
+  'whiskers',
+] as const;
+export const BotAccessorySchema = z.enum(BOT_ACCESSORIES);
+export type BotAccessory = z.infer<typeof BotAccessorySchema>;
+
+export const BOT_BACKGROUNDS = [
+  'sky',
+  'mint',
+  'peach',
+  'lavender',
+  'butter',
+  'rose',
+  'slate',
+  'ice',
+  'sage',
+  'dusk',
+] as const;
+export const BotBackgroundSchema = z.enum(BOT_BACKGROUNDS);
+export type BotBackground = z.infer<typeof BotBackgroundSchema>;
 
 export const MonogramAvatarSpecSchema = z.object({
   kind: z.literal('monogram'),
 });
 export type MonogramAvatarSpec = z.infer<typeof MonogramAvatarSpecSchema>;
 
-export const PineconeAvatarSpecSchema = z.object({
-  kind: z.literal('pinecone'),
+export const BotAvatarSpecSchema = z.object({
+  kind: z.literal('bot'),
   version: z.literal(1).default(1),
-  background: PineconeBackgroundSchema,
-  skin: PineconeSkinSchema.default('softPeach'),
-  tshirt: PineconeTshirtSchema,
-  expression: PineconeExpressionSchema,
-  hair: PineconeHairSchema,
+  backHair: BotBackHairSchema,
+  frontHair: BotFrontHairSchema,
+  hairColor: BotHairColorSchema,
+  skinTone: BotSkinToneSchema.default('ivory'),
+  blush: BotBlushStyleSchema.default('soft'),
+  eyeStyle: BotEyeStyleSchema.default('classic'),
+  eyeColor: BotEyeColorSchema.default('navy'),
+  headwear: BotHeadwearSchema.default('none'),
+  accessory: BotAccessorySchema.default('none'),
+  background: BotBackgroundSchema.default('sky'),
 });
-export type PineconeAvatarSpec = z.infer<typeof PineconeAvatarSpecSchema>;
+export type BotAvatarSpec = z.infer<typeof BotAvatarSpecSchema>;
 
 export const WATERLINE_PORTRAITS = [
-  'current', 'spring', 'summit', 'sunset', 'survey', 'iris', 'forest', 'tide',
+  'current',
+  'spring',
+  'summit',
+  'sunset',
+  'survey',
+  'iris',
+  'forest',
+  'tide',
 ] as const;
 
 const WaterlineAvatarSpecSchema = z.object({
@@ -110,29 +159,90 @@ export type WaterlineAvatarSpec = z.infer<typeof WaterlineAvatarSpecSchema>;
 
 export const UserAvatarSpecSchema = z.discriminatedUnion('kind', [
   MonogramAvatarSpecSchema,
-  PineconeAvatarSpecSchema,
+  BotAvatarSpecSchema,
   WaterlineAvatarSpecSchema,
 ]);
 export type UserAvatarSpec = z.infer<typeof UserAvatarSpecSchema>;
 
-export const DEFAULT_PINECONE_AVATAR: PineconeAvatarSpec = {
-  kind: 'pinecone',
+export const DEFAULT_BOT_AVATAR: BotAvatarSpec = {
+  kind: 'bot',
   version: 1,
-  background: 'babyBlue',
-  skin: 'softPeach',
-  tshirt: 'blue',
-  expression: 'happy',
-  hair: 'shortBuzz',
+  backHair: 'shortNeat',
+  frontHair: 'commaBangs',
+  hairColor: 'midnight',
+  skinTone: 'ivory',
+  blush: 'subtle',
+  eyeStyle: 'classic',
+  eyeColor: 'navy',
+  headwear: 'none',
+  accessory: 'none',
+  background: 'sky',
 };
+
+function hashSeed(input: string): number {
+  let hash = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+const LEGACY_BG_MAP: Record<string, BotBackground> = {
+  babyBlue: 'sky',
+  coralRed: 'rose',
+  darkGray: 'dusk',
+  lightGray: 'slate',
+  mintGreen: 'mint',
+  pastelGreen: 'sage',
+  peach: 'peach',
+  softPink: 'lavender',
+};
+
+function mapLegacyPineconeToBot(raw: Record<string, unknown>): BotAvatarSpec {
+  const hairStr = typeof raw.hair === 'string' ? raw.hair : 'default';
+  const bgStr = typeof raw.background === 'string' ? raw.background : 'babyBlue';
+  const h = hashSeed(hairStr);
+  return {
+    ...DEFAULT_BOT_AVATAR,
+    backHair: BOT_BACK_HAIRS[h % BOT_BACK_HAIRS.length]!,
+    frontHair: BOT_FRONT_HAIRS[(h >>> 3) % BOT_FRONT_HAIRS.length]!,
+    hairColor: BOT_HAIR_COLORS[(h >>> 6) % BOT_HAIR_COLORS.length]!,
+    background: LEGACY_BG_MAP[bgStr] ?? 'sky',
+  };
+}
 
 /**
  * Safely parses an unknown persisted/metadata value into a valid `UserAvatarSpec`.
- * Returns `null` when absent or malformed so UI always falls back to monogram cleanly.
+ * Smoothly migrates legacy persisted `pinecone` rows into a deterministic `bot` spec,
+ * and returns `null` when absent or malformed so UI always falls back cleanly.
  */
 export function parseUserAvatarSpec(raw: unknown): UserAvatarSpec | null {
   if (!raw || typeof raw !== 'object') return null;
   const parsed = UserAvatarSpecSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  if (parsed.success) return parsed.data;
+  const record = raw as Record<string, unknown>;
+  if (record.kind === 'pinecone') {
+    return mapLegacyPineconeToBot(record);
+  }
+  return null;
+}
+
+/** Stable serialization key for caching rendered bot-avatar packs and textures. */
+export function getBotAvatarCacheKey(spec: BotAvatarSpec): string {
+  return [
+    'bot',
+    spec.version,
+    spec.backHair,
+    spec.frontHair,
+    spec.hairColor,
+    spec.skinTone,
+    spec.blush,
+    spec.eyeStyle,
+    spec.eyeColor,
+    spec.headwear,
+    spec.accessory,
+    spec.background,
+  ].join(':');
 }
 
 /** Deterministic equality check for two avatar specs (treats null/undefined as monogram). */
@@ -147,15 +257,8 @@ export function isSameAvatarSpec(
   if (left.kind === 'waterline' && right.kind === 'waterline') {
     return left.version === right.version && left.portrait === right.portrait;
   }
-  if (left.kind === 'pinecone' && right.kind === 'pinecone') {
-    return (
-      left.version === right.version &&
-      left.background === right.background &&
-      left.skin === right.skin &&
-      left.tshirt === right.tshirt &&
-      left.expression === right.expression &&
-      left.hair === right.hair
-    );
+  if (left.kind === 'bot' && right.kind === 'bot') {
+    return getBotAvatarCacheKey(left) === getBotAvatarCacheKey(right);
   }
   return false;
 }

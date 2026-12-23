@@ -39,6 +39,7 @@ import {
   savePendingDeepLink as persistPendingDeepLink,
   type PendingDeepLink,
 } from './pending-deep-link';
+import { writeCachedLoginAvatar } from '../login/login-avatar-cache';
 import { PlatformApiClient, PlatformApiError } from './platform-api-client';
 import { didAppearancePreferencesChange, didDockViewportPreferencesChange } from './preferences-diff';
 import { resetSpotlightWindowExecutors } from '../spotlight/command-dispatcher';
@@ -549,6 +550,7 @@ export class WorkspaceController {
 
   async login(login: string, password: string): Promise<void> {
     const info = await this.api.login(login, password);
+    if (info.user) writeCachedLoginAvatar([login, info.user.login, info.user.enterpriseLogin], info.user.avatar);
     const hasResidual = Boolean(
       this.state.session?.user || this.state.notifications.length || this.state.widgetCatalog.length || Object.keys(this.core.getState().windows).length
     );
@@ -594,13 +596,9 @@ export class WorkspaceController {
   async updateAvatar(avatar: UserAvatarSpec): Promise<UserSummary> {
     const capturedEpoch = this.state.sessionEpoch;
     const updatedUser = await this.api.updateMyAvatar(avatar);
+    writeCachedLoginAvatar([updatedUser.login, updatedUser.enterpriseLogin], updatedUser.avatar);
     if (this.state.sessionEpoch === capturedEpoch && this.state.session) {
-      this.patchState({
-        session: {
-          ...this.state.session,
-          user: updatedUser,
-        },
-      });
+      this.patchState({ session: { ...this.state.session, user: updatedUser } });
     }
     return updatedUser;
   }

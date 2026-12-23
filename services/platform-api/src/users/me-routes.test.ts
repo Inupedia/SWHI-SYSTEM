@@ -2,8 +2,9 @@ import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ApiErrorEnvelopeSchema, DEFAULT_PINECONE_AVATAR } from '@swhi/system-contracts';
+import { ApiErrorEnvelopeSchema, DEFAULT_BOT_AVATAR } from '@swhi/system-contracts';
 import { registerPlatformApiErrorHandler } from '../app.js';
+import { registerAvatarLookupRoute } from '../auth/avatar-lookup-route.js';
 import { loadConfig } from '../config/env.js';
 import { deriveCsrfToken, type ActiveSessionRecord } from '../middleware/session.js';
 import { registerMeProfileRoutes } from './me-routes.js';
@@ -11,7 +12,7 @@ import { registerMeProfileRoutes } from './me-routes.js';
 const ORIGIN = 'http://127.0.0.1:5173';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 
-describe('PATCH /api/v1/me/avatar', () => {
+describe('PATCH /api/v1/me/avatar & POST /api/v1/auth/avatar-lookup', () => {
   const config = loadConfig({
     NODE_ENV: 'test',
     DATABASE_URL: 'postgresql://swhi_app:pw@127.0.0.1:54329/swhi_system_test',
@@ -44,6 +45,13 @@ describe('PATCH /api/v1/me/avatar', () => {
           rowCount: 1,
         };
       }
+      if (sql.includes('SELECT avatar_config') && sql.includes('FROM users')) {
+        const key = String(params?.[0] ?? '');
+        if (key === 'alice' || key === 'ent-alice') {
+          return { rows: [{ avatar_config: storedAvatarConfig }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 0 };
+      }
       if (sql.includes('INSERT INTO audit_events')) {
         auditRows.push({
           action: String(params?.[1] ?? ''),
@@ -72,6 +80,7 @@ describe('PATCH /api/v1/me/avatar', () => {
     });
     registerPlatformApiErrorHandler(app);
     registerMeProfileRoutes(app, stubPool, config);
+    registerAvatarLookupRoute(app, { pool: stubPool, config });
     await app.ready();
   });
 
@@ -101,7 +110,7 @@ describe('PATCH /api/v1/me/avatar', () => {
       method: 'PATCH',
       url: '/api/v1/me/avatar',
       headers: { origin: ORIGIN },
-      payload: { avatar: DEFAULT_PINECONE_AVATAR },
+      payload: { avatar: DEFAULT_BOT_AVATAR },
     });
     expect(unauth.statusCode).toBe(401);
 
@@ -111,7 +120,7 @@ describe('PATCH /api/v1/me/avatar', () => {
       method: 'PATCH',
       url: '/api/v1/me/avatar',
       headers: { origin: ORIGIN, 'x-csrf-token': csrf },
-      payload: { avatar: DEFAULT_PINECONE_AVATAR },
+      payload: { avatar: DEFAULT_BOT_AVATAR },
     });
     expect(locked.statusCode).toBe(423);
 
@@ -120,7 +129,7 @@ describe('PATCH /api/v1/me/avatar', () => {
       method: 'PATCH',
       url: '/api/v1/me/avatar',
       headers: { origin: ORIGIN },
-      payload: { avatar: DEFAULT_PINECONE_AVATAR },
+      payload: { avatar: DEFAULT_BOT_AVATAR },
     });
     expect(noCsrf.statusCode).toBe(403);
 
@@ -128,12 +137,12 @@ describe('PATCH /api/v1/me/avatar', () => {
       method: 'PATCH',
       url: '/api/v1/me/avatar',
       headers: { origin: 'https://evil.example', 'x-csrf-token': csrf },
-      payload: { avatar: DEFAULT_PINECONE_AVATAR },
+      payload: { avatar: DEFAULT_BOT_AVATAR },
     });
     expect(badOrigin.statusCode).toBe(403);
   });
 
-  it('rejects invalid Pinecone enum values with standard ApiErrorEnvelope', async () => {
+  it('rejects invalid Bot avatar enum values with standard ApiErrorEnvelope', async () => {
     activeSession = makeSession(false);
     const csrf = deriveCsrfToken(config.csrfSecret, activeSession.sessionId, activeSession.csrfHash);
     const res = await app.inject({
@@ -142,8 +151,8 @@ describe('PATCH /api/v1/me/avatar', () => {
       headers: { origin: ORIGIN, 'x-csrf-token': csrf },
       payload: {
         avatar: {
-          ...DEFAULT_PINECONE_AVATAR,
-          hair: '<script>alert(1)</script>',
+          ...DEFAULT_BOT_AVATAR,
+          backHair: '<script>alert(1)</script>',
         },
       },
     });
@@ -154,12 +163,13 @@ describe('PATCH /api/v1/me/avatar', () => {
   it('accepts Waterline portraits and rejects unknown identifiers without overwriting', async () => {
     activeSession = makeSession(false);
     const csrf = deriveCsrfToken(config.csrfSecret, activeSession.sessionId, activeSession.csrfHash);
-    const save = (portrait: string) => app.inject({
-      method: 'PATCH',
-      url: '/api/v1/me/avatar',
-      headers: { origin: ORIGIN, 'x-csrf-token': csrf },
-      payload: { avatar: { kind: 'waterline', version: 1, portrait } },
-    });
+    const save = (portrait: string) =>
+      app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me/avatar',
+        headers: { origin: ORIGIN, 'x-csrf-token': csrf },
+        payload: { avatar: { kind: 'waterline', version: 1, portrait } },
+      });
     const saved = await save('survey');
     expect(saved.statusCode).toBe(200);
     expect(saved.json().user.avatar).toEqual({ kind: 'waterline', version: 1, portrait: 'survey' });
@@ -167,17 +177,22 @@ describe('PATCH /api/v1/me/avatar', () => {
     expect(storedAvatarConfig).toEqual(saved.json().user.avatar);
   });
 
-  it('persists Pinecone avatar, bumps revision, records audit event, and supports resetting to monogram', async () => {
+  it('persists 2.5D Bot avatar, bumps revision, records audit event, and supports resetting to monogram', async () => {
     activeSession = makeSession(false);
     const csrf = deriveCsrfToken(config.csrfSecret, activeSession.sessionId, activeSession.csrfHash);
     const customAvatar = {
-      kind: 'pinecone' as const,
+      kind: 'bot' as const,
       version: 1 as const,
-      background: 'mintGreen' as const,
-      skin: 'softPeach' as const,
-      tshirt: 'amber' as const,
-      expression: 'starry' as const,
-      hair: 'wavyCenterPart' as const,
+      backHair: 'ponytail' as const,
+      frontHair: 'airyBangs' as const,
+      hairColor: 'cobalt' as const,
+      skinTone: 'ivory' as const,
+      blush: 'soft' as const,
+      eyeStyle: 'bright' as const,
+      eyeColor: 'cobalt' as const,
+      headwear: 'catEars' as const,
+      accessory: 'whiskers' as const,
+      background: 'rose' as const,
     };
 
     const saved = await app.inject({
@@ -211,5 +226,47 @@ describe('PATCH /api/v1/me/avatar', () => {
     expect(reset.json().user.avatar).toBeNull();
     expect(reset.json().user.avatarRevision).toBe(2);
     expect(storedAvatarConfig).toBeNull();
+  });
+
+  it('serves rate-limited login avatar lookup without leaking displayName or account existence', async () => {
+    activeSession = null;
+    storedAvatarConfig = DEFAULT_BOT_AVATAR;
+
+    const badOrigin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/avatar-lookup',
+      headers: { origin: 'https://evil.example' },
+      payload: { login: 'alice' },
+    });
+    expect(badOrigin.statusCode).toBe(403);
+
+    const matched = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/avatar-lookup',
+      headers: { origin: ORIGIN },
+      payload: { login: 'ENT-ALICE' },
+    });
+    expect(matched.statusCode).toBe(200);
+    expect(matched.json()).toEqual({ avatar: DEFAULT_BOT_AVATAR });
+    expect(Object.keys(matched.json())).toEqual(['avatar']);
+
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/avatar-lookup',
+      headers: { origin: ORIGIN },
+      payload: { login: 'nonexistent-user' },
+    });
+    expect(unknown.statusCode).toBe(200);
+    expect(unknown.json()).toEqual({ avatar: null });
+
+    storedAvatarConfig = null;
+    const monogramUser = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/avatar-lookup',
+      headers: { origin: ORIGIN },
+      payload: { login: 'alice' },
+    });
+    expect(monogramUser.statusCode).toBe(200);
+    expect(monogramUser.json()).toEqual({ avatar: null });
   });
 });

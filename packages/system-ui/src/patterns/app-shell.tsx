@@ -132,19 +132,8 @@ export function AppShellIdentityFooter({
 
   return (
     <div className="shrink-0 border-t border-sidebar-border p-2.5" data-print-hide>
-      <div
-        data-testid={testId}
-        className="flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left"
-        title={`${displayName}（${subtitle}）`}
-      >
-        <UserAvatar
-          avatar={user.avatar}
-          displayName={displayName}
-          seed={user.id ?? user.login ?? displayName}
-          size="lg"
-          toneClassName="bg-accent text-accent-foreground"
-          decorative
-        />
+      <div data-testid={testId} data-bot-zone="" className="flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left" title={`${displayName}（${subtitle}）`}>
+        <UserAvatar avatar={user.avatar} displayName={displayName} seed={user.id ?? user.login ?? displayName} size="lg" interactive="hover" toneClassName="bg-accent text-accent-foreground" decorative />
         <span
           data-slot="app-shell-identity-text"
           data-motion-opacity-confirm=""

@@ -3,6 +3,7 @@ import { Button, ToneBadge } from '@swhi/system-ui';
 import { Lock, LockOpen } from '@swhi/system-ui/icons';
 import { checkinFile, checkoutFile, releaseFileLock } from '../../api';
 import { formatUserDisplayName } from '../preview/permission-labels';
+import { FilesUserAvatar } from '../auth/files-user-avatars';
 
 export interface FileInspectorLockSectionProps {
   node: FileNode;
@@ -37,6 +38,15 @@ export function FileInspectorLockSection({
           >
             <span className="inline-flex items-center gap-1">
               <Lock className="size-2.5" aria-hidden="true" />
+              {!node.editLock.ownedByMe && (
+                <FilesUserAvatar
+                  userId={node.editLock.holderUserId}
+                  login={node.editLock.holderLogin}
+                  displayName={formatUserDisplayName(node.editLock.holderDisplayName, node.editLock.holderLogin)}
+                  size="2xs"
+                  className="size-4"
+                />
+              )}
               {node.editLock.ownedByMe
                 ? '已由我签出'
                 : `${formatUserDisplayName(node.editLock.holderDisplayName, node.editLock.holderLogin)} 编辑中`}

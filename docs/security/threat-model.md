@@ -13,7 +13,7 @@
 
 | 威胁类别 | 防护措施 | 规范与验证索引 |
 |---|---|---|
-| 凭据暴力破解 / 账号枚举 | Argon2id（19 MiB, t=2, p=1）、用户不存在执行 dummy 哈希均衡耗时、统一错误提示、登录/解锁滑动窗口限流 `429` + 审计 | T04 (`platform-api.test.ts`) |
+| 凭据暴力破解 / 账号枚举 | Argon2id（19 MiB, t=2, p=1）、用户不存在执行 dummy 哈希均衡耗时、统一错误提示、登录/解锁滑动窗口限流 `429` + 审计；登录页未登录头像预览端点 `POST /api/v1/auth/avatar-lookup` 强制校验精确 `Origin` 并施加独立按 IP 30次/分限流，且仅返回自定义头像配置或 `null`（未设置头像、停用与不存在账号统一返回 `null` 回落公司图标，绝不暴露姓名/角色/账号存在状态） | T04 (`platform-api.test.ts`, `me-routes.test.ts`) |
 | 会话劫持 / 固定 / 失效残留 | 256-bit CSPRNG token 仅存 SHA-256 哈希；生产强制 `__Host-` + `HttpOnly; Secure; SameSite=Lax`；登录与解锁强制轮换会话；停用/改密立即撤销全部会话 | T05, T06, T24 |
 | 锁屏绕过 / 锁屏后 iframe 通信残留 | 锁屏状态写入 DB `sessions.locked_at`；锁定后全部 `/me/*` 与 `/admin/*` 返回 `423 SESSION_LOCKED`；`EmbeddedAppHost` 同步冻结 `HostRpcBridge`（所有入站 RPC 立即拒绝为 `UNAUTHORIZED`、阻断出站事件并覆盖锁屏遮罩）；解锁须重验本地密码或企业认证且不延长绝对过期时间 | T06, P0-04 (`host-rpc-bridge.test.ts`, `system.e2e.spec.ts`) |
 | CSRF / 跨站伪造 | 全部写接口（含 login）校验精确 `Origin` 白名单；已认证写接口强制校验会话绑定 HMAC `X-CSRF-Token`（恒定时间比对） | T22 |

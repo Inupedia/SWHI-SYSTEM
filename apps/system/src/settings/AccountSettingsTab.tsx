@@ -76,7 +76,12 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
 
   const user = session?.user ?? null;
   const userHandle = user?.enterpriseLogin ?? user?.login ?? '';
-  const avatarKindLabel = user?.avatar?.kind === 'waterline' ? '水脉系列' : user?.avatar?.kind === 'pinecone' ? '虚拟形象' : '姓名头像';
+  const avatarKindLabel =
+    user?.avatar?.kind === 'bot'
+      ? '2.5D 形象'
+      : user?.avatar?.kind === 'waterline'
+        ? '水脉系列'
+        : '姓名头像';
 
   return (
     <div className="space-y-4">
@@ -88,6 +93,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 <button
                   type="button"
                   data-testid="account-avatar-trigger"
+                  data-bot-zone=""
                   aria-label="自定义个人头像"
                   onClick={() => {
                     setAvatarNotice(null);
@@ -100,6 +106,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                     displayName={user.displayName}
                     seed={user.id || user.login}
                     size="2xl"
+                    interactive="hover"
                     decorative
                   />
                   <span

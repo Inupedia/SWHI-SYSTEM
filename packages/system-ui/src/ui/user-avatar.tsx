@@ -1,7 +1,12 @@
 import * as React from 'react';
 import type { UserAvatarSpec, WaterlineAvatarSpec } from '@swhi/system-contracts';
+import {
+  BotAvatarCanvas,
+  type BotAvatarActionTrigger,
+  type BotAvatarInteractiveMode,
+} from '../bot-avatar/BotAvatarCanvas';
 import { cn } from '../lib/cn';
-import { getPineconeAvatarDataUrl } from '../lib/pinecone-avatar';
+import type { BotAvatarExpression } from '../vendor/bot-avatar-core';
 
 // Centers in the original 1536 × 1024 proof. Keep a small inset inside each printed circle.
 const portraitCenters: Record<WaterlineAvatarSpec['portrait'], [number, number]> = {
@@ -17,8 +22,8 @@ function portraitStyle(portrait: WaterlineAvatarSpec['portrait']): React.CSSProp
   const height = 1024;
   return {
     backgroundImage: `url("${waterlineSheet}")`,
-    backgroundSize: `${100 * width / diameter}% ${100 * height / diameter}%`,
-    backgroundPosition: `${100 * (x - diameter / 2) / (width - diameter)}% ${100 * (y - diameter / 2) / (height - diameter)}%`,
+    backgroundSize: `${(100 * width) / diameter}% ${(100 * height) / diameter}%`,
+    backgroundPosition: `${(100 * (x - diameter / 2)) / (width - diameter)}% ${(100 * (y - diameter / 2)) / (height - diameter)}%`,
   };
 }
 
@@ -86,7 +91,7 @@ const PRESENCE_TONES: Record<UserAvatarPresence, string> = {
 };
 
 export interface UserAvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
-  /** Persisted user avatar specification (Waterline, Pinecone or monogram). */
+  /** Persisted user avatar specification (2.5D Bot, Waterline or monogram). */
   avatar?: UserAvatarSpec | null;
   /** User display name used for alt text and monogram fallback. */
   displayName?: string | null;
@@ -102,6 +107,19 @@ export interface UserAvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
   toneClassName?: string;
   /** When true, marks the avatar as decorative (`aria-hidden`) for screen readers. */
   decorative?: boolean;
+  /**
+   * 2.5D Bot Avatar interactivity tier (default `'static'` for dense lists & small surfaces).
+   * Use `'hover'` for focal cards/headers/footers and `'page'` for Login/Lock/Editor hero previews.
+   */
+  interactive?: BotAvatarInteractiveMode;
+  /** Held expression when rendering an interactive 2.5D Bot Avatar. */
+  botExpression?: BotAvatarExpression;
+  /** Fixed gaze `[yaw, pitch]` override for an interactive 2.5D Bot Avatar (null follows pointer). */
+  botPose?: readonly [number, number] | null;
+  /** Idle gaze `[yaw, pitch]` when pointer is outside tracking zone. */
+  botIdle?: readonly [number, number];
+  /** One-shot animation trigger (`nod` / `shake` / `blink` / `happy` / `angry`) keyed by `seq`. */
+  botAction?: BotAvatarActionTrigger | null;
 }
 
 export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
@@ -115,18 +133,21 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
       presence,
       toneClassName,
       decorative = false,
+      interactive = 'static',
+      botExpression,
+      botPose,
+      botIdle,
+      botAction,
       className,
       ...props
     },
     ref
   ) => {
     const label = (displayName ?? '').trim();
+    const accessibleLabel = label ? `${label}的头像` : '用户头像';
     const shapeClass = shape === 'rounded' ? 'rounded-xl' : 'rounded-full';
     const waterline = avatar?.kind === 'waterline' ? avatar : null;
-    const pineconeSrc = React.useMemo(
-      () => (avatar?.kind === 'pinecone' ? getPineconeAvatarDataUrl(avatar) : null),
-      [avatar]
-    );
+    const bot = avatar?.kind === 'bot' ? avatar : null;
     const toneClass =
       toneClassName ?? getAvatarToneClass((seed ?? label) || 'swhi-user');
 
@@ -148,7 +169,7 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
           className={cn(
             'grid size-full place-items-center overflow-hidden font-semibold leading-none',
             shapeClass,
-            waterline || pineconeSrc
+            waterline || bot
               ? 'bg-muted/40 ring-1 ring-inset ring-foreground/10 dark:ring-white/15'
               : toneClass
           )}
@@ -156,19 +177,25 @@ export const UserAvatar = React.forwardRef<HTMLSpanElement, UserAvatarProps>(
           {waterline ? (
             <span
               role="img"
-              aria-label={label ? `${label}的头像` : '用户头像'}
+              aria-label={accessibleLabel}
               className="size-full rounded-full"
               style={portraitStyle(waterline.portrait)}
             />
-          ) : pineconeSrc ? (
-            <img
-              src={pineconeSrc}
-              alt={decorative ? '' : label ? `${label}的头像` : '用户头像'}
-              draggable={false}
-              className="size-full object-cover"
+          ) : bot ? (
+            <BotAvatarCanvas
+              spec={bot}
+              label={accessibleLabel}
+              decorative={decorative}
+              interactive={interactive}
+              expression={botExpression}
+              pose={botPose}
+              idle={botIdle}
+              action={botAction}
             />
           ) : (
-            <span role="img" aria-label={label || '用户头像'}>{getAvatarMonogram(label)}</span>
+            <span role="img" aria-label={label || '用户头像'}>
+              {getAvatarMonogram(label)}
+            </span>
           )}
         </span>
         {presence && (

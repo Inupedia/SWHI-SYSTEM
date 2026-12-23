@@ -14,6 +14,7 @@ import {
 import { restoreFileVersion, type FileVersion } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { formatUserDisplayName } from '../preview/permission-labels';
+import { FilesUserAvatar } from '../auth/files-user-avatars';
 
 export interface FileInspectorVersionsSectionProps {
   node: FileNode;
@@ -139,8 +140,15 @@ export function FileInspectorVersionsSection({
                           V{revision.version}
                         </span>
                         {isCurrent && <ToneBadge tone="success">当前</ToneBadge>}
-                        <span className="font-medium text-foreground">
-                          {formatUserDisplayName(revision.authorDisplayName, revision.authorLogin)}
+                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                          <FilesUserAvatar
+                            login={revision.authorLogin}
+                            displayName={formatUserDisplayName(revision.authorDisplayName, revision.authorLogin)}
+                            size="2xs"
+                          />
+                          <span>
+                            {formatUserDisplayName(revision.authorDisplayName, revision.authorLogin)}
+                          </span>
                         </span>
                         {revision.retentionState === 'pinned_submission' && (
                           <ToneBadge tone="brand" data-testid={`version-pinned-badge-${revision.version}`}>

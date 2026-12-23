@@ -7559,93 +7559,143 @@
                                   {
                                     "additionalProperties": false,
                                     "properties": {
-                                      "background": {
+                                      "accessory": {
+                                        "default": "none",
                                         "enum": [
-                                          "babyBlue",
-                                          "coralRed",
-                                          "darkGray",
-                                          "lightGray",
-                                          "mintGreen",
-                                          "pastelGreen",
-                                          "peach",
-                                          "softPink"
+                                          "none",
+                                          "squareGlasses",
+                                          "roundGlasses",
+                                          "goldGlasses",
+                                          "sunglasses",
+                                          "earrings",
+                                          "bandaid",
+                                          "whiskers"
                                         ],
                                         "type": "string"
                                       },
-                                      "expression": {
+                                      "backHair": {
                                         "enum": [
-                                          "angry",
-                                          "focused",
-                                          "furious",
-                                          "happy",
-                                          "laughing",
-                                          "sad",
-                                          "shocked",
-                                          "sideGlance",
-                                          "sleepy",
-                                          "starry",
-                                          "suspicious",
-                                          "tired",
-                                          "worried"
-                                        ],
-                                        "type": "string"
-                                      },
-                                      "hair": {
-                                        "enum": [
-                                          "afroPuffs",
-                                          "asymmetricBuns",
                                           "bob",
-                                          "bobSidePart",
-                                          "bowlCut",
-                                          "braids",
-                                          "bunnyEars",
-                                          "curlyHeadband",
-                                          "curlyMessy",
-                                          "curlyPigtails",
-                                          "curlyPuff",
-                                          "fullCurly",
-                                          "longAfro",
-                                          "longPeak",
-                                          "longStraight",
-                                          "messyArtistic",
-                                          "pigtailBuns",
-                                          "shortBuns",
-                                          "shortBuzz",
-                                          "shortCurly",
-                                          "sideBangs",
-                                          "spaceBuns",
-                                          "spikyEarmuffs",
-                                          "tinyBun",
-                                          "topKnot",
-                                          "wavyCenterPart",
-                                          "wavyPuffs"
+                                          "shortNeat",
+                                          "shortFluffy",
+                                          "buzzCrop",
+                                          "wavyMedium",
+                                          "shoulder",
+                                          "ponytail",
+                                          "twinBuns"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "background": {
+                                        "default": "sky",
+                                        "enum": [
+                                          "sky",
+                                          "mint",
+                                          "peach",
+                                          "lavender",
+                                          "butter",
+                                          "rose",
+                                          "slate",
+                                          "ice",
+                                          "sage",
+                                          "dusk"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "blush": {
+                                        "default": "soft",
+                                        "enum": [
+                                          "soft",
+                                          "subtle",
+                                          "none"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "eyeColor": {
+                                        "default": "navy",
+                                        "enum": [
+                                          "navy",
+                                          "charcoal",
+                                          "espresso",
+                                          "cobalt",
+                                          "emerald",
+                                          "amber",
+                                          "plum",
+                                          "rose",
+                                          "teal",
+                                          "slate"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "eyeStyle": {
+                                        "default": "classic",
+                                        "enum": [
+                                          "classic",
+                                          "bright",
+                                          "gentle",
+                                          "cool"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "frontHair": {
+                                        "enum": [
+                                          "straightBob",
+                                          "centerPart",
+                                          "airyBangs",
+                                          "sideSweep",
+                                          "commaBangs",
+                                          "shortFringe",
+                                          "sweptBack",
+                                          "ahoge"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "hairColor": {
+                                        "enum": [
+                                          "slate",
+                                          "midnight",
+                                          "espresso",
+                                          "chestnut",
+                                          "honey",
+                                          "cobalt",
+                                          "sage",
+                                          "coral",
+                                          "plum",
+                                          "silver"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "headwear": {
+                                        "default": "none",
+                                        "enum": [
+                                          "none",
+                                          "hardHat",
+                                          "cap",
+                                          "beanie",
+                                          "beret",
+                                          "headphones",
+                                          "catEars",
+                                          "bearEars",
+                                          "waterClip",
+                                          "ribbon"
                                         ],
                                         "type": "string"
                                       },
                                       "kind": {
                                         "enum": [
-                                          "pinecone"
+                                          "bot"
                                         ],
                                         "type": "string"
                                       },
-                                      "skin": {
-                                        "default": "softPeach",
+                                      "skinTone": {
+                                        "default": "ivory",
                                         "enum": [
-                                          "softPeach"
-                                        ],
-                                        "type": "string"
-                                      },
-                                      "tshirt": {
-                                        "enum": [
-                                          "amber",
-                                          "blue",
-                                          "charcoal",
-                                          "green",
-                                          "orange",
-                                          "pink",
-                                          "raspberry",
-                                          "white",
-                                          "yellow"
+                                          "ivory",
+                                          "porcelain",
+                                          "peach",
+                                          "warmBeige",
+                                          "tan",
+                                          "deepBrown"
                                         ],
                                         "type": "string"
                                       },
@@ -7660,11 +7710,16 @@
                                     "required": [
                                       "kind",
                                       "version",
-                                      "background",
-                                      "skin",
-                                      "tshirt",
-                                      "expression",
-                                      "hair"
+                                      "backHair",
+                                      "frontHair",
+                                      "hairColor",
+                                      "skinTone",
+                                      "blush",
+                                      "eyeStyle",
+                                      "eyeColor",
+                                      "headwear",
+                                      "accessory",
+                                      "background"
                                     ],
                                     "type": "object"
                                   },
@@ -8033,93 +8088,143 @@
                             {
                               "additionalProperties": false,
                               "properties": {
-                                "background": {
+                                "accessory": {
+                                  "default": "none",
                                   "enum": [
-                                    "babyBlue",
-                                    "coralRed",
-                                    "darkGray",
-                                    "lightGray",
-                                    "mintGreen",
-                                    "pastelGreen",
-                                    "peach",
-                                    "softPink"
+                                    "none",
+                                    "squareGlasses",
+                                    "roundGlasses",
+                                    "goldGlasses",
+                                    "sunglasses",
+                                    "earrings",
+                                    "bandaid",
+                                    "whiskers"
                                   ],
                                   "type": "string"
                                 },
-                                "expression": {
+                                "backHair": {
                                   "enum": [
-                                    "angry",
-                                    "focused",
-                                    "furious",
-                                    "happy",
-                                    "laughing",
-                                    "sad",
-                                    "shocked",
-                                    "sideGlance",
-                                    "sleepy",
-                                    "starry",
-                                    "suspicious",
-                                    "tired",
-                                    "worried"
-                                  ],
-                                  "type": "string"
-                                },
-                                "hair": {
-                                  "enum": [
-                                    "afroPuffs",
-                                    "asymmetricBuns",
                                     "bob",
-                                    "bobSidePart",
-                                    "bowlCut",
-                                    "braids",
-                                    "bunnyEars",
-                                    "curlyHeadband",
-                                    "curlyMessy",
-                                    "curlyPigtails",
-                                    "curlyPuff",
-                                    "fullCurly",
-                                    "longAfro",
-                                    "longPeak",
-                                    "longStraight",
-                                    "messyArtistic",
-                                    "pigtailBuns",
-                                    "shortBuns",
-                                    "shortBuzz",
-                                    "shortCurly",
-                                    "sideBangs",
-                                    "spaceBuns",
-                                    "spikyEarmuffs",
-                                    "tinyBun",
-                                    "topKnot",
-                                    "wavyCenterPart",
-                                    "wavyPuffs"
+                                    "shortNeat",
+                                    "shortFluffy",
+                                    "buzzCrop",
+                                    "wavyMedium",
+                                    "shoulder",
+                                    "ponytail",
+                                    "twinBuns"
+                                  ],
+                                  "type": "string"
+                                },
+                                "background": {
+                                  "default": "sky",
+                                  "enum": [
+                                    "sky",
+                                    "mint",
+                                    "peach",
+                                    "lavender",
+                                    "butter",
+                                    "rose",
+                                    "slate",
+                                    "ice",
+                                    "sage",
+                                    "dusk"
+                                  ],
+                                  "type": "string"
+                                },
+                                "blush": {
+                                  "default": "soft",
+                                  "enum": [
+                                    "soft",
+                                    "subtle",
+                                    "none"
+                                  ],
+                                  "type": "string"
+                                },
+                                "eyeColor": {
+                                  "default": "navy",
+                                  "enum": [
+                                    "navy",
+                                    "charcoal",
+                                    "espresso",
+                                    "cobalt",
+                                    "emerald",
+                                    "amber",
+                                    "plum",
+                                    "rose",
+                                    "teal",
+                                    "slate"
+                                  ],
+                                  "type": "string"
+                                },
+                                "eyeStyle": {
+                                  "default": "classic",
+                                  "enum": [
+                                    "classic",
+                                    "bright",
+                                    "gentle",
+                                    "cool"
+                                  ],
+                                  "type": "string"
+                                },
+                                "frontHair": {
+                                  "enum": [
+                                    "straightBob",
+                                    "centerPart",
+                                    "airyBangs",
+                                    "sideSweep",
+                                    "commaBangs",
+                                    "shortFringe",
+                                    "sweptBack",
+                                    "ahoge"
+                                  ],
+                                  "type": "string"
+                                },
+                                "hairColor": {
+                                  "enum": [
+                                    "slate",
+                                    "midnight",
+                                    "espresso",
+                                    "chestnut",
+                                    "honey",
+                                    "cobalt",
+                                    "sage",
+                                    "coral",
+                                    "plum",
+                                    "silver"
+                                  ],
+                                  "type": "string"
+                                },
+                                "headwear": {
+                                  "default": "none",
+                                  "enum": [
+                                    "none",
+                                    "hardHat",
+                                    "cap",
+                                    "beanie",
+                                    "beret",
+                                    "headphones",
+                                    "catEars",
+                                    "bearEars",
+                                    "waterClip",
+                                    "ribbon"
                                   ],
                                   "type": "string"
                                 },
                                 "kind": {
                                   "enum": [
-                                    "pinecone"
+                                    "bot"
                                   ],
                                   "type": "string"
                                 },
-                                "skin": {
-                                  "default": "softPeach",
+                                "skinTone": {
+                                  "default": "ivory",
                                   "enum": [
-                                    "softPeach"
-                                  ],
-                                  "type": "string"
-                                },
-                                "tshirt": {
-                                  "enum": [
-                                    "amber",
-                                    "blue",
-                                    "charcoal",
-                                    "green",
-                                    "orange",
-                                    "pink",
-                                    "raspberry",
-                                    "white",
-                                    "yellow"
+                                    "ivory",
+                                    "porcelain",
+                                    "peach",
+                                    "warmBeige",
+                                    "tan",
+                                    "deepBrown"
                                   ],
                                   "type": "string"
                                 },
@@ -8134,11 +8239,16 @@
                               "required": [
                                 "kind",
                                 "version",
-                                "background",
-                                "skin",
-                                "tshirt",
-                                "expression",
-                                "hair"
+                                "backHair",
+                                "frontHair",
+                                "hairColor",
+                                "skinTone",
+                                "blush",
+                                "eyeStyle",
+                                "eyeColor",
+                                "headwear",
+                                "accessory",
+                                "background"
                               ],
                               "type": "object"
                             },
@@ -9265,6 +9375,454 @@
         ]
       }
     },
+    "/api/v1/auth/avatar-lookup": {
+      "post": {
+        "operationId": "lookupLoginAvatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "login": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "login"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "avatar": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "monogram"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "accessory": {
+                                  "default": "none",
+                                  "enum": [
+                                    "none",
+                                    "squareGlasses",
+                                    "roundGlasses",
+                                    "goldGlasses",
+                                    "sunglasses",
+                                    "earrings",
+                                    "bandaid",
+                                    "whiskers"
+                                  ],
+                                  "type": "string"
+                                },
+                                "backHair": {
+                                  "enum": [
+                                    "bob",
+                                    "shortNeat",
+                                    "shortFluffy",
+                                    "buzzCrop",
+                                    "wavyMedium",
+                                    "shoulder",
+                                    "ponytail",
+                                    "twinBuns"
+                                  ],
+                                  "type": "string"
+                                },
+                                "background": {
+                                  "default": "sky",
+                                  "enum": [
+                                    "sky",
+                                    "mint",
+                                    "peach",
+                                    "lavender",
+                                    "butter",
+                                    "rose",
+                                    "slate",
+                                    "ice",
+                                    "sage",
+                                    "dusk"
+                                  ],
+                                  "type": "string"
+                                },
+                                "blush": {
+                                  "default": "soft",
+                                  "enum": [
+                                    "soft",
+                                    "subtle",
+                                    "none"
+                                  ],
+                                  "type": "string"
+                                },
+                                "eyeColor": {
+                                  "default": "navy",
+                                  "enum": [
+                                    "navy",
+                                    "charcoal",
+                                    "espresso",
+                                    "cobalt",
+                                    "emerald",
+                                    "amber",
+                                    "plum",
+                                    "rose",
+                                    "teal",
+                                    "slate"
+                                  ],
+                                  "type": "string"
+                                },
+                                "eyeStyle": {
+                                  "default": "classic",
+                                  "enum": [
+                                    "classic",
+                                    "bright",
+                                    "gentle",
+                                    "cool"
+                                  ],
+                                  "type": "string"
+                                },
+                                "frontHair": {
+                                  "enum": [
+                                    "straightBob",
+                                    "centerPart",
+                                    "airyBangs",
+                                    "sideSweep",
+                                    "commaBangs",
+                                    "shortFringe",
+                                    "sweptBack",
+                                    "ahoge"
+                                  ],
+                                  "type": "string"
+                                },
+                                "hairColor": {
+                                  "enum": [
+                                    "slate",
+                                    "midnight",
+                                    "espresso",
+                                    "chestnut",
+                                    "honey",
+                                    "cobalt",
+                                    "sage",
+                                    "coral",
+                                    "plum",
+                                    "silver"
+                                  ],
+                                  "type": "string"
+                                },
+                                "headwear": {
+                                  "default": "none",
+                                  "enum": [
+                                    "none",
+                                    "hardHat",
+                                    "cap",
+                                    "beanie",
+                                    "beret",
+                                    "headphones",
+                                    "catEars",
+                                    "bearEars",
+                                    "waterClip",
+                                    "ribbon"
+                                  ],
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "bot"
+                                  ],
+                                  "type": "string"
+                                },
+                                "skinTone": {
+                                  "default": "ivory",
+                                  "enum": [
+                                    "ivory",
+                                    "porcelain",
+                                    "peach",
+                                    "warmBeige",
+                                    "tan",
+                                    "deepBrown"
+                                  ],
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "default": 1,
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "version",
+                                "backHair",
+                                "frontHair",
+                                "hairColor",
+                                "skinTone",
+                                "blush",
+                                "eyeStyle",
+                                "eyeColor",
+                                "headwear",
+                                "accessory",
+                                "background"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "waterline"
+                                  ],
+                                  "type": "string"
+                                },
+                                "portrait": {
+                                  "enum": [
+                                    "current",
+                                    "spring",
+                                    "summit",
+                                    "sunset",
+                                    "survey",
+                                    "iris",
+                                    "forest",
+                                    "tide"
+                                  ],
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "version",
+                                "portrait"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "avatar"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [],
+        "summary": "Look up a custom avatar spec for the login screen without exposing user identity metadata",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "changePassword",
@@ -9704,93 +10262,143 @@
                                     {
                                       "additionalProperties": false,
                                       "properties": {
-                                        "background": {
+                                        "accessory": {
+                                          "default": "none",
                                           "enum": [
-                                            "babyBlue",
-                                            "coralRed",
-                                            "darkGray",
-                                            "lightGray",
-                                            "mintGreen",
-                                            "pastelGreen",
-                                            "peach",
-                                            "softPink"
+                                            "none",
+                                            "squareGlasses",
+                                            "roundGlasses",
+                                            "goldGlasses",
+                                            "sunglasses",
+                                            "earrings",
+                                            "bandaid",
+                                            "whiskers"
                                           ],
                                           "type": "string"
                                         },
-                                        "expression": {
+                                        "backHair": {
                                           "enum": [
-                                            "angry",
-                                            "focused",
-                                            "furious",
-                                            "happy",
-                                            "laughing",
-                                            "sad",
-                                            "shocked",
-                                            "sideGlance",
-                                            "sleepy",
-                                            "starry",
-                                            "suspicious",
-                                            "tired",
-                                            "worried"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "hair": {
-                                          "enum": [
-                                            "afroPuffs",
-                                            "asymmetricBuns",
                                             "bob",
-                                            "bobSidePart",
-                                            "bowlCut",
-                                            "braids",
-                                            "bunnyEars",
-                                            "curlyHeadband",
-                                            "curlyMessy",
-                                            "curlyPigtails",
-                                            "curlyPuff",
-                                            "fullCurly",
-                                            "longAfro",
-                                            "longPeak",
-                                            "longStraight",
-                                            "messyArtistic",
-                                            "pigtailBuns",
-                                            "shortBuns",
-                                            "shortBuzz",
-                                            "shortCurly",
-                                            "sideBangs",
-                                            "spaceBuns",
-                                            "spikyEarmuffs",
-                                            "tinyBun",
-                                            "topKnot",
-                                            "wavyCenterPart",
-                                            "wavyPuffs"
+                                            "shortNeat",
+                                            "shortFluffy",
+                                            "buzzCrop",
+                                            "wavyMedium",
+                                            "shoulder",
+                                            "ponytail",
+                                            "twinBuns"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "background": {
+                                          "default": "sky",
+                                          "enum": [
+                                            "sky",
+                                            "mint",
+                                            "peach",
+                                            "lavender",
+                                            "butter",
+                                            "rose",
+                                            "slate",
+                                            "ice",
+                                            "sage",
+                                            "dusk"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "blush": {
+                                          "default": "soft",
+                                          "enum": [
+                                            "soft",
+                                            "subtle",
+                                            "none"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeColor": {
+                                          "default": "navy",
+                                          "enum": [
+                                            "navy",
+                                            "charcoal",
+                                            "espresso",
+                                            "cobalt",
+                                            "emerald",
+                                            "amber",
+                                            "plum",
+                                            "rose",
+                                            "teal",
+                                            "slate"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeStyle": {
+                                          "default": "classic",
+                                          "enum": [
+                                            "classic",
+                                            "bright",
+                                            "gentle",
+                                            "cool"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "frontHair": {
+                                          "enum": [
+                                            "straightBob",
+                                            "centerPart",
+                                            "airyBangs",
+                                            "sideSweep",
+                                            "commaBangs",
+                                            "shortFringe",
+                                            "sweptBack",
+                                            "ahoge"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hairColor": {
+                                          "enum": [
+                                            "slate",
+                                            "midnight",
+                                            "espresso",
+                                            "chestnut",
+                                            "honey",
+                                            "cobalt",
+                                            "sage",
+                                            "coral",
+                                            "plum",
+                                            "silver"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "headwear": {
+                                          "default": "none",
+                                          "enum": [
+                                            "none",
+                                            "hardHat",
+                                            "cap",
+                                            "beanie",
+                                            "beret",
+                                            "headphones",
+                                            "catEars",
+                                            "bearEars",
+                                            "waterClip",
+                                            "ribbon"
                                           ],
                                           "type": "string"
                                         },
                                         "kind": {
                                           "enum": [
-                                            "pinecone"
+                                            "bot"
                                           ],
                                           "type": "string"
                                         },
-                                        "skin": {
-                                          "default": "softPeach",
+                                        "skinTone": {
+                                          "default": "ivory",
                                           "enum": [
-                                            "softPeach"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "tshirt": {
-                                          "enum": [
-                                            "amber",
-                                            "blue",
-                                            "charcoal",
-                                            "green",
-                                            "orange",
-                                            "pink",
-                                            "raspberry",
-                                            "white",
-                                            "yellow"
+                                            "ivory",
+                                            "porcelain",
+                                            "peach",
+                                            "warmBeige",
+                                            "tan",
+                                            "deepBrown"
                                           ],
                                           "type": "string"
                                         },
@@ -9805,11 +10413,16 @@
                                       "required": [
                                         "kind",
                                         "version",
-                                        "background",
-                                        "skin",
-                                        "tshirt",
-                                        "expression",
-                                        "hair"
+                                        "backHair",
+                                        "frontHair",
+                                        "hairColor",
+                                        "skinTone",
+                                        "blush",
+                                        "eyeStyle",
+                                        "eyeColor",
+                                        "headwear",
+                                        "accessory",
+                                        "background"
                                       ],
                                       "type": "object"
                                     },
@@ -10171,93 +10784,143 @@
                                     {
                                       "additionalProperties": false,
                                       "properties": {
-                                        "background": {
+                                        "accessory": {
+                                          "default": "none",
                                           "enum": [
-                                            "babyBlue",
-                                            "coralRed",
-                                            "darkGray",
-                                            "lightGray",
-                                            "mintGreen",
-                                            "pastelGreen",
-                                            "peach",
-                                            "softPink"
+                                            "none",
+                                            "squareGlasses",
+                                            "roundGlasses",
+                                            "goldGlasses",
+                                            "sunglasses",
+                                            "earrings",
+                                            "bandaid",
+                                            "whiskers"
                                           ],
                                           "type": "string"
                                         },
-                                        "expression": {
+                                        "backHair": {
                                           "enum": [
-                                            "angry",
-                                            "focused",
-                                            "furious",
-                                            "happy",
-                                            "laughing",
-                                            "sad",
-                                            "shocked",
-                                            "sideGlance",
-                                            "sleepy",
-                                            "starry",
-                                            "suspicious",
-                                            "tired",
-                                            "worried"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "hair": {
-                                          "enum": [
-                                            "afroPuffs",
-                                            "asymmetricBuns",
                                             "bob",
-                                            "bobSidePart",
-                                            "bowlCut",
-                                            "braids",
-                                            "bunnyEars",
-                                            "curlyHeadband",
-                                            "curlyMessy",
-                                            "curlyPigtails",
-                                            "curlyPuff",
-                                            "fullCurly",
-                                            "longAfro",
-                                            "longPeak",
-                                            "longStraight",
-                                            "messyArtistic",
-                                            "pigtailBuns",
-                                            "shortBuns",
-                                            "shortBuzz",
-                                            "shortCurly",
-                                            "sideBangs",
-                                            "spaceBuns",
-                                            "spikyEarmuffs",
-                                            "tinyBun",
-                                            "topKnot",
-                                            "wavyCenterPart",
-                                            "wavyPuffs"
+                                            "shortNeat",
+                                            "shortFluffy",
+                                            "buzzCrop",
+                                            "wavyMedium",
+                                            "shoulder",
+                                            "ponytail",
+                                            "twinBuns"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "background": {
+                                          "default": "sky",
+                                          "enum": [
+                                            "sky",
+                                            "mint",
+                                            "peach",
+                                            "lavender",
+                                            "butter",
+                                            "rose",
+                                            "slate",
+                                            "ice",
+                                            "sage",
+                                            "dusk"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "blush": {
+                                          "default": "soft",
+                                          "enum": [
+                                            "soft",
+                                            "subtle",
+                                            "none"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeColor": {
+                                          "default": "navy",
+                                          "enum": [
+                                            "navy",
+                                            "charcoal",
+                                            "espresso",
+                                            "cobalt",
+                                            "emerald",
+                                            "amber",
+                                            "plum",
+                                            "rose",
+                                            "teal",
+                                            "slate"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeStyle": {
+                                          "default": "classic",
+                                          "enum": [
+                                            "classic",
+                                            "bright",
+                                            "gentle",
+                                            "cool"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "frontHair": {
+                                          "enum": [
+                                            "straightBob",
+                                            "centerPart",
+                                            "airyBangs",
+                                            "sideSweep",
+                                            "commaBangs",
+                                            "shortFringe",
+                                            "sweptBack",
+                                            "ahoge"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hairColor": {
+                                          "enum": [
+                                            "slate",
+                                            "midnight",
+                                            "espresso",
+                                            "chestnut",
+                                            "honey",
+                                            "cobalt",
+                                            "sage",
+                                            "coral",
+                                            "plum",
+                                            "silver"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "headwear": {
+                                          "default": "none",
+                                          "enum": [
+                                            "none",
+                                            "hardHat",
+                                            "cap",
+                                            "beanie",
+                                            "beret",
+                                            "headphones",
+                                            "catEars",
+                                            "bearEars",
+                                            "waterClip",
+                                            "ribbon"
                                           ],
                                           "type": "string"
                                         },
                                         "kind": {
                                           "enum": [
-                                            "pinecone"
+                                            "bot"
                                           ],
                                           "type": "string"
                                         },
-                                        "skin": {
-                                          "default": "softPeach",
+                                        "skinTone": {
+                                          "default": "ivory",
                                           "enum": [
-                                            "softPeach"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "tshirt": {
-                                          "enum": [
-                                            "amber",
-                                            "blue",
-                                            "charcoal",
-                                            "green",
-                                            "orange",
-                                            "pink",
-                                            "raspberry",
-                                            "white",
-                                            "yellow"
+                                            "ivory",
+                                            "porcelain",
+                                            "peach",
+                                            "warmBeige",
+                                            "tan",
+                                            "deepBrown"
                                           ],
                                           "type": "string"
                                         },
@@ -10272,11 +10935,16 @@
                                       "required": [
                                         "kind",
                                         "version",
-                                        "background",
-                                        "skin",
-                                        "tshirt",
-                                        "expression",
-                                        "hair"
+                                        "backHair",
+                                        "frontHair",
+                                        "hairColor",
+                                        "skinTone",
+                                        "blush",
+                                        "eyeStyle",
+                                        "eyeColor",
+                                        "headwear",
+                                        "accessory",
+                                        "background"
                                       ],
                                       "type": "object"
                                     },
@@ -10874,93 +11542,143 @@
                                     {
                                       "additionalProperties": false,
                                       "properties": {
-                                        "background": {
+                                        "accessory": {
+                                          "default": "none",
                                           "enum": [
-                                            "babyBlue",
-                                            "coralRed",
-                                            "darkGray",
-                                            "lightGray",
-                                            "mintGreen",
-                                            "pastelGreen",
-                                            "peach",
-                                            "softPink"
+                                            "none",
+                                            "squareGlasses",
+                                            "roundGlasses",
+                                            "goldGlasses",
+                                            "sunglasses",
+                                            "earrings",
+                                            "bandaid",
+                                            "whiskers"
                                           ],
                                           "type": "string"
                                         },
-                                        "expression": {
+                                        "backHair": {
                                           "enum": [
-                                            "angry",
-                                            "focused",
-                                            "furious",
-                                            "happy",
-                                            "laughing",
-                                            "sad",
-                                            "shocked",
-                                            "sideGlance",
-                                            "sleepy",
-                                            "starry",
-                                            "suspicious",
-                                            "tired",
-                                            "worried"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "hair": {
-                                          "enum": [
-                                            "afroPuffs",
-                                            "asymmetricBuns",
                                             "bob",
-                                            "bobSidePart",
-                                            "bowlCut",
-                                            "braids",
-                                            "bunnyEars",
-                                            "curlyHeadband",
-                                            "curlyMessy",
-                                            "curlyPigtails",
-                                            "curlyPuff",
-                                            "fullCurly",
-                                            "longAfro",
-                                            "longPeak",
-                                            "longStraight",
-                                            "messyArtistic",
-                                            "pigtailBuns",
-                                            "shortBuns",
-                                            "shortBuzz",
-                                            "shortCurly",
-                                            "sideBangs",
-                                            "spaceBuns",
-                                            "spikyEarmuffs",
-                                            "tinyBun",
-                                            "topKnot",
-                                            "wavyCenterPart",
-                                            "wavyPuffs"
+                                            "shortNeat",
+                                            "shortFluffy",
+                                            "buzzCrop",
+                                            "wavyMedium",
+                                            "shoulder",
+                                            "ponytail",
+                                            "twinBuns"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "background": {
+                                          "default": "sky",
+                                          "enum": [
+                                            "sky",
+                                            "mint",
+                                            "peach",
+                                            "lavender",
+                                            "butter",
+                                            "rose",
+                                            "slate",
+                                            "ice",
+                                            "sage",
+                                            "dusk"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "blush": {
+                                          "default": "soft",
+                                          "enum": [
+                                            "soft",
+                                            "subtle",
+                                            "none"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeColor": {
+                                          "default": "navy",
+                                          "enum": [
+                                            "navy",
+                                            "charcoal",
+                                            "espresso",
+                                            "cobalt",
+                                            "emerald",
+                                            "amber",
+                                            "plum",
+                                            "rose",
+                                            "teal",
+                                            "slate"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeStyle": {
+                                          "default": "classic",
+                                          "enum": [
+                                            "classic",
+                                            "bright",
+                                            "gentle",
+                                            "cool"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "frontHair": {
+                                          "enum": [
+                                            "straightBob",
+                                            "centerPart",
+                                            "airyBangs",
+                                            "sideSweep",
+                                            "commaBangs",
+                                            "shortFringe",
+                                            "sweptBack",
+                                            "ahoge"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hairColor": {
+                                          "enum": [
+                                            "slate",
+                                            "midnight",
+                                            "espresso",
+                                            "chestnut",
+                                            "honey",
+                                            "cobalt",
+                                            "sage",
+                                            "coral",
+                                            "plum",
+                                            "silver"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "headwear": {
+                                          "default": "none",
+                                          "enum": [
+                                            "none",
+                                            "hardHat",
+                                            "cap",
+                                            "beanie",
+                                            "beret",
+                                            "headphones",
+                                            "catEars",
+                                            "bearEars",
+                                            "waterClip",
+                                            "ribbon"
                                           ],
                                           "type": "string"
                                         },
                                         "kind": {
                                           "enum": [
-                                            "pinecone"
+                                            "bot"
                                           ],
                                           "type": "string"
                                         },
-                                        "skin": {
-                                          "default": "softPeach",
+                                        "skinTone": {
+                                          "default": "ivory",
                                           "enum": [
-                                            "softPeach"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "tshirt": {
-                                          "enum": [
-                                            "amber",
-                                            "blue",
-                                            "charcoal",
-                                            "green",
-                                            "orange",
-                                            "pink",
-                                            "raspberry",
-                                            "white",
-                                            "yellow"
+                                            "ivory",
+                                            "porcelain",
+                                            "peach",
+                                            "warmBeige",
+                                            "tan",
+                                            "deepBrown"
                                           ],
                                           "type": "string"
                                         },
@@ -10975,11 +11693,16 @@
                                       "required": [
                                         "kind",
                                         "version",
-                                        "background",
-                                        "skin",
-                                        "tshirt",
-                                        "expression",
-                                        "hair"
+                                        "backHair",
+                                        "frontHair",
+                                        "hairColor",
+                                        "skinTone",
+                                        "blush",
+                                        "eyeStyle",
+                                        "eyeColor",
+                                        "headwear",
+                                        "accessory",
+                                        "background"
                                       ],
                                       "type": "object"
                                     },
@@ -11277,93 +12000,143 @@
                                     {
                                       "additionalProperties": false,
                                       "properties": {
-                                        "background": {
+                                        "accessory": {
+                                          "default": "none",
                                           "enum": [
-                                            "babyBlue",
-                                            "coralRed",
-                                            "darkGray",
-                                            "lightGray",
-                                            "mintGreen",
-                                            "pastelGreen",
-                                            "peach",
-                                            "softPink"
+                                            "none",
+                                            "squareGlasses",
+                                            "roundGlasses",
+                                            "goldGlasses",
+                                            "sunglasses",
+                                            "earrings",
+                                            "bandaid",
+                                            "whiskers"
                                           ],
                                           "type": "string"
                                         },
-                                        "expression": {
+                                        "backHair": {
                                           "enum": [
-                                            "angry",
-                                            "focused",
-                                            "furious",
-                                            "happy",
-                                            "laughing",
-                                            "sad",
-                                            "shocked",
-                                            "sideGlance",
-                                            "sleepy",
-                                            "starry",
-                                            "suspicious",
-                                            "tired",
-                                            "worried"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "hair": {
-                                          "enum": [
-                                            "afroPuffs",
-                                            "asymmetricBuns",
                                             "bob",
-                                            "bobSidePart",
-                                            "bowlCut",
-                                            "braids",
-                                            "bunnyEars",
-                                            "curlyHeadband",
-                                            "curlyMessy",
-                                            "curlyPigtails",
-                                            "curlyPuff",
-                                            "fullCurly",
-                                            "longAfro",
-                                            "longPeak",
-                                            "longStraight",
-                                            "messyArtistic",
-                                            "pigtailBuns",
-                                            "shortBuns",
-                                            "shortBuzz",
-                                            "shortCurly",
-                                            "sideBangs",
-                                            "spaceBuns",
-                                            "spikyEarmuffs",
-                                            "tinyBun",
-                                            "topKnot",
-                                            "wavyCenterPart",
-                                            "wavyPuffs"
+                                            "shortNeat",
+                                            "shortFluffy",
+                                            "buzzCrop",
+                                            "wavyMedium",
+                                            "shoulder",
+                                            "ponytail",
+                                            "twinBuns"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "background": {
+                                          "default": "sky",
+                                          "enum": [
+                                            "sky",
+                                            "mint",
+                                            "peach",
+                                            "lavender",
+                                            "butter",
+                                            "rose",
+                                            "slate",
+                                            "ice",
+                                            "sage",
+                                            "dusk"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "blush": {
+                                          "default": "soft",
+                                          "enum": [
+                                            "soft",
+                                            "subtle",
+                                            "none"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeColor": {
+                                          "default": "navy",
+                                          "enum": [
+                                            "navy",
+                                            "charcoal",
+                                            "espresso",
+                                            "cobalt",
+                                            "emerald",
+                                            "amber",
+                                            "plum",
+                                            "rose",
+                                            "teal",
+                                            "slate"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "eyeStyle": {
+                                          "default": "classic",
+                                          "enum": [
+                                            "classic",
+                                            "bright",
+                                            "gentle",
+                                            "cool"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "frontHair": {
+                                          "enum": [
+                                            "straightBob",
+                                            "centerPart",
+                                            "airyBangs",
+                                            "sideSweep",
+                                            "commaBangs",
+                                            "shortFringe",
+                                            "sweptBack",
+                                            "ahoge"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hairColor": {
+                                          "enum": [
+                                            "slate",
+                                            "midnight",
+                                            "espresso",
+                                            "chestnut",
+                                            "honey",
+                                            "cobalt",
+                                            "sage",
+                                            "coral",
+                                            "plum",
+                                            "silver"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "headwear": {
+                                          "default": "none",
+                                          "enum": [
+                                            "none",
+                                            "hardHat",
+                                            "cap",
+                                            "beanie",
+                                            "beret",
+                                            "headphones",
+                                            "catEars",
+                                            "bearEars",
+                                            "waterClip",
+                                            "ribbon"
                                           ],
                                           "type": "string"
                                         },
                                         "kind": {
                                           "enum": [
-                                            "pinecone"
+                                            "bot"
                                           ],
                                           "type": "string"
                                         },
-                                        "skin": {
-                                          "default": "softPeach",
+                                        "skinTone": {
+                                          "default": "ivory",
                                           "enum": [
-                                            "softPeach"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "tshirt": {
-                                          "enum": [
-                                            "amber",
-                                            "blue",
-                                            "charcoal",
-                                            "green",
-                                            "orange",
-                                            "pink",
-                                            "raspberry",
-                                            "white",
-                                            "yellow"
+                                            "ivory",
+                                            "porcelain",
+                                            "peach",
+                                            "warmBeige",
+                                            "tan",
+                                            "deepBrown"
                                           ],
                                           "type": "string"
                                         },
@@ -11378,11 +12151,16 @@
                                       "required": [
                                         "kind",
                                         "version",
-                                        "background",
-                                        "skin",
-                                        "tshirt",
-                                        "expression",
-                                        "hair"
+                                        "backHair",
+                                        "frontHair",
+                                        "hairColor",
+                                        "skinTone",
+                                        "blush",
+                                        "eyeStyle",
+                                        "eyeColor",
+                                        "headwear",
+                                        "accessory",
+                                        "background"
                                       ],
                                       "type": "object"
                                     },
@@ -20326,93 +21104,143 @@
                       },
                       {
                         "properties": {
-                          "background": {
+                          "accessory": {
+                            "default": "none",
                             "enum": [
-                              "babyBlue",
-                              "coralRed",
-                              "darkGray",
-                              "lightGray",
-                              "mintGreen",
-                              "pastelGreen",
-                              "peach",
-                              "softPink"
+                              "none",
+                              "squareGlasses",
+                              "roundGlasses",
+                              "goldGlasses",
+                              "sunglasses",
+                              "earrings",
+                              "bandaid",
+                              "whiskers"
                             ],
                             "type": "string"
                           },
-                          "expression": {
+                          "backHair": {
                             "enum": [
-                              "angry",
-                              "focused",
-                              "furious",
-                              "happy",
-                              "laughing",
-                              "sad",
-                              "shocked",
-                              "sideGlance",
-                              "sleepy",
-                              "starry",
-                              "suspicious",
-                              "tired",
-                              "worried"
-                            ],
-                            "type": "string"
-                          },
-                          "hair": {
-                            "enum": [
-                              "afroPuffs",
-                              "asymmetricBuns",
                               "bob",
-                              "bobSidePart",
-                              "bowlCut",
-                              "braids",
-                              "bunnyEars",
-                              "curlyHeadband",
-                              "curlyMessy",
-                              "curlyPigtails",
-                              "curlyPuff",
-                              "fullCurly",
-                              "longAfro",
-                              "longPeak",
-                              "longStraight",
-                              "messyArtistic",
-                              "pigtailBuns",
-                              "shortBuns",
-                              "shortBuzz",
-                              "shortCurly",
-                              "sideBangs",
-                              "spaceBuns",
-                              "spikyEarmuffs",
-                              "tinyBun",
-                              "topKnot",
-                              "wavyCenterPart",
-                              "wavyPuffs"
+                              "shortNeat",
+                              "shortFluffy",
+                              "buzzCrop",
+                              "wavyMedium",
+                              "shoulder",
+                              "ponytail",
+                              "twinBuns"
+                            ],
+                            "type": "string"
+                          },
+                          "background": {
+                            "default": "sky",
+                            "enum": [
+                              "sky",
+                              "mint",
+                              "peach",
+                              "lavender",
+                              "butter",
+                              "rose",
+                              "slate",
+                              "ice",
+                              "sage",
+                              "dusk"
+                            ],
+                            "type": "string"
+                          },
+                          "blush": {
+                            "default": "soft",
+                            "enum": [
+                              "soft",
+                              "subtle",
+                              "none"
+                            ],
+                            "type": "string"
+                          },
+                          "eyeColor": {
+                            "default": "navy",
+                            "enum": [
+                              "navy",
+                              "charcoal",
+                              "espresso",
+                              "cobalt",
+                              "emerald",
+                              "amber",
+                              "plum",
+                              "rose",
+                              "teal",
+                              "slate"
+                            ],
+                            "type": "string"
+                          },
+                          "eyeStyle": {
+                            "default": "classic",
+                            "enum": [
+                              "classic",
+                              "bright",
+                              "gentle",
+                              "cool"
+                            ],
+                            "type": "string"
+                          },
+                          "frontHair": {
+                            "enum": [
+                              "straightBob",
+                              "centerPart",
+                              "airyBangs",
+                              "sideSweep",
+                              "commaBangs",
+                              "shortFringe",
+                              "sweptBack",
+                              "ahoge"
+                            ],
+                            "type": "string"
+                          },
+                          "hairColor": {
+                            "enum": [
+                              "slate",
+                              "midnight",
+                              "espresso",
+                              "chestnut",
+                              "honey",
+                              "cobalt",
+                              "sage",
+                              "coral",
+                              "plum",
+                              "silver"
+                            ],
+                            "type": "string"
+                          },
+                          "headwear": {
+                            "default": "none",
+                            "enum": [
+                              "none",
+                              "hardHat",
+                              "cap",
+                              "beanie",
+                              "beret",
+                              "headphones",
+                              "catEars",
+                              "bearEars",
+                              "waterClip",
+                              "ribbon"
                             ],
                             "type": "string"
                           },
                           "kind": {
                             "enum": [
-                              "pinecone"
+                              "bot"
                             ],
                             "type": "string"
                           },
-                          "skin": {
-                            "default": "softPeach",
+                          "skinTone": {
+                            "default": "ivory",
                             "enum": [
-                              "softPeach"
-                            ],
-                            "type": "string"
-                          },
-                          "tshirt": {
-                            "enum": [
-                              "amber",
-                              "blue",
-                              "charcoal",
-                              "green",
-                              "orange",
-                              "pink",
-                              "raspberry",
-                              "white",
-                              "yellow"
+                              "ivory",
+                              "porcelain",
+                              "peach",
+                              "warmBeige",
+                              "tan",
+                              "deepBrown"
                             ],
                             "type": "string"
                           },
@@ -20426,10 +21254,9 @@
                         },
                         "required": [
                           "kind",
-                          "background",
-                          "tshirt",
-                          "expression",
-                          "hair"
+                          "backHair",
+                          "frontHair",
+                          "hairColor"
                         ],
                         "type": "object"
                       },
@@ -20512,93 +21339,143 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
-                                    "background": {
+                                    "accessory": {
+                                      "default": "none",
                                       "enum": [
-                                        "babyBlue",
-                                        "coralRed",
-                                        "darkGray",
-                                        "lightGray",
-                                        "mintGreen",
-                                        "pastelGreen",
-                                        "peach",
-                                        "softPink"
+                                        "none",
+                                        "squareGlasses",
+                                        "roundGlasses",
+                                        "goldGlasses",
+                                        "sunglasses",
+                                        "earrings",
+                                        "bandaid",
+                                        "whiskers"
                                       ],
                                       "type": "string"
                                     },
-                                    "expression": {
+                                    "backHair": {
                                       "enum": [
-                                        "angry",
-                                        "focused",
-                                        "furious",
-                                        "happy",
-                                        "laughing",
-                                        "sad",
-                                        "shocked",
-                                        "sideGlance",
-                                        "sleepy",
-                                        "starry",
-                                        "suspicious",
-                                        "tired",
-                                        "worried"
-                                      ],
-                                      "type": "string"
-                                    },
-                                    "hair": {
-                                      "enum": [
-                                        "afroPuffs",
-                                        "asymmetricBuns",
                                         "bob",
-                                        "bobSidePart",
-                                        "bowlCut",
-                                        "braids",
-                                        "bunnyEars",
-                                        "curlyHeadband",
-                                        "curlyMessy",
-                                        "curlyPigtails",
-                                        "curlyPuff",
-                                        "fullCurly",
-                                        "longAfro",
-                                        "longPeak",
-                                        "longStraight",
-                                        "messyArtistic",
-                                        "pigtailBuns",
-                                        "shortBuns",
-                                        "shortBuzz",
-                                        "shortCurly",
-                                        "sideBangs",
-                                        "spaceBuns",
-                                        "spikyEarmuffs",
-                                        "tinyBun",
-                                        "topKnot",
-                                        "wavyCenterPart",
-                                        "wavyPuffs"
+                                        "shortNeat",
+                                        "shortFluffy",
+                                        "buzzCrop",
+                                        "wavyMedium",
+                                        "shoulder",
+                                        "ponytail",
+                                        "twinBuns"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "background": {
+                                      "default": "sky",
+                                      "enum": [
+                                        "sky",
+                                        "mint",
+                                        "peach",
+                                        "lavender",
+                                        "butter",
+                                        "rose",
+                                        "slate",
+                                        "ice",
+                                        "sage",
+                                        "dusk"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "blush": {
+                                      "default": "soft",
+                                      "enum": [
+                                        "soft",
+                                        "subtle",
+                                        "none"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "eyeColor": {
+                                      "default": "navy",
+                                      "enum": [
+                                        "navy",
+                                        "charcoal",
+                                        "espresso",
+                                        "cobalt",
+                                        "emerald",
+                                        "amber",
+                                        "plum",
+                                        "rose",
+                                        "teal",
+                                        "slate"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "eyeStyle": {
+                                      "default": "classic",
+                                      "enum": [
+                                        "classic",
+                                        "bright",
+                                        "gentle",
+                                        "cool"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "frontHair": {
+                                      "enum": [
+                                        "straightBob",
+                                        "centerPart",
+                                        "airyBangs",
+                                        "sideSweep",
+                                        "commaBangs",
+                                        "shortFringe",
+                                        "sweptBack",
+                                        "ahoge"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "hairColor": {
+                                      "enum": [
+                                        "slate",
+                                        "midnight",
+                                        "espresso",
+                                        "chestnut",
+                                        "honey",
+                                        "cobalt",
+                                        "sage",
+                                        "coral",
+                                        "plum",
+                                        "silver"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "headwear": {
+                                      "default": "none",
+                                      "enum": [
+                                        "none",
+                                        "hardHat",
+                                        "cap",
+                                        "beanie",
+                                        "beret",
+                                        "headphones",
+                                        "catEars",
+                                        "bearEars",
+                                        "waterClip",
+                                        "ribbon"
                                       ],
                                       "type": "string"
                                     },
                                     "kind": {
                                       "enum": [
-                                        "pinecone"
+                                        "bot"
                                       ],
                                       "type": "string"
                                     },
-                                    "skin": {
-                                      "default": "softPeach",
+                                    "skinTone": {
+                                      "default": "ivory",
                                       "enum": [
-                                        "softPeach"
-                                      ],
-                                      "type": "string"
-                                    },
-                                    "tshirt": {
-                                      "enum": [
-                                        "amber",
-                                        "blue",
-                                        "charcoal",
-                                        "green",
-                                        "orange",
-                                        "pink",
-                                        "raspberry",
-                                        "white",
-                                        "yellow"
+                                        "ivory",
+                                        "porcelain",
+                                        "peach",
+                                        "warmBeige",
+                                        "tan",
+                                        "deepBrown"
                                       ],
                                       "type": "string"
                                     },
@@ -20613,11 +21490,16 @@
                                   "required": [
                                     "kind",
                                     "version",
-                                    "background",
-                                    "skin",
-                                    "tshirt",
-                                    "expression",
-                                    "hair"
+                                    "backHair",
+                                    "frontHair",
+                                    "hairColor",
+                                    "skinTone",
+                                    "blush",
+                                    "eyeStyle",
+                                    "eyeColor",
+                                    "headwear",
+                                    "accessory",
+                                    "background"
                                   ],
                                   "type": "object"
                                 },

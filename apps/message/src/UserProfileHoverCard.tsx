@@ -66,6 +66,7 @@ export function UserProfileHoverCard({
         side={side}
         align={align}
         sideOffset={8}
+        data-bot-zone=""
         data-testid={`user-profile-hover-card-${userId}`}
         onMouseDown={readOnly ? (e) => e.preventDefault() : undefined}
         className="w-68 p-3.5"
@@ -75,9 +76,10 @@ export function UserProfileHoverCard({
             avatar={avatar}
             displayName={displayName}
             seed={userId || displayName}
-            size="lg"
+            size="xl"
+            interactive="hover"
             toneClassName={getAvatarToneClass(userId || displayName)}
-            className="size-10 shrink-0"
+            className="shrink-0"
             decorative
           />
           <div className="min-w-0 flex-1 space-y-1">

@@ -19,6 +19,7 @@ import {
 } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { FileGlyph } from '../browser/FileGlyph';
+import { FilesUserAvatar } from '../auth/files-user-avatars';
 import {
   formatAccessTierLabel,
   formatGrantSourceLabel,
@@ -185,10 +186,18 @@ export function FileInspector({
 
       {/* Structured 2-column metadata grid */}
       <dl className={embedded ? 'grid grid-cols-2 gap-x-6 gap-y-3 pb-4' : 'space-y-2 pb-3'}>
-        <div>
+        <div data-bot-zone="">
           <dt className="text-caption text-muted-foreground">所有者</dt>
-          <dd className="mt-0.5 truncate font-medium text-foreground">
-            {formatUserDisplayName(node.ownerDisplayName, node.ownerLogin)}
+          <dd className="mt-1 flex items-center gap-2 font-medium text-foreground">
+            <FilesUserAvatar
+              login={node.ownerLogin}
+              displayName={formatUserDisplayName(node.ownerDisplayName, node.ownerLogin)}
+              size="sm"
+              interactive="hover"
+            />
+            <span className="truncate">
+              {formatUserDisplayName(node.ownerDisplayName, node.ownerLogin)}
+            </span>
           </dd>
         </div>
         <div>

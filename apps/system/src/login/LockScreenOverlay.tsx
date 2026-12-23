@@ -2,28 +2,27 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import { motion } from '@swhi/system-ui/motion';
 import {
-  BrandLogo,
   Button,
   EASE_APPLE,
   Input,
   MOTION_DURATIONS,
   REDUCED_OPACITY_TRANSITION,
-  UserAvatar,
   motionTransitions,
   useEffectiveReduceMotion,
+  type BotAvatarActionTrigger,
+  type BotAvatarExpression,
 } from '@swhi/system-ui';
-import { ThemeAuthMascot, WallpaperLayer } from '@swhi/system-ui/desktop-themes';
+import { WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import { Eye, EyeOff, Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
 import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
+import { AuthCardAvatarMedallion } from './AuthCardAvatarMedallion';
 
 export const LockScreenOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
-  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
-  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
@@ -38,6 +37,7 @@ export const LockScreenOverlay: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const [botAction, setBotAction] = useState<BotAvatarActionTrigger | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   useModalFocusTrap(true, rootRef);
@@ -51,10 +51,12 @@ export const LockScreenOverlay: React.FC = () => {
     e.preventDefault();
     if (!password) {
       setError('请输入密码以解锁');
+      setBotAction((prev) => ({ name: 'shake', seq: (prev?.seq ?? 0) + 1 }));
       return;
     }
     setSubmitting(true);
     setError(null);
+    setBotAction((prev) => ({ name: 'nod', seq: (prev?.seq ?? 0) + 1 }));
     try {
       await workspace.unlock(password);
       setPassword('');
@@ -64,6 +66,7 @@ export const LockScreenOverlay: React.FC = () => {
       } else {
         setError('解锁失败，请稍后重试');
       }
+      setBotAction((prev) => ({ name: 'shake', seq: (prev?.seq ?? 0) + 1 }));
       window.requestAnimationFrame(() => {
         passwordInputRef.current?.focus();
         passwordInputRef.current?.select();
@@ -84,15 +87,20 @@ export const LockScreenOverlay: React.FC = () => {
     weekday: 'long',
   });
 
-  const authMascotMode = error
-    ? 'confused'
+  const passwordPrivacyActive = passwordFocused || password.length > 0;
+  const botExpression: BotAvatarExpression = error
+    ? 'angry'
     : submitting
       ? 'happy'
-      : passwordFocused || password.length > 0
-        ? showPassword
-          ? 'peek'
-          : 'cover'
-        : 'idle';
+      : passwordPrivacyActive && !showPassword
+        ? 'shy'
+        : 'neutral';
+  const botPose: readonly [number, number] | null =
+    passwordPrivacyActive && !error && !submitting
+      ? showPassword
+        ? [0, 8]
+        : [15, -10]
+      : null;
 
   return (
     <motion.div
@@ -130,109 +138,98 @@ export const LockScreenOverlay: React.FC = () => {
         <div className="tabular mt-1 text-7xl font-extralight tracking-tight text-white">{clock}</div>
       </div>
 
-      <div className="relative z-10 w-full max-w-[360px]">
-        <ThemeAuthMascot
-          themeId={themeId}
-          mode={authMascotMode}
-          enabled={frameMascotEnabled}
-          reduceMotion={reduceMotion}
-          highContrast={highContrast}
+      <div className="relative z-10 mt-10 w-full max-w-[360px]">
+        <AuthCardAvatarMedallion
+          avatar={user?.avatar}
+          displayName={user?.displayName}
+          seed={user?.id || user?.login}
+          allowMonogramFallback
+          reduceTransparency={reduceTransparency}
+          botExpression={botExpression}
+          botPose={botPose}
+          botAction={botAction}
+          testId="lock-avatar-medallion"
         />
         <div
           data-testid="lock-screen-card"
           data-reduce-transparency={reduceTransparency ? 'true' : undefined}
           style={AUTH_DARK_SURFACE_STYLE}
-          className={`dark rounded-3xl border p-6 text-white shadow-2xl ${
+          className={`dark rounded-3xl border px-6 pb-6 pt-15 text-white shadow-2xl ${
             reduceTransparency
               ? 'border-white/20 bg-[#1c1c1e]'
               : 'border-white/15 bg-[#1c1c1e]/80 backdrop-blur-2xl'
           }`}
         >
-        <div className="mb-4 flex flex-col items-center text-center">
-          {user ? (
-            <div className="rounded-full p-0.5 shadow-lg ring-1 ring-white/25">
-              <UserAvatar
-                avatar={user.avatar}
-                displayName={user.displayName}
-                seed={user.id || user.login}
-                size="2xl"
-                decorative
+          <div className="mb-4 flex flex-col items-center text-center">
+            <div className="text-section-title font-semibold">{user?.displayName ?? '当前用户'}</div>
+            {user && (
+              <div className="mt-0.5 text-caption text-white/60">
+                @{user.enterpriseLogin ?? user.login}
+              </div>
+            )}
+            <div className="mt-1 flex items-center gap-1.5 text-supporting text-white/65">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>InupediaOS 隐私锁屏 · 服务端会话已锁定</span>
+            </div>
+          </div>
+
+          <form onSubmit={handleUnlock} className="space-y-3">
+            <div className="relative">
+              <Input
+                ref={passwordInputRef}
+                id="swhi-unlock-password"
+                type={showPassword ? 'text' : 'password'}
+                autoFocus
+                autoComplete="current-password"
+                placeholder="输入密码重新验证身份"
+                aria-label="解锁密码"
+                value={password}
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={() => setPasswordFocused(false)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                disabled={submitting}
+                className="border-white/20 bg-black/35 pr-10 text-white placeholder:text-white/45"
               />
+              <button
+                type="button"
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((v) => !v)}
+                disabled={submitting}
+                className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-white/65 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+              >
+                {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+              </button>
             </div>
-          ) : (
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/25">
-              <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
-            </div>
-          )}
-          <div className="mt-2.5 text-section-title font-semibold">{user?.displayName ?? '当前用户'}</div>
-          {user && (
-            <div className="mt-0.5 text-caption text-white/60">
-              @{user.enterpriseLogin ?? user.login}
-            </div>
-          )}
-          <div className="mt-0.5 flex items-center gap-1.5 text-supporting text-white/65">
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>InupediaOS 隐私锁屏 · 服务端会话已锁定</span>
-          </div>
-        </div>
+            {error && (
+              <div
+                role="alert"
+                className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-1.5 text-supporting text-danger"
+              >
+                {error}
+              </div>
+            )}
+            <Button type="submit" disabled={submitting} className="w-full rounded-xl">
+              <Unlock className="h-4 w-4" aria-hidden="true" />
+              {submitting ? '正在验证…' : '解锁工作空间'}
+            </Button>
+          </form>
 
-        <form onSubmit={handleUnlock} className="space-y-3">
-          <div className="relative">
-            <Input
-              ref={passwordInputRef}
-              id="swhi-unlock-password"
-              type={showPassword ? 'text' : 'password'}
-              autoFocus
-              autoComplete="current-password"
-              placeholder="输入密码重新验证身份"
-              aria-label="解锁密码"
-              value={password}
-              onFocus={() => setPasswordFocused(true)}
-              onBlur={() => setPasswordFocused(false)}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (error) setError(null);
-              }}
-              disabled={submitting}
-              className="border-white/20 bg-black/35 pr-10 text-white placeholder:text-white/45"
-            />
-            <button
+          <div className="mt-4 flex justify-center border-t border-white/15 pt-3">
+            <Button
               type="button"
-              aria-label={showPassword ? '隐藏密码' : '显示密码'}
-              aria-pressed={showPassword}
-              onClick={() => setShowPassword((v) => !v)}
-              disabled={submitting}
-              className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-white/65 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+              variant="ghost"
+              size="sm"
+              onClick={() => void workspace.logout()}
+              className="text-supporting text-white/75 hover:bg-white/10 hover:text-white"
             >
-              {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-            </button>
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              退出当前账号
+            </Button>
           </div>
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-1.5 text-supporting text-danger"
-            >
-              {error}
-            </div>
-          )}
-          <Button type="submit" disabled={submitting} className="w-full rounded-xl">
-            <Unlock className="h-4 w-4" aria-hidden="true" />
-            {submitting ? '正在验证…' : '解锁工作空间'}
-          </Button>
-        </form>
-
-        <div className="mt-4 flex justify-center border-t border-white/15 pt-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void workspace.logout()}
-            className="text-supporting text-white/75 hover:bg-white/10 hover:text-white"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            退出当前账号
-          </Button>
-        </div>
         </div>
       </div>
 

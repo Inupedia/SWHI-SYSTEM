@@ -195,19 +195,24 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         displayName: '张敏',
         login: 'alice',
         avatar: {
-          kind: 'pinecone',
+          kind: 'bot',
           version: 1,
-          background: 'babyBlue',
-          skin: 'softPeach',
-          tshirt: 'blue',
-          expression: 'happy',
-          hair: 'shortBuzz',
+          backHair: 'shortNeat',
+          frontHair: 'commaBangs',
+          hairColor: 'midnight',
+          skinTone: 'ivory',
+          blush: 'subtle',
+          eyeStyle: 'classic',
+          eyeColor: 'navy',
+          headwear: 'hardHat',
+          accessory: 'none',
+          background: 'sky',
         },
         avatarRevision: 3,
       },
     });
     await new Promise((r) => setTimeout(r, 20));
-    expect(userUpdates).toEqual([{ displayName: '张敏', avatarKind: 'pinecone' }]);
+    expect(userUpdates).toEqual([{ displayName: '张敏', avatarKind: 'bot' }]);
 
     unsubRoute();
     unsubTheme();

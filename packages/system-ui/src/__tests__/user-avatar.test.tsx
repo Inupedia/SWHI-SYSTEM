@@ -1,18 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PINECONE_AVATAR, parseUserAvatarSpec, WATERLINE_PORTRAITS } from '@swhi/system-contracts';
+import {
+  DEFAULT_BOT_AVATAR,
+  parseUserAvatarSpec,
+  WATERLINE_PORTRAITS,
+} from '@swhi/system-contracts';
 import {
   AppShellIdentityFooter,
   AvatarGroup,
-  generateRandomPineconeAvatar,
+  BOT_CURATED_PRESETS,
+  BOT_HEADWEAR_OPTIONS,
+  generateRandomBotAvatar,
   getAvatarMonogram,
   getAvatarToneClass,
-  getPineconeAvatarDataUrl,
-  PINECONE_CURATED_PRESETS,
   UserAvatar,
 } from '../index';
 
-describe('UserAvatar & Pinecone avatar helpers', () => {
+describe('UserAvatar & modular 2.5D Bot Avatar helpers', () => {
   it('renders each validated Waterline portrait at a distinct position', () => {
     const positions = WATERLINE_PORTRAITS.map((portrait) => {
       const avatar = parseUserAvatarSpec({ kind: 'waterline', version: 1, portrait });
@@ -24,6 +28,23 @@ describe('UserAvatar & Pinecone avatar helpers', () => {
     });
     expect(new Set(positions).size).toBe(8);
     expect(parseUserAvatarSpec({ kind: 'waterline', version: 1, portrait: 'unknown' })).toBeNull();
+  });
+
+  it('smoothly maps legacy pinecone specs into deterministic BotAvatarSpec', () => {
+    const legacy = parseUserAvatarSpec({
+      kind: 'pinecone',
+      version: 1,
+      background: 'mintGreen',
+      skin: 'softPeach',
+      tshirt: 'blue',
+      expression: 'happy',
+      hair: 'shortBuzz',
+    });
+    expect(legacy).not.toBeNull();
+    expect(legacy?.kind).toBe('bot');
+    if (legacy?.kind === 'bot') {
+      expect(legacy.background).toBe('mint');
+    }
   });
 
   it('derives crisp non-wrapping monograms and deterministic tone classes', () => {
@@ -46,32 +67,41 @@ describe('UserAvatar & Pinecone avatar helpers', () => {
     expect(html2).toContain('>AC<');
   });
 
-  it('renders isolated SVG data URL image for Pinecone avatars and memoizes output', () => {
-    const urlA = getPineconeAvatarDataUrl(DEFAULT_PINECONE_AVATAR);
-    const urlB = getPineconeAvatarDataUrl({ ...DEFAULT_PINECONE_AVATAR });
-    expect(urlA).toBe(urlB);
-    expect(urlA.startsWith('data:image/svg+xml;base64,')).toBe(true);
-
-    const html = renderToStaticMarkup(
-      <UserAvatar avatar={DEFAULT_PINECONE_AVATAR} displayName="水工设总" presence="online" />
+  it('renders SSR-safe 2.5D Bot Avatar surface with interactivity tier metadata', () => {
+    const staticHtml = renderToStaticMarkup(
+      <UserAvatar avatar={DEFAULT_BOT_AVATAR} displayName="水工设总" presence="online" />
     );
-    expect(html).toContain('data-avatar-kind="pinecone"');
-    expect(html).toContain(`src="${urlA}"`);
-    expect(html).toContain('alt="水工设总的头像"');
-    expect(html).toContain('data-presence="online"');
+    expect(staticHtml).toContain('data-avatar-kind="bot"');
+    expect(staticHtml).toContain('data-bot-interactive="static"');
+    expect(staticHtml).toContain('水工设总的头像');
+    expect(staticHtml).toContain('data-presence="online"');
+
+    const pageHtml = renderToStaticMarkup(
+      <UserAvatar
+        avatar={DEFAULT_BOT_AVATAR}
+        displayName="水工设总"
+        interactive="page"
+      />
+    );
+    expect(pageHtml).toContain('data-bot-interactive="page"');
   });
 
-  it('generates valid random Pinecone configs, renders AvatarGroup, and wires AppShellIdentityFooter', () => {
-    const next = generateRandomPineconeAvatar(DEFAULT_PINECONE_AVATAR);
-    expect(next.kind).toBe('pinecone');
-    expect(next.version).toBe(1);
-    expect(PINECONE_CURATED_PRESETS.length).toBeGreaterThanOrEqual(6);
+  it('provides male/female/cute presets, animal headwear, randomizer, AvatarGroup, and hover-active AppShellIdentityFooter', () => {
+    const nextMale = generateRandomBotAvatar(DEFAULT_BOT_AVATAR, 'male');
+    expect(nextMale.kind).toBe('bot');
+    expect(nextMale.version).toBe(1);
+
+    expect(BOT_CURATED_PRESETS.some((p) => p.tag === 'male')).toBe(true);
+    expect(BOT_CURATED_PRESETS.some((p) => p.tag === 'female')).toBe(true);
+    expect(BOT_CURATED_PRESETS.some((p) => p.tag === 'cute')).toBe(true);
+    expect(BOT_HEADWEAR_OPTIONS.some((h) => h.id === 'catEars')).toBe(true);
+    expect(BOT_HEADWEAR_OPTIONS.some((h) => h.id === 'bearEars')).toBe(true);
 
     const groupHtml = renderToStaticMarkup(
       <AvatarGroup
         max={2}
         items={[
-          { id: '1', displayName: '张敏', avatar: DEFAULT_PINECONE_AVATAR },
+          { id: '1', displayName: '张敏', avatar: DEFAULT_BOT_AVATAR },
           { id: '2', displayName: '李明' },
           { id: '3', displayName: '王芳' },
         ]}
@@ -82,11 +112,13 @@ describe('UserAvatar & Pinecone avatar helpers', () => {
 
     const footerHtml = renderToStaticMarkup(
       <AppShellIdentityFooter
-        user={{ id: 'u-1', displayName: '张敏', login: 'alice', avatar: DEFAULT_PINECONE_AVATAR }}
+        user={{ id: 'u-1', displayName: '张敏', login: 'alice', avatar: DEFAULT_BOT_AVATAR }}
         collapsed={false}
       />
     );
-    expect(footerHtml).toContain('data-avatar-kind="pinecone"');
+    expect(footerHtml).toContain('data-avatar-kind="bot"');
+    expect(footerHtml).toContain('data-bot-zone=""');
+    expect(footerHtml).toContain('data-bot-interactive="hover"');
     expect(footerHtml).toContain('张敏');
   });
 });

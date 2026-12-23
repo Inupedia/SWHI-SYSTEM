@@ -1,17 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { UserAvatarSpec } from '@swhi/system-contracts';
 import { motion } from '@swhi/system-ui/motion';
-import { BrandLogo, Button, Input } from '@swhi/system-ui';
-import { ThemeAuthMascot, WallpaperLayer } from '@swhi/system-ui/desktop-themes';
+import {
+  Button,
+  Input,
+  type BotAvatarActionTrigger,
+  type BotAvatarExpression,
+} from '@swhi/system-ui';
+import { WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import { Eye, EyeOff, Lock, LogIn } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { PlatformApiError } from '../services/platform-api-client';
+import { PlatformApiClient, PlatformApiError } from '../services/platform-api-client';
 import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
+import { AuthCardAvatarMedallion } from './AuthCardAvatarMedallion';
+import { lookupLoginAvatarWithCache, readCachedLoginAvatar } from './login-avatar-cache';
+
+const AVATAR_LOOKUP_DEBOUNCE_MS = 280;
+const loginAvatarClient = new PlatformApiClient();
 
 export const LoginScreen: React.FC = () => {
   const workspace = useWorkspace();
   const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
-  const frameMascotEnabled = useWorkspaceSnapshot((s) => s.preferences.immersion.frameMascotEnabled);
-  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const reduceTransparency = useWorkspaceSnapshot(
@@ -26,6 +35,8 @@ export const LoginScreen: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const [matchedAvatar, setMatchedAvatar] = useState<UserAvatarSpec | null>(null);
+  const [botAction, setBotAction] = useState<BotAvatarActionTrigger | null>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -33,14 +44,50 @@ export const LoginScreen: React.FC = () => {
     return () => window.clearInterval(t);
   }, []);
 
+  // Debounced username -> avatar lookup with instant local cache acceleration
+  useEffect(() => {
+    const trimmed = login.trim();
+    if (!trimmed) {
+      setMatchedAvatar(null);
+      return;
+    }
+
+    const cached = readCachedLoginAvatar(trimmed);
+    if (cached.hit) {
+      setMatchedAvatar(cached.avatar);
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void lookupLoginAvatarWithCache(
+        trimmed,
+        (account, sig) => loginAvatarClient.lookupLoginAvatar(account, sig),
+        controller.signal
+      )
+        .then((avatar) => {
+          if (!controller.signal.aborted) setMatchedAvatar(avatar);
+        })
+        .catch(() => {
+          // Silently keep cached/brand fallback on transient network or rate-limit errors
+        });
+    }, AVATAR_LOOKUP_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [login]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!login.trim() || !password) {
       setError('请输入员工账号与密码');
+      setBotAction((prev) => ({ name: 'shake', seq: (prev?.seq ?? 0) + 1 }));
       return;
     }
     setError(null);
     setSubmitting(true);
+    setBotAction((prev) => ({ name: 'nod', seq: (prev?.seq ?? 0) + 1 }));
     try {
       await workspace.login(login.trim(), password);
     } catch (err) {
@@ -49,6 +96,7 @@ export const LoginScreen: React.FC = () => {
       } else {
         setError('无法连接认证服务，请稍后重试');
       }
+      setBotAction((prev) => ({ name: 'shake', seq: (prev?.seq ?? 0) + 1 }));
       window.requestAnimationFrame(() => {
         passwordInputRef.current?.focus();
         passwordInputRef.current?.select();
@@ -70,16 +118,20 @@ export const LoginScreen: React.FC = () => {
     weekday: 'long',
   });
 
-  const authMascotMode = error
-    ? 'confused'
+  const passwordPrivacyActive = passwordFocused || password.length > 0;
+  const botExpression: BotAvatarExpression = error
+    ? 'angry'
     : submitting
       ? 'happy'
-      : passwordFocused || password.length > 0
-        ? showPassword
-          ? 'peek'
-          : 'cover'
-        : 'idle';
-  const authGazeX = Math.max(-0.85, Math.min(0.85, (login.length / 16) * 1.6 - 0.8));
+      : passwordPrivacyActive && !showPassword
+        ? 'shy'
+        : 'neutral';
+  const botPose: readonly [number, number] | null =
+    passwordPrivacyActive && !error && !submitting
+      ? showPassword
+        ? [0, 8]
+        : [15, -10]
+      : null;
 
   return (
     <div className="relative flex h-screen w-screen flex-col items-center justify-between overflow-hidden px-4 py-12 text-white">
@@ -92,7 +144,7 @@ export const LoginScreen: React.FC = () => {
         }}
       />
 
-      {/* Top Date & Clock (ThanasOS LockScreen atmospheric typography) */}
+      {/* Top Date & Clock */}
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -105,39 +157,34 @@ export const LoginScreen: React.FC = () => {
         </div>
       </motion.div>
 
-      {/* Enterprise Sign-in Card */}
+      {/* Enterprise Sign-in Card with Top Semicircle Circular Avatar Medallion */}
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.4, delay: 0.08 }}
-        className="relative z-10 w-full max-w-[380px]"
+        className="relative z-10 mt-10 w-full max-w-[380px]"
       >
-        <ThemeAuthMascot
-          themeId={themeId}
-          mode={authMascotMode}
-          gazeX={authGazeX}
-          enabled={frameMascotEnabled}
-          reduceMotion={reduceMotion}
-          highContrast={highContrast}
+        <AuthCardAvatarMedallion
+          avatar={matchedAvatar}
+          reduceTransparency={reduceTransparency}
+          botExpression={botExpression}
+          botPose={botPose}
+          botAction={botAction}
+          testId="login-avatar-medallion"
         />
         <div
           data-testid="login-card"
           data-reduce-transparency={reduceTransparency ? 'true' : undefined}
           style={AUTH_DARK_SURFACE_STYLE}
-          className={`dark rounded-3xl border p-6 text-white shadow-2xl ${
+          className={`dark rounded-3xl border px-6 pb-6 pt-15 text-white shadow-2xl ${
             reduceTransparency
               ? 'border-white/20 bg-[#1c1c1e]'
               : 'border-white/15 bg-[#1c1c1e]/78 backdrop-blur-2xl'
           }`}
         >
-          <div className="mb-5 flex items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-black/10">
-              <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
-            </div>
-            <div>
-              <h1 className="text-section-title font-semibold tracking-tight text-white">InupediaOS</h1>
-              <p className="text-supporting text-white/70">SWHI 企业数字工作空间</p>
-            </div>
+          <div className="mb-5 text-center">
+            <h1 className="text-section-title font-semibold tracking-tight text-white">InupediaOS</h1>
+            <p className="mt-0.5 text-supporting text-white/70">SWHI 企业数字工作空间</p>
           </div>
 
           {banner && (

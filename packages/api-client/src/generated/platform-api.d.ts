@@ -211,6 +211,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/avatar-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look up a custom avatar spec for the login screen without exposing user identity metadata */
+        post: operations["lookupLoginAvatar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/change-password": {
         parameters: {
             query?: never;
@@ -3085,21 +3102,49 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "monogram";
                             } | {
-                                /** @enum {string} */
-                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                                /** @enum {string} */
-                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                                /** @enum {string} */
-                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                                /** @enum {string} */
-                                kind: "pinecone";
                                 /**
-                                 * @default softPeach
+                                 * @default none
                                  * @enum {string}
                                  */
-                                skin: "softPeach";
+                                accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                                /**
+                                 * @default sky
+                                 * @enum {string}
+                                 */
+                                background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                                 /** @enum {string} */
-                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                                /**
+                                 * @default soft
+                                 * @enum {string}
+                                 */
+                                blush: "soft" | "subtle" | "none";
+                                /**
+                                 * @default navy
+                                 * @enum {string}
+                                 */
+                                eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                                /**
+                                 * @default classic
+                                 * @enum {string}
+                                 */
+                                eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                                /** @enum {string} */
+                                frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                                /** @enum {string} */
+                                hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                                /**
+                                 * @default none
+                                 * @enum {string}
+                                 */
+                                headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                                /** @enum {string} */
+                                kind: "bot";
+                                /**
+                                 * @default ivory
+                                 * @enum {string}
+                                 */
+                                skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -3219,21 +3264,49 @@ export interface operations {
                             /** @enum {string} */
                             kind: "monogram";
                         } | {
-                            /** @enum {string} */
-                            background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                            /** @enum {string} */
-                            expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                            /** @enum {string} */
-                            hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                            /** @enum {string} */
-                            kind: "pinecone";
                             /**
-                             * @default softPeach
+                             * @default none
                              * @enum {string}
                              */
-                            skin: "softPeach";
+                            accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                            /**
+                             * @default sky
+                             * @enum {string}
+                             */
+                            background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                             /** @enum {string} */
-                            tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                            backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                            /**
+                             * @default soft
+                             * @enum {string}
+                             */
+                            blush: "soft" | "subtle" | "none";
+                            /**
+                             * @default navy
+                             * @enum {string}
+                             */
+                            eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                            /**
+                             * @default classic
+                             * @enum {string}
+                             */
+                            eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                            /** @enum {string} */
+                            frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                            /** @enum {string} */
+                            hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                            /**
+                             * @default none
+                             * @enum {string}
+                             */
+                            headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                            /** @enum {string} */
+                            kind: "bot";
+                            /**
+                             * @default ivory
+                             * @enum {string}
+                             */
+                            skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                             /**
                              * @default 1
                              * @enum {number}
@@ -3609,6 +3682,150 @@ export interface operations {
             };
         };
     };
+    lookupLoginAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    login: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        avatar: ({
+                            /** @enum {string} */
+                            kind: "monogram";
+                        } | {
+                            /**
+                             * @default none
+                             * @enum {string}
+                             */
+                            accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                            /**
+                             * @default sky
+                             * @enum {string}
+                             */
+                            background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
+                            /** @enum {string} */
+                            backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                            /**
+                             * @default soft
+                             * @enum {string}
+                             */
+                            blush: "soft" | "subtle" | "none";
+                            /**
+                             * @default navy
+                             * @enum {string}
+                             */
+                            eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                            /**
+                             * @default classic
+                             * @enum {string}
+                             */
+                            eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                            /** @enum {string} */
+                            frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                            /** @enum {string} */
+                            hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                            /**
+                             * @default none
+                             * @enum {string}
+                             */
+                            headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                            /** @enum {string} */
+                            kind: "bot";
+                            /**
+                             * @default ivory
+                             * @enum {string}
+                             */
+                            skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
+                            /**
+                             * @default 1
+                             * @enum {number}
+                             */
+                            version: 1;
+                        } | {
+                            /** @enum {string} */
+                            kind: "waterline";
+                            /** @enum {string} */
+                            portrait: "current" | "spring" | "summit" | "sunset" | "survey" | "iris" | "forest" | "tide";
+                            /** @enum {number} */
+                            version: 1;
+                        }) | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     changePassword: {
         parameters: {
             query?: never;
@@ -3764,21 +3981,49 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "monogram";
                             } | {
-                                /** @enum {string} */
-                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                                /** @enum {string} */
-                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                                /** @enum {string} */
-                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                                /** @enum {string} */
-                                kind: "pinecone";
                                 /**
-                                 * @default softPeach
+                                 * @default none
                                  * @enum {string}
                                  */
-                                skin: "softPeach";
+                                accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                                /**
+                                 * @default sky
+                                 * @enum {string}
+                                 */
+                                background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                                 /** @enum {string} */
-                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                                /**
+                                 * @default soft
+                                 * @enum {string}
+                                 */
+                                blush: "soft" | "subtle" | "none";
+                                /**
+                                 * @default navy
+                                 * @enum {string}
+                                 */
+                                eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                                /**
+                                 * @default classic
+                                 * @enum {string}
+                                 */
+                                eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                                /** @enum {string} */
+                                frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                                /** @enum {string} */
+                                hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                                /**
+                                 * @default none
+                                 * @enum {string}
+                                 */
+                                headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                                /** @enum {string} */
+                                kind: "bot";
+                                /**
+                                 * @default ivory
+                                 * @enum {string}
+                                 */
+                                skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -3882,21 +4127,49 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "monogram";
                             } | {
-                                /** @enum {string} */
-                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                                /** @enum {string} */
-                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                                /** @enum {string} */
-                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                                /** @enum {string} */
-                                kind: "pinecone";
                                 /**
-                                 * @default softPeach
+                                 * @default none
                                  * @enum {string}
                                  */
-                                skin: "softPeach";
+                                accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                                /**
+                                 * @default sky
+                                 * @enum {string}
+                                 */
+                                background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                                 /** @enum {string} */
-                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                                /**
+                                 * @default soft
+                                 * @enum {string}
+                                 */
+                                blush: "soft" | "subtle" | "none";
+                                /**
+                                 * @default navy
+                                 * @enum {string}
+                                 */
+                                eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                                /**
+                                 * @default classic
+                                 * @enum {string}
+                                 */
+                                eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                                /** @enum {string} */
+                                frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                                /** @enum {string} */
+                                hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                                /**
+                                 * @default none
+                                 * @enum {string}
+                                 */
+                                headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                                /** @enum {string} */
+                                kind: "bot";
+                                /**
+                                 * @default ivory
+                                 * @enum {string}
+                                 */
+                                skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -4092,21 +4365,49 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "monogram";
                             } | {
-                                /** @enum {string} */
-                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                                /** @enum {string} */
-                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                                /** @enum {string} */
-                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                                /** @enum {string} */
-                                kind: "pinecone";
                                 /**
-                                 * @default softPeach
+                                 * @default none
                                  * @enum {string}
                                  */
-                                skin: "softPeach";
+                                accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                                /**
+                                 * @default sky
+                                 * @enum {string}
+                                 */
+                                background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                                 /** @enum {string} */
-                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                                /**
+                                 * @default soft
+                                 * @enum {string}
+                                 */
+                                blush: "soft" | "subtle" | "none";
+                                /**
+                                 * @default navy
+                                 * @enum {string}
+                                 */
+                                eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                                /**
+                                 * @default classic
+                                 * @enum {string}
+                                 */
+                                eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                                /** @enum {string} */
+                                frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                                /** @enum {string} */
+                                hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                                /**
+                                 * @default none
+                                 * @enum {string}
+                                 */
+                                headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                                /** @enum {string} */
+                                kind: "bot";
+                                /**
+                                 * @default ivory
+                                 * @enum {string}
+                                 */
+                                skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -4190,21 +4491,49 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "monogram";
                             } | {
-                                /** @enum {string} */
-                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                                /** @enum {string} */
-                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                                /** @enum {string} */
-                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                                /** @enum {string} */
-                                kind: "pinecone";
                                 /**
-                                 * @default softPeach
+                                 * @default none
                                  * @enum {string}
                                  */
-                                skin: "softPeach";
+                                accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                                /**
+                                 * @default sky
+                                 * @enum {string}
+                                 */
+                                background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                                 /** @enum {string} */
-                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                                /**
+                                 * @default soft
+                                 * @enum {string}
+                                 */
+                                blush: "soft" | "subtle" | "none";
+                                /**
+                                 * @default navy
+                                 * @enum {string}
+                                 */
+                                eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                                /**
+                                 * @default classic
+                                 * @enum {string}
+                                 */
+                                eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                                /** @enum {string} */
+                                frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                                /** @enum {string} */
+                                hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                                /**
+                                 * @default none
+                                 * @enum {string}
+                                 */
+                                headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                                /** @enum {string} */
+                                kind: "bot";
+                                /**
+                                 * @default ivory
+                                 * @enum {string}
+                                 */
+                                skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6826,21 +7155,49 @@ export interface operations {
                         /** @enum {string} */
                         kind: "monogram";
                     } | {
-                        /** @enum {string} */
-                        background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                        /** @enum {string} */
-                        expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                        /** @enum {string} */
-                        hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                        /** @enum {string} */
-                        kind: "pinecone";
                         /**
-                         * @default softPeach
+                         * @default none
                          * @enum {string}
                          */
-                        skin?: "softPeach";
+                        accessory?: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                        /**
+                         * @default sky
+                         * @enum {string}
+                         */
+                        background?: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                         /** @enum {string} */
-                        tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                        backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                        /**
+                         * @default soft
+                         * @enum {string}
+                         */
+                        blush?: "soft" | "subtle" | "none";
+                        /**
+                         * @default navy
+                         * @enum {string}
+                         */
+                        eyeColor?: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                        /**
+                         * @default classic
+                         * @enum {string}
+                         */
+                        eyeStyle?: "classic" | "bright" | "gentle" | "cool";
+                        /** @enum {string} */
+                        frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                        /** @enum {string} */
+                        hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                        /**
+                         * @default none
+                         * @enum {string}
+                         */
+                        headwear?: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                        /** @enum {string} */
+                        kind: "bot";
+                        /**
+                         * @default ivory
+                         * @enum {string}
+                         */
+                        skinTone?: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                         /**
                          * @default 1
                          * @enum {number}
@@ -6870,21 +7227,49 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "monogram";
                             } | {
-                                /** @enum {string} */
-                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
-                                /** @enum {string} */
-                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
-                                /** @enum {string} */
-                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
-                                /** @enum {string} */
-                                kind: "pinecone";
                                 /**
-                                 * @default softPeach
+                                 * @default none
                                  * @enum {string}
                                  */
-                                skin: "softPeach";
+                                accessory: "none" | "squareGlasses" | "roundGlasses" | "goldGlasses" | "sunglasses" | "earrings" | "bandaid" | "whiskers";
+                                /**
+                                 * @default sky
+                                 * @enum {string}
+                                 */
+                                background: "sky" | "mint" | "peach" | "lavender" | "butter" | "rose" | "slate" | "ice" | "sage" | "dusk";
                                 /** @enum {string} */
-                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                backHair: "bob" | "shortNeat" | "shortFluffy" | "buzzCrop" | "wavyMedium" | "shoulder" | "ponytail" | "twinBuns";
+                                /**
+                                 * @default soft
+                                 * @enum {string}
+                                 */
+                                blush: "soft" | "subtle" | "none";
+                                /**
+                                 * @default navy
+                                 * @enum {string}
+                                 */
+                                eyeColor: "navy" | "charcoal" | "espresso" | "cobalt" | "emerald" | "amber" | "plum" | "rose" | "teal" | "slate";
+                                /**
+                                 * @default classic
+                                 * @enum {string}
+                                 */
+                                eyeStyle: "classic" | "bright" | "gentle" | "cool";
+                                /** @enum {string} */
+                                frontHair: "straightBob" | "centerPart" | "airyBangs" | "sideSweep" | "commaBangs" | "shortFringe" | "sweptBack" | "ahoge";
+                                /** @enum {string} */
+                                hairColor: "slate" | "midnight" | "espresso" | "chestnut" | "honey" | "cobalt" | "sage" | "coral" | "plum" | "silver";
+                                /**
+                                 * @default none
+                                 * @enum {string}
+                                 */
+                                headwear: "none" | "hardHat" | "cap" | "beanie" | "beret" | "headphones" | "catEars" | "bearEars" | "waterClip" | "ribbon";
+                                /** @enum {string} */
+                                kind: "bot";
+                                /**
+                                 * @default ivory
+                                 * @enum {string}
+                                 */
+                                skinTone: "ivory" | "porcelain" | "peach" | "warmBeige" | "tan" | "deepBrown";
                                 /**
                                  * @default 1
                                  * @enum {number}

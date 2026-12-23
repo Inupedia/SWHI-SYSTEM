@@ -24,6 +24,7 @@ import {
   updateNodeShare,
   type FileSharing,
 } from '../api';
+import { FilesUserAvatar } from '../features/auth/files-user-avatars';
 import {
   formatAccessTierLabel,
   formatGrantSourceLabel,
@@ -371,6 +372,13 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                         >
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
+                              {item.subjectType === 'user' && (
+                                <FilesUserAvatar
+                                  userId={item.subjectId}
+                                  displayName={formatUserDisplayName(item.subjectLabel, item.subjectId, item.subjectLabel || item.subjectId)}
+                                  size="xs"
+                                />
+                              )}
                               <span className="truncate font-medium">
                                 {formatUserDisplayName(item.subjectLabel, item.subjectId, item.subjectLabel || item.subjectId)}
                               </span>
