@@ -6,11 +6,14 @@ export {
 } from './size-meta';
 export {
   CalendarWidgetRenderer,
+  type CalendarWidgetRendererProps,
+  type CalendarWidgetTodoItem,
+} from './CalendarWidgetRenderer';
+export {
   ClockWidgetRenderer,
   StandardWidgetRenderer,
   WidgetHeaderAction,
   WidgetInvalidFallback,
-  type CalendarWidgetRendererProps,
   type ClockWidgetRendererProps,
   type StandardWidgetRendererProps,
   type WidgetHeaderActionProps,

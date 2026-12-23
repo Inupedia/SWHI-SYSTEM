@@ -33,11 +33,15 @@ export interface PlatformAuthClient extends BasePlatformAuthClient {
   ): Promise<BusinessResourceSearchResult>;
   resolveCollaborationResources?(
     actor: VerifiedActorContext,
-    refs: readonly BusinessResourceRef[]
+    refs: readonly BusinessResourceRef[],
+    options?: { authorizedTaskIds?: readonly string[] }
   ): Promise<ResolvedBusinessResource[]>;
   createCollaborationTask?(
     actor: VerifiedActorContext,
-    input: CreateCollaborationTaskInput & { operationId?: string }
+    input: CreateCollaborationTaskInput & {
+      operationId?: string;
+      participantUserIds?: readonly string[];
+    }
   ): Promise<CollaborationTask>;
   deliverNotifications?(input: {
     recipientUserIds: string[];
@@ -71,13 +75,19 @@ export function createHttpPlatformAuthClient(config: MessageApiConfig): Platform
       return BusinessResourceSearchResultSchema.parse(await res.json());
     },
 
-    async resolveCollaborationResources(actor, refs) {
+    async resolveCollaborationResources(actor, refs, options) {
       const res = await fetch(
         `${config.platformApiInternalUrl}/api/v1/internal/collaboration/resources/resolve`,
         {
           method: 'POST',
           headers: serviceHeaders,
-          body: JSON.stringify({ actor, refs }),
+          body: JSON.stringify({
+            actor,
+            refs,
+            ...(options?.authorizedTaskIds?.length
+              ? { authorizedTaskIds: options.authorizedTaskIds }
+              : {}),
+          }),
           signal: AbortSignal.timeout(5_000),
         }
       );

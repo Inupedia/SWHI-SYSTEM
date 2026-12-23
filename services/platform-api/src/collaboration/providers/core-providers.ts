@@ -208,6 +208,34 @@ export const appResourceProvider: CollaborationResourceProvider = {
   },
 };
 
+const TASK_STATUS_LABEL: Record<string, string> = {
+  open: '待处理',
+  in_progress: '进行中',
+  done: '已完成',
+  cancelled: '已取消',
+};
+
+const TASK_PRIORITY_LABEL: Record<string, string> = {
+  low: '低',
+  normal: '普通',
+  high: '高',
+  urgent: '紧急',
+};
+
+function formatTaskSubtitle(row: TaskRow & { due_at?: Date | string | null }): string {
+  const parts = [
+    `状态: ${TASK_STATUS_LABEL[row.status] ?? row.status}`,
+    `优先级: ${TASK_PRIORITY_LABEL[row.priority] ?? row.priority}`,
+  ];
+  if (row.due_at) {
+    const due = row.due_at instanceof Date ? row.due_at : new Date(row.due_at);
+    if (!Number.isNaN(due.getTime())) {
+      parts.push(`截止: ${due.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}`);
+    }
+  }
+  return parts.join(' · ');
+}
+
 export const taskResourceProvider: CollaborationResourceProvider = {
   id: 'system.collaboration.tasks',
   supportedTypes: ['task'],
@@ -218,15 +246,17 @@ export const taskResourceProvider: CollaborationResourceProvider = {
     const where = [`(title ILIKE $1 ESCAPE '\\' OR description ILIKE $1 ESCAPE '\\')`];
     if (!ctx.isAdmin) {
       params.push(ctx.actor.userId);
-      where.push(`(creator_user_id = $${params.length} OR assignee_user_id = $${params.length})`);
+      where.push(
+        `(creator_user_id = $${params.length} OR assignee_user_id = $${params.length} OR $${params.length} = ANY(participant_user_ids))`
+      );
     }
     if (query.projectId) {
       params.push(query.projectId);
       where.push(`project_id = $${params.length}`);
     }
     params.push(limit);
-    const res = await ctx.pool.query<TaskRow>(
-      `SELECT id, title, status, priority, project_id, updated_at
+    const res = await ctx.pool.query<TaskRow & { due_at?: Date | string | null }>(
+      `SELECT id, title, status, priority, project_id, due_at, updated_at
        FROM collab_tasks
        WHERE ${where.join(' AND ')}
        ORDER BY updated_at DESC
@@ -243,7 +273,7 @@ export const taskResourceProvider: CollaborationResourceProvider = {
         label: row.title,
       },
       title: row.title,
-      subtitle: `状态: ${row.status} · 优先级: ${row.priority}`,
+      subtitle: formatTaskSubtitle(row),
       status: 'available',
       icon: 'icon:check-square',
       updatedAt: (row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at)).toISOString(),
@@ -254,11 +284,24 @@ export const taskResourceProvider: CollaborationResourceProvider = {
     const map = new Map<string, ResolvedBusinessResource>();
     const ids = refs.map((r) => r.id);
     if (ids.length === 0) return map;
-    const res = await ctx.pool.query<TaskRow>(
+    const verifiedIds = ctx.authorizedTaskIds ? Array.from(ctx.authorizedTaskIds) : [];
+    const res = await ctx.pool.query<TaskRow & { due_at?: Date | string | null }>(
       ctx.isAdmin
-        ? `SELECT id, title, status, priority, project_id, updated_at FROM collab_tasks WHERE id::text = ANY($1::text[])`
-        : `SELECT id, title, status, priority, project_id, updated_at FROM collab_tasks WHERE id::text = ANY($1::text[]) AND (creator_user_id = $2 OR assignee_user_id = $2)`,
-      ctx.isAdmin ? [ids] : [ids, ctx.actor.userId]
+        ? `SELECT id, title, status, priority, project_id, due_at, updated_at FROM collab_tasks WHERE id::text = ANY($1::text[])`
+        : verifiedIds.length > 0
+          ? `SELECT id, title, status, priority, project_id, due_at, updated_at
+             FROM collab_tasks
+             WHERE id::text = ANY($1::text[])
+               AND (creator_user_id = $2 OR assignee_user_id = $2 OR $2 = ANY(participant_user_ids) OR id::text = ANY($3::text[]))`
+          : `SELECT id, title, status, priority, project_id, due_at, updated_at
+             FROM collab_tasks
+             WHERE id::text = ANY($1::text[])
+               AND (creator_user_id = $2 OR assignee_user_id = $2 OR $2 = ANY(participant_user_ids))`,
+      ctx.isAdmin
+        ? [ids]
+        : verifiedIds.length > 0
+          ? [ids, ctx.actor.userId, verifiedIds]
+          : [ids, ctx.actor.userId]
     );
     const byId = new Map(res.rows.map((r) => [r.id, r]));
     for (const ref of refs) {
@@ -269,7 +312,7 @@ export const taskResourceProvider: CollaborationResourceProvider = {
           ? {
               ref: { ...ref, label: t.title },
               title: t.title,
-              subtitle: `状态: ${t.status} · 优先级: ${t.priority}`,
+              subtitle: formatTaskSubtitle(t),
               status: 'available',
               icon: 'icon:check-square',
               updatedAt: (t.updated_at instanceof Date ? t.updated_at : new Date(t.updated_at)).toISOString(),

@@ -265,12 +265,17 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
 
   registerPlatformApiErrorHandler(app);
 
-  const widgetProviders = options.widgetProviders ?? createDefaultWidgetProviderRegistry(pool);
   const providerRunner = new ProviderRunner();
   const todoAggregator = options.todoAggregator ?? new TodoAggregatorService(providerRunner);
   if (!options.todoAggregator) {
     todoAggregator.registerProvider(createCollaborationTaskTodoProvider(pool));
   }
+  const widgetProviders =
+    options.widgetProviders ??
+    createDefaultWidgetProviderRegistry(pool, {
+      todoAggregator,
+      timeZone: config.businessTimezone,
+    });
   registerRemoteProviders(config.remoteProviders, widgetProviders, todoAggregator);
 
   // Register routes in a child plugin queued after @fastify/swagger so swagger's

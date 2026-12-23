@@ -15,6 +15,11 @@ import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ProviderRunner, whileClientConnected } from '../providers/provider-runner.js';
+import type { TodoAggregatorService } from '../todos/todo-routes.js';
+import {
+  createSystemTodosWidgetProvider,
+  SYSTEM_TODOS_WIDGET_DEFINITION,
+} from './todo-widget-provider.js';
 import {
   ApiErrorEnvelopeSchema,
   WidgetCatalogResponseSchema,
@@ -52,12 +57,13 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
     id: 'system.calendar',
     source: 'system',
     title: '企业日历',
-    description: '支持今日卡片、本周安排与完整月历三种尺寸视图',
+    description: '支持今日卡片、本周安排与完整月历，并自动联动截止待办事项',
     rendererKind: 'calendar',
     allowedSizes: ['sm', 'md', 'lg'],
     defaultSize: 'sm',
     dataVersion: 1,
   },
+  SYSTEM_TODOS_WIDGET_DEFINITION,
   {
     id: 'system.workspace-metric',
     source: 'system',
@@ -102,47 +108,27 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
 ];
 
 function collectWidgetActions(data: WidgetData): WidgetAction[] {
-  const actions: WidgetAction[] = [];
   switch (data.kind) {
     case 'metric':
-      if (data.action) actions.push(data.action);
-      break;
-    case 'list':
-      if (data.primaryAction) actions.push(data.primaryAction);
-      for (const item of data.items) {
-        if (item.action) actions.push(item.action);
-      }
-      break;
-    case 'timeline':
-      for (const ev of data.events) {
-        if (ev.action) actions.push(ev.action);
-      }
-      break;
     case 'progress':
-      if (data.action) actions.push(data.action);
-      break;
-    case 'file-list':
-      if (data.primaryAction) actions.push(data.primaryAction);
-      for (const file of data.files) {
-        if (file.action) actions.push(file.action);
-      }
-      break;
     case 'chart':
-      if (data.action) actions.push(data.action);
-      break;
+      return data.action ? [data.action] : [];
+    case 'list':
     case 'activity':
-      if (data.primaryAction) actions.push(data.primaryAction);
-      for (const item of data.items) {
-        if (item.action) actions.push(item.action);
-      }
-      break;
+      return [
+        ...(data.primaryAction ? [data.primaryAction] : []),
+        ...data.items.flatMap((i) => (i.action ? [i.action] : [])),
+      ];
+    case 'timeline':
+      return data.events.flatMap((e) => (e.action ? [e.action] : []));
+    case 'file-list':
+      return [
+        ...(data.primaryAction ? [data.primaryAction] : []),
+        ...data.files.flatMap((f) => (f.action ? [f.action] : [])),
+      ];
     case 'quick-actions':
-      for (const item of data.actions) {
-        actions.push(item.action);
-      }
-      break;
+      return data.actions.map((a) => a.action);
   }
-  return actions;
 }
 
 export class ServerWidgetProviderRegistry {
@@ -164,9 +150,18 @@ export class ServerWidgetProviderRegistry {
   }
 }
 
-export function createDefaultWidgetProviderRegistry(pool: Pool): ServerWidgetProviderRegistry {
+export function createDefaultWidgetProviderRegistry(
+  pool: Pool,
+  options?: { todoAggregator?: TodoAggregatorService; timeZone?: string }
+): ServerWidgetProviderRegistry {
   const registry = new ServerWidgetProviderRegistry(({ userId, sourceAppId }) =>
     fetchAppNotificationSummary(pool, userId, sourceAppId)
+  );
+
+  registry.register(
+    'system',
+    'system.todos',
+    createSystemTodosWidgetProvider(pool, options?.todoAggregator, options?.timeZone)
   );
 
   registry.register('system', 'system.workspace-metric', async ({ userId }) => {

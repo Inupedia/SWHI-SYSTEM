@@ -98,11 +98,11 @@
     "apps/production-management/src/mocks/database.ts": 1204,
     "apps/production-management/src/types/domain.ts": 1401,
     "apps/system/src/spotlight/SpotlightOverlay.tsx": 1353,
-    "apps/system/src/widgets/WidgetBoard.tsx": 1075,
+    "apps/system/src/widgets/WidgetBoard.tsx": 1065,
     "packages/system-ui/src/reui/gantt/gantt-dnd.tsx": 1006,
     "packages/system-ui/src/reui/gantt/gantt-view.tsx": 4566,
     "packages/system-ui/src/reui/gantt/gantt.tsx": 1841,
-    "packages/system-ui/src/widgets/WidgetRenderers.tsx": 1476,
+    "packages/system-ui/src/widgets/WidgetRenderers.tsx": 1272,
     "scripts/dev-web.mjs": 1111,
     "scripts/sync-legacy-openapi.mjs": 1879,
     "services/app-factory/runner/src/job.ts": 2426

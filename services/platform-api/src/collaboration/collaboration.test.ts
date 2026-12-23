@@ -265,4 +265,48 @@ describe('@swhi/platform-api Collaboration layer', () => {
     expect(migrateSh).toMatch(/migrate_platform_api[\s\S]*ensure_db_app_grants/);
     expect(grantMigration).toMatch(/GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO swhi_app/i);
   });
+
+  it('allows conversation participants and service-verified authorizedTaskIds to resolve chat tasks', async () => {
+    const { taskResourceProvider } = await import('./providers/core-providers.js');
+    const taskId = '22e9b3be-1111-4111-8111-111111111111';
+    const recipientUserId = '44444444-4444-4444-8444-444444444444';
+    const capturedQueries: Array<{ sql: string; params: unknown[] }> = [];
+    const mockPool = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        capturedQueries.push({ sql, params });
+        return {
+          rows: [
+            {
+              id: taskId,
+              title: '复核主厂房配筋图',
+              status: 'open',
+              priority: 'high',
+              project_id: null,
+              due_at: '2026-12-25T10:00:00.000Z',
+              updated_at: new Date('2026-12-23T07:00:00.000Z'),
+            },
+          ],
+        };
+      }),
+    } as unknown as Pool;
+
+    const resolved = await taskResourceProvider.resolve(
+      {
+        pool: mockPool,
+        actor: { userId: recipientUserId, authRealm: 'local', roles: ['employee'] },
+        isAdmin: false,
+        authorizedTaskIds: new Set([taskId]),
+      },
+      [{ v: 1, type: 'task', id: taskId, provider: 'system.collaboration' }]
+    );
+
+    const entry = Array.from(resolved.values())[0];
+    expect(entry?.status).toBe('available');
+    expect(entry?.title).toBe('复核主厂房配筋图');
+    expect(entry?.subtitle).toContain('待处理');
+    expect(entry?.subtitle).toContain('高');
+    expect(capturedQueries[0]?.sql).toContain('ANY(participant_user_ids)');
+    expect(capturedQueries[0]?.sql).toContain('id::text = ANY($3::text[])');
+    expect(capturedQueries[0]?.params).toEqual([[taskId], recipientUserId, [taskId]]);
+  });
 });

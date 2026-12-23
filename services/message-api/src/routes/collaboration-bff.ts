@@ -71,9 +71,32 @@ export function registerCollaborationBffRoutes(
         return reply.code(200).send({ items: [] });
       }
       try {
+        const taskRefIds = Array.from(
+          new Set(
+            request.body.refs
+              .filter((r) => r.type === 'task' && /^[0-9a-f-]{36}$/i.test(r.id))
+              .map((r) => r.id)
+          )
+        );
+        let authorizedTaskIds: string[] = [];
+        if (taskRefIds.length > 0) {
+          const authRes = await pool.query<{ linked_task_id: string }>(
+            `SELECT DISTINCT m.linked_task_id::text AS linked_task_id
+             FROM msg_messages m
+             INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id
+             WHERE cm.user_id = $1
+               AND m.linked_task_id IS NOT NULL
+               AND m.linked_task_id::text = ANY($2::text[])
+               AND m.seq >= COALESCE(cm.visible_from_seq, 0)
+               AND m.recalled_at IS NULL`,
+            [session.userId, taskRefIds]
+          );
+          authorizedTaskIds = authRes.rows.map((r) => r.linked_task_id);
+        }
         const items = await platformClient.resolveCollaborationResources(
           { userId: session.userId, login: session.login, roles: session.roles },
-          request.body.refs
+          request.body.refs,
+          authorizedTaskIds.length > 0 ? { authorizedTaskIds } : undefined
         );
         return reply.code(200).send({ items });
       } catch (err) {
@@ -113,13 +136,14 @@ export function registerCollaborationBffRoutes(
       const msgRes = await pool.query<{
         id: string;
         conversation_id: string;
+        conversation_kind: string;
         body: string;
         mentions: BusinessResourceRef[] | null;
         attachments: FileRef[] | null;
         linked_task_id: string | null;
         project_id: string | null;
       }>(
-        `SELECT m.id, m.conversation_id, m.body, m.mentions, m.attachments, m.linked_task_id, c.project_id
+        `SELECT m.id, m.conversation_id, c.kind AS conversation_kind, m.body, m.mentions, m.attachments, m.linked_task_id, c.project_id
          FROM msg_messages m
          INNER JOIN msg_conversations c ON c.id = m.conversation_id
          INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id
@@ -142,6 +166,22 @@ export function registerCollaborationBffRoutes(
         });
       }
 
+      const membersRes = await pool.query<{ user_id: string }>(
+        `SELECT user_id
+         FROM msg_conversation_members
+         WHERE conversation_id = $1
+           AND COALESCE(member_kind, 'user') <> 'agent'`,
+        [msg.conversation_id]
+      );
+      const participantUserIds = Array.from(
+        new Set([session.userId, ...membersRes.rows.map((r) => r.user_id)])
+      );
+      const inferredDirectAssignee =
+        !request.body.assigneeUserId && msg.conversation_kind === 'direct'
+          ? participantUserIds.find((uid) => uid !== session.userId)
+          : undefined;
+      const effectiveAssigneeUserId = request.body.assigneeUserId ?? inferredDirectAssignee;
+
       const mentionRefs = Array.isArray(msg.mentions) ? msg.mentions : [];
       const attachmentRefs = (Array.isArray(msg.attachments) ? msg.attachments : []).map((att) =>
         fileRefToBusinessResourceRef(att, {
@@ -163,7 +203,7 @@ export function registerCollaborationBffRoutes(
             description: (request.body.description ?? msg.body).slice(0, 4000),
             priority: request.body.priority,
             ...(msg.project_id ? { projectId: msg.project_id } : {}),
-            ...(request.body.assigneeUserId ? { assigneeUserId: request.body.assigneeUserId } : {}),
+            ...(effectiveAssigneeUserId ? { assigneeUserId: effectiveAssigneeUserId } : {}),
             ...(request.body.dueAt ? { dueAt: request.body.dueAt } : {}),
             sourceRef: {
               v: 1,
@@ -174,6 +214,7 @@ export function registerCollaborationBffRoutes(
               label: msg.body.slice(0, 80) || '消息附件',
             },
             linkedResources: Array.from(linkedMap.values()).slice(0, 30),
+            participantUserIds,
             operationId,
           }
         );

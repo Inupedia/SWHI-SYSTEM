@@ -739,20 +739,10 @@ export const WidgetBoard: React.FC = () => {
         return <ClockWidgetView timezone={timezone} size={size} />;
       }
       if (def.rendererKind === 'calendar') {
-        return <CalendarWidgetView timezone={timezone} size={size} />;
+        return <CalendarWidgetView timezone={timezone} size={size} preview={options?.preview} onAction={(appId, route) => workspace.openDeepLink(appId, route)} />;
       }
       if (def.dataProviderKey) {
-        return (
-          <ProviderBackedWidgetView
-            definition={def}
-            size={size}
-            config={options?.config}
-            preview={options?.preview}
-            onAction={(appId, route) => {
-              workspace.openDeepLink(appId, route);
-            }}
-          />
-        );
+        return <ProviderBackedWidgetView definition={def} size={size} config={options?.config} preview={options?.preview} onAction={(appId, route) => workspace.openDeepLink(appId, route)} />;
       }
       return <StandardDataWidgetView rawData={{ invalid: true }} size={size} />;
     },

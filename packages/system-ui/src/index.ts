@@ -468,6 +468,6 @@ export {
   WIDGET_SIZE_META, WIDGET_SIZE_ORDER, formatWidgetSizeLabel,
   CalendarWidgetRenderer, ClockWidgetRenderer, StandardWidgetRenderer,
   WidgetHeaderAction, WidgetInvalidFallback,
-  type WidgetSizeMeta, type CalendarWidgetRendererProps, type ClockWidgetRendererProps,
+  type WidgetSizeMeta, type CalendarWidgetRendererProps, type CalendarWidgetTodoItem, type ClockWidgetRendererProps,
   type StandardWidgetRendererProps, type WidgetHeaderActionProps,
 } from './widgets/index';

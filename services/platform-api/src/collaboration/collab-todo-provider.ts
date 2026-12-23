@@ -27,7 +27,7 @@ export function createCollaborationTaskTodoProvider(pool: Pool): BusinessTodoPro
       const res = await pool.query<CollabTaskTodoRow>(
         `SELECT id, title, description, status, priority, project_id, due_at, updated_at
          FROM collab_tasks
-         WHERE (assignee_user_id = $1 OR creator_user_id = $1)
+         WHERE (assignee_user_id = $1 OR creator_user_id = $1 OR $1 = ANY(participant_user_ids))
            ${statusClause}
          ORDER BY updated_at DESC
          LIMIT 50`,

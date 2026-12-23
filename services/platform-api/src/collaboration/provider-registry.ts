@@ -26,6 +26,8 @@ export interface ProviderContext {
   remoteServices?: Readonly<Record<string, RemoteCollaborationService>>;
   actor: ResourceSearchActor;
   isAdmin: boolean;
+  /** Task IDs already access-verified by a trusted service BFF (e.g. message-api conversation membership). */
+  authorizedTaskIds?: ReadonlySet<string>;
   onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
   /** Called by a provider when its remote upstream fails and it falls back to local relations. */
   reportDegraded?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;

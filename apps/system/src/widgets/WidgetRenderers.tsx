@@ -7,6 +7,7 @@ import {
   WidgetInvalidFallback,
 } from '@swhi/system-ui';
 import { validateWidgetData } from './widget-registry';
+import { useCalendarTodos } from './useCalendarTodos';
 
 /**
  * Semantic tone tokens aligned with SWHI Design System gates for widget renderers.
@@ -24,10 +25,22 @@ export const ClockWidgetView: React.FC<{ timezone: string; size?: WidgetSize }> 
   size = 'sm',
 }) => <ClockWidgetRenderer timezone={timezone} size={size} />;
 
-export const CalendarWidgetView: React.FC<{ timezone: string; size?: WidgetSize }> = ({
-  timezone,
-  size = 'sm',
-}) => <CalendarWidgetRenderer timezone={timezone} size={size} />;
+export const CalendarWidgetView: React.FC<{
+  timezone: string;
+  size?: WidgetSize;
+  preview?: boolean;
+  onAction?: (appId: string, route: string) => void;
+}> = ({ timezone, size = 'sm', preview = false, onAction }) => {
+  const todos = useCalendarTodos(preview);
+  return (
+    <CalendarWidgetRenderer
+      timezone={timezone}
+      size={size}
+      todos={todos}
+      onAction={onAction}
+    />
+  );
+};
 
 export const StandardDataWidgetView: React.FC<{
   rawData: unknown;

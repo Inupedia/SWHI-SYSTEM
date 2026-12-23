@@ -111,10 +111,19 @@ async function runInTaskTx<T>(
 export async function createCollaborationTaskIdempotent(params: {
   pool: Pool;
   actorUserId: string;
-  body: CreateCollaborationTaskInput & { operationId?: string };
+  body: CreateCollaborationTaskInput & { operationId?: string; participantUserIds?: string[] };
   correlationId: string;
 }): Promise<{ task: CollaborationTask; created: boolean }> {
   const { pool, actorUserId, body, correlationId } = params;
+  const participantIds = Array.from(
+    new Set(
+      [
+        actorUserId,
+        ...(body.assigneeUserId ? [body.assigneeUserId] : []),
+        ...(body.participantUserIds ?? []),
+      ].filter((id): id is string => Boolean(id))
+    )
+  );
 
   return runInTaskTx(pool, async (db) => {
     if (body.operationId) {
@@ -130,8 +139,8 @@ export async function createCollaborationTaskIdempotent(params: {
     const { rows } = await db.query<TaskRow>(
       `INSERT INTO collab_tasks
          (title, description, priority, project_id, assignee_user_id, creator_user_id,
-          due_at, source_ref, linked_resources, operation_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
+          due_at, source_ref, linked_resources, operation_id, participant_user_ids)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11::uuid[])
        ON CONFLICT (operation_id) WHERE operation_id IS NOT NULL DO NOTHING
        RETURNING *`,
       [
@@ -145,6 +154,7 @@ export async function createCollaborationTaskIdempotent(params: {
         body.sourceRef ? JSON.stringify(body.sourceRef) : null,
         JSON.stringify(body.linkedResources ?? []),
         body.operationId ?? null,
+        participantIds,
       ]
     );
 
@@ -241,7 +251,9 @@ export function registerCollaborationTaskRoutes(
       const where: string[] = [];
       if (!isAdmin) {
         params.push(session.user.id);
-        where.push(`(t.creator_user_id = $${params.length} OR t.assignee_user_id = $${params.length})`);
+        where.push(
+          `(t.creator_user_id = $${params.length} OR t.assignee_user_id = $${params.length} OR $${params.length} = ANY(t.participant_user_ids))`
+        );
       }
       if (request.query.projectId) {
         params.push(request.query.projectId);
@@ -352,7 +364,7 @@ export function registerCollaborationTaskRoutes(
       let authClause = '';
       if (!isAdmin) {
         params.push(session.user.id);
-        authClause = ` AND (creator_user_id = $${params.length} OR assignee_user_id = $${params.length})`;
+        authClause = ` AND (creator_user_id = $${params.length} OR assignee_user_id = $${params.length} OR $${params.length} = ANY(participant_user_ids))`;
       }
 
       const { rows } = await pool.query<TaskRow>(

@@ -197,4 +197,68 @@ describe('platform-api widget routes V2 (3-size catalog, config forwarding, cros
       await app.close();
     }
   });
+
+  it('exposes built-in system.todos widget and aggregates open todos with due-state sorting', async () => {
+    const todosDef = BUILTIN_SYSTEM_WIDGETS.find((w) => w.id === 'system.todos');
+    expect(todosDef).toBeDefined();
+    expect(todosDef?.allowedSizes).toEqual(['sm', 'md', 'lg']);
+    expect(todosDef?.rendererKind).toBe('list');
+    expect(todosDef?.dataProviderKey).toBe('system.todos');
+
+    const { TodoAggregatorService } = await import('../todos/todo-routes.js');
+    const { createSystemTodosWidgetProvider } = await import('./todo-widget-provider.js');
+    const aggregator = new TodoAggregatorService(new ProviderRunner(5000, 8));
+    aggregator.registerProvider({
+      id: 'system.message.collab-tasks',
+      appId: 'system.message',
+      label: '消息协作任务',
+      async fetchUserTodos() {
+        return [
+          {
+            id: 'collab-task:t-normal',
+            providerId: 'system.message.collab-tasks',
+            appId: 'system.message',
+            externalId: 't-normal',
+            title: '整理会议纪要',
+            status: 'pending',
+            priority: 'normal',
+            dueAt: null,
+            sourceLabel: '消息协作任务',
+            updatedAt: new Date().toISOString(),
+            deepLink: { appId: 'system.message', route: '/tasks/t-normal' },
+          },
+          {
+            id: 'collab-task:t-overdue',
+            providerId: 'system.message.collab-tasks',
+            appId: 'system.message',
+            externalId: 't-overdue',
+            title: '核对3号隧洞变更图纸',
+            status: 'pending',
+            priority: 'urgent',
+            dueAt: '2026-01-01T08:00:00.000Z',
+            sourceLabel: '消息协作任务',
+            updatedAt: new Date().toISOString(),
+            deepLink: { appId: 'system.message', route: '/tasks/t-overdue' },
+          },
+        ];
+      },
+    });
+
+    const pool = {
+      query: vi.fn().mockResolvedValue({ rows: [{ app_id: 'system.message' }] }),
+    } as unknown as Pool;
+    const provider = createSystemTodosWidgetProvider(pool, aggregator, 'Asia/Shanghai');
+    const data = (await provider({
+      userId: 'u-1',
+      widgetId: 'system.todos',
+      sourceAppId: 'system',
+      signal: new AbortController().signal,
+    })) as { totalCount: number; summary: string; items: Array<{ id: string; badge?: string; action?: { appId: string; route: string } }> };
+
+    expect(data.totalCount).toBe(2);
+    expect(data.summary).toContain('1 项已逾期');
+    expect(data.items[0]?.id).toBe('collab-task:t-overdue');
+    expect(data.items[0]?.badge).toBe('已逾期');
+    expect(data.items[0]?.action).toEqual({ appId: 'system.message', route: '/tasks/t-overdue' });
+  });
 });

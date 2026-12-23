@@ -94,6 +94,7 @@ export async function resolveUnifiedResources(
     registry?: CollaborationProviderRegistry;
     fileService?: ProviderContext['fileService'];
     remoteServices?: Readonly<Record<string, RemoteCollaborationService>>;
+    authorizedTaskIds?: readonly string[];
     onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
   }
 ): Promise<ResolvedBusinessResource[]> {
@@ -103,6 +104,10 @@ export async function resolveUnifiedResources(
       pool,
       actor,
       isAdmin: actor.roles.includes('platform_admin'),
+      authorizedTaskIds:
+        options?.authorizedTaskIds && options.authorizedTaskIds.length > 0
+          ? new Set(options.authorizedTaskIds)
+          : undefined,
       onProviderError: options?.onProviderError,
       fileService: options?.fileService,
       remoteServices: options?.remoteServices,

@@ -90,6 +90,7 @@ export function registerInternalCollaborationRoutes(
         body: z.object({
           actor: InternalActorSchema,
           refs: z.array(BusinessResourceRefSchema).max(100),
+          authorizedTaskIds: z.array(z.string().uuid()).max(100).optional(),
         }),
       },
     },
@@ -111,6 +112,7 @@ export function registerInternalCollaborationRoutes(
           registry,
           fileService,
           remoteServices,
+          authorizedTaskIds: request.body.authorizedTaskIds,
           onProviderError: (providerId, op, err) => {
             request.log.warn(
               { providerId, op, err },
@@ -132,6 +134,7 @@ export function registerInternalCollaborationRoutes(
           actor: InternalActorSchema,
           task: CreateCollaborationTaskInputSchema.extend({
             operationId: z.string().trim().min(4).max(128).optional(),
+            participantUserIds: z.array(z.string().uuid()).max(200).optional(),
           }),
         }),
       },

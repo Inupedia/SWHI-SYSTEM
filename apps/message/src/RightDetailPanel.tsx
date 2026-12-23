@@ -51,7 +51,7 @@ export type RightPaneState =
 
 export interface RightDetailPanelProps {
   pane: RightPaneState;
-  conversation: ConversationSummary;
+  conversation: ConversationSummary | null;
   messages: MessageItem[];
   members: ConversationMemberItem[];
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
@@ -145,7 +145,7 @@ export function RightDetailPanel({
 
   useEffect(() => {
     setQuery('');
-  }, [pane?.kind, conversation.id]);
+  }, [pane?.kind, conversation?.id]);
 
   useEffect(() => {
     if (pane?.kind !== 'task') {
@@ -188,7 +188,7 @@ export function RightDetailPanel({
 
   const title =
     pane.kind === 'members'
-      ? `群成员 · ${members.length || conversation.memberCount}`
+      ? `群成员 · ${members.length || (conversation?.memberCount ?? 0)}`
       : pane.kind === 'history'
         ? '聊天记录'
         : pane.kind === 'files'
@@ -245,17 +245,19 @@ export function RightDetailPanel({
       </header>
 
       {pane.kind === 'members' ? (
-        <GroupMembersContent
-          conversation={conversation}
-          members={members}
-          avatarByUserId={avatarByUserId}
-          loading={membersLoading}
-          currentUserId={currentUserId}
-          onReloadMembers={onReloadMembers}
-          onLeftGroup={onLeftGroup}
-          onMembersChanged={onMembersChanged}
-          onDirectMessageUser={onDirectMessageUser}
-        />
+        conversation ? (
+          <GroupMembersContent
+            conversation={conversation}
+            members={members}
+            avatarByUserId={avatarByUserId}
+            loading={membersLoading}
+            currentUserId={currentUserId}
+            onReloadMembers={onReloadMembers}
+            onLeftGroup={onLeftGroup}
+            onMembersChanged={onMembersChanged}
+            onDirectMessageUser={onDirectMessageUser}
+          />
+        ) : null
       ) : pane.kind === 'agents' ? (
         <AgentReservedPanelContent />
       ) : pane.kind === 'history' ? (
@@ -400,7 +402,8 @@ export function ResponsiveRightDetailPanel({
   isWideSplit: boolean;
   conversation: ConversationSummary | null;
 }) {
-  if (!conversation || !pane) return null;
+  if (!pane) return null;
+  if (!conversation && pane.kind !== 'task') return null;
   if (isWideSplit) {
     return <RightDetailPanel {...props} conversation={conversation} pane={pane} inSheet={false} />;
   }
