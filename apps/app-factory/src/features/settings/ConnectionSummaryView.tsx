@@ -4,16 +4,14 @@ import {
   type ModelSettingsResponse,
 } from '@swhi/app-factory-contracts';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Button,
   Card,
   CardContent,
   DialogFooter,
+  FeedbackModal,
   ScrollArea,
 } from '@swhi/system-ui';
-import { CheckCircle2, Cpu, KeyRound, ScanEye } from '@swhi/system-ui/icons';
+import { Cpu, KeyRound, ScanEye } from '@swhi/system-ui/icons';
 import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime } from '../creations/status';
 
@@ -21,6 +19,7 @@ export interface ConnectionSummaryViewProps {
   current: NonNullable<ModelSettingsResponse['settings']>;
   topNotice?: ReactNode;
   savedNotice: boolean;
+  onDismissSavedNotice?: () => void;
   onEdit: () => void;
   onClose?: () => void;
 }
@@ -29,6 +28,7 @@ export function ConnectionSummaryView({
   current,
   topNotice,
   savedNotice,
+  onDismissSavedNotice,
   onEdit,
 }: ConnectionSummaryViewProps) {
   const primaryMeta = FACTORY_MODEL_PROVIDERS[current.provider];
@@ -40,13 +40,14 @@ export function ConnectionSummaryView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-4 px-6 py-5">
         {topNotice}
-        {savedNotice && (
-          <Alert variant="success">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-            <AlertTitle>模型连通性测试通过</AlertTitle>
-            <AlertDescription>新配置已加密保存，后续创建与修改任务将立即生效。</AlertDescription>
-          </Alert>
-        )}
+        <FeedbackModal
+          open={savedNotice}
+          tone="success"
+          title="模型连通性测试通过"
+          message="新配置已加密保存，后续创建与修改任务将立即生效。"
+          testId="factory-model-saved-dialog"
+          onDismiss={onDismissSavedNotice}
+        />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Card className="border-border/80 bg-surface-secondary/45 shadow-none">

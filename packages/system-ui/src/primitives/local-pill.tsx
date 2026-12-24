@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { animate } from 'motion/react';
+import { animate, useMotionValue } from 'motion/react';
+import * as m from 'motion/react-m';
 import { motionTransitions } from '../motion/tokens';
 import { useEffectiveReduceMotion } from '../provider';
 
@@ -76,6 +77,9 @@ export interface LocalSlidingPillProps {
  * Container-relative spring active indicator pill that replaces Framer Motion's global
  * viewport-projected `layoutId`. Slides smoothly between sibling nav items within the same
  * container without ever teleporting when an ancestor window is dragged, resized, or scaled.
+ *
+ * Uses MotionValues (`x`, `y`) with `.jump()` + spring `animate()` so the indicator never
+ * stalls on an intermediate DOM transform in Chromium or WebKit.
  */
 export function LocalSlidingPill({
   group,
@@ -84,6 +88,8 @@ export function LocalSlidingPill({
 }: LocalSlidingPillProps) {
   const pillRef = React.useRef<HTMLSpanElement | null>(null);
   const reduced = useEffectiveReduceMotion();
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
 
   useIsomorphicLayoutEffect(() => {
     const pillEl = pillRef.current;
@@ -105,54 +111,55 @@ export function LocalSlidingPill({
     const previous = groupMap.get(group);
     groupMap.set(group, current);
 
-    let cancelled = false;
-    let controls: ReturnType<typeof animate> | null = null;
+    const activeControls: Array<{ stop: () => void }> = [];
 
     if (previous && !reduced) {
       const dx = previous.left - current.left;
       const dy = previous.top - current.top;
-      const sizeChanged =
-        Math.abs(previous.width - current.width) > 0.5 ||
-        Math.abs(previous.height - current.height) > 0.5;
-      const moved = Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5;
+      const widthRatio = previous.width / Math.max(1, current.width);
+      const heightRatio = previous.height / Math.max(1, current.height);
+      const layoutReflowed =
+        widthRatio < 0.75 || widthRatio > 1.33 || heightRatio < 0.75 || heightRatio > 1.33;
 
-      if (moved || sizeChanged) {
-        const keyframes: Record<string, [number, number]> = {};
-        if (Math.abs(dx) > 0.5) keyframes.x = [dx, 0];
-        if (Math.abs(dy) > 0.5) keyframes.y = [dy, 0];
-        if (sizeChanged) {
-          keyframes.width = [previous.width, current.width];
-          keyframes.height = [previous.height, current.height];
+      if (!layoutReflowed) {
+        if (Math.abs(dx) > 0.5) {
+          x.jump(dx);
+          activeControls.push(animate(x, 0, motionTransitions.selection));
+        } else {
+          x.jump(0);
         }
-
-        controls = animate(pillEl, keyframes, motionTransitions.selection);
-        controls.then(() => {
-          if (cancelled) return;
-          pillEl.style.transform = '';
-          pillEl.style.width = '';
-          pillEl.style.height = '';
-        });
+        if (Math.abs(dy) > 0.5) {
+          y.jump(dy);
+          activeControls.push(animate(y, 0, motionTransitions.selection));
+        } else {
+          y.jump(0);
+        }
+      } else {
+        x.jump(0);
+        y.jump(0);
       }
+    } else {
+      x.jump(0);
+      y.jump(0);
     }
 
     return () => {
-      cancelled = true;
-      controls?.stop();
-      pillEl.style.transform = '';
-      pillEl.style.width = '';
-      pillEl.style.height = '';
+      for (const ctrl of activeControls) ctrl.stop();
+      x.jump(0);
+      y.jump(0);
       const latest = measureOffsetWithin(itemEl, container);
       if (latest) {
         groupMap.set(group, latest);
       }
     };
-  }, [group, reduced]);
+  }, [group, reduced, x, y]);
 
   return (
-    <span
+    <m.span
       ref={pillRef}
       aria-hidden="true"
       data-slot={dataSlot}
+      style={{ x, y }}
       className={className}
     />
   );

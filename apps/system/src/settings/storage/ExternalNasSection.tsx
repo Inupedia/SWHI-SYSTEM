@@ -14,6 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   IconButton,
   Input,
   SegmentedControl,
@@ -21,7 +22,6 @@ import {
   SettingsRow,
   Switch,
   ToneBadge,
-  cn,
   messageOf,
   notify,
   useConfirm,
@@ -79,11 +79,14 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
   const [form, setForm] = useState<NasFormState>(EMPTY_FORM);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [testResult, setTestResult] = useState<StorageConnectionTestResult | null>(null);
+  const [testFeedback, setTestFeedback] = useState<{
+    nonce: number;
+    result: StorageConnectionTestResult;
+  } | null>(null);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
-    setTestResult(null);
+    setTestFeedback(null);
     setDialogOpen(true);
   };
 
@@ -104,7 +107,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
       testUsername: '',
       testPassword: '',
     });
-    setTestResult(null);
+    setTestFeedback(null);
     setDialogOpen(true);
   };
 
@@ -137,7 +140,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
 
   const handleTest = async () => {
     setTesting(true);
-    setTestResult(null);
+    setTestFeedback(null);
     try {
       const hasTestCreds = form.testUsername.trim().length > 0 && form.testPassword.length > 0;
       const res = await sdk.admin.testAdminNasLocation({
@@ -152,11 +155,12 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
             }
           : {}),
       });
-      setTestResult(res);
-      if (res.ok) notify.success(res.message);
-      else notify.error(res.message);
+      setTestFeedback({ nonce: Date.now(), result: res });
     } catch (err) {
-      notify.error(messageOf(err, 'NAS 连通性探测失败'));
+      setTestFeedback({
+        nonce: Date.now(),
+        result: { ok: false, status: 'offline', message: messageOf(err, 'NAS 连通性探测失败') },
+      });
     } finally {
       setTesting(false);
     }
@@ -332,7 +336,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                 value={form.protocol}
                 onValueChange={(val) => {
                   setForm((prev) => ({ ...prev, protocol: val }));
-                  setTestResult(null);
+                  setTestFeedback(null);
                 }}
                 options={[
                   { value: 'synology', label: '群晖 DSM (FileStation)' },
@@ -434,24 +438,20 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
               </div>
             </div>
 
-            {testResult && (
-              <div
-                className={cn(
-                  'rounded-lg border px-3 py-2 text-caption',
-                  testResult.ok
-                    ? 'border-border bg-surface-secondary text-foreground'
-                    : 'border-destructive/30 bg-destructive/10 text-destructive'
-                )}
-              >
-                {testResult.message}
-                {testResult.capacityBytes !== undefined && (
-                  <span className="ml-1 text-muted-foreground tabular">
-                    （可用 {formatStorageBytes(testResult.availableBytes)} / 总计{' '}
-                    {formatStorageBytes(testResult.capacityBytes)}）
-                  </span>
-                )}
-              </div>
-            )}
+            <FeedbackModal
+              open={Boolean(testFeedback)}
+              resetKey={testFeedback?.nonce}
+              tone={testFeedback?.result.ok ? 'success' : 'error'}
+              title={testFeedback?.result.ok ? 'NAS 连通性测试通过' : 'NAS 连通性测试失败'}
+              message={testFeedback?.result.message ?? ''}
+              details={
+                testFeedback?.result.capacityBytes !== undefined
+                  ? `可用容量：${formatStorageBytes(testFeedback.result.availableBytes)} / 总计 ${formatStorageBytes(testFeedback.result.capacityBytes)}`
+                  : undefined
+              }
+              testId="storage-nas-test-dialog"
+              onDismiss={() => setTestFeedback(null)}
+            />
           </div>
 
           <DialogFooter className="flex flex-wrap items-center justify-between gap-2">

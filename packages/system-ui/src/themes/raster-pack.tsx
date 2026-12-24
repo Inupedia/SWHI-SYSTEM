@@ -61,7 +61,6 @@ function createSceneWallpaperComponent(
       userSelect: 'none',
       pointerEvents: 'none',
       transition: reduceMotion ? 'opacity 180ms ease' : 'opacity 420ms ease',
-      willChange: 'opacity',
     };
 
     return (
@@ -70,20 +69,32 @@ function createSceneWallpaperComponent(
         data-theme-wallpaper={id}
         className="relative size-full overflow-hidden"
       >
-        <img
-          src={daySrc}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          style={{ ...layerStyle, opacity: isDark ? 0 : 1 }}
-        />
-        <img
-          src={nightSrc}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          style={{ ...layerStyle, opacity: isDark ? 1 : 0 }}
-        />
+        {compact ? (
+          <img
+            src={isDark ? nightSrc : daySrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            style={{ ...layerStyle, transition: undefined }}
+          />
+        ) : (
+          <>
+            <img
+              src={daySrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{ ...layerStyle, opacity: isDark ? 0 : 1 }}
+            />
+            <img
+              src={nightSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{ ...layerStyle, opacity: isDark ? 1 : 0 }}
+            />
+          </>
+        )}
 
         {!compact ? (
           <div

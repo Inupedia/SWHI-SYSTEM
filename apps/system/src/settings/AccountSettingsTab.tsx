@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Input, SettingsGroup, SettingsRow, UserAvatar } from '@swhi/system-ui';
+import { Button, FeedbackModal, Input, SettingsGroup, SettingsRow, UserAvatar, notify } from '@swhi/system-ui';
 import type { SessionInfo, UserAvatarSpec } from '@swhi/system-contracts';
 import { KeyRound, Lock, LogOut, Pencil } from '@swhi/system-ui/icons';
 import { AvatarEditorDialog } from './AvatarEditorDialog';
@@ -30,30 +30,54 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
   onUpdateAvatar,
 }) => {
   const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
-  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    nonce: number;
+    kind: 'error' | 'success';
+    title: string;
+    text: string;
+  } | null>(null);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setFeedback(null);
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setFeedback({ kind: 'error', text: '请完整填写当前密码、新密码及确认密码。' });
+      setFeedback({
+        nonce: Date.now(),
+        kind: 'error',
+        title: '密码信息不完整',
+        text: '请完整填写当前密码、新密码及确认密码。',
+      });
       return;
     }
     if (newPassword.length < 8) {
-      setFeedback({ kind: 'error', text: '新密码长度不能少于 8 位。' });
+      setFeedback({
+        nonce: Date.now(),
+        kind: 'error',
+        title: '新密码不符合要求',
+        text: '新密码长度不能少于 8 位。',
+      });
       return;
     }
     if (newPassword !== confirmPassword) {
-      setFeedback({ kind: 'error', text: '两次输入的新密码不一致，请重新核对。' });
+      setFeedback({
+        nonce: Date.now(),
+        kind: 'error',
+        title: '两次密码输入不一致',
+        text: '两次输入的新密码不一致，请重新核对。',
+      });
       return;
     }
     if (newPassword === currentPassword) {
-      setFeedback({ kind: 'error', text: '新密码不能与当前密码相同。' });
+      setFeedback({
+        nonce: Date.now(),
+        kind: 'error',
+        title: '新密码不能与旧密码相同',
+        text: '新密码不能与当前密码相同。',
+      });
       return;
     }
     if (!onChangePassword) return;
@@ -63,10 +87,17 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setFeedback({ kind: 'success', text: '登录密码已更新，下次登录与解锁请使用新密码。' });
+      setFeedback({
+        nonce: Date.now(),
+        kind: 'success',
+        title: '登录密码已更新',
+        text: '下次登录与解锁请使用新密码。',
+      });
     } catch (err) {
       setFeedback({
+        nonce: Date.now(),
         kind: 'error',
+        title: '修改密码失败',
         text: err instanceof Error ? err.message : '修改密码失败，请检查当前密码后重试。',
       });
     } finally {
@@ -96,7 +127,6 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                   data-bot-zone=""
                   aria-label="自定义个人头像"
                   onClick={() => {
-                    setAvatarNotice(null);
                     setAvatarDialogOpen(true);
                   }}
                   className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -134,11 +164,6 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                   <span aria-hidden="true">·</span>
                   <span>{avatarKindLabel}</span>
                 </div>
-                {avatarNotice && (
-                  <p role="status" className="mt-1 text-caption text-success">
-                    {avatarNotice}
-                  </p>
-                )}
               </div>
             </div>
             {onUpdateAvatar && (
@@ -148,7 +173,6 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 variant="outline"
                 data-testid="account-edit-avatar-btn"
                 onClick={() => {
-                  setAvatarNotice(null);
                   setAvatarDialogOpen(true);
                 }}
               >
@@ -246,18 +270,15 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 />
               </label>
             </div>
-            {feedback && (
-              <p
-                role={feedback.kind === 'error' ? 'alert' : 'status'}
-                className={
-                  feedback.kind === 'error'
-                    ? 'text-supporting text-danger'
-                    : 'text-supporting text-success'
-                }
-              >
-                {feedback.text}
-              </p>
-            )}
+            <FeedbackModal
+              open={Boolean(feedback)}
+              resetKey={feedback?.nonce}
+              tone={feedback?.kind ?? 'error'}
+              title={feedback?.title ?? ''}
+              message={feedback?.text ?? ''}
+              testId="account-password-feedback-dialog"
+              onDismiss={() => setFeedback(null)}
+            />
             <div className="flex justify-end">
               <Button type="submit" size="sm" disabled={busy} className="gap-1.5">
                 <KeyRound size={14} />
@@ -276,7 +297,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           currentAvatar={user.avatar}
           onSave={async (nextAvatar) => {
             await onUpdateAvatar(nextAvatar);
-            setAvatarNotice('头像已更新并同步至所有应用');
+            notify.success('头像已更新并同步至所有应用');
           }}
         />
       )}

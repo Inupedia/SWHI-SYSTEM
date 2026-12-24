@@ -307,6 +307,16 @@ export function useModelConnectionForm({
     setSubmitError(null);
   }, []);
 
+  const clearPrimaryDiscoverFeedback = useCallback(() => {
+    setPrimaryDiscoverInfo(null);
+    setPrimaryDiscoverError(null);
+  }, []);
+
+  const clearVisualDiscoverFeedback = useCallback(() => {
+    setVisualDiscoverInfo(null);
+    setVisualDiscoverError(null);
+  }, []);
+
   const updateVisualApiKey = useCallback((value: string) => {
     setVisualApiKey(value);
     setVisualDiscoverError(null);
@@ -400,6 +410,8 @@ export function useModelConnectionForm({
     visualDiscovering,
     visualDiscoverInfo,
     visualDiscoverError,
+    clearPrimaryDiscoverFeedback,
+    clearVisualDiscoverFeedback,
     activeVisualModels,
     needsVisionWarning,
     fieldErrors,

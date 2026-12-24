@@ -333,7 +333,8 @@ describe('Stage 4: decomposed ModelSettings logic and views', () => {
         onClose={vi.fn()}
       />
     );
-    expect(summaryHtml).toContain('模型连通性测试通过');
+    // Saved connectivity confirmation is delivered via FeedbackModal (zero inline Alert layout shift)
+    expect(summaryHtml).not.toContain('role="alert"');
     expect(summaryHtml).toContain('qwen3-coder-plus');
     expect(summaryHtml).toContain('qwq-plus');
     expect(summaryHtml).toContain('API Key 已加密保存');

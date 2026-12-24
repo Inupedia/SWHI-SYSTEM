@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   MiddleTruncate,
   ScrollArea,
   SearchInput,
@@ -250,11 +251,14 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
             ))}
           </div>
         )}
-        {error ? (
-          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-supporting text-destructive">
-            {error}
-          </p>
-        ) : null}
+        <FeedbackModal
+          open={Boolean(error)}
+          resetKey={error}
+          tone="error"
+          title="文件选择失败"
+          message={error ?? ''}
+          onDismiss={() => setError(null)}
+        />
 
         <ScrollArea className="h-[min(36vh,288px)] rounded-lg border border-border bg-canvas/50 p-1.5">
           {loading ? (

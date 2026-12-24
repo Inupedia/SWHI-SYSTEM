@@ -8,6 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   Input,
   RadioGroup,
 } from '@swhi/system-ui';
@@ -126,11 +127,14 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
             ]}
           />
 
-          {error && (
-            <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-caption text-danger">
-              {error}
-            </p>
-          )}
+          <FeedbackModal
+            open={Boolean(error)}
+            resetKey={error}
+            tone="error"
+            title="连接外部存储失败"
+            message={error}
+            onDismiss={() => setError('')}
+          />
 
           <DialogFooter>
             <Button type="submit" disabled={busy || !username.trim() || !password}>

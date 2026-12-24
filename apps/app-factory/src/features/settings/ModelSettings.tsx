@@ -233,6 +233,7 @@ function ConnectionSettings({
       current={current}
       topNotice={errorBanner}
       savedNotice={savedNotice}
+      onDismissSavedNotice={() => setSavedNotice(false)}
       onEdit={() => {
         setSavedNotice(false);
         setEditing(true);

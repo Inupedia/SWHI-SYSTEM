@@ -117,10 +117,10 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
 
   const resetFlip = () => {
     stopAll(flipControlsRef.current);
-    flipX.set(0);
-    flipY.set(0);
-    flipScaleX.set(1);
-    flipScaleY.set(1);
+    flipX.jump(0);
+    flipY.jump(0);
+    flipScaleX.jump(1);
+    flipScaleY.jump(1);
   };
 
   // Cleanup all running animations on unmount
@@ -177,10 +177,12 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
     stopAll(flipControlsRef.current);
 
     const delta = computeFlipTransform(prevBounds, bounds, activeFlip);
-    flipX.set(delta.x);
-    flipY.set(delta.y);
-    flipScaleX.set(delta.scaleX);
-    flipScaleY.set(delta.scaleY);
+    // Use `.jump()` so the inverse FLIP start frame has ZERO synthetic velocity;
+    // `.set()` injects a huge opposite-direction velocity that whips the window backwards first.
+    flipX.jump(delta.x);
+    flipY.jump(delta.y);
+    flipScaleX.jump(delta.scaleX);
+    flipScaleY.jump(delta.scaleY);
 
     const spring = MOTION_SPRINGS.maximize;
     flipControlsRef.current = [
@@ -238,19 +240,19 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
       if (reduceMotion) {
         minAnimatingRef.current = false;
         setTransition(null);
-        minX.set(0);
-        minY.set(0);
-        minScaleX.set(1);
-        minScaleY.set(1);
-        minOpacity.set(0);
+        minX.jump(0);
+        minY.jump(0);
+        minScaleX.jump(1);
+        minScaleY.jump(1);
+        minOpacity.jump(0);
         clipPath.set('none');
         return;
       }
 
-      minX.set(startX);
-      minY.set(startY);
-      minScaleX.set(startScaleX);
-      minScaleY.set(startScaleY);
+      minX.jump(startX);
+      minY.jump(startY);
+      minScaleX.jump(startScaleX);
+      minScaleY.jump(startScaleY);
       minAnimatingRef.current = true;
       setTransition('minimize');
       const finishMinimize = () => {
@@ -301,11 +303,11 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
 
       if (reduceMotion) {
         setTransition(null);
-        minX.set(0);
-        minY.set(0);
-        minScaleX.set(1);
-        minScaleY.set(1);
-        minOpacity.set(1);
+        minX.jump(0);
+        minY.jump(0);
+        minScaleX.jump(1);
+        minScaleY.jump(1);
+        minOpacity.jump(1);
         clipPath.set('none');
         return;
       }
@@ -315,11 +317,11 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
       if (!wasInFlight) {
         const freshOrigin = measureTarget();
         setLastMinimizeTarget({ x: freshOrigin.x, y: freshOrigin.y });
-        minX.set(freshOrigin.x);
-        minY.set(freshOrigin.y);
-        minScaleX.set(freshOrigin.scaleX);
-        minScaleY.set(freshOrigin.scaleY);
-        minOpacity.set(0);
+        minX.jump(freshOrigin.x);
+        minY.jump(freshOrigin.y);
+        minScaleX.jump(freshOrigin.scaleX);
+        minScaleY.jump(freshOrigin.scaleY);
+        minOpacity.jump(0);
       }
 
       const spring = MOTION_SPRINGS.window;

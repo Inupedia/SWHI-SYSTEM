@@ -3,6 +3,7 @@ import type { ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts
 import {
   Badge,
   Button,
+  FeedbackModal,
   IconButton,
   PeoplePicker,
   ScrollArea,
@@ -170,7 +171,14 @@ export function GroupMembersContent({
             </Button>
           )}
         />
-        {error ? <p className="text-caption text-destructive">{error}</p> : null}
+        <FeedbackModal
+          open={Boolean(error)}
+          resetKey={error}
+          tone="error"
+          title="群成员操作失败"
+          message={error ?? ''}
+          onDismiss={() => setError(null)}
+        />
       </div>
 
       <ScrollArea className="flex-1 px-2.5 py-2">

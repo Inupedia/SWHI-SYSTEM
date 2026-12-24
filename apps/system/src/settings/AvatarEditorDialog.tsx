@@ -17,6 +17,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   generateRandomBotAvatar,
   IconButton,
   ScrollArea,
@@ -428,17 +429,20 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
           </div>
         </div>
 
+        <FeedbackModal
+          open={Boolean(error)}
+          resetKey={error}
+          tone="error"
+          title="保存头像失败"
+          message={error ?? ''}
+          onDismiss={() => setError(null)}
+        />
+
         <DialogFooter className="mt-0 shrink-0 flex-row items-center justify-between gap-3 border-t border-border/80 bg-card px-5 py-3.5 pt-3.5 sm:justify-between">
           <div className="min-w-0 flex-1">
-            {error ? (
-              <p role="alert" className="truncate text-supporting text-danger">
-                {error}
-              </p>
-            ) : (
-              <p className="truncate text-supporting text-muted-foreground">
-                {dirty ? '保存后同步至各应用与登录页' : '当前无未保存修改'}
-              </p>
-            )}
+            <p className="truncate text-supporting text-muted-foreground">
+              {dirty ? '保存后同步至各应用与登录页' : '当前无未保存修改'}
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Button

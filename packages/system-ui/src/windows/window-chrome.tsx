@@ -151,7 +151,7 @@ export function WindowTitlebar({
       data-focused={String(focused)}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
-      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-t-[calc(var(--swhi-radius-window,16px)-1px)] border-b border-border/80 px-3 select-none"
+      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-t-[calc(var(--swhi-radius-window,16px)-1px)] border-b border-border/80 px-3 select-none"
     >
       <WindowControls title={title} {...controls} />
       <div

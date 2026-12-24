@@ -252,7 +252,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                 }}
               >
                 {/* Layer 4: Glass Material Layer (clip-path lives on Layer 3; none at rest) */}
-                <motion.div
+                <div
                   data-testid={`window-clip-${win.appId}`}
                   className={windowSurfaceClassName('border-0 shadow-none')}
                 >
@@ -297,7 +297,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                   {win.mode === 'normal' && win.resizable && !inLiveOverview && (
                     <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
                   )}
-                </motion.div>
+                </div>
 
                 {!inLiveOverview && !motionState.transition && (
                   <ThemeWindowChrome

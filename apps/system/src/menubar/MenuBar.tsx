@@ -96,7 +96,7 @@ export const MenuBar: React.FC = () => {
       data-testid="system-menubar"
       data-menubar-tone={menubarTone}
       inert={hideForLaunchpad || undefined}
-      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[var(--z-menubar)] flex h-7 items-center justify-between overflow-hidden px-2.5 text-caption leading-none select-none"
+      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[var(--z-menubar)] flex h-[28px] items-center justify-between overflow-hidden px-2.5 text-caption leading-none select-none"
       style={{
         transform: hideForLaunchpad ? 'translateY(-100%)' : undefined,
         opacity: hideForLaunchpad ? 0 : 1,

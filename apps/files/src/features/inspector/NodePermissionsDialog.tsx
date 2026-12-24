@@ -13,6 +13,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   Input,
   ScrollArea,
   SelectControl,
@@ -219,11 +220,14 @@ export function NodePermissionsDialog({
           <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
 
-        {error && (
-          <p role="alert" className="text-control text-danger">
-            {error}
-          </p>
-        )}
+        <FeedbackModal
+          open={Boolean(error)}
+          resetKey={error}
+          tone="error"
+          title="权限与安全策略操作失败"
+          message={error}
+          onDismiss={() => setError('')}
+        />
         {loading && (
           <p role="status" className="text-control text-muted-foreground">
             正在诊断权限与安全策略…

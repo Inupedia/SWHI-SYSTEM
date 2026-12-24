@@ -10,11 +10,18 @@ import type { ThemeSceneWallpaperProps } from '../types';
 export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
   resolvedTheme,
   reduceMotion = false,
+  compact = false,
 }) => {
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const isDark = resolvedTheme === 'dark';
 
   const opacityTransition = reduceMotion ? 'opacity 180ms ease' : 'opacity 420ms ease';
+  const showDay = !compact || !isDark;
+  const showNight = !compact || isDark;
+  const dayShadowFilter = compact ? undefined : `url(#${uid}-d-sh)`;
+  const dayBloomFilter = compact ? undefined : `url(#${uid}-d-bloom)`;
+  const nightShadowFilter = compact ? undefined : `url(#${uid}-n-sh)`;
+  const nightBloomFilter = compact ? undefined : `url(#${uid}-n-bloom)`;
 
   return (
     <div
@@ -23,12 +30,13 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
       className="relative size-full overflow-hidden"
     >
       {/* ===================== DAY (LIGHT) — TAHOE LIQUID GLASS RIBBONS ===================== */}
+      {showDay && (
       <svg
         viewBox="0 0 1920 1080"
         preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 size-full select-none"
-        style={{ opacity: isDark ? 0 : 1, transition: opacityTransition }}
+        style={compact ? undefined : { opacity: isDark ? 0 : 1, transition: opacityTransition }}
       >
         <defs>
           {/* Bright glacial Tahoe sky guaranteeing razor-sharp dark MenuBar contrast */}
@@ -109,12 +117,16 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
           </linearGradient>
 
           {/* Architectural soft inter-layer glass shadows (userSpaceOnUse prevents clipping artifacts) */}
-          <filter id={`${uid}-d-sh`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
-            <feGaussianBlur stdDeviation="24" />
-          </filter>
-          <filter id={`${uid}-d-bloom`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
-            <feGaussianBlur stdDeviation="44" />
-          </filter>
+          {!compact && (
+            <>
+              <filter id={`${uid}-d-sh`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
+                <feGaussianBlur stdDeviation="24" />
+              </filter>
+              <filter id={`${uid}-d-bloom`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
+                <feGaussianBlur stdDeviation="44" />
+              </filter>
+            </>
+          )}
         </defs>
 
         <rect width="1920" height="1080" fill={`url(#${uid}-d-bg)`} />
@@ -123,7 +135,9 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
 
         {/* Plane 1: Distant luminous glass swell */}
         <g>
-          <ellipse cx="1460" cy="360" rx="580" ry="260" fill="#60a5fa" opacity="0.20" filter={`url(#${uid}-d-bloom)`} />
+          {!compact && (
+            <ellipse cx="1460" cy="360" rx="580" ry="260" fill="#60a5fa" opacity="0.20" filter={dayBloomFilter} />
+          )}
           <path
             d="M -120 455 C 280 390, 680 280, 1140 315 C 1520 345, 1780 185, 2060 120 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-d-r1)`}
@@ -140,13 +154,15 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
         {/* Plane 2: Diagonal iridescent glass wing sweeping bottom-left to top-right */}
         <g>
           {/* Soft depth shadow cast on Plane 1 */}
-          <path
-            d="M -120 675 C 320 555, 760 550, 1190 415 C 1530 308, 1765 180, 2060 225 L 2060 1160 L -120 1160 Z"
-            fill="#0b3b99"
-            opacity="0.16"
-            transform="translate(0, 18)"
-            filter={`url(#${uid}-d-sh)`}
-          />
+          {!compact && (
+            <path
+              d="M -120 675 C 320 555, 760 550, 1190 415 C 1530 308, 1765 180, 2060 225 L 2060 1160 L -120 1160 Z"
+              fill="#0b3b99"
+              opacity="0.16"
+              transform="translate(0, 18)"
+              filter={dayShadowFilter}
+            />
+          )}
           <path
             d="M -120 675 C 320 555, 760 550, 1190 415 C 1530 308, 1765 180, 2060 225 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-d-r2)`}
@@ -162,13 +178,15 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
         {/* Plane 3: Hero sculpted Liquid Glass arch + optical prism veil */}
         <g>
           {/* Cast shadow */}
-          <path
-            d="M -120 805 C 290 660, 740 705, 1220 555 C 1595 438, 1825 480, 2060 390 L 2060 1160 L -120 1160 Z"
-            fill="#062c80"
-            opacity="0.22"
-            transform="translate(0, 22)"
-            filter={`url(#${uid}-d-sh)`}
-          />
+          {!compact && (
+            <path
+              d="M -120 805 C 290 660, 740 705, 1220 555 C 1595 438, 1825 480, 2060 390 L 2060 1160 L -120 1160 Z"
+              fill="#062c80"
+              opacity="0.22"
+              transform="translate(0, 22)"
+              filter={dayShadowFilter}
+            />
+          )}
           <path
             d="M -120 805 C 290 660, 740 705, 1220 555 C 1595 438, 1825 480, 2060 390 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-d-r3)`}
@@ -188,13 +206,15 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
 
         {/* Plane 4: Deep cobalt foreground glass fold anchoring the frosted Dock */}
         <g>
-          <path
-            d="M -120 945 C 330 825, 790 800, 1295 855 C 1625 892, 1850 770, 2060 690 L 2060 1160 L -120 1160 Z"
-            fill="#041e5e"
-            opacity="0.28"
-            transform="translate(0, 16)"
-            filter={`url(#${uid}-d-sh)`}
-          />
+          {!compact && (
+            <path
+              d="M -120 945 C 330 825, 790 800, 1295 855 C 1625 892, 1850 770, 2060 690 L 2060 1160 L -120 1160 Z"
+              fill="#041e5e"
+              opacity="0.28"
+              transform="translate(0, 16)"
+              filter={dayShadowFilter}
+            />
+          )}
           <path
             d="M -120 945 C 330 825, 790 800, 1295 855 C 1625 892, 1850 770, 2060 690 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-d-r5)`}
@@ -207,17 +227,21 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
             strokeWidth="2.2"
           />
           {/* Subtle caustic reflection pooling beneath the Dock */}
-          <ellipse cx="960" cy="1055" rx="640" ry="125" fill="#38bdf8" opacity="0.20" filter={`url(#${uid}-d-bloom)`} />
+          {!compact && (
+            <ellipse cx="960" cy="1055" rx="640" ry="125" fill="#38bdf8" opacity="0.20" filter={dayBloomFilter} />
+          )}
         </g>
       </svg>
+      )}
 
       {/* ===================== NIGHT (DARK) — TAHOE NOCTURNE LIQUID GLASS ===================== */}
+      {showNight && (
       <svg
         viewBox="0 0 1920 1080"
         preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 size-full select-none"
-        style={{ opacity: isDark ? 1 : 0, transition: opacityTransition }}
+        style={compact ? undefined : { opacity: isDark ? 1 : 0, transition: opacityTransition }}
       >
         <defs>
           {/* Deep obsidian Tahoe night sky guaranteeing razor-sharp white MenuBar contrast */}
@@ -290,12 +314,16 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
             <stop offset="100%" stopColor="#a78bfa" stopOpacity="0.26" />
           </linearGradient>
 
-          <filter id={`${uid}-n-sh`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
-            <feGaussianBlur stdDeviation="28" />
-          </filter>
-          <filter id={`${uid}-n-bloom`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
-            <feGaussianBlur stdDeviation="48" />
-          </filter>
+          {!compact && (
+            <>
+              <filter id={`${uid}-n-sh`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
+                <feGaussianBlur stdDeviation="28" />
+              </filter>
+              <filter id={`${uid}-n-bloom`} x="-100" y="-100" width="2120" height="1280" filterUnits="userSpaceOnUse">
+                <feGaussianBlur stdDeviation="48" />
+              </filter>
+            </>
+          )}
         </defs>
 
         <rect width="1920" height="1080" fill={`url(#${uid}-n-bg)`} />
@@ -303,7 +331,9 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
 
         {/* Plane 1 */}
         <g>
-          <ellipse cx="1460" cy="360" rx="580" ry="260" fill="#2563eb" opacity="0.20" filter={`url(#${uid}-n-bloom)`} />
+          {!compact && (
+            <ellipse cx="1460" cy="360" rx="580" ry="260" fill="#2563eb" opacity="0.20" filter={nightBloomFilter} />
+          )}
           <path
             d="M -120 455 C 280 390, 680 280, 1140 315 C 1520 345, 1780 185, 2060 120 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-n-r1)`}
@@ -319,13 +349,15 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
 
         {/* Plane 2 */}
         <g>
-          <path
-            d="M -120 675 C 320 555, 760 550, 1190 415 C 1530 308, 1765 180, 2060 225 L 2060 1160 L -120 1160 Z"
-            fill="#020617"
-            opacity="0.52"
-            transform="translate(0, 22)"
-            filter={`url(#${uid}-n-sh)`}
-          />
+          {!compact && (
+            <path
+              d="M -120 675 C 320 555, 760 550, 1190 415 C 1530 308, 1765 180, 2060 225 L 2060 1160 L -120 1160 Z"
+              fill="#020617"
+              opacity="0.52"
+              transform="translate(0, 22)"
+              filter={nightShadowFilter}
+            />
+          )}
           <path
             d="M -120 675 C 320 555, 760 550, 1190 415 C 1530 308, 1765 180, 2060 225 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-n-r2)`}
@@ -340,13 +372,15 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
 
         {/* Plane 3 */}
         <g>
-          <path
-            d="M -120 805 C 290 660, 740 705, 1220 555 C 1595 438, 1825 480, 2060 390 L 2060 1160 L -120 1160 Z"
-            fill="#020617"
-            opacity="0.58"
-            transform="translate(0, 24)"
-            filter={`url(#${uid}-n-sh)`}
-          />
+          {!compact && (
+            <path
+              d="M -120 805 C 290 660, 740 705, 1220 555 C 1595 438, 1825 480, 2060 390 L 2060 1160 L -120 1160 Z"
+              fill="#020617"
+              opacity="0.58"
+              transform="translate(0, 24)"
+              filter={nightShadowFilter}
+            />
+          )}
           <path
             d="M -120 805 C 290 660, 740 705, 1220 555 C 1595 438, 1825 480, 2060 390 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-n-r3)`}
@@ -365,13 +399,15 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
 
         {/* Plane 4 */}
         <g>
-          <path
-            d="M -120 945 C 330 825, 790 800, 1295 855 C 1625 892, 1850 770, 2060 690 L 2060 1160 L -120 1160 Z"
-            fill="#01040d"
-            opacity="0.65"
-            transform="translate(0, 18)"
-            filter={`url(#${uid}-n-sh)`}
-          />
+          {!compact && (
+            <path
+              d="M -120 945 C 330 825, 790 800, 1295 855 C 1625 892, 1850 770, 2060 690 L 2060 1160 L -120 1160 Z"
+              fill="#01040d"
+              opacity="0.65"
+              transform="translate(0, 18)"
+              filter={nightShadowFilter}
+            />
+          )}
           <path
             d="M -120 945 C 330 825, 790 800, 1295 855 C 1625 892, 1850 770, 2060 690 L 2060 1160 L -120 1160 Z"
             fill={`url(#${uid}-n-r5)`}
@@ -383,9 +419,12 @@ export const DefaultWallpaperSvg: React.FC<ThemeSceneWallpaperProps> = ({
             strokeOpacity="0.48"
             strokeWidth="2"
           />
-          <ellipse cx="960" cy="1055" rx="640" ry="125" fill="#2563eb" opacity="0.20" filter={`url(#${uid}-n-bloom)`} />
+          {!compact && (
+            <ellipse cx="960" cy="1055" rx="640" ry="125" fill="#2563eb" opacity="0.20" filter={nightBloomFilter} />
+          )}
         </g>
       </svg>
+      )}
     </div>
   );
 };

@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   Input,
   ScrollArea,
   SelectControl,
@@ -194,11 +195,14 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
           <DialogTitle>共享与授权</DialogTitle>
           <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
-        {error && (
-          <p role="alert" className="text-control text-danger">
-            {error}
-          </p>
-        )}
+        <FeedbackModal
+          open={Boolean(error)}
+          resetKey={error}
+          tone="error"
+          title="共享与授权操作失败"
+          message={error}
+          onDismiss={() => setError('')}
+        />
         {loading && (
           <p role="status" className="text-control text-muted-foreground">
             正在查询共享权限…

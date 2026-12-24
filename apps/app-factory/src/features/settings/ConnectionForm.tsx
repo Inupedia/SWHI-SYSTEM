@@ -16,7 +16,7 @@ import {
   Separator,
   Spinner,
 } from '@swhi/system-ui';
-import { RefreshCw, Server, Sparkles } from '@swhi/system-ui/icons';
+import { RefreshCw, Server } from '@swhi/system-ui/icons';
 import { describeFactoryError } from '../../api';
 import { ApiKeyField } from './ApiKeyField';
 import { ModelPickerField } from './ModelPickerField';
@@ -132,17 +132,22 @@ export function ConnectionForm({
                 />
               </FieldGroup>
 
-              {form.primaryDiscoverInfo && (
-                <p role="status" className="flex items-center gap-1.5 text-supporting text-success">
-                  <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-                  {form.primaryDiscoverInfo}
-                </p>
-              )}
-              {form.primaryDiscoverError && (
-                <p role="alert" className="text-supporting text-destructive">
-                  {form.primaryDiscoverError}
-                </p>
-              )}
+              <FeedbackModal
+                open={Boolean(form.primaryDiscoverInfo)}
+                resetKey={form.primaryDiscoverInfo}
+                tone="success"
+                title="已拉取服务商模型列表"
+                message={form.primaryDiscoverInfo ?? ''}
+                onDismiss={form.clearPrimaryDiscoverFeedback}
+              />
+              <FeedbackModal
+                open={Boolean(form.primaryDiscoverError)}
+                resetKey={form.primaryDiscoverError}
+                tone="error"
+                title="拉取服务商模型失败"
+                message={form.primaryDiscoverError ?? ''}
+                onDismiss={form.clearPrimaryDiscoverFeedback}
+              />
 
               <Separator />
 
@@ -186,6 +191,7 @@ export function ConnectionForm({
             visualDiscovering={form.visualDiscovering}
             visualDiscoverInfo={form.visualDiscoverInfo}
             visualDiscoverError={form.visualDiscoverError}
+            onDismissVisualDiscoverFeedback={form.clearVisualDiscoverFeedback}
             fieldErrors={form.fieldErrors}
             saving={saving}
             onToggleSeparateVisual={form.toggleSeparateVisual}

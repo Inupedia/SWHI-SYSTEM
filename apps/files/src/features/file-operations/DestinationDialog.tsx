@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea, SelectControl } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FeedbackModal, ScrollArea, SelectControl } from '@swhi/system-ui';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import { useDirectoryListing } from '../navigator/useDirectoryListing';
 import type { TransferResult } from './useFileOperations';
@@ -145,12 +145,25 @@ export function DestinationDialog({
                 <p className="px-2 py-3 text-caption text-muted-foreground">当前目录下暂无可进入的子文件夹</p>
               )}
               {loadNext && <Button type="button" variant="ghost" size="sm" disabled={loading || busy} onClick={() => void loadNext()}>加载更多目录</Button>}
-              {error && <p role="alert" className="text-control text-danger">{error}</p>}
             </ScrollArea>
             {alreadyInDestination && (
               <p className="text-caption text-muted-foreground">所选项目已在当前目录中，请选择其他目录。</p>
             )}
-            {submitError && <p role="alert" className="text-control text-danger">{submitError}</p>}
+            <FeedbackModal
+              open={Boolean(error)}
+              resetKey={error}
+              tone="error"
+              title="读取目标目录失败"
+              message={error ?? ''}
+            />
+            <FeedbackModal
+              open={Boolean(submitError)}
+              resetKey={submitError}
+              tone="error"
+              title={uploading ? '选择上传目录失败' : '移动文件失败'}
+              message={submitError}
+              onDismiss={() => setSubmitError('')}
+            />
           </>
         ) : <p className="text-control text-muted-foreground">没有可写空间。</p>}
       </DialogContent>

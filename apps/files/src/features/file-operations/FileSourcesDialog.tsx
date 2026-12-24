@@ -8,6 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   ScrollArea,
   Skeleton,
   ToneBadge,
@@ -16,7 +17,6 @@ import {
   ArrowUpRight,
   FolderOpen,
   MessageSquare,
-  RefreshCw,
   Share2,
 } from '@swhi/system-ui/icons';
 import { fetchNodeSources, type FileNodeSources } from '../../api';
@@ -115,25 +115,22 @@ export function FileSourcesDialog({
           )}
         </div>
 
+        <FeedbackModal
+          open={Boolean(error)}
+          resetKey={error}
+          tone="error"
+          title="无法加载文件来源与位置"
+          message={error ?? ''}
+          onRetry={() => load(new AbortController().signal)}
+          onDismiss={() => setError(null)}
+        />
+
         {loading ? (
           <div role="status" aria-busy="true" className="space-y-3 py-2">
             <Skeleton className="h-4 w-32 rounded" />
             <Skeleton className="h-14 w-full rounded-lg" />
             <Skeleton className="h-4 w-36 rounded" />
             <Skeleton className="h-16 w-full rounded-lg" />
-          </div>
-        ) : error ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2.5 text-control text-danger">
-            <span>{error}</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => load(new AbortController().signal)}
-            >
-              <RefreshCw className="size-3" />
-              重试
-            </Button>
           </div>
         ) : data ? (
           <ScrollArea className="max-h-[60vh] pe-2">

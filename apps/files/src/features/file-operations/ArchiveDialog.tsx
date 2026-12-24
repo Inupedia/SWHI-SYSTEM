@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FeedbackModal, Input } from '@swhi/system-ui';
 import { FileApiError, organizeArchive, type ArchiveAction } from '../../api';
 import type { FileDestination } from './DestinationDialog';
 
@@ -65,7 +65,14 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
             }} />
           </label>
           {busy && <div role="status" className="text-control text-muted-foreground">{saving ? '正在压缩…' : '正在解压…'}</div>}
-          {message && <div role="alert" className="text-control text-danger">{message}</div>}
+          <FeedbackModal
+            open={Boolean(message)}
+            resetKey={message}
+            tone="error"
+            title={saving ? '压缩文件失败' : '解压文件失败'}
+            message={message}
+            onDismiss={() => setMessage('')}
+          />
           <DialogFooter>
             {duplicate && <Button type="button" variant="outline" onClick={() => void submit(true)}>保留两者</Button>}
             <Button type="submit" disabled={busy || !name.trim()}>{saving ? '压缩' : '解压'}</Button>

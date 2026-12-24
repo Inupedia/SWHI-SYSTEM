@@ -115,11 +115,13 @@ export const SettingsWindow: React.FC = () => {
     [maximized, workArea.x, workArea.y, workArea.width, workArea.height, normalBounds]
   );
 
+  const { reportSettingsBounds } = missionControl;
+
   // Report live settings bounds to Mission Control so Settings joins the real-window overview
   useEffect(() => {
-    missionControl.reportSettingsBounds(open ? committedBounds : null);
-    return () => missionControl.reportSettingsBounds(null);
-  }, [open, committedBounds, missionControl]);
+    reportSettingsBounds(open ? committedBounds : null);
+    return () => reportSettingsBounds(null);
+  }, [open, committedBounds, reportSettingsBounds]);
 
   const overviewTransform =
     missionControl.active && open && !minimized
@@ -323,7 +325,7 @@ export const SettingsWindow: React.FC = () => {
                   }`}
                 >
                   {/* Layer 4: Glass Material + Clip Layer (clip-path strictly none at rest!) */}
-                  <motion.div
+                  <div
                     data-testid="window-clip-settings"
                     className={windowSurfaceClassName('border-0 shadow-none text-foreground')}
                   >
@@ -395,7 +397,7 @@ export const SettingsWindow: React.FC = () => {
                     {!maximized && !inLiveOverview && (
                       <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
                     )}
-                  </motion.div>
+                  </div>
 
                   {!inLiveOverview && !motionState.transition && (
                     <ThemeWindowChrome

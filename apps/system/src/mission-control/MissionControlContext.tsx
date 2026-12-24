@@ -16,9 +16,11 @@ export interface MissionControlContextValue {
   reportSettingsBounds: (bounds: WindowBounds | null) => void;
 }
 
+const EMPTY_TRANSFORMS: Record<string, MissionControlWindowTransform> = {};
+
 const MissionControlContext = createContext<MissionControlContextValue>({
   active: false,
-  transforms: {},
+  transforms: EMPTY_TRANSFORMS,
   hoveredId: null,
   setHoveredId: () => {},
   reportSettingsBounds: () => {},
@@ -67,7 +69,7 @@ export const MissionControlProvider: React.FC<{ children: React.ReactNode }> = (
   }, []);
 
   const transforms = useMemo(() => {
-    if (!active) return {};
+    if (!active) return EMPTY_TRANSFORMS;
 
     // Only live-mounted, non-minimized, non-unloaded windows join the live scaled stage
     const liveInputs: Array<MissionControlWindowInput & { zIndex: number }> = [];

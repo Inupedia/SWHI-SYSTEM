@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { PlatformSdk } from '@swhi/api-client/platform';
 import { StorageAdminOverviewSchema, type StorageAdminOverview } from '@swhi/system-contracts';
-import { Button, SettingsGroup, SettingsRow, ToneBadge, messageOf } from '@swhi/system-ui';
+import { Button, FeedbackModal, SettingsGroup, SettingsRow, ToneBadge, messageOf } from '@swhi/system-ui';
 import { RefreshCw } from '@swhi/system-ui/icons';
 import { BlobDestroySection } from './storage/BlobDestroySection';
 import { BlobMaintenanceSection } from './storage/BlobMaintenanceSection';
@@ -61,11 +61,16 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
         </Button>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-control text-destructive">
-          {error}
-        </div>
-      )}
+      <FeedbackModal
+        open={Boolean(error)}
+        resetKey={error}
+        tone="error"
+        title="存储管理状态加载失败"
+        message={error ?? ''}
+        onRetry={() => void loadOverview()}
+        onDismiss={() => setError(null)}
+        testId="storage-overview-error-dialog"
+      />
 
       {overview && !overview.serviceAvailable && (
         <div className="rounded-xl border border-border bg-surface-secondary px-4 py-3 text-control text-muted-foreground">

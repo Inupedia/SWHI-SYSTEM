@@ -34,6 +34,7 @@ export type SettingsTab =
   | 'about';
 
 const SETTINGS_STACKED_NAV_WIDTH = 640;
+const SETTINGS_STACKED_NAV_HYSTERESIS = 12;
 
 const SETTINGS_TABS: ReadonlyArray<{
   id: SettingsTab;
@@ -54,10 +55,19 @@ function useStackedSettingsNav(ref: React.RefObject<HTMLElement | null>) {
   const [stacked, setStacked] = useState(false);
   useEffect(() => {
     const element = ref.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
+    if (!element) return;
+    const syncWidth = (width: number) => {
+      if (width <= 0) return;
+      setStacked((prev) => {
+        if (prev) return width < SETTINGS_STACKED_NAV_WIDTH + SETTINGS_STACKED_NAV_HYSTERESIS;
+        return width < SETTINGS_STACKED_NAV_WIDTH - SETTINGS_STACKED_NAV_HYSTERESIS;
+      });
+    };
+    syncWidth(element.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? element.clientWidth;
-      setStacked(width < SETTINGS_STACKED_NAV_WIDTH);
+      syncWidth(width);
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -184,7 +194,7 @@ export function SettingsBody({
         className={
           stackedNav
             ? 'macos-sidebar-glass relative shrink-0 border-b border-sidebar-border'
-            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden rounded-bl-[calc(var(--swhi-radius-window,16px)-1px)] border-r border-sidebar-border'
+            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col rounded-bl-[calc(var(--swhi-radius-window,16px)-1px)] border-r border-sidebar-border'
         }
       >
         {stackedNav ? (
