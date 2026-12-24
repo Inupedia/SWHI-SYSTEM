@@ -10,8 +10,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
   MiddleTruncate,
+  notify,
   ScrollArea,
   SearchInput,
   Spinner,
@@ -51,7 +51,6 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
   const [items, setItems] = useState<ResolvedBusinessResource[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [pinVersion, setPinVersion] = useState(false);
   const [selected, setSelected] = useState<ResolvedBusinessResource[]>([]);
   const selectedIds = selected.map(item => item.ref.id);
@@ -59,7 +58,6 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
   const loadFiles = useCallback(
     async (q: string, projectId?: string, signal?: AbortSignal) => {
       setLoading(true);
-      setError(null);
       try {
         const qs = new URLSearchParams({ limit: '30' });
         if (q.trim()) qs.set('q', q.trim());
@@ -76,7 +74,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
         if (!signal?.aborted) setItems(Array.isArray(data?.items) ? data.items : []);
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
-          setError(err instanceof Error ? err.message : '加载文件列表失败');
+          notify.error(err instanceof Error ? err.message : '加载文件列表失败');
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
@@ -101,11 +99,10 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
   );
 
   const toggleItem = (item: ResolvedBusinessResource) => {
-    setError(null);
     if (selectedIds.includes(item.ref.id)) {
       setSelected(selected.filter(other => other.ref.id !== item.ref.id));
     } else if (request.multiple && selected.length >= 20) {
-      setError('最多选择 20 个文件，请先移除部分文件');
+      notify.warning('最多选择 20 个文件，请先移除部分文件');
     } else {
       setSelected(request.multiple ? [...selected, item] : [item]);
     }
@@ -114,13 +111,12 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
   const handleUploadLocal = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     if (files.length > (request.multiple ? 10 : 1)) {
-      setError('所选文件过多，请分批上传');
+      notify.warning('所选文件过多，请分批上传');
       return;
     }
     const ac = new AbortController();
     upload.current = ac;
     setUploading(true);
-    setError(null);
     const csrf = workspace.api.csrf.get();
     const uploadedRefs: FileRef[] = [];
     try {
@@ -163,7 +159,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
         workspace.closeQuickFilePicker();
       }
     } catch (err) {
-      if (!ac.signal.aborted) setError(err instanceof Error ? err.message : '上传文件失败');
+      if (!ac.signal.aborted) notify.error(err instanceof Error ? err.message : '上传文件失败');
     } finally {
       if (!ac.signal.aborted) setUploading(false);
     }
@@ -172,7 +168,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
   const handleConfirm = () => {
     const selectedItems = selected;
     if (pinVersion && selectedItems.some(item => !item.metadata?.versionId)) {
-      setError('部分文件没有可锁定的版本，请重新选择或取消锁定');
+      notify.warning('部分文件没有可锁定的版本，请重新选择或取消锁定');
       return;
     }
     if (selectedItems.length === 0) return;
@@ -251,15 +247,6 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
             ))}
           </div>
         )}
-        <FeedbackModal
-          open={Boolean(error)}
-          resetKey={error}
-          tone="error"
-          title="文件选择失败"
-          message={error ?? ''}
-          onDismiss={() => setError(null)}
-        />
-
         <ScrollArea className="h-[min(36vh,288px)] rounded-lg border border-border bg-canvas/50 p-1.5">
           {loading ? (
             <div className="flex h-60 items-center justify-center gap-2 text-supporting text-muted-foreground">

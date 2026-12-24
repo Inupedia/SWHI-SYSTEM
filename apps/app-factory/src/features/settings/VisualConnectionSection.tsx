@@ -10,7 +10,6 @@ import {
   Button,
   Card,
   CardContent,
-  FeedbackModal,
   Field,
   FieldError,
   FieldLabel,
@@ -39,7 +38,6 @@ export interface VisualConnectionSectionProps {
   visualDiscovering: boolean;
   visualDiscoverInfo: string | null;
   visualDiscoverError: string | null;
-  onDismissVisualDiscoverFeedback?: () => void;
   fieldErrors: FieldErrors;
   saving: boolean;
   onToggleSeparateVisual: (checked: boolean) => void;
@@ -59,9 +57,6 @@ export function VisualConnectionSection({
   needsVisionWarning,
   activeVisualModels,
   visualDiscovering,
-  visualDiscoverInfo,
-  visualDiscoverError,
-  onDismissVisualDiscoverFeedback,
   fieldErrors,
   saving,
   onToggleSeparateVisual,
@@ -185,23 +180,6 @@ export function VisualConnectionSection({
               hideLabel="隐藏视觉 API Key"
               disabled={saving}
               error={fieldErrors.visualApiKey}
-            />
-
-            <FeedbackModal
-              open={Boolean(visualDiscoverInfo)}
-              resetKey={visualDiscoverInfo}
-              tone="success"
-              title="已拉取视觉模型列表"
-              message={visualDiscoverInfo ?? ''}
-              onDismiss={onDismissVisualDiscoverFeedback}
-            />
-            <FeedbackModal
-              open={Boolean(visualDiscoverError)}
-              resetKey={visualDiscoverError}
-              tone="error"
-              title="拉取视觉模型失败"
-              message={visualDiscoverError ?? ''}
-              onDismiss={onDismissVisualDiscoverFeedback}
             />
           </div>
         )}

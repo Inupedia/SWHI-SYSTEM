@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
+  notify,
   ScrollArea,
   Skeleton,
   ToneBadge,
@@ -59,19 +59,17 @@ export function FileSourcesDialog({
 }: FileSourcesDialogProps) {
   const [data, setData] = useState<FileNodeSources | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     (signal: AbortSignal) => {
       setLoading(true);
-      setError(null);
       void fetchNodeSources(node.id, signal)
         .then((res) => {
           if (!signal.aborted) setData(res);
         })
         .catch((err: unknown) => {
           if (!signal.aborted) {
-            setError(err instanceof Error ? err.message : '无法加载文件来源与位置');
+            notify.error(err instanceof Error ? err.message : '无法加载文件来源与位置');
           }
         })
         .finally(() => {
@@ -114,16 +112,6 @@ export function FileSourcesDialog({
             </>
           )}
         </div>
-
-        <FeedbackModal
-          open={Boolean(error)}
-          resetKey={error}
-          tone="error"
-          title="无法加载文件来源与位置"
-          message={error ?? ''}
-          onRetry={() => load(new AbortController().signal)}
-          onDismiss={() => setError(null)}
-        />
 
         {loading ? (
           <div role="status" aria-busy="true" className="space-y-3 py-2">

@@ -8,8 +8,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
   Input,
+  notify,
   RadioGroup,
 } from '@swhi/system-ui';
 import { connectRemoteLocation } from '../../api';
@@ -28,7 +28,6 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
     location.credentialPersistence ?? 'persistent'
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   const isSmb = location.backing === 'smb';
   const protocolLabel = location.backing === 'synology' ? '群晖 NAS' : 'SMB 共享';
@@ -37,7 +36,6 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
     event.preventDefault();
     if (!username.trim() || !password) return;
     setBusy(true);
-    setError('');
     try {
       const updated = await connectRemoteLocation(location.id, {
         username: username.trim(),
@@ -49,7 +47,7 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
       onConnected(updated);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '连接失败，请核对账号和密码');
+      notify.error(err instanceof Error ? err.message : '连接失败，请核对账号和密码');
     } finally {
       setBusy(false);
     }
@@ -125,15 +123,6 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
                 description: '仅在本次登录期间有效，退出后自动清除。',
               },
             ]}
-          />
-
-          <FeedbackModal
-            open={Boolean(error)}
-            resetKey={error}
-            tone="error"
-            title="连接外部存储失败"
-            message={error}
-            onDismiss={() => setError('')}
           />
 
           <DialogFooter>

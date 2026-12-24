@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { PlatformSdk } from '@swhi/api-client/platform';
 import { StorageAdminOverviewSchema, type StorageAdminOverview } from '@swhi/system-contracts';
-import { Button, FeedbackModal, SettingsGroup, SettingsRow, ToneBadge, messageOf } from '@swhi/system-ui';
+import { Button, SettingsGroup, SettingsRow, ToneBadge, messageOf, notify } from '@swhi/system-ui';
 import { RefreshCw } from '@swhi/system-ui/icons';
 import { BlobDestroySection } from './storage/BlobDestroySection';
 import { BlobMaintenanceSection } from './storage/BlobMaintenanceSection';
@@ -16,21 +16,19 @@ export interface StorageSettingsTabProps {
 export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) => {
   const [overview, setOverview] = useState<StorageAdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const raw = await sdk.admin.getAdminStorageOverview();
       const parsed = StorageAdminOverviewSchema.safeParse(raw);
       if (!parsed.success) {
-        setError('存储管理状态响应格式校验失败');
+        notify.error('存储管理状态响应格式校验失败');
         return;
       }
       setOverview(parsed.data);
     } catch (err) {
-      setError(messageOf(err, '读取存储管理状态失败'));
+      notify.error(messageOf(err, '读取存储管理状态失败'));
     } finally {
       setLoading(false);
     }
@@ -60,17 +58,6 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
           {loading ? '刷新中…' : '刷新状态'}
         </Button>
       </div>
-
-      <FeedbackModal
-        open={Boolean(error)}
-        resetKey={error}
-        tone="error"
-        title="存储管理状态加载失败"
-        message={error ?? ''}
-        onRetry={() => void loadOverview()}
-        onDismiss={() => setError(null)}
-        testId="storage-overview-error-dialog"
-      />
 
       {overview && !overview.serviceAvailable && (
         <div className="rounded-xl border border-border bg-surface-secondary px-4 py-3 text-control text-muted-foreground">

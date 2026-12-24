@@ -17,9 +17,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
   generateRandomBotAvatar,
   IconButton,
+  notify,
   ScrollArea,
   SegmentedControl,
   UserAvatar,
@@ -89,7 +89,6 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
   const [previewExpression, setPreviewExpression] = useState<BotAvatarExpression>('neutral');
   const [previewAction, setPreviewAction] = useState<BotAvatarActionTrigger | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const wasOpen = React.useRef(false);
   useEffect(() => {
@@ -101,7 +100,6 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
       setStyleFilter('all');
       setPreviewExpression('neutral');
       setPreviewAction(null);
-      setError(null);
       setSaving(false);
     }
   }, [open, currentAvatar]);
@@ -175,12 +173,11 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
   const handleSubmit = async () => {
     if (saving || !dirty) return;
     setSaving(true);
-    setError(null);
     try {
       await onSave(draft);
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存头像失败，请稍后重试。');
+      notify.error(err instanceof Error ? err.message : '保存头像失败，请稍后重试。');
     } finally {
       setSaving(false);
     }
@@ -428,15 +425,6 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
             )}
           </div>
         </div>
-
-        <FeedbackModal
-          open={Boolean(error)}
-          resetKey={error}
-          tone="error"
-          title="保存头像失败"
-          message={error ?? ''}
-          onDismiss={() => setError(null)}
-        />
 
         <DialogFooter className="mt-0 shrink-0 flex-row items-center justify-between gap-3 border-t border-border/80 bg-card px-5 py-3.5 pt-3.5 sm:justify-between">
           <div className="min-w-0 flex-1">

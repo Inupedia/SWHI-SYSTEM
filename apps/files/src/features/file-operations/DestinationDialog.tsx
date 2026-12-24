@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FeedbackModal, ScrollArea, SelectControl } from '@swhi/system-ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea, SelectControl, notify } from '@swhi/system-ui';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import { useDirectoryListing } from '../navigator/useDirectoryListing';
 import type { TransferResult } from './useFileOperations';
@@ -38,10 +38,12 @@ export function DestinationDialog({
   );
   const [parentId, setParentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [submitError, setSubmitError] = useState('');
   const { listing, error, loading, loadNext } = useDirectoryListing(
     locationId ? { view: 'browse', locationId, parentId, pageSize: 80, foldersOnly: true } : null
   );
+  useEffect(() => {
+    if (error) notify.error(error);
+  }, [error]);
 
   const currentVirtualPath = useMemo(() => {
     if (!listing?.breadcrumbs.length) return '';
@@ -68,16 +70,15 @@ export function DestinationDialog({
 
   const chooseDestination = async () => {
     setBusy(true);
-    setSubmitError('');
     try {
       const result = await onMove({ locationId, parentId }, currentVirtualPath || undefined);
       if (result && result.completed === 0 && result.duplicateCount === 0 && result.failed.length > 0) {
-        setSubmitError(result.failed[0] ?? '操作失败，请更换目标目录重试');
+        notify.error(result.failed[0] ?? '操作失败，请更换目标目录重试');
         return;
       }
       onClose();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '操作失败，请重试');
+      notify.error(err instanceof Error ? err.message : '操作失败，请重试');
     } finally {
       setBusy(false);
     }
@@ -114,13 +115,13 @@ export function DestinationDialog({
               label="目标空间"
               value={locationId}
               disabled={busy}
-              onChange={(value) => { setLocationId(value); setParentId(null); setSubmitError(''); }}
+              onChange={(value) => { setLocationId(value); setParentId(null); }}
               options={writable.map((location) => ({ value: location.id, label: location.name }))}
             />
             <nav aria-label="目标目录" className="flex flex-wrap gap-1">
               {listing?.breadcrumbs.map((crumb) => (
                 <Button key={crumb.id ?? locationId} type="button" variant="ghost" size="sm" disabled={busy}
-                  onClick={() => { setParentId(crumb.id); setSubmitError(''); }}>{crumb.name}</Button>
+                  onClick={() => { setParentId(crumb.id); }}>{crumb.name}</Button>
               ))}
             </nav>
             <ScrollArea className="max-h-56">
@@ -134,7 +135,7 @@ export function DestinationDialog({
                     disabled={busy || blocked}
                     tooltip={blocked ? '不能移动到待移动文件夹自身或其子目录' : undefined}
                     className="flex w-full justify-start"
-                    onClick={() => { setParentId(folder.id); setSubmitError(''); }}
+                    onClick={() => { setParentId(folder.id); }}
                   >
                     <span className="truncate">{folder.name}</span>
                     {blocked && <span className="ms-auto shrink-0 text-caption text-muted-foreground">不可选</span>}
@@ -149,21 +150,6 @@ export function DestinationDialog({
             {alreadyInDestination && (
               <p className="text-caption text-muted-foreground">所选项目已在当前目录中，请选择其他目录。</p>
             )}
-            <FeedbackModal
-              open={Boolean(error)}
-              resetKey={error}
-              tone="error"
-              title="读取目标目录失败"
-              message={error ?? ''}
-            />
-            <FeedbackModal
-              open={Boolean(submitError)}
-              resetKey={submitError}
-              tone="error"
-              title={uploading ? '选择上传目录失败' : '移动文件失败'}
-              message={submitError}
-              onDismiss={() => setSubmitError('')}
-            />
           </>
         ) : <p className="text-control text-muted-foreground">没有可写空间。</p>}
       </DialogContent>

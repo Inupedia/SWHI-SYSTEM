@@ -3,11 +3,9 @@ import type { PlatformSdk } from '@swhi/api-client/platform';
 import type {
   ManagedStorageBackendKind,
   StorageAdminOverview,
-  StorageConnectionTestResult,
 } from '@swhi/system-contracts';
 import {
   Button,
-  FeedbackModal,
   Input,
   SettingsGroup,
   Switch,
@@ -73,10 +71,6 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
 
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [testFeedback, setTestFeedback] = useState<{
-    nonce: number;
-    result: StorageConnectionTestResult;
-  } | null>(null);
 
   useEffect(() => {
     setSelected(overview.managedBackend);
@@ -108,15 +102,16 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
 
   const handleTest = async () => {
     setTesting(true);
-    setTestFeedback(null);
     try {
       const res = await sdk.admin.testAdminStorageBackend(buildPayload());
-      setTestFeedback({ nonce: Date.now(), result: res });
+      const description =
+        res.capacityBytes !== undefined
+          ? `可用 ${formatStorageBytes(res.availableBytes)} / 总计 ${formatStorageBytes(res.capacityBytes)}`
+          : undefined;
+      if (res.ok) notify.success(res.message, description ? { description } : undefined);
+      else notify.error(res.message, description ? { description } : undefined);
     } catch (err) {
-      setTestFeedback({
-        nonce: Date.now(),
-        result: { ok: false, status: 'offline', message: messageOf(err, '存储引擎连通性测试失败') },
-      });
+      notify.error(messageOf(err, '存储引擎连通性测试失败'));
     } finally {
       setTesting(false);
     }
@@ -124,7 +119,6 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
 
   const handleSave = async () => {
     setSaving(true);
-    setTestFeedback(null);
     try {
       const nextOverview = await sdk.admin.updateAdminStorageBackend(buildPayload());
       onUpdated(nextOverview as StorageAdminOverview);
@@ -153,7 +147,6 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                 disabled={Boolean(wgUnavailable)}
                 onClick={() => {
                   setSelected(opt.kind);
-                  setTestFeedback(null);
                 }}
                 data-testid={`storage-backend-option-${opt.kind}`}
                 className={cn(
@@ -237,21 +230,6 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
             </div>
           </div>
         )}
-
-        <FeedbackModal
-          open={Boolean(testFeedback)}
-          resetKey={testFeedback?.nonce}
-          tone={testFeedback?.result.ok ? 'success' : 'error'}
-          title={testFeedback?.result.ok ? '存储引擎连通性测试通过' : '存储引擎连通性测试失败'}
-          message={testFeedback?.result.message ?? ''}
-          details={
-            testFeedback?.result.capacityBytes !== undefined
-              ? `可用容量：${formatStorageBytes(testFeedback.result.availableBytes)} / 总计 ${formatStorageBytes(testFeedback.result.capacityBytes)}`
-              : undefined
-          }
-          testId="storage-backend-test-dialog"
-          onDismiss={() => setTestFeedback(null)}
-        />
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <span className="text-caption text-muted-foreground tabular">

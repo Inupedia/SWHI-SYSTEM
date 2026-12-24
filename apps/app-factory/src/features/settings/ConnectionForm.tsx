@@ -132,23 +132,6 @@ export function ConnectionForm({
                 />
               </FieldGroup>
 
-              <FeedbackModal
-                open={Boolean(form.primaryDiscoverInfo)}
-                resetKey={form.primaryDiscoverInfo}
-                tone="success"
-                title="已拉取服务商模型列表"
-                message={form.primaryDiscoverInfo ?? ''}
-                onDismiss={form.clearPrimaryDiscoverFeedback}
-              />
-              <FeedbackModal
-                open={Boolean(form.primaryDiscoverError)}
-                resetKey={form.primaryDiscoverError}
-                tone="error"
-                title="拉取服务商模型失败"
-                message={form.primaryDiscoverError ?? ''}
-                onDismiss={form.clearPrimaryDiscoverFeedback}
-              />
-
               <Separator />
 
               <FieldGroup className="gap-3.5">
@@ -191,7 +174,6 @@ export function ConnectionForm({
             visualDiscovering={form.visualDiscovering}
             visualDiscoverInfo={form.visualDiscoverInfo}
             visualDiscoverError={form.visualDiscoverError}
-            onDismissVisualDiscoverFeedback={form.clearVisualDiscoverFeedback}
             fieldErrors={form.fieldErrors}
             saving={saving}
             onToggleSeparateVisual={form.toggleSeparateVisual}

@@ -11,8 +11,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
   Input,
+  notify,
   ScrollArea,
   SelectControl,
   Switch,
@@ -73,7 +73,6 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
   const [sharing, setSharing] = useState<FileSharing>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -83,11 +82,10 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
         .then((data) => {
           if (controller.signal.aborted) return;
           setSharing(data);
-          setError('');
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
-          setError(err instanceof Error ? err.message : '读取共享权限失败');
+          notify.error(err instanceof Error ? err.message : '读取共享权限失败');
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -101,7 +99,6 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
 
   const save = async (action: () => Promise<void>) => {
     setSaving(true);
-    setError('');
     try {
       await action();
       setSelected('');
@@ -109,7 +106,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
       setLoading(true);
       setRevision((current) => current + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '更新共享权限失败');
+      notify.error(err instanceof Error ? err.message : '更新共享权限失败');
     } finally {
       setSaving(false);
     }
@@ -195,14 +192,6 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
           <DialogTitle>共享与授权</DialogTitle>
           <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
-        <FeedbackModal
-          open={Boolean(error)}
-          resetKey={error}
-          tone="error"
-          title="共享与授权操作失败"
-          message={error}
-          onDismiss={() => setError('')}
-        />
         {loading && (
           <p role="status" className="text-control text-muted-foreground">
             正在查询共享权限…
@@ -253,7 +242,6 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                       setQuery(event.target.value);
                       setSelected('');
                       setLoading(true);
-                      setError('');
                     }}
                   />
                   <div className="flex gap-2">

@@ -3,7 +3,6 @@ import type { PlatformSdk } from '@swhi/api-client/platform';
 import type {
   AdminNasLocation,
   AdminNasLocationProtocol,
-  StorageConnectionTestResult,
   UpsertAdminNasLocationInput,
 } from '@swhi/system-contracts';
 import {
@@ -14,7 +13,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
   IconButton,
   Input,
   SegmentedControl,
@@ -79,14 +77,9 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
   const [form, setForm] = useState<NasFormState>(EMPTY_FORM);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [testFeedback, setTestFeedback] = useState<{
-    nonce: number;
-    result: StorageConnectionTestResult;
-  } | null>(null);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
-    setTestFeedback(null);
     setDialogOpen(true);
   };
 
@@ -107,7 +100,6 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
       testUsername: '',
       testPassword: '',
     });
-    setTestFeedback(null);
     setDialogOpen(true);
   };
 
@@ -140,7 +132,6 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
 
   const handleTest = async () => {
     setTesting(true);
-    setTestFeedback(null);
     try {
       const hasTestCreds = form.testUsername.trim().length > 0 && form.testPassword.length > 0;
       const res = await sdk.admin.testAdminNasLocation({
@@ -155,12 +146,14 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
             }
           : {}),
       });
-      setTestFeedback({ nonce: Date.now(), result: res });
+      const description =
+        res.capacityBytes !== undefined
+          ? `可用 ${formatStorageBytes(res.availableBytes)} / 总计 ${formatStorageBytes(res.capacityBytes)}`
+          : undefined;
+      if (res.ok) notify.success(res.message, description ? { description } : undefined);
+      else notify.error(res.message, description ? { description } : undefined);
     } catch (err) {
-      setTestFeedback({
-        nonce: Date.now(),
-        result: { ok: false, status: 'offline', message: messageOf(err, 'NAS 连通性探测失败') },
-      });
+      notify.error(messageOf(err, 'NAS 连通性探测失败'));
     } finally {
       setTesting(false);
     }
@@ -336,7 +329,6 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                 value={form.protocol}
                 onValueChange={(val) => {
                   setForm((prev) => ({ ...prev, protocol: val }));
-                  setTestFeedback(null);
                 }}
                 options={[
                   { value: 'synology', label: '群晖 DSM (FileStation)' },
@@ -438,20 +430,6 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
               </div>
             </div>
 
-            <FeedbackModal
-              open={Boolean(testFeedback)}
-              resetKey={testFeedback?.nonce}
-              tone={testFeedback?.result.ok ? 'success' : 'error'}
-              title={testFeedback?.result.ok ? 'NAS 连通性测试通过' : 'NAS 连通性测试失败'}
-              message={testFeedback?.result.message ?? ''}
-              details={
-                testFeedback?.result.capacityBytes !== undefined
-                  ? `可用容量：${formatStorageBytes(testFeedback.result.availableBytes)} / 总计 ${formatStorageBytes(testFeedback.result.capacityBytes)}`
-                  : undefined
-              }
-              testId="storage-nas-test-dialog"
-              onDismiss={() => setTestFeedback(null)}
-            />
           </div>
 
           <DialogFooter className="flex flex-wrap items-center justify-between gap-2">

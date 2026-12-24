@@ -12,6 +12,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  notify,
   useConfirm,
 } from '@swhi/system-ui';
 import { ErrorNotice } from '../../components/ErrorNotice';
@@ -221,7 +222,10 @@ function ConnectionSettings({
         }}
         onSaved={(result) => {
           onSaved(result);
-          setSavedNotice(true);
+          notify.success('模型连通性测试通过', {
+            description: '新配置已加密保存，后续创建与修改任务将立即生效。',
+          });
+          setSavedNotice(false);
           setEditing(false);
         }}
       />
@@ -233,7 +237,6 @@ function ConnectionSettings({
       current={current}
       topNotice={errorBanner}
       savedNotice={savedNotice}
-      onDismissSavedNotice={() => setSavedNotice(false)}
       onEdit={() => {
         setSavedNotice(false);
         setEditing(true);

@@ -3,8 +3,8 @@ import type { ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts
 import {
   Badge,
   Button,
-  FeedbackModal,
   IconButton,
+  notify,
   PeoplePicker,
   ScrollArea,
   SearchInput,
@@ -48,7 +48,6 @@ export function GroupMembersContent({
   const confirm = useConfirm();
   const [memberFilter, setMemberFilter] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const memberIds = useMemo(() => members.map((m) => m.userId), [members]);
   const isOwner = members.some((m) => m.userId === currentUserId && m.role === 'owner');
@@ -63,13 +62,12 @@ export function GroupMembersContent({
 
   const handleInvite = async (userId: string) => {
     setBusyId(userId);
-    setError(null);
     try {
       await inviteConversationMembers(conversation.id, [userId]);
       await onReloadMembers();
       onMembersChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '邀请成员失败');
+      notify.error(err instanceof Error ? err.message : '邀请成员失败');
     } finally {
       setBusyId(null);
     }
@@ -82,13 +80,12 @@ export function GroupMembersContent({
       confirmLabel: '确认转让',
     });
     if (!ok) return;
-    setError(null);
     setBusyId(member.userId);
     try {
       await transferConversationOwner(conversation.id, member.userId);
       await onReloadMembers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '群管理操作失败');
+      notify.error(err instanceof Error ? err.message : '群管理操作失败');
     } finally {
       setBusyId(null);
     }
@@ -102,14 +99,13 @@ export function GroupMembersContent({
       tone: 'danger',
     });
     if (!ok) return;
-    setError(null);
     setBusyId(member.userId);
     try {
       await removeConversationMember(conversation.id, member.userId);
       await onReloadMembers();
       onMembersChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '群管理操作失败');
+      notify.error(err instanceof Error ? err.message : '群管理操作失败');
     } finally {
       setBusyId(null);
     }
@@ -127,13 +123,12 @@ export function GroupMembersContent({
       tone: 'danger',
     });
     if (!ok) return;
-    setError(null);
     setBusyId(currentUserId);
     try {
       await removeConversationMember(conversation.id, currentUserId);
       onLeftGroup(conversation.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '群管理操作失败');
+      notify.error(err instanceof Error ? err.message : '群管理操作失败');
     } finally {
       setBusyId(null);
     }
@@ -170,14 +165,6 @@ export function GroupMembersContent({
               邀请
             </Button>
           )}
-        />
-        <FeedbackModal
-          open={Boolean(error)}
-          resetKey={error}
-          tone="error"
-          title="群成员操作失败"
-          message={error ?? ''}
-          onDismiss={() => setError(null)}
         />
       </div>
 

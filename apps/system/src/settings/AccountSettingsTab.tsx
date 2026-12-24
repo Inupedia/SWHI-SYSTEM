@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, FeedbackModal, Input, SettingsGroup, SettingsRow, UserAvatar, notify } from '@swhi/system-ui';
+import { Button, Input, SettingsGroup, SettingsRow, UserAvatar, notify } from '@swhi/system-ui';
 import type { SessionInfo, UserAvatarSpec } from '@swhi/system-contracts';
 import { KeyRound, Lock, LogOut, Pencil } from '@swhi/system-ui/icons';
 import { AvatarEditorDialog } from './AvatarEditorDialog';
@@ -34,50 +34,23 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    nonce: number;
-    kind: 'error' | 'success';
-    title: string;
-    text: string;
-  } | null>(null);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setFeedback(null);
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setFeedback({
-        nonce: Date.now(),
-        kind: 'error',
-        title: '密码信息不完整',
-        text: '请完整填写当前密码、新密码及确认密码。',
-      });
+      notify.error('请完整填写当前密码、新密码及确认密码。');
       return;
     }
     if (newPassword.length < 8) {
-      setFeedback({
-        nonce: Date.now(),
-        kind: 'error',
-        title: '新密码不符合要求',
-        text: '新密码长度不能少于 8 位。',
-      });
+      notify.error('新密码长度不能少于 8 位。');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setFeedback({
-        nonce: Date.now(),
-        kind: 'error',
-        title: '两次密码输入不一致',
-        text: '两次输入的新密码不一致，请重新核对。',
-      });
+      notify.error('两次输入的新密码不一致，请重新核对。');
       return;
     }
     if (newPassword === currentPassword) {
-      setFeedback({
-        nonce: Date.now(),
-        kind: 'error',
-        title: '新密码不能与旧密码相同',
-        text: '新密码不能与当前密码相同。',
-      });
+      notify.error('新密码不能与当前密码相同。');
       return;
     }
     if (!onChangePassword) return;
@@ -87,19 +60,9 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setFeedback({
-        nonce: Date.now(),
-        kind: 'success',
-        title: '登录密码已更新',
-        text: '下次登录与解锁请使用新密码。',
-      });
+      notify.success('登录密码已更新，下次登录与解锁请使用新密码。');
     } catch (err) {
-      setFeedback({
-        nonce: Date.now(),
-        kind: 'error',
-        title: '修改密码失败',
-        text: err instanceof Error ? err.message : '修改密码失败，请检查当前密码后重试。',
-      });
+      notify.error(err instanceof Error ? err.message : '修改密码失败，请检查当前密码后重试。');
     } finally {
       setBusy(false);
     }
@@ -270,15 +233,6 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 />
               </label>
             </div>
-            <FeedbackModal
-              open={Boolean(feedback)}
-              resetKey={feedback?.nonce}
-              tone={feedback?.kind ?? 'error'}
-              title={feedback?.title ?? ''}
-              message={feedback?.text ?? ''}
-              testId="account-password-feedback-dialog"
-              onDismiss={() => setFeedback(null)}
-            />
             <div className="flex justify-end">
               <Button type="submit" size="sm" disabled={busy} className="gap-1.5">
                 <KeyRound size={14} />

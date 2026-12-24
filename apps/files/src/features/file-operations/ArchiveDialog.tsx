@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FeedbackModal, Input } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, notify } from '@swhi/system-ui';
 import { FileApiError, organizeArchive, type ArchiveAction } from '../../api';
 import type { FileDestination } from './DestinationDialog';
 
@@ -12,7 +12,6 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
 }) {
   const [name, setName] = useState(suggestedName);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
   const [duplicate, setDuplicate] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -24,13 +23,12 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
     let chosen = name.trim();
     if (saving && !/\.zip$/i.test(chosen)) chosen += '.zip';
     if (chosen.length > 200 || chosen === '.' || chosen === '..' || /[/\\]/.test(chosen)) {
-      setMessage('请输入有效名称，最多 200 个字符');
+      notify.error('请输入有效名称，最多 200 个字符');
       return;
     }
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
-    setMessage('');
     setDuplicate(false);
     try {
       const { nodeId } = await organizeArchive(action, { ...destination, name: chosen, conflict: keepBoth ? 'keepBoth' : 'fail' }, controller.signal);
@@ -38,7 +36,7 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
     } catch (error) {
       if (!controller.signal.aborted) {
         setDuplicate(error instanceof FileApiError && error.code === 'DUPLICATE_NAME');
-        setMessage(error instanceof Error ? error.message : '归档操作失败');
+        notify.error(error instanceof Error ? error.message : '归档操作失败');
       }
     } finally {
       pending.current = null;
@@ -61,18 +59,9 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
             <Input id="files-archive-name" value={name} maxLength={200} autoFocus disabled={busy} onChange={(event) => {
               setName(event.target.value);
               setDuplicate(false);
-              setMessage('');
             }} />
           </label>
           {busy && <div role="status" className="text-control text-muted-foreground">{saving ? '正在压缩…' : '正在解压…'}</div>}
-          <FeedbackModal
-            open={Boolean(message)}
-            resetKey={message}
-            tone="error"
-            title={saving ? '压缩文件失败' : '解压文件失败'}
-            message={message}
-            onDismiss={() => setMessage('')}
-          />
           <DialogFooter>
             {duplicate && <Button type="button" variant="outline" onClick={() => void submit(true)}>保留两者</Button>}
             <Button type="submit" disabled={busy || !name.trim()}>{saving ? '压缩' : '解压'}</Button>

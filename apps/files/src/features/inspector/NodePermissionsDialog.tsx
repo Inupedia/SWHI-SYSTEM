@@ -13,8 +13,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  FeedbackModal,
   Input,
+  notify,
   ScrollArea,
   SelectControl,
   Switch,
@@ -92,7 +92,6 @@ export function NodePermissionsDialog({
   const [acl, setAcl] = useState<NodeAclResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
 
   const [sensitivityLevel, setSensitivityLevel] = useState<FileSensitivityLevel>(
     node.sensitivityLevel ?? 'internal'
@@ -119,7 +118,6 @@ export function NodePermissionsDialog({
   useEffect(() => {
     const ac = new AbortController();
     setLoading(true);
-    setError('');
     const tasks: Array<Promise<void>> = [
       fetchResourceAccessExplanation(node.id, node.pinnedVersionId ?? undefined, ac.signal).then(
         (res) => {
@@ -152,7 +150,7 @@ export function NodePermissionsDialog({
     void Promise.all(tasks)
       .catch((err: unknown) => {
         if (!ac.signal.aborted) {
-          setError(err instanceof Error ? err.message : '加载权限信息失败');
+          notify.error(err instanceof Error ? err.message : '加载权限信息失败');
         }
       })
       .finally(() => {
@@ -163,7 +161,6 @@ export function NodePermissionsDialog({
 
   const handleSavePolicy = async () => {
     setSaving(true);
-    setError('');
     try {
       await updateNodeSecurityPolicy(node.id, {
         sensitivityLevel,
@@ -172,7 +169,7 @@ export function NodePermissionsDialog({
       });
       await onChange();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存安全策略失败');
+      notify.error(err instanceof Error ? err.message : '保存安全策略失败');
     } finally {
       setSaving(false);
     }
@@ -192,7 +189,6 @@ export function NodePermissionsDialog({
 
   const handleSaveAcl = async () => {
     setSaving(true);
-    setError('');
     try {
       const updated = await updateNodeAcl(node.id, {
         aclInherit,
@@ -201,7 +197,7 @@ export function NodePermissionsDialog({
       setAcl(updated);
       await onChange();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存目录权限规则失败');
+      notify.error(err instanceof Error ? err.message : '保存目录权限规则失败');
     } finally {
       setSaving(false);
     }
@@ -220,14 +216,6 @@ export function NodePermissionsDialog({
           <DialogDescription className="truncate">{node.name}</DialogDescription>
         </DialogHeader>
 
-        <FeedbackModal
-          open={Boolean(error)}
-          resetKey={error}
-          tone="error"
-          title="权限与安全策略操作失败"
-          message={error}
-          onDismiss={() => setError('')}
-        />
         {loading && (
           <p role="status" className="text-control text-muted-foreground">
             正在诊断权限与安全策略…

@@ -5,6 +5,7 @@ import {
   type ModelProvider,
   type ModelSettingsResponse,
 } from '@swhi/app-factory-contracts';
+import { notify } from '@swhi/system-ui';
 import {
   describeFactoryError,
   discoverProviderModels,
@@ -87,7 +88,7 @@ export function useModelConnectionForm({
   }, []);
 
   const fetchModels = useCallback(
-    async (target: 'primary' | 'visual') => {
+    async (target: 'primary' | 'visual', silent = false) => {
       const isVisual = target === 'visual';
       const provider = isVisual ? draft.visualProvider : draft.provider;
       const baseUrl = isVisual ? visualCanonicalUrl : primaryCanonicalUrl;
@@ -98,12 +99,14 @@ export function useModelConnectionForm({
         const message = '请先填写自定义 HTTPS 接口地址（Base URL）。';
         if (isVisual) setVisualDiscoverError(message);
         else setPrimaryDiscoverError(message);
+        notify.error(message);
         return;
       }
       if (!typedKey && !canUseSaved) {
         const message = '请先填写对应服务商的 API Key，再拉取可用模型列表。';
         if (isVisual) setVisualDiscoverError(message);
         else setPrimaryDiscoverError(message);
+        notify.error(message);
         return;
       }
 
@@ -136,18 +139,20 @@ export function useModelConnectionForm({
 
         if (isVisual) {
           setVisualModels(result.models);
-          setVisualDiscoverInfo(
-            result.warning ?? `已从服务商实时拉取 ${result.models.length} 个可用模型`
-          );
+          const info =
+            result.warning ?? `已从服务商实时拉取 ${result.models.length} 个可用模型`;
+          setVisualDiscoverInfo(info);
+          notify.success(info);
           const fallbackVision = pickFallbackModel(result.models, draft.visualModel, 'vision');
           if (fallbackVision) {
             setDraft((prev) => ({ ...prev, visualModel: fallbackVision }));
           }
         } else {
           setPrimaryModels(result.models);
-          setPrimaryDiscoverInfo(
-            result.warning ?? `已从服务商实时拉取 ${result.models.length} 个可用模型`
-          );
+          const info =
+            result.warning ?? `已从服务商实时拉取 ${result.models.length} 个可用模型`;
+          setPrimaryDiscoverInfo(info);
+          if (!silent) notify.success(info);
           if (result.models.length > 0) {
             setDraft((prev) => {
               const next = { ...prev };
@@ -166,6 +171,7 @@ export function useModelConnectionForm({
         const message = describeFactoryError(caught);
         if (isVisual) setVisualDiscoverError(message);
         else setPrimaryDiscoverError(message);
+        if (!silent) notify.error(message);
       } finally {
         if (abortRef.current === controller) {
           abortRef.current = null;
@@ -192,7 +198,7 @@ export function useModelConnectionForm({
     if (autoDiscoveredRef.current) return;
     if (!canReusePrimaryKey) return;
     autoDiscoveredRef.current = true;
-    void fetchModels('primary');
+    void fetchModels('primary', true);
   }, [canReusePrimaryKey, fetchModels]);
 
   const handleSelectProvider = useCallback((provider: ModelProvider) => {
@@ -307,16 +313,6 @@ export function useModelConnectionForm({
     setSubmitError(null);
   }, []);
 
-  const clearPrimaryDiscoverFeedback = useCallback(() => {
-    setPrimaryDiscoverInfo(null);
-    setPrimaryDiscoverError(null);
-  }, []);
-
-  const clearVisualDiscoverFeedback = useCallback(() => {
-    setVisualDiscoverInfo(null);
-    setVisualDiscoverError(null);
-  }, []);
-
   const updateVisualApiKey = useCallback((value: string) => {
     setVisualApiKey(value);
     setVisualDiscoverError(null);
@@ -410,8 +406,6 @@ export function useModelConnectionForm({
     visualDiscovering,
     visualDiscoverInfo,
     visualDiscoverError,
-    clearPrimaryDiscoverFeedback,
-    clearVisualDiscoverFeedback,
     activeVisualModels,
     needsVisionWarning,
     fieldErrors,
