@@ -11,8 +11,9 @@ import { subtreeSql } from './tree.js';
 export async function detachOrPurgeTrashedSubtree(
   db: PoolClient,
   rootNodeId: string,
-  locationAdapterKind: string
-): Promise<{ detachedNodeIds: string[]; deletedRootCount: number }> {
+  locationAdapterKind: string,
+  options: { revokeGrants?: boolean; actorUserId?: string } = {}
+): Promise<{ detachedNodeIds: string[]; deletedRootCount: number; revokedGrantCount?: number }> {
   // Remove non-active expired/released holds referencing the subtree before mutating nodes
   await db.query(
     `${subtreeSql}
@@ -23,53 +24,75 @@ export async function detachOrPurgeTrashedSubtree(
   );
 
   let detachedNodeIds: string[] = [];
+  let revokedGrantCount: number | undefined;
 
   if (locationAdapterKind === 'managed_posix') {
-    const grantHeld = await db.query<{ id: string }>(
-      `${subtreeSql}
-       SELECT n.id
-       FROM fs_nodes n
-       JOIN subtree s ON s.id = n.id
-       WHERE n.kind = 'file'
-         AND EXISTS (
-           SELECT 1
-           FROM fs_grants g
-           WHERE g.resource_id = n.id
-             AND g.revoked_at IS NULL
-             AND (g.expires_at IS NULL OR g.expires_at > now())
-         )
-       FOR UPDATE OF n`,
-      [rootNodeId]
-    );
-    detachedNodeIds = grantHeld.rows.map((r) => r.id);
-
-    if (detachedNodeIds.length > 0) {
-      await db.query(
-        `UPDATE fs_nodes
-         SET status = 'detached',
-             parent_id = NULL,
-             trashed_at = NULL,
-             purge_started_at = NULL,
-             updated_at = now()
-         WHERE id = ANY($1::uuid[])`,
-        [detachedNodeIds]
+    if (options.revokeGrants) {
+      const revoked = await db.query(
+        `${subtreeSql}
+         UPDATE fs_grants
+         SET revoked_at = now(),
+             revoked_by_user_id = COALESCE($2::uuid, revoked_by_user_id)
+         WHERE resource_id IN (SELECT id FROM subtree)
+           AND revoked_at IS NULL`,
+        [rootNodeId, options.actorUserId ?? null]
       );
-      await db.query('DELETE FROM fs_favorites WHERE node_id = ANY($1::uuid[])', [detachedNodeIds]);
-      await db.query('DELETE FROM fs_user_recent_resources WHERE node_id = ANY($1::uuid[])', [
-        detachedNodeIds,
-      ]);
-      await db.query('DELETE FROM fs_edit_locks WHERE node_id = ANY($1::uuid[])', [
-        detachedNodeIds,
-      ]);
+      revokedGrantCount = revoked.rowCount ?? 0;
+    } else {
+      const grantHeld = await db.query<{ id: string }>(
+        `${subtreeSql}
+         SELECT n.id
+         FROM fs_nodes n
+         JOIN subtree s ON s.id = n.id
+         WHERE n.kind = 'file'
+           AND EXISTS (
+             SELECT 1
+             FROM fs_grants g
+             WHERE g.resource_id = n.id
+               AND g.revoked_at IS NULL
+               AND (g.expires_at IS NULL OR g.expires_at > now())
+           )
+         FOR UPDATE OF n`,
+        [rootNodeId]
+      );
+      detachedNodeIds = grantHeld.rows.map((r) => r.id);
+
+      if (detachedNodeIds.length > 0) {
+        await db.query(
+          `UPDATE fs_nodes
+           SET status = 'detached',
+               parent_id = NULL,
+               trashed_at = NULL,
+               purge_started_at = NULL,
+               updated_at = now()
+           WHERE id = ANY($1::uuid[])`,
+          [detachedNodeIds]
+        );
+        await db.query('DELETE FROM fs_favorites WHERE node_id = ANY($1::uuid[])', [detachedNodeIds]);
+        await db.query('DELETE FROM fs_user_recent_resources WHERE node_id = ANY($1::uuid[])', [
+          detachedNodeIds,
+        ]);
+        await db.query('DELETE FROM fs_edit_locks WHERE node_id = ANY($1::uuid[])', [
+          detachedNodeIds,
+        ]);
+      }
     }
   }
 
   if (detachedNodeIds.includes(rootNodeId)) {
-    return { detachedNodeIds, deletedRootCount: 0 };
+    return {
+      detachedNodeIds,
+      deletedRootCount: 0,
+      ...(revokedGrantCount !== undefined ? { revokedGrantCount } : {}),
+    };
   }
 
   const deleted = await db.query('DELETE FROM fs_nodes WHERE id = $1', [rootNodeId]);
-  return { detachedNodeIds, deletedRootCount: deleted.rowCount ?? 0 };
+  return {
+    detachedNodeIds,
+    deletedRootCount: deleted.rowCount ?? 0,
+    ...(revokedGrantCount !== undefined ? { revokedGrantCount } : {}),
+  };
 }
 
 /**

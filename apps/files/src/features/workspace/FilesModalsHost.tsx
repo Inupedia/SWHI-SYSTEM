@@ -273,6 +273,7 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
         location={locations.find((l) => l.id === inspectorNode.locationId)?.name ?? inspectorNode.locationId}
         isManagedLocation={locations.find((l) => l.id === inspectorNode.locationId)?.mode === 'managed'}
         onPreview={() => onPreviewNode(inspectorNode)}
+        onTrash={() => void ops.removeFiles([inspectorNode], false)}
         onChange={onRefreshNodes}
         onClose={onCloseInspector}
         onVersionPreview={(version: FileVersion) => {

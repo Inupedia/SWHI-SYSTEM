@@ -29,6 +29,7 @@ import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
 import { appendFileRevision, type FileRevision } from '../storage/versions.js';
 import { formatDisplayName, userDisplayNameSubquerySql } from './files/shared.js';
+import { registerVersionDeleteRoute } from './version-delete.js';
 
 export function registerAttributeRoutes(
   app: FastifyInstance,
@@ -365,4 +366,6 @@ export function registerAttributeRoutes(
       return reply.code(200).send({ tags });
     }
   );
+
+  registerVersionDeleteRoute(app, pool, config, platformClient, eventBus);
 }

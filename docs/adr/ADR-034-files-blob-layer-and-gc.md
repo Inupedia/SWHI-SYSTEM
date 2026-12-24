@@ -19,7 +19,7 @@
 
 确立**逻辑指针（`FileRef → fs_file_versions → fs_nodes`）**与**物理指针（`fs_file_versions.blob_id → fs_blobs → fs_storage_backends`）**两层独立引用关系：
 
-- **节点脱离态（`status = 'detached'`）**：所有者对回收站文件或目录执行永久删除时，若子树内文件不存在提资/业务引用锁（`isSubtreeRetentionProtected` 仍返回 `409 CONFLICT`），但仍存在未过期、未撤回的 `fs_grants`（如即时通讯附件或共享链接），文件转入 `detached`（`parent_id = NULL`，从原所有者目录树、回收站、收藏与编辑锁移除，原所有者访问返回 `404`）；持有效授权的收件人继续只读预览/下载/转存。当最后一条授权因消息撤回、手动撤销或到期消失时，`purgeDetachedNodeIfUnreferenced` / `sweepUnreferencedDetachedNodes` 自动删除 `detached` 节点并级联释放版本引用。
+- **节点脱离态（`status = 'detached'`）与指针级版本/撤权清理**：所有者对回收站文件或目录执行永久删除时，若子树内文件不存在提资/业务引用锁（`isSubtreeRetentionProtected` 仍返回 `409 CONFLICT`），但仍存在未过期、未撤回的 `fs_grants`（如即时通讯附件或共享链接），默认转入 `detached`（`parent_id = NULL`，从原所有者目录树、回收站、收藏与编辑锁移除，原所有者访问返回 `404`；持有效授权的收件人继续只读预览/下载/转存）。后端接口 `DELETE /api/v1/nodes/:id?permanent=1&revokeGrants=1` 额外支持仅限所有者或空间管理员通过 API 显式断连子树有效 `fs_grants` 指针并直接删除节点记录（不向 `apps/files` 前端暴露）；非当前且未被保留锁、有效授权、业务单据或专业依赖引用的历史版本可通过 `DELETE /api/v1/nodes/:id/versions/:version` 单独移除版本指针，底层物理块均交由数据库触发器标记 `orphaned` 后由后台 GC 回收。当最后一条授权因消息撤回、手动撤销或到期消失时，`purgeDetachedNodeIfUnreferenced` / `sweepUnreferencedDetachedNodes` 自动删除 `detached` 节点并级联释放版本引用。
 - **后端注册表（`fs_storage_backends`）**：以唯一 `identity_key`（`posix:default`、`wg_oss:default`、`s3:<endpoint>/<bucket>`）登记存储后端（`active | readonly | retired`，单活跃写后端约束），每个 S3 后端独立加密保存凭证。切换 S3 存储桶时旧桶自动转为 `readonly`，不再原地覆盖历史后端。
 - **内容寻址对象表（`fs_blobs`）与外部引用表（`fs_blob_external_refs`）**：记录 `(backend_id, storage_key, sha256, size_bytes, canonical, state)`，状态机为 `active ↔ orphaned → deleting → deleted` 及不可逆 `destroyed`。所有历史与桥接暴露的 `wg-oss/<ossId>` 自动登记 `fs_blob_external_refs`，含外部引用的 Blob 永不进入自动 GC。
 

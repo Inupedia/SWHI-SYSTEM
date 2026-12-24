@@ -261,6 +261,15 @@ export async function restoreFileVersion(id: string, version: number): Promise<v
   );
 }
 
+export async function deleteFileVersion(id: string, version: number): Promise<void> {
+  unwrapFileResult(
+    await fileApiClient.DELETE('/api/v1/nodes/{id}/versions/{version}', {
+      params: { path: { id, version } },
+    }),
+    '无法删除文件历史版本'
+  );
+}
+
 export async function updateFileTags(id: string, tags: FileTag[]): Promise<void> {
   unwrapFileResult(
     await fileApiClient.PUT('/api/v1/nodes/{id}/tags', {

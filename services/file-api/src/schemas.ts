@@ -170,9 +170,7 @@ export const PatchNodeBodySchema = z.object({
   conflict: ConflictPolicySchema.default('fail'),
 });
 
-export const DeleteNodeQuerySchema = z.object({
-  permanent: z.enum(['0', '1']).optional(),
-});
+export const DeleteNodeQuerySchema = z.object({ permanent: z.enum(['0', '1']).optional(), revokeGrants: z.enum(['0', '1']).optional() });
 
 export const DeleteNodeResponseSchema = z.union([
   z.object({ ok: z.literal(true), trashed: z.literal(true) }),

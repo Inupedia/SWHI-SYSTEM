@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformAuthClient } from '../../auth/platform-client.js';
-import { checkNodeAccess, type ScopedFileNode } from '../../auth/scope.js';
+import { checkNodeAccess, ownsPersonalOrChatNode, type ScopedFileNode } from '../../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import type { FileEventBus, NodeChangedEvent } from '../../events/node-events.js';
@@ -71,6 +71,16 @@ export function registerTrashRoutes(
       if (!session) return;
       const { id } = request.params;
       const permanent = request.query.permanent === '1';
+      const revokeGrants = request.query.revokeGrants === '1';
+      if (revokeGrants && !permanent) {
+        return sendError(
+          reply,
+          400,
+          'VALIDATION_ERROR',
+          'revokeGrants=1 requires permanent=1',
+          request.id
+        );
+      }
       const ifMatch = extractIfMatchHeader(request);
       const lockToken = extractEditLockTokenHeader(request);
 
@@ -117,6 +127,22 @@ export function registerTrashRoutes(
             if (target.status !== 'trashed') {
               sendError(reply, 409, 'NOT_TRASHED', 'Move the resource to Trash before purging', request.id);
               return null;
+            }
+            if (revokeGrants) {
+              const canRevokeAllGrants =
+                ownsPersonalOrChatNode(target, session.user) ||
+                target.membership === 'admin' ||
+                Boolean(access.effectiveActions?.has('manage'));
+              if (!canRevokeAllGrants) {
+                sendError(
+                  reply,
+                  403,
+                  'FORBIDDEN',
+                  'Only the resource owner or space manager can revoke active grants during purge',
+                  request.id
+                );
+                return null;
+              }
             }
             if (await isSubtreeRetentionProtected(db, id)) {
               sendError(
@@ -200,12 +226,14 @@ export function registerTrashRoutes(
             return;
           }
 
-          // Pointer-only delete: files with live recipient grants transition to `detached`;
+          // Pointer-only delete: files with live recipient grants transition to `detached`
+          // (unless API-only `revokeGrants=1` was authorized to revoke grant pointers first);
           // unreferenced nodes are deleted in DB so triggers mark their blobs `orphaned` for post-commit GC.
           const outcome = await detachOrPurgeTrashedSubtree(
             db,
             id,
-            node!.location_adapter_kind
+            node!.location_adapter_kind,
+            revokeGrants ? { revokeGrants: true, actorUserId: session.user.id } : undefined
           );
 
           if (outcome.deletedRootCount > 0 || outcome.detachedNodeIds.length > 0) {
@@ -221,6 +249,9 @@ export function registerTrashRoutes(
                 JSON.stringify({
                   detachedCount: outcome.detachedNodeIds.length,
                   deletedRoot: outcome.deletedRootCount > 0,
+                  ...(outcome.revokedGrantCount !== undefined
+                    ? { revokedGrantCount: outcome.revokedGrantCount }
+                    : {}),
                 }),
               ]
             );

@@ -58,6 +58,12 @@ export interface NodesBrowserProps {
   onFavorite: (node: FileNode) => void;
   onPurge: (node: FileNode) => void;
   onRestore: (node: FileNode) => void;
+  onTrash?: (node: FileNode) => void;
+  onInspect?: (node: FileNode) => void;
+  onDownload?: (node: FileNode) => void;
+  onShare?: (node: FileNode) => void;
+  onRename?: (node: FileNode) => void;
+  onMove?: (node: FileNode) => void;
 }
 
 function renderShareBadges(node: FileNode) {
@@ -340,7 +346,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
               <TableHead className="hidden w-28 md:table-cell">大小</TableHead>
               <TableHead className="hidden w-36 lg:table-cell">类型 / 状态</TableHead>
               <TableHead className="hidden w-40 sm:table-cell">更新时间</TableHead>
-              <TableHead className="w-28 text-right sm:w-32">操作</TableHead>
+              <TableHead className="w-32 text-right sm:w-40">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -424,6 +430,12 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           onFavorite={props.onFavorite}
                           onPurge={props.onPurge}
                           onRestore={props.onRestore}
+                          onTrash={props.onTrash}
+                          onInspect={props.onInspect}
+                          onDownload={props.onDownload}
+                          onShare={props.onShare}
+                          onRename={props.onRename}
+                          onMove={props.onMove}
                         />
                       </TableCell>
                     </TableRow>

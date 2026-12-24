@@ -74,7 +74,7 @@
     "services/app-factory/src/routes/factory-routes.ts": 751,
     "services/file-api/src/routes/files/mutations.ts": 504,
     "services/file-api/src/routes/locks.ts": 656,
-    "services/file-api/src/schemas.ts": 883,
+    "services/file-api/src/schemas.ts": 881,
     "services/file-api/src/storage/adapter.ts": 557,
     "services/file-api/src/storage/remote/remote-service.ts": 621,
     "services/platform-api/src/auth/launch-ticket-routes.ts": 539,

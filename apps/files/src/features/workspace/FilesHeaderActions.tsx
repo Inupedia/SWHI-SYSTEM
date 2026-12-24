@@ -22,6 +22,7 @@ import {
   MoreHorizontal,
   RefreshCw,
   SlidersHorizontalAnimatedIcon,
+  Trash2,
   UploadAnimatedIcon,
 } from '@swhi/system-ui/icons';
 import type { FileClipboard } from '../file-operations/useFileOperations';
@@ -51,6 +52,8 @@ export interface FilesHeaderActionsProps {
   onOpenMounts: () => void;
   onSyncNas: (locationId: string) => void;
   onConnectNas: (location: StorageLocation) => void;
+  purgeableNodesCount?: number;
+  onEmptyTrash?: () => void;
 }
 
 export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
@@ -73,8 +76,22 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
   onOpenMounts,
   onSyncNas,
   onConnectNas,
+  purgeableNodesCount = 0,
+  onEmptyTrash,
 }) => (
   <>
+    {section.kind === 'smart' && section.view === 'trash' && purgeableNodesCount > 0 && onEmptyTrash && (
+      <Button
+        type="button"
+        variant="outline"
+        data-testid="btn-empty-trash"
+        className="border-danger/40 text-danger hover:bg-danger-soft hover:text-danger"
+        onClick={onEmptyTrash}
+      >
+        <Trash2 className="size-4" />
+        清空回收站
+      </Button>
+    )}
     {canWriteHere && (
       <>
         <Button

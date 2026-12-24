@@ -44,10 +44,15 @@ import { FilesHeaderActions } from './features/workspace/FilesHeaderActions';
 import { FilesModalsHost } from './features/workspace/FilesModalsHost';
 import { FilesPreviewHost } from './features/workspace/FilesPreviewHost';
 import { FilesReferenceStage } from './features/workspace/FilesReferenceStage';
+import { FilesSelectionBar } from './features/workspace/FilesSelectionBar';
 import { FilesToolbarFilters } from './features/workspace/FilesToolbarFilters';
 
 export const App: React.FC = () => {
   const ws = useFilesWorkspace();
+  const purgeableTrashNodes =
+    ws.section.kind === 'smart' && ws.section.view === 'trash'
+      ? ws.nodes.filter((n) => n.capabilities.includes('purge'))
+      : [];
 
   if (ws.authState === 'connecting') {
     return (
@@ -61,19 +66,8 @@ export const App: React.FC = () => {
   if (ws.authState === 'error') {
     return (
       <div className="flex h-full w-full items-center justify-center bg-canvas p-6 text-foreground">
-        <Empty
-          fill
-          variant="locked"
-          title="无法连接企业文件服务"
-          detail={ws.authMessage}
-        />
-        <FeedbackModal
-          open
-          tone="error"
-          title="无法连接企业文件服务"
-          message={ws.authMessage}
-          testId="files-auth-error-dialog"
-        />
+        <Empty fill variant="locked" title="无法连接企业文件服务" detail={ws.authMessage} />
+        <FeedbackModal open tone="error" title="无法连接企业文件服务" message={ws.authMessage} testId="files-auth-error-dialog" />
       </div>
     );
   }
@@ -86,10 +80,7 @@ export const App: React.FC = () => {
         multiple
         className="hidden"
         onChange={(e) => {
-          if (e.target.files) {
-            ws.handleUploadFiles(e.target.files);
-            e.target.value = '';
-          }
+          if (e.target.files) { ws.handleUploadFiles(e.target.files); e.target.value = ''; }
         }}
       />
       <input
@@ -110,10 +101,7 @@ export const App: React.FC = () => {
         multiple
         {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
         className="hidden"
-        onChange={(e) => {
-          ws.handleFallbackDirectoryChange(e.target.files);
-          e.target.value = '';
-        }}
+        onChange={(e) => { ws.handleFallbackDirectoryChange(e.target.files); e.target.value = ''; }}
       />
 
       <AppShell
@@ -254,6 +242,8 @@ export const App: React.FC = () => {
                   onOpenMounts={() => ws.setMountsOpen(true)}
                   onSyncNas={(id) => void ws.ops.handleSyncNas(id)}
                   onConnectNas={ws.setConnectNasTarget}
+                  purgeableNodesCount={purgeableTrashNodes.length}
+                  onEmptyTrash={() => ws.ops.setPurgeTarget(purgeableTrashNodes)}
                 />
               </ToolbarGroup>
             }
@@ -332,6 +322,22 @@ export const App: React.FC = () => {
                 ) : undefined
               }
             />
+
+            {!ws.picker.pickerSession && ws.section.kind !== 'local' && !ws.reference.referenceView && ws.selectedNodes.length > 0 && (
+              <FilesSelectionBar
+                selectedNodes={ws.selectedNodes}
+                onClearSelection={ws.clearSelection}
+                onDownload={ws.ops.downloadFiles}
+                onShare={ws.ops.setShareTarget}
+                onMove={ws.ops.setMoveTarget}
+                onRename={ws.ops.startRename}
+                onBatchRename={ws.ops.setBatchRename}
+                onTrash={(items) => void ws.ops.removeFiles(items, false)}
+                onRestore={(target) => void ws.ops.handleRestore(target)}
+                onRestoreMany={(items) => void ws.ops.handleRestoreMany(items)}
+                onPurge={ws.ops.setPurgeTarget}
+              />
+            )}
 
             <PageBody>
               <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -511,6 +517,12 @@ export const App: React.FC = () => {
                         onFavorite={(node) => void ws.ops.handleToggleFavorite(node)}
                         onPurge={(node) => ws.ops.setPurgeTarget([node])}
                         onRestore={(node) => void ws.ops.handleRestore(node)}
+                        onTrash={(node) => void ws.ops.removeFiles([node], false)}
+                        onInspect={(node) => { ws.setSelectedId(node.id); ws.setInspectorTarget(node); }}
+                        onDownload={(node) => ws.ops.downloadFiles([node])}
+                        onShare={ws.ops.setShareTarget}
+                        onRename={ws.ops.startRename}
+                        onMove={(node) => ws.ops.setMoveTarget([node])}
                       />
                     </StageTransition>
                   )}
@@ -581,26 +593,14 @@ export const App: React.FC = () => {
         onOpenApp={ws.openApp}
         sourcesTarget={ws.sourcesTarget}
         onCloseSources={() => ws.setSourcesTarget(null)}
-        onOpenSourceLocation={(target) => {
-          ws.navigate({
-            kind: 'location',
-            locationId: target.locationId,
-            parentId: target.parentId,
-            focusId: target.nodeId,
-          });
-        }}
+        onOpenSourceLocation={(target) =>
+          ws.navigate({ kind: 'location', locationId: target.locationId, parentId: target.parentId, focusId: target.nodeId })
+        }
         onJumpToMessage={(conversationId, messageId) => {
           void ws
-            .openApp(
-              'system.message',
-              `/conversations/${encodeURIComponent(conversationId)}?msg=${encodeURIComponent(messageId)}`
-            )
-            .then((ok) => {
-              if (!ok) ws.showToast('请在桌面宿主环境中打开以跳转到即时通讯消息');
-            })
-            .catch((err: unknown) => {
-              ws.showToast(err instanceof Error ? err.message : '无法跳转到即时通讯');
-            });
+            .openApp('system.message', `/conversations/${encodeURIComponent(conversationId)}?msg=${encodeURIComponent(messageId)}`)
+            .then((ok) => { if (!ok) ws.showToast('请在桌面宿主环境中打开以跳转到即时通讯消息'); })
+            .catch((err: unknown) => ws.showToast(err instanceof Error ? err.message : '无法跳转到即时通讯'));
         }}
         ops={ws.ops}
         uploads={ws.uploads}

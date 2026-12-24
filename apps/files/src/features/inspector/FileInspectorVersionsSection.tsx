@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
-import { AnimatedDisclosure, Button, FeedbackModal, ScrollArea, Skeleton, ToneBadge } from '@swhi/system-ui';
+import { AnimatedDisclosure, Button, FeedbackModal, ScrollArea, Skeleton, ToneBadge, useConfirm } from '@swhi/system-ui';
 import {
   ChevronDown,
   DownloadAnimatedIcon,
@@ -9,9 +9,10 @@ import {
   Lock,
   RefreshCwAnimatedIcon,
   RotateCcw,
+  Trash2,
   UploadAnimatedIcon,
 } from '@swhi/system-ui/icons';
-import { restoreFileVersion, type FileVersion } from '../../api';
+import { deleteFileVersion, restoreFileVersion, type FileVersion } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { formatUserDisplayName } from '../preview/permission-labels';
 import { FilesUserAvatar } from '../auth/files-user-avatars';
@@ -48,6 +49,8 @@ export function FileInspectorVersionsSection({
   onCommit,
 }: FileInspectorVersionsSectionProps) {
   const versionPicker = useRef<HTMLInputElement>(null);
+  const confirm = useConfirm();
+  const canDeleteVersions = canManageVersions && node.capabilities.includes('trash');
 
   return (
     <section data-testid="inspector-versions-section" className="border-t border-border/70 py-4">
@@ -201,6 +204,34 @@ export function FileInspectorVersionsSection({
                           >
                             <RotateCcw className="size-3" />
                             恢复
+                          </Button>
+                        )}
+                        {canDeleteVersions && !isCurrent && revision.retentionState === 'standard' && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            disabled={busy}
+                            data-testid={`version-delete-${revision.version}`}
+                            className="text-danger hover:bg-danger-soft hover:text-danger"
+                            onClick={() => {
+                              void confirm({
+                                title: `删除历史版本 V${revision.version}？`,
+                                description:
+                                  '仅移除该历史版本的记录指针，不影响当前版本及已被共享或业务单据锁定的版本。若无其他引用，底层文件块将由系统后台延后自动回收。',
+                                confirmLabel: '删除版本',
+                                tone: 'danger',
+                              }).then((ok) => {
+                                if (!ok) return;
+                                void onCommit(async () => {
+                                  await deleteFileVersion(node.id, revision.version);
+                                  onRetry();
+                                });
+                              });
+                            }}
+                          >
+                            <Trash2 className="size-3" />
+                            删除
                           </Button>
                         )}
                       </div>
