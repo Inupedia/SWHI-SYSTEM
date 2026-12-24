@@ -127,3 +127,76 @@ export const DeleteAdminNasLocationResponseSchema = z.object({
   deleted: z.boolean(),
 });
 export type DeleteAdminNasLocationResponse = z.infer<typeof DeleteAdminNasLocationResponseSchema>;
+
+export const RegisteredStorageBackendSummarySchema = z.object({
+  id: z.string().uuid(),
+  kind: ManagedStorageBackendKindSchema,
+  label: z.string(),
+  identityKey: z.string(),
+  state: z.enum(['active', 'readonly', 'retired']),
+  endpointHost: z.string().nullable().optional(),
+  bucket: z.string().nullable().optional(),
+  activeBlobCount: z.number().int().nonnegative(),
+  activeBlobBytes: z.number().nonnegative(),
+  orphanedBlobCount: z.number().int().nonnegative(),
+});
+export type RegisteredStorageBackendSummary = z.infer<
+  typeof RegisteredStorageBackendSummarySchema
+>;
+
+export const StorageBlobMetricsSchema = z.object({
+  activeBlobs: z.number().int().nonnegative(),
+  activeBlobBytes: z.number().nonnegative(),
+  orphanedBlobs: z.number().int().nonnegative(),
+  orphanedBlobBytes: z.number().nonnegative(),
+  unlocatedBlobs: z.number().int().nonnegative(),
+  unhashedBlobs: z.number().int().nonnegative(),
+  destroyedBlobs: z.number().int().nonnegative(),
+  detachedNodes: z.number().int().nonnegative(),
+});
+export type StorageBlobMetrics = z.infer<typeof StorageBlobMetricsSchema>;
+
+export const AdminBlobLookupQuerySchema = z.object({
+  query: z.string().trim().min(2).max(200),
+});
+export type AdminBlobLookupQuery = z.infer<typeof AdminBlobLookupQuerySchema>;
+
+export const AdminBlobLookupItemSchema = z.object({
+  blobId: z.string().uuid(),
+  state: z.enum(['active', 'orphaned', 'deleting', 'deleted', 'destroyed']),
+  backendLabel: z.string().nullable(),
+  sizeBytes: z.number().nonnegative(),
+  sha256: z.string().nullable(),
+  versionCount: z.number().int().nonnegative(),
+  protectedVersionCount: z.number().int().nonnegative(),
+  sampleFileNames: z.array(z.string()),
+});
+export type AdminBlobLookupItem = z.infer<typeof AdminBlobLookupItemSchema>;
+
+export const AdminBlobLookupResponseSchema = z.object({
+  items: z.array(AdminBlobLookupItemSchema),
+});
+export type AdminBlobLookupResponse = z.infer<typeof AdminBlobLookupResponseSchema>;
+
+export const AdminDestroyBlobInputSchema = z.object({
+  reason: z.string().trim().min(2).max(500),
+  confirmDestroy: z.literal(true),
+  overrideRetention: z.boolean().default(false),
+});
+export type AdminDestroyBlobInput = z.infer<typeof AdminDestroyBlobInputSchema>;
+
+export const AdminDestroyBlobResultSchema = z.object({
+  blobId: z.string().uuid(),
+  state: z.literal('destroyed'),
+  physicalDeleted: z.boolean(),
+  queuedForRetry: z.boolean(),
+  affectedVersions: z.number().int().nonnegative(),
+  externalRefs: z.array(
+    z.object({
+      system: z.string(),
+      externalId: z.string(),
+      upstreamDeleted: z.boolean(),
+    })
+  ),
+});
+export type AdminDestroyBlobResult = z.infer<typeof AdminDestroyBlobResultSchema>;

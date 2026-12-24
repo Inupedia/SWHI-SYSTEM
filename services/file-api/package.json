@@ -10,6 +10,8 @@
     "start": "node dist/server.js",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
+    "blobs:locate": "tsx src/scripts/blobs-locate.ts",
+    "blobs:reconcile": "tsx src/scripts/blobs-reconcile.ts",
     "test": "vitest run --passWithNoTests --fileParallelism=false",
     "clean": "rm -rf dist"
   },

@@ -8,7 +8,7 @@ import {
 } from '../../schemas.js';
 import { parseHttpRangeHeader, StorageError } from '../../storage/adapter.js';
 import { safeInlineMime } from '../../storage/mime.js';
-import { resolveAdapter } from '../../storage/registry.js';
+import { resolveReadableTarget } from '../../storage/resolve-readable.js';
 import {
   recordContentAccessAudit,
   sendWatermarkedContentBuffer,
@@ -90,8 +90,18 @@ export function registerVersionContentRoute(ctx: ReferenceRouteContext): void {
       }
 
       try {
-        const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
-        const st = await adapter.stat(revision.storage_key);
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: node.location_adapter_kind,
+          locationId: node.location_id,
+          storageKey: revision.storage_key,
+          nodeId: node.id,
+          versionId: revision.id,
+        });
+        const adapter = readable.adapter;
+        const targetKey = readable.storageKey;
+        const st = await adapter.stat(targetKey);
         if (!st.exists) {
           return sendError(
             reply,
@@ -120,7 +130,7 @@ export function registerVersionContentRoute(ctx: ReferenceRouteContext): void {
           return sendWatermarkedContentBuffer({
             reply,
             requestId: request.id,
-            openFullStream: async () => (await adapter.openReadStream(revision.storage_key)).stream,
+            openFullStream: async () => (await adapter.openReadStream(targetKey)).stream,
             fileName: node.name,
             extension: node.extension,
             mimeType: revision.mime_type,
@@ -142,7 +152,7 @@ export function registerVersionContentRoute(ctx: ReferenceRouteContext): void {
           return sendError(reply, 416, 'INVALID_RANGE', 'Requested range not satisfiable', request.id);
         }
 
-        const readRes = await adapter.openReadStream(revision.storage_key, parsedRange ?? undefined);
+        const readRes = await adapter.openReadStream(targetKey, parsedRange ?? undefined);
         if (!readRes.isPartial || readRes.start === 0) {
           recordContentAccessAudit(pool, {
             actorUserId: session.user.id,

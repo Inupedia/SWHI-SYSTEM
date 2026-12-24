@@ -883,6 +883,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uploads/instant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attempt restricted zero-byte instant pointer creation when caller holds full access to an existing content-addressed blob */
+        post: operations["tryInstantUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -2098,6 +2115,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             416: {
                 headers: {
                     [name: string]: unknown;
@@ -2271,6 +2307,25 @@ export interface operations {
             };
             /** @description Default Response */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2530,6 +2585,25 @@ export interface operations {
             };
             /** @description Default Response */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3265,6 +3339,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3455,6 +3548,25 @@ export interface operations {
             };
             /** @description Default Response */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6635,6 +6747,25 @@ export interface operations {
             };
             /** @description Default Response */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9947,6 +10078,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             423: {
                 headers: {
                     [name: string]: unknown;
@@ -12049,6 +12199,167 @@ export interface operations {
             };
             /** @description Default Response */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    tryInstantUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default fail
+                     * @enum {string}
+                     */
+                    conflict?: "fail" | "keepBoth";
+                    locationId: string;
+                    /** @default application/octet-stream */
+                    mime?: string;
+                    name: string;
+                    /** @default null */
+                    parentId?: string | null;
+                    replaceId?: string | null;
+                    sha256: string;
+                    sizeBytes: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        instant: false;
+                    } | {
+                        /** @enum {boolean} */
+                        instant: true;
+                        /** Format: uuid */
+                        nodeId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };

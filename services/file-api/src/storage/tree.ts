@@ -32,11 +32,6 @@ export const subtreeSql = `WITH RECURSIVE subtree(id) AS (
   SELECT n.id FROM fs_nodes n JOIN subtree p ON n.parent_id = p.id
 )`;
 
-// Copies reuse immutable managed objects. Hold this lock through reference checks and physical purge.
-export async function lockStorageReferences(db: PoolClient): Promise<void> {
-  await db.query('SELECT pg_advisory_xact_lock(701928413)');
-}
-
 export interface SiblingOwnerScope {
   userId?: string | null;
   login: string;

@@ -23,6 +23,8 @@ import {
   baselineActionsForPermission,
   computeEffectiveAclActions,
   MUTATING_ACL_ACTIONS,
+} from './acl-evaluator.js';
+import {
   ownsPersonalOrChatNode,
   satisfiesRequiredAccess,
   type FileActor,
@@ -121,24 +123,27 @@ export async function authorize(
     version = verRes.rows[0];
   }
 
+  const isDetached = node.status === 'detached';
   const isOwnerScoped = node.location_category === 'personal' || node.location_category === 'chat';
-  const ownsResource = ownsPersonalOrChatNode(node, actor);
-  const membership = isOwnerScoped ? null : node.membership;
-  const baseline = baselineActionsForPermission(membership, ownsResource);
+  const ownsResource = !isDetached && ownsPersonalOrChatNode(node, actor);
+  const membership = isDetached || isOwnerScoped ? null : node.membership;
+  const baseline = isDetached ? [] : baselineActionsForPermission(membership, ownsResource);
 
-  const ancestors = Array.isArray(node.acl_chain) ? node.acl_chain : [];
-  const rules = Array.isArray(node.acl_rules) ? node.acl_rules : [];
-  const containerAndOwnerActions = computeEffectiveAclActions({
-    spaceBaseline: baseline,
-    ancestors,
-    rules,
-    isPersonalOwner: ownsResource,
-    isSpaceAdmin: membership === 'admin',
-    locationReadOnly: Boolean(node.location_read_only),
-    directlyShared: false,
-  });
+  const ancestors = isDetached || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;
+  const rules = isDetached || !Array.isArray(node.acl_rules) ? [] : node.acl_rules;
+  const containerAndOwnerActions = isDetached
+    ? new Set<FileAclAction>()
+    : computeEffectiveAclActions({
+        spaceBaseline: baseline,
+        ancestors,
+        rules,
+        isPersonalOwner: ownsResource,
+        isSpaceAdmin: membership === 'admin',
+        locationReadOnly: Boolean(node.location_read_only),
+        directlyShared: false,
+      });
 
-  if (node.location_category === 'department' && node.dept_lead_subtree_read) {
+  if (!isDetached && node.location_category === 'department' && node.dept_lead_subtree_read) {
     const explicitDenies = new Set<FileAclAction>();
     for (const r of rules) {
       if (r.effect === 'deny') {
@@ -172,7 +177,7 @@ export async function authorize(
   const rawGrants: MatchedGrantSummary[] = Array.isArray(node.matched_grants)
     ? [...node.matched_grants]
     : [];
-  if (rawGrants.length === 0 && node.directly_shared) {
+  if (!isDetached && rawGrants.length === 0 && node.directly_shared) {
     rawGrants.push({
       id: '00000000-0000-4000-8000-000000000000',
       versionId: null,
@@ -289,6 +294,13 @@ export async function authorize(
     actorClearance,
   });
 
+  if (isDetached) {
+    constrained.actions.delete('browse');
+    for (const mut of MUTATING_ACL_ACTIONS) {
+      constrained.actions.delete(mut);
+    }
+  }
+
   const isInTrash = node.status === 'trashed' || Boolean(node.hidden_by_parent);
   let accessibleViaRetention = false;
 
@@ -298,6 +310,9 @@ export async function authorize(
       constrained.actions.has('preview') ||
       constrained.actions.has('download');
     if (!hasAnyReadAuth) {
+      if (isDetached) {
+        return emptyDeniedDecision('NOT_FOUND', actorClearance, policy);
+      }
       return {
         allowed: false,
         reason: 'FORBIDDEN',
@@ -339,7 +354,7 @@ export async function authorize(
         summary: `正式提资/归档版本保留期可读（${version.retention_state}）`,
         actions: [...constrained.actions],
       });
-    } else if (node.status !== 'active') {
+    } else if (node.status !== 'active' && !isDetached) {
       return emptyDeniedDecision('NOT_FOUND', actorClearance, policy);
     }
   } else if (
@@ -347,6 +362,12 @@ export async function authorize(
     (!options.allowTrash && node.status === 'trashed')
   ) {
     return emptyDeniedDecision('NOT_FOUND', actorClearance, policy);
+  } else if (isDetached) {
+    const hasDetachedRead =
+      constrained.actions.has('preview') || constrained.actions.has('download');
+    if (!hasDetachedRead) {
+      return emptyDeniedDecision('NOT_FOUND', actorClearance, policy);
+    }
   }
 
   const isMutatingRequirement =

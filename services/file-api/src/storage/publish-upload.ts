@@ -4,11 +4,17 @@ import type { AuthenticatedFileSession } from '../auth/session.js';
 import { enqueueOutboxEvent, type OutboxRecordRow } from '../events/outbox.js';
 import { matchesIfMatch } from '../http/idempotency.js';
 import { StorageError, type StoredObjectResult } from './adapter.js';
+import {
+  acquireOrCreateManagedBlob,
+  getActiveStorageBackend,
+  getStorageBackendByIdentity,
+} from './blobs.js';
 import { propagateUpstreamVersionChange } from './dependencies.js';
 import { assertEditLockAllowsMutation } from './edit-locks.js';
 import { extractExtension, inferMimeType } from './mime.js';
-import { availableSiblingName, lockFileLocation, lockStorageReferences } from './tree.js';
+import { availableSiblingName, lockFileLocation } from './tree.js';
 import { appendFileRevision } from './versions.js';
+import { WG_OSS_KEY_PREFIX } from './wg-oss-adapter.js';
 
 export interface UploadDestination {
   locationId: string;
@@ -90,48 +96,42 @@ export async function publishManagedUpload(
   db: PoolClient,
   session: AuthenticatedFileSession,
   id: string,
-  target: UploadDestination & { name: string; mime: string; conflict: 'fail' | 'keepBoth' },
+  target: UploadDestination & {
+    name: string;
+    mime: string;
+    conflict: 'fail' | 'keepBoth';
+    inheritedPolicy?: {
+      sensitivityLevel: 'public' | 'internal' | 'controlled';
+      noExternalShare: boolean;
+      maxAccessTier: 'full' | 'download_watermarked' | 'preview_only' | 'preview_only_timed';
+    };
+  },
   stored: StoredObjectResult,
   requestId: string,
-  outboxSink?: Array<OutboxRecordRow | null>,
-  dedupAdapter?: {
-    stat: (key: string) => Promise<{ exists: boolean }>;
-    deleteObject: (key: string) => Promise<void>;
-  }
+  outboxSink?: Array<OutboxRecordRow | null>
 ): Promise<string | null> {
   const { locationId, parentId, replaceId } = target;
 
-  await lockStorageReferences(db);
   await lockFileLocation(db, locationId);
   const permission = await getUploadDestination(db, session, target);
   if (!permission) return null;
 
-  // Post-receive content-addressed blob reuse (Section 1: full bytes already received & hashed,
-  // so cross-space hash probing is impossible while MinIO/POSIX keeps a single physical blob).
+  // Content-addressed blob registration & deduplication on the target storage backend.
+  // Serialized per-(backend_id, sha256, size_bytes) via ON CONFLICT + row lock with zero network I/O.
   let effectiveStorageKey = stored.storageKey;
-  let duplicateKeyToDelete: string | null = null;
-  if (dedupAdapter && stored.sha256 && !stored.storageKey.startsWith('wg-oss/')) {
-    const existingBlob = await db.query<{ storage_key: string }>(
-      `SELECT v.storage_key
-       FROM fs_file_versions v
-       JOIN fs_nodes n ON n.id = v.node_id
-       JOIN fs_locations l ON l.id = n.location_id
-       WHERE v.sha256 = $1
-         AND v.size_bytes = $2
-         AND l.adapter_kind = 'managed_posix'
-         AND v.storage_key <> $3
-         AND n.purge_started_at IS NULL
-       LIMIT 1`,
-      [stored.sha256, stored.sizeBytes, stored.storageKey]
-    );
-    const candidateKey = existingBlob.rows[0]?.storage_key;
-    if (candidateKey) {
-      const candidateStat = await dedupAdapter.stat(candidateKey).catch(() => ({ exists: false }));
-      if (candidateStat.exists) {
-        effectiveStorageKey = candidateKey;
-        duplicateKeyToDelete = stored.storageKey;
-      }
-    }
+  let effectiveBlobId: string | null = null;
+  const targetBackend = stored.storageKey.startsWith(WG_OSS_KEY_PREFIX)
+    ? await getStorageBackendByIdentity(db, 'wg_oss:default')
+    : await getActiveStorageBackend(db);
+  if (targetBackend) {
+    const acquired = await acquireOrCreateManagedBlob(db, {
+      backendId: targetBackend.id,
+      storageKey: stored.storageKey,
+      sha256: stored.sha256,
+      sizeBytes: stored.sizeBytes,
+    });
+    effectiveStorageKey = acquired.blob.storageKey;
+    effectiveBlobId = acquired.blob.id;
   }
 
   let name = target.name;
@@ -148,6 +148,7 @@ export async function publishManagedUpload(
       replaceId,
       { id: session.user.id, login: session.user.login },
       {
+        blob_id: effectiveBlobId,
         storage_key: effectiveStorageKey,
         size_bytes: stored.sizeBytes,
         sha256: stored.sha256,
@@ -191,26 +192,55 @@ export async function publishManagedUpload(
         true
       );
     }
-    await db.query(
-      `INSERT INTO fs_nodes (id, location_id, parent_id, kind, name, virtual_path, storage_key,
-         mime_type, extension, size_bytes, sha256, etag, owner_login, owner_user_id)
-       VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-      [
-        id,
-        locationId,
-        parentId,
-        name,
-        `${permission.parentPath}/${name}`,
-        effectiveStorageKey,
-        inferMimeType(name, target.mime),
-        extractExtension(name),
-        stored.sizeBytes,
-        stored.sha256,
-        stored.etag,
-        session.user.login,
-        session.user.id,
-      ]
-    );
+    if (target.inheritedPolicy) {
+      await db.query(
+        `INSERT INTO fs_nodes (
+           id, location_id, parent_id, kind, name, virtual_path, storage_key,
+           mime_type, extension, size_bytes, sha256, etag, owner_login, owner_user_id,
+           sensitivity_level, no_external_share, max_access_tier
+         )
+         VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [
+          id,
+          locationId,
+          parentId,
+          name,
+          `${permission.parentPath}/${name}`,
+          effectiveStorageKey,
+          inferMimeType(name, target.mime),
+          extractExtension(name),
+          stored.sizeBytes,
+          stored.sha256,
+          stored.etag,
+          session.user.login,
+          session.user.id,
+          target.inheritedPolicy.sensitivityLevel,
+          target.inheritedPolicy.noExternalShare,
+          target.inheritedPolicy.maxAccessTier,
+        ]
+      );
+    } else {
+      await db.query(
+        `INSERT INTO fs_nodes (id, location_id, parent_id, kind, name, virtual_path, storage_key,
+           mime_type, extension, size_bytes, sha256, etag, owner_login, owner_user_id)
+         VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [
+          id,
+          locationId,
+          parentId,
+          name,
+          `${permission.parentPath}/${name}`,
+          effectiveStorageKey,
+          inferMimeType(name, target.mime),
+          extractExtension(name),
+          stored.sizeBytes,
+          stored.sha256,
+          stored.etag,
+          session.user.login,
+          session.user.id,
+        ]
+      );
+    }
   }
   await db.query(
     `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
@@ -254,10 +284,6 @@ export async function publishManagedUpload(
       },
     });
     outboxSink.push(outboxRow);
-  }
-
-  if (duplicateKeyToDelete && dedupAdapter) {
-    await dedupAdapter.deleteObject(duplicateKeyToDelete).catch(() => {});
   }
 
   return replaceId ?? id;

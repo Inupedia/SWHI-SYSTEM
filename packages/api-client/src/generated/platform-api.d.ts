@@ -90,6 +90,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/storage/blobs/{blobId}/destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Permanently destroy a content-addressed physical blob across all versions (platform_admin only) */
+        post: operations["destroyAdminStorageBlob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/storage/blobs/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search managed physical blobs by file node UUID, file name, SHA-256 prefix, or blob UUID for compliance destruction (platform_admin only) */
+        get: operations["lookupAdminStorageBlobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/storage/overview": {
         parameters: {
             query?: never;
@@ -1725,6 +1759,16 @@ export interface operations {
                             wgOssConfigured: boolean;
                             wgOssEndpointHost: string | null;
                         };
+                        blobMetrics?: {
+                            activeBlobBytes: number;
+                            activeBlobs: number;
+                            destroyedBlobs: number;
+                            detachedNodes: number;
+                            orphanedBlobBytes: number;
+                            orphanedBlobs: number;
+                            unhashedBlobs: number;
+                            unlocatedBlobs: number;
+                        };
                         checkedAt: string;
                         errorMessage?: string | null;
                         locations: {
@@ -1748,6 +1792,21 @@ export interface operations {
                         managedBackend: "wg_oss" | "s3" | "posix";
                         maxUploadBytes: number;
                         projectSpaceCount: number;
+                        registeredBackends?: {
+                            activeBlobBytes: number;
+                            activeBlobCount: number;
+                            bucket?: string | null;
+                            endpointHost?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            identityKey: string;
+                            /** @enum {string} */
+                            kind: "wg_oss" | "s3" | "posix";
+                            label: string;
+                            orphanedBlobCount: number;
+                            /** @enum {string} */
+                            state: "active" | "readonly" | "retired";
+                        }[];
                         /** @default [] */
                         remoteLocations: {
                             /**
@@ -2107,6 +2166,314 @@ export interface operations {
             };
         };
     };
+    destroyAdminStorageBlob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    confirmDestroy: true;
+                    /** @default false */
+                    overrideRetention?: boolean;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        affectedVersions: number;
+                        /** Format: uuid */
+                        blobId: string;
+                        externalRefs: {
+                            externalId: string;
+                            system: string;
+                            upstreamDeleted: boolean;
+                        }[];
+                        physicalDeleted: boolean;
+                        queuedForRetry: boolean;
+                        /** @enum {string} */
+                        state: "destroyed";
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    lookupAdminStorageBlobs: {
+        parameters: {
+            query: {
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            backendLabel: string | null;
+                            /** Format: uuid */
+                            blobId: string;
+                            protectedVersionCount: number;
+                            sampleFileNames: string[];
+                            sha256: string | null;
+                            sizeBytes: number;
+                            /** @enum {string} */
+                            state: "active" | "orphaned" | "deleting" | "deleted" | "destroyed";
+                            versionCount: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getAdminStorageOverview: {
         parameters: {
             query?: never;
@@ -2138,6 +2505,16 @@ export interface operations {
                             wgOssConfigured: boolean;
                             wgOssEndpointHost: string | null;
                         };
+                        blobMetrics?: {
+                            activeBlobBytes: number;
+                            activeBlobs: number;
+                            destroyedBlobs: number;
+                            detachedNodes: number;
+                            orphanedBlobBytes: number;
+                            orphanedBlobs: number;
+                            unhashedBlobs: number;
+                            unlocatedBlobs: number;
+                        };
                         checkedAt: string;
                         errorMessage?: string | null;
                         locations: {
@@ -2161,6 +2538,21 @@ export interface operations {
                         managedBackend: "wg_oss" | "s3" | "posix";
                         maxUploadBytes: number;
                         projectSpaceCount: number;
+                        registeredBackends?: {
+                            activeBlobBytes: number;
+                            activeBlobCount: number;
+                            bucket?: string | null;
+                            endpointHost?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            identityKey: string;
+                            /** @enum {string} */
+                            kind: "wg_oss" | "s3" | "posix";
+                            label: string;
+                            orphanedBlobCount: number;
+                            /** @enum {string} */
+                            state: "active" | "readonly" | "retired";
+                        }[];
                         /** @default [] */
                         remoteLocations: {
                             /**

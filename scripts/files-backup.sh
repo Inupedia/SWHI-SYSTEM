@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# SWHI Files Consistent Backup Script (FS-33)
-# Captures PostgreSQL `swhi_files` custom dump + `SWHI-Managed` immutable objects + SHA-256 manifests.
-# Supports both local PostgreSQL client tools (pg_dump/psql) and Docker-hosted PostgreSQL via --pg-container.
+# SWHI Files Consistent Backup Script (FS-33 / ADR-034)
+# Captures PostgreSQL `swhi_files` custom dump + `fs_blobs` / version manifests +
+# POSIX `SWHI-Managed/objects` and optional S3 bucket mirror (`mc mirror` or pre-mirrored directory).
 
 set -euo pipefail
 
@@ -14,7 +14,9 @@ Options:
   --pg-container <name>     Run pg_dump/psql inside the named Docker container (env: FILES_PG_CONTAINER)
   --pg-user <user>          PostgreSQL user when using --pg-container (env: FILES_PG_USER, default: postgres)
   --pg-db <db>              PostgreSQL database name when using --pg-container (env: FILES_PG_DB, default: swhi_files)
-  --managed-root <path>     Path to SWHI-Managed storage directory (env: FILE_MANAGED_ROOT)
+  --managed-root <path>     Path to POSIX SWHI-Managed storage directory (env: FILE_MANAGED_ROOT)
+  --s3-mirror-dir <path>    Path to local directory containing mirrored S3 bucket `objects/` (env: FILE_S3_MIRROR_DIR)
+  --s3-mc-source <target>   Optional `mc` alias/bucket (e.g. `swhi/swhi-files`) to mirror `objects/` via `mc mirror`
   --output-dir <path>       Parent directory for backup bundles (env: BACKUP_OUTPUT_DIR, default: ./backups)
   --bundle-dir <path>       Exact output directory path for this backup bundle (overrides --output-dir)
   -h, --help                Show this help
@@ -26,8 +28,18 @@ PG_CONTAINER="${FILES_PG_CONTAINER:-}"
 PG_USER="${FILES_PG_USER:-postgres}"
 PG_DB="${FILES_PG_DB:-swhi_files}"
 MANAGED_ROOT="${FILE_MANAGED_ROOT:-}"
+S3_MIRROR_DIR="${FILE_S3_MIRROR_DIR:-}"
+S3_MC_SOURCE="${FILE_S3_MC_SOURCE:-}"
 OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-./backups}"
 BUNDLE_DIR=""
+TEMP_MC_DIR=""
+
+cleanup_tmp() {
+  if [[ -n "$TEMP_MC_DIR" && -d "$TEMP_MC_DIR" ]]; then
+    rm -rf "$TEMP_MC_DIR" || true
+  fi
+}
+trap cleanup_tmp EXIT
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -36,6 +48,8 @@ while [[ $# -gt 0 ]]; do
     --pg-user) PG_USER="$2"; shift 2 ;;
     --pg-db) PG_DB="$2"; shift 2 ;;
     --managed-root) MANAGED_ROOT="$2"; shift 2 ;;
+    --s3-mirror-dir) S3_MIRROR_DIR="$2"; shift 2 ;;
+    --s3-mc-source) S3_MC_SOURCE="$2"; shift 2 ;;
     --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
     --bundle-dir) BUNDLE_DIR="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -43,12 +57,16 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$MANAGED_ROOT" ]]; then
-  echo "ERROR: --managed-root or FILE_MANAGED_ROOT is required." >&2
+if [[ -z "$MANAGED_ROOT" && -z "$S3_MIRROR_DIR" && -z "$S3_MC_SOURCE" ]]; then
+  echo "ERROR: At least one of --managed-root, --s3-mirror-dir, or --s3-mc-source is required." >&2
   exit 2
 fi
-if [[ ! -d "$MANAGED_ROOT" ]]; then
+if [[ -n "$MANAGED_ROOT" && ! -d "$MANAGED_ROOT" ]]; then
   echo "ERROR: Managed storage root does not exist: $MANAGED_ROOT" >&2
+  exit 2
+fi
+if [[ -n "$S3_MIRROR_DIR" && ! -d "$S3_MIRROR_DIR" ]]; then
+  echo "ERROR: S3 mirror directory does not exist: $S3_MIRROR_DIR" >&2
   exit 2
 fi
 if [[ -z "$PG_CONTAINER" && -z "$DATABASE_URL" ]]; then
@@ -74,6 +92,30 @@ run_psql_query() {
   fi
 }
 
+archive_objects_tree() {
+  local root_dir="$1"
+  local archive_out="$2"
+  local manifest_out="$3"
+  : > "$manifest_out"
+
+  if [[ -n "$root_dir" && -d "$root_dir/objects" ]]; then
+    (
+      cd "$root_dir"
+      find objects -type f | LC_ALL=C sort | while IFS= read -r relpath; do
+        digest="$(hash_file "$relpath")"
+        printf '%s  %s\n' "$digest" "$relpath"
+      done
+    ) > "$manifest_out"
+    tar -C "$root_dir" -czf "$archive_out" objects
+  else
+    local empty_stage
+    empty_stage="$(mktemp -d "${TMPDIR:-/tmp}/swhi-empty-obj.XXXXXX")"
+    mkdir -p "$empty_stage/objects"
+    tar -C "$empty_stage" -czf "$archive_out" objects
+    rm -rf "$empty_stage"
+  fi
+}
+
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 if [[ -z "$BUNDLE_DIR" ]]; then
   BUNDLE_DIR="${OUTPUT_DIR%/}/files-backup-${TIMESTAMP}"
@@ -82,7 +124,7 @@ mkdir -p "$BUNDLE_DIR"
 
 echo "[files-backup] Starting consistent backup into: $BUNDLE_DIR"
 
-# 1. Dump PostgreSQL swhi_files database first (consistent snapshot)
+# 1. Dump PostgreSQL swhi_files database first (consistent snapshot before archiving immutable blobs)
 DUMP_FILE="$BUNDLE_DIR/db.dump"
 if [[ -n "$PG_CONTAINER" ]]; then
   docker exec "$PG_CONTAINER" pg_dump -U "$PG_USER" -d "$PG_DB" --format=custom --no-owner --no-privileges > "$DUMP_FILE"
@@ -92,7 +134,7 @@ fi
 DB_DUMP_SHA256="$(hash_file "$DUMP_FILE")"
 DB_DUMP_BYTES="$(wc -c < "$DUMP_FILE" | tr -d '[:space:]')"
 
-# 2. Export DB version & node SHA-256 inventory for cross-check
+# 2. Export DB version, node, and blob registry manifests
 VERSIONS_MANIFEST="$BUNDLE_DIR/versions-manifest.tsv"
 run_psql_query "
   SELECT 'node', n.id::text, COALESCE(n.storage_key, ''), COALESCE(n.sha256, ''), n.size_bytes::text, n.status
@@ -105,38 +147,72 @@ run_psql_query "
   ORDER BY 1, 2;
 " > "$VERSIONS_MANIFEST"
 
+HAS_BLOBS_TABLE="$(run_psql_query "SELECT CASE WHEN to_regclass('public.fs_blobs') IS NOT NULL THEN '1' ELSE '0' END;" | tr -d '[:space:]')"
+BLOBS_COUNT=0
+if [[ "$HAS_BLOBS_TABLE" == "1" ]]; then
+  BLOBS_MANIFEST="$BUNDLE_DIR/blobs-manifest.tsv"
+  run_psql_query "
+    SELECT b.id::text,
+           COALESCE(sb.kind, 'unlocated'),
+           COALESCE(sb.identity_key, ''),
+           b.storage_key,
+           COALESCE(b.sha256, ''),
+           b.size_bytes::text,
+           b.state,
+           CASE WHEN EXISTS (SELECT 1 FROM fs_blob_external_refs x WHERE x.blob_id = b.id) THEN '1' ELSE '0' END
+    FROM fs_blobs b
+    LEFT JOIN fs_storage_backends sb ON sb.id = b.backend_id
+    ORDER BY b.id;
+  " > "$BLOBS_MANIFEST"
+  BLOBS_COUNT="$(wc -l < "$BLOBS_MANIFEST" | tr -d '[:space:]')"
+fi
+
 PINNED_COUNT="$(run_psql_query "SELECT count(*) FROM fs_file_versions WHERE retention_state = 'pinned_submission';" | tr -d '[:space:]')"
 LINK_COUNT="$(run_psql_query "SELECT count(*) FROM fs_resource_links;" | tr -d '[:space:]')"
 
-# 3. Archive immutable physical objects under SWHI-Managed/objects and build deterministic SHA-256 manifest
+# 3. Archive POSIX immutable objects (or empty archive placeholder when running S3-only)
 OBJECTS_ARCHIVE="$BUNDLE_DIR/objects.tar.gz"
 OBJECTS_MANIFEST="$BUNDLE_DIR/objects.sha256"
-: > "$OBJECTS_MANIFEST"
-
-if [[ -d "$MANAGED_ROOT/objects" ]]; then
-  (
-    cd "$MANAGED_ROOT"
-    find objects -type f | LC_ALL=C sort | while IFS= read -r relpath; do
-      digest="$(hash_file "$relpath")"
-      printf '%s  %s\n' "$digest" "$relpath"
-    done
-  ) > "$OBJECTS_MANIFEST"
-  tar -C "$MANAGED_ROOT" -czf "$OBJECTS_ARCHIVE" objects
-else
-  mkdir -p "$BUNDLE_DIR/.empty-objects/objects"
-  tar -C "$BUNDLE_DIR/.empty-objects" -czf "$OBJECTS_ARCHIVE" objects
-  rm -rf "$BUNDLE_DIR/.empty-objects"
-fi
+archive_objects_tree "$MANAGED_ROOT" "$OBJECTS_ARCHIVE" "$OBJECTS_MANIFEST"
 
 OBJECTS_ARCHIVE_SHA256="$(hash_file "$OBJECTS_ARCHIVE")"
 OBJECTS_MANIFEST_SHA256="$(hash_file "$OBJECTS_MANIFEST")"
 OBJECT_COUNT="$(wc -l < "$OBJECTS_MANIFEST" | tr -d '[:space:]')"
 
-# 4. Write top-level bundle metadata & integrity manifest
+# 4. Optional S3 bucket mirror & archive (`--s3-mc-source` or `--s3-mirror-dir`)
+if [[ -n "$S3_MC_SOURCE" ]]; then
+  if ! command -v mc >/dev/null 2>&1; then
+    echo "ERROR: --s3-mc-source specified, but 'mc' CLI is not installed in PATH." >&2
+    exit 2
+  fi
+  TEMP_MC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/swhi-s3-mc-mirror.XXXXXX")"
+  mkdir -p "$TEMP_MC_DIR/objects"
+  echo "[files-backup] Mirroring S3 objects from ${S3_MC_SOURCE%/}/objects ..."
+  mc mirror --overwrite "${S3_MC_SOURCE%/}/objects" "$TEMP_MC_DIR/objects"
+  S3_MIRROR_DIR="$TEMP_MC_DIR"
+fi
+
+S3_ARCHIVE_JSON=""
+S3_OBJECT_COUNT=0
+if [[ -n "$S3_MIRROR_DIR" ]]; then
+  S3_OBJECTS_ARCHIVE="$BUNDLE_DIR/s3-objects.tar.gz"
+  S3_OBJECTS_MANIFEST="$BUNDLE_DIR/s3-objects.sha256"
+  archive_objects_tree "$S3_MIRROR_DIR" "$S3_OBJECTS_ARCHIVE" "$S3_OBJECTS_MANIFEST"
+  S3_ARCHIVE_SHA256="$(hash_file "$S3_OBJECTS_ARCHIVE")"
+  S3_MANIFEST_SHA256="$(hash_file "$S3_OBJECTS_MANIFEST")"
+  S3_OBJECT_COUNT="$(wc -l < "$S3_OBJECTS_MANIFEST" | tr -d '[:space:]')"
+  S3_ARCHIVE_JSON="  \"s3ObjectsArchiveFile\": \"s3-objects.tar.gz\",
+  \"s3ObjectsArchiveSha256\": \"${S3_ARCHIVE_SHA256}\",
+  \"s3ObjectsManifestFile\": \"s3-objects.sha256\",
+  \"s3ObjectsManifestSha256\": \"${S3_MANIFEST_SHA256}\",
+  \"s3ObjectCount\": ${S3_OBJECT_COUNT},"
+fi
+
+# 5. Write top-level bundle metadata & integrity manifest
 META_FILE="$BUNDLE_DIR/backup-meta.json"
 cat > "$META_FILE" <<EOF
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "createdAtUtc": "${TIMESTAMP}",
   "managedRoot": "${MANAGED_ROOT}",
   "dbDumpFile": "db.dump",
@@ -147,13 +223,16 @@ cat > "$META_FILE" <<EOF
   "objectsManifestFile": "objects.sha256",
   "objectsManifestSha256": "${OBJECTS_MANIFEST_SHA256}",
   "objectCount": ${OBJECT_COUNT},
+${S3_ARCHIVE_JSON}
+  "blobRegistryRows": ${BLOBS_COUNT},
   "pinnedSubmissionVersions": ${PINNED_COUNT:-0},
   "resourceLinks": ${LINK_COUNT:-0}
 }
 EOF
 
 echo "[files-backup] Backup completed successfully:"
-echo "  bundle:   $BUNDLE_DIR"
-echo "  db.dump:  ${DB_DUMP_BYTES} bytes (sha256=${DB_DUMP_SHA256})"
-echo "  objects:  ${OBJECT_COUNT} files (archive sha256=${OBJECTS_ARCHIVE_SHA256})"
-echo "  pinned:   ${PINNED_COUNT:-0} pinned submission versions, ${LINK_COUNT:-0} resource links"
+echo "  bundle:     $BUNDLE_DIR"
+echo "  db.dump:    ${DB_DUMP_BYTES} bytes (sha256=${DB_DUMP_SHA256})"
+echo "  posix objs: ${OBJECT_COUNT} files (archive sha256=${OBJECTS_ARCHIVE_SHA256})"
+echo "  s3 objs:    ${S3_OBJECT_COUNT} files"
+echo "  blobs/pin:  ${BLOBS_COUNT} blob rows, ${PINNED_COUNT:-0} pinned versions, ${LINK_COUNT:-0} resource links"

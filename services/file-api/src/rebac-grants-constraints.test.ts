@@ -698,11 +698,30 @@ describe('ADR-031 ReBAC principals, unified fs_grants, MAC constraints & waterma
 
   it('deduplicates identical blobs post-receive by SHA-256 without pre-upload hash probing', async () => {
     let insertedStorageKey = '';
-    const deletedKeys: string[] = [];
+    const orphanedDuplicateKeys: string[] = [];
+    const activeBackendId = '77777777-7777-4777-8777-777777777777';
+    const canonicalBlobRow = {
+      id: '88888888-8888-4888-8888-888888888888',
+      backend_id: activeBackendId,
+      storage_key: 'blobs/canonical-existing-object',
+      sha256: 'abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234',
+      size_bytes: '4096',
+      canonical: true,
+      state: 'active' as const,
+      orphaned_at: null,
+      delete_attempts: 0,
+      next_retry_at: null,
+      last_error: null,
+      destroyed_at: null,
+      destroyed_by_user_id: null,
+      destroy_reason: null,
+      created_at: new Date(),
+      updated_at: new Date(),
+    };
+
     const client = {
       query: vi.fn(async (rawSql: string, params: unknown[] = []) => {
         const sql = rawSql.replace(/\s+/g, ' ').trim();
-        if (sql.startsWith('SELECT pg_advisory_xact_lock')) return { rows: [] };
         if (sql.includes('FROM fs_locations l') && sql.includes('WHERE l.id = $1 AND l.enabled')) {
           return {
             rows: [
@@ -717,8 +736,31 @@ describe('ADR-031 ReBAC principals, unified fs_grants, MAC constraints & waterma
             ],
           };
         }
-        if (sql.includes('SELECT v.storage_key FROM fs_file_versions v')) {
-          return { rows: [{ storage_key: 'blobs/canonical-existing-object' }] };
+        if (sql.includes('FROM fs_storage_backends WHERE state =')) {
+          return {
+            rows: [
+              {
+                id: activeBackendId,
+                kind: 'posix',
+                label: '本地托管持久卷 (POSIX)',
+                identity_key: 'posix:default',
+                config_ref: {},
+                state: 'active',
+                created_at: new Date(),
+                updated_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('FROM fs_blobs') && sql.includes('AND sha256 = $2')) {
+          return { rows: [canonicalBlobRow] };
+        }
+        if (sql.startsWith('UPDATE fs_blobs SET state =')) {
+          return { rows: [canonicalBlobRow] };
+        }
+        if (sql.includes("INSERT INTO fs_blobs") && sql.includes("'orphaned'")) {
+          orphanedDuplicateKeys.push(String(params[1]));
+          return { rows: [] };
         }
         if (sql.startsWith('INSERT INTO fs_nodes')) {
           insertedStorageKey = String(params[5]);
@@ -749,19 +791,12 @@ describe('ADR-031 ReBAC principals, unified fs_grants, MAC constraints & waterma
         sha256: 'abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234',
         etag: '"abcd1234"',
       },
-      'req-dedup-1',
-      undefined,
-      {
-        stat: vi.fn(async () => ({ exists: true })),
-        deleteObject: vi.fn(async (k: string) => {
-          deletedKeys.push(k);
-        }),
-      }
+      'req-dedup-1'
     );
 
     expect(nodeId).toBe(FILE_ID);
     expect(insertedStorageKey).toBe('blobs/canonical-existing-object');
-    expect(deletedKeys).toEqual(['blobs/newly-uploaded-duplicate']);
+    expect(orphanedDuplicateKeys).toEqual(['blobs/newly-uploaded-duplicate']);
   });
 
   it('retains departed conversation member access for in-tenure files, blocks post-leave files, and preserves prior windows across rejoin', () => {

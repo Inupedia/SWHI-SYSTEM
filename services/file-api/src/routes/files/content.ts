@@ -32,7 +32,8 @@ import { parseHttpRangeHeader, StorageError } from '../../storage/adapter.js';
 import { setCurrentUploadFileName } from '../../storage/actor-context.js';
 import { safeInlineMime, sanitizeNodeName } from '../../storage/mime.js';
 import { publishManagedUpload } from '../../storage/publish-upload.js';
-import { resolveAdapter, type FileRouteAdapters } from '../../storage/registry.js';
+import type { FileRouteAdapters } from '../../storage/registry.js';
+import { resolveReadableTarget } from '../../storage/resolve-readable.js';
 import type { RemoteStorageService } from '../../storage/remote/remote-service.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
@@ -188,8 +189,7 @@ export function registerFileContentRoutes(
             },
             stored,
             request.id,
-            outboxRows,
-            adapters.managed
+            outboxRows
           );
           if (!nodeId) return null;
           const created = await db.query<RawNodeRow>(
@@ -266,6 +266,7 @@ export function registerFileContentRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           416: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
@@ -309,7 +310,7 @@ export function registerFileContentRoutes(
         );
       }
       const node = access.node;
-      if (node.status !== 'active') {
+      if (node.status !== 'active' && node.status !== 'detached') {
         return sendError(reply, 404, 'RESOURCE_MISSING', 'File content is unavailable', request.id);
       }
       if (node.kind !== 'file' || !node.storage_key) {
@@ -321,18 +322,29 @@ export function registerFileContentRoutes(
           ? undefined
           : (
               await pool.query<FileRevision>(
-                'SELECT version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions WHERE node_id = $1 AND version = $2',
+                'SELECT id, version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions WHERE node_id = $1 AND version = $2',
                 [id, version]
               )
             ).rows[0];
       if (version !== undefined && !revision) {
         return sendError(reply, 404, 'NOT_FOUND', 'File version not found', request.id);
       }
-      const key = revision?.storage_key ?? node.storage_key;
+      const rawKey = revision?.storage_key ?? node.storage_key;
       const etag = revision?.etag ?? node.etag;
 
       try {
-        const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: node.location_adapter_kind,
+          locationId: node.location_id,
+          storageKey: rawKey,
+          nodeId: node.id,
+          versionId: revision?.id ?? node.current_version_id ?? null,
+          versionNumber: revision?.version,
+        });
+        const adapter = readable.adapter;
+        const key = readable.storageKey;
         const st = await adapter.stat(key);
         if (!st.exists) {
           if (adapter.mode === 'managed' && !revision) {
@@ -420,7 +432,7 @@ export function registerFileContentRoutes(
           });
         }
 
-        if (recordRecent !== '0') {
+        if (recordRecent !== '0' && node.status === 'active') {
           void pool
             .query(
               `INSERT INTO fs_user_recent_resources (user_id, node_id) VALUES ($1, $2)
@@ -454,7 +466,10 @@ export function registerFileContentRoutes(
 
         watchFileStream(readRes.stream, streamReply, pool, platformClient, session, async () => {
           const current = await checkNodeAccess(pool, session.user, id, required);
-          return current.allowed && current.node?.status === 'active';
+          return (
+            current.allowed &&
+            (current.node?.status === 'active' || current.node?.status === 'detached')
+          );
         });
         return streamReply.send(tracked.stream(readRes.stream, readRes.totalSize, readRes.start));
       } catch (err) {

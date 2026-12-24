@@ -16,7 +16,8 @@ import {
 } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
 import { inferMimeType } from '../storage/mime.js';
-import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import type { FileRouteAdapters } from '../storage/registry.js';
+import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import type { RemoteStorageService } from '../storage/remote/remote-service.js';
 import { RemoteAuthError } from '../storage/remote/types.js';
 import {
@@ -228,6 +229,7 @@ export function registerOfficePreview(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           413: ApiErrorEnvelopeSchema,
           415: ApiErrorEnvelopeSchema,
           422: ApiErrorEnvelopeSchema,
@@ -245,12 +247,13 @@ export function registerOfficePreview(
 
       const access = await authorize(pool, session.user, 'preview', { resourceId: id });
       const node = access.node;
+      const isLiveNode = node && (node.status === 'active' || node.status === 'detached');
       const remote =
-        (!node || node.status !== 'active') && access.reason === 'NOT_FOUND' && remoteStorage
+        !isLiveNode && access.reason === 'NOT_FOUND' && remoteStorage
           ? await remoteStorage.findNodeById(id, session)
           : null;
 
-      if ((!access.allowed || !node || node.status !== 'active' || !node.storage_key) && (!remote || remote.record.kind !== 'file')) {
+      if ((!access.allowed || !isLiveNode || !node.storage_key) && (!remote || remote.record.kind !== 'file')) {
         return sendError(
           reply,
           access.reason === 'FORBIDDEN' ? 403 : 404,
@@ -271,14 +274,23 @@ export function registerOfficePreview(
 
       try {
         let originalStream: Readable;
-        if (node && node.status === 'active' && node.storage_key) {
-          const storage = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
-          const stat = await storage.stat(node.storage_key);
+        if (isLiveNode && node.storage_key) {
+          const readable = await resolveReadableTarget({
+            db: pool,
+            adapters,
+            locationAdapterKind: node.location_adapter_kind,
+            locationId: node.location_id,
+            storageKey: node.storage_key,
+            nodeId: node.id,
+            versionId: node.current_version_id ?? null,
+          });
+          const storage = readable.adapter;
+          const stat = await storage.stat(readable.storageKey);
           if (stat.sizeBytes > 32 * 1024 * 1024) {
             return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'This preview supports files up to 32 MiB', request.id);
           }
           const original = await storage.openReadStream(
-            node.storage_key,
+            readable.storageKey,
             undefined,
             node.external_fingerprint
               ? { fingerprint: node.external_fingerprint, identity: node.external_identity }
@@ -312,7 +324,11 @@ export function registerOfficePreview(
           if (!stillAuthorized || stillAuthorized.id !== session.id) return false;
           if (node && node.storage_key) {
             const checked = await authorize(pool, session.user, 'preview', { resourceId: id });
-            return checked.allowed && checked.node?.status === 'active' && checked.node.storage_key === node.storage_key;
+            return (
+              checked.allowed &&
+              (checked.node?.status === 'active' || checked.node?.status === 'detached') &&
+              checked.node.storage_key === node.storage_key
+            );
           }
           return Boolean(await remoteStorage!.findNodeById(id, session));
         };
@@ -391,18 +407,9 @@ export function registerOfficePreview(
       }
       const { node, version: revision } = versionAccess;
 
-      const storage = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
-      const stat = await storage.stat(revision.storage_key);
-      if (!stat.exists) {
-        return sendError(reply, 410, 'VERSION_GONE', 'Requested file version content is missing from storage', request.id, undefined, { retryable: false });
-      }
-
       const { supported, extension } = isSupportedRepresentation(node.name, representation);
       if (!supported) {
         return sendError(reply, 415, 'NOT_SUPPORTED', 'No conversion preview for this format', request.id);
-      }
-      if (stat.sizeBytes > 32 * 1024 * 1024) {
-        return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'This preview supports files up to 32 MiB', request.id);
       }
 
       const controller = new AbortController();
@@ -410,7 +417,25 @@ export function registerOfficePreview(
       reply.raw.once('close', () => controller.abort());
 
       try {
-        const original = await storage.openReadStream(revision.storage_key);
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: node.location_adapter_kind,
+          locationId: node.location_id,
+          storageKey: revision.storage_key,
+          nodeId: node.id,
+          versionId: revision.id,
+        });
+        const storage = readable.adapter;
+        const stat = await storage.stat(readable.storageKey);
+        if (!stat.exists) {
+          return sendError(reply, 410, 'VERSION_GONE', 'Requested file version content is missing from storage', request.id, undefined, { retryable: false });
+        }
+        if (stat.sizeBytes > 32 * 1024 * 1024) {
+          return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'This preview supports files up to 32 MiB', request.id);
+        }
+
+        const original = await storage.openReadStream(readable.storageKey);
         recordContentAccessAudit(pool, {
           actorUserId: session.user.id,
           actorLogin: session.user.login,

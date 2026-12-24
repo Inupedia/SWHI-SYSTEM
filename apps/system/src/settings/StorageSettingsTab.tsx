@@ -3,6 +3,7 @@ import type { PlatformSdk } from '@swhi/api-client/platform';
 import { StorageAdminOverviewSchema, type StorageAdminOverview } from '@swhi/system-contracts';
 import { Button, SettingsGroup, SettingsRow, ToneBadge, messageOf } from '@swhi/system-ui';
 import { RefreshCw } from '@swhi/system-ui/icons';
+import { BlobDestroySection } from './storage/BlobDestroySection';
 import { ExternalNasSection } from './storage/ExternalNasSection';
 import { ManagedBackendSection } from './storage/ManagedBackendSection';
 import { formatStorageBytes, renderStorageStatusBadge } from './storage/storage-format';
@@ -118,6 +119,50 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
             />
           </SettingsGroup>
 
+          {(overview.registeredBackends?.length || overview.blobMetrics) && (
+            <SettingsGroup
+              title="已注册存储后端与物理对象池 (Blob Registry)"
+              description="内容寻址物理对象与逻辑指针分离；切换存储桶时保留历史后端为只读，原文件自动直达读取。"
+            >
+              {overview.blobMetrics && (
+                <SettingsRow
+                  label="内容寻址物理对象统计"
+                  hint={`待 GC 回收 ${overview.blobMetrics.orphanedBlobs} 个 (${formatStorageBytes(overview.blobMetrics.orphanedBlobBytes)}) · 脱离态指针 ${overview.blobMetrics.detachedNodes} 个 · 合规已销毁 ${overview.blobMetrics.destroyedBlobs} 个`}
+                  control={
+                    <span className="text-control font-medium text-foreground tabular">
+                      {overview.blobMetrics.activeBlobs} 个物理对象 ·{' '}
+                      {formatStorageBytes(overview.blobMetrics.activeBlobBytes)}
+                    </span>
+                  }
+                />
+              )}
+              {overview.registeredBackends?.map((b) => (
+                <SettingsRow
+                  key={b.id}
+                  label={b.label}
+                  hint={`${b.identityKey}${b.bucket ? ` · 桶 ${b.bucket}` : ''} · 活跃对象 ${b.activeBlobCount} 个 (${formatStorageBytes(b.activeBlobBytes)}) · 待回收 ${b.orphanedBlobCount} 个`}
+                  control={
+                    <ToneBadge
+                      tone={
+                        b.state === 'active'
+                          ? 'success'
+                          : b.state === 'readonly'
+                            ? 'info'
+                            : 'neutral'
+                      }
+                    >
+                      {b.state === 'active'
+                        ? '当前写入'
+                        : b.state === 'readonly'
+                          ? '历史只读'
+                          : '已退役'}
+                    </ToneBadge>
+                  }
+                />
+              ))}
+            </SettingsGroup>
+          )}
+
           <SettingsGroup title="内置虚拟文件空间 (VFS Spaces)">
             {overview.locations.map((loc) => (
               <SettingsRow
@@ -133,6 +178,8 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
               />
             ))}
           </SettingsGroup>
+
+          <BlobDestroySection sdk={sdk} onDestroyed={loadOverview} />
         </>
       )}
     </div>

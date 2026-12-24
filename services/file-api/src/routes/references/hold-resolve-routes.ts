@@ -9,7 +9,8 @@ import {
   ResolveReferenceResponseSchema,
   SubmissionHoldParamsSchema,
 } from '../../schemas.js';
-import { resolveAdapter } from '../../storage/registry.js';
+import { StorageError } from '../../storage/adapter.js';
+import { resolveReadableTarget } from '../../storage/resolve-readable.js';
 import { releaseSubmissionHold } from '../../storage/retention.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import { inferPreviewRepresentation } from '../previews.js';
@@ -201,14 +202,31 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
 
         const { node, version: ver, accessibleViaRetention, canBrowse, canShare, canDownload, canPreview } =
           versionAccess;
-        const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
-        const stat = await adapter.stat(ver.storage_key);
-        if (!stat.exists) {
+        let statExists = false;
+        try {
+          const readable = await resolveReadableTarget({
+            db: pool,
+            adapters,
+            locationAdapterKind: node.location_adapter_kind,
+            locationId: node.location_id,
+            storageKey: ver.storage_key,
+            nodeId: node.id,
+            versionId: ver.id,
+          });
+          statExists = (await readable.adapter.stat(readable.storageKey)).exists;
+        } catch (err) {
+          if (err instanceof StorageError && (err.code === 'BLOB_DESTROYED' || err.code === 'NOT_FOUND')) {
+            statExists = false;
+          } else {
+            throw err;
+          }
+        }
+        if (!statExists) {
           return reply.code(200).send({
             status: 'unavailable' as const,
             ref,
             reason: 'VERSION_GONE' as const,
-            message: 'Pinned file version object is missing from storage',
+            message: 'Pinned file version object is missing or destroyed',
             actions: [],
           });
         }
@@ -242,7 +260,7 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
             version: ver.version,
             versionId: ver.id,
             retentionState: ver.retention_state,
-            sourceNodeStatus: node.status,
+            sourceNodeStatus: node.status === 'detached' ? 'active' : node.status,
             accessibleViaRetention,
             createdAt: ver.created_at.toISOString(),
             updatedAt: ver.created_at.toISOString(),
@@ -275,7 +293,11 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
       }
 
       const node = access.node;
-      if (node.kind !== 'file' || node.status !== 'active' || !node.storage_key) {
+      if (
+        node.kind !== 'file' ||
+        (node.status !== 'active' && node.status !== 'detached') ||
+        !node.storage_key
+      ) {
         return reply.code(200).send({
           status: 'unavailable' as const,
           ref,
@@ -285,17 +307,19 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
         });
       }
 
-      const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
       const previewRep = inferPreviewRepresentation(node.name);
       const effective = access.effectiveActions;
       const canBrowse =
-        node.location_category === 'personal'
-          ? ownsPersonalNode(node, session.user)
-          : node.membership !== null &&
-            node.membership !== undefined &&
-            node.membership !== 'none' &&
-            (effective ? effective.has('browse') : true);
+        node.status === 'detached'
+          ? false
+          : node.location_category === 'personal'
+            ? ownsPersonalNode(node, session.user)
+            : node.membership !== null &&
+              node.membership !== undefined &&
+              node.membership !== 'none' &&
+              (effective ? effective.has('browse') : true);
       const canShare =
+        node.status !== 'detached' &&
         !node.location_read_only &&
         (effective
           ? effective.has('share')
@@ -309,18 +333,41 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
       if (canDownloadLatest) actions.push('download');
       if (canBrowse) actions.push('reveal');
       if (node.location_adapter_kind === 'managed_posix') {
-        actions.push('versions');
+        if (node.status !== 'detached') actions.push('versions');
         if (canDownloadLatest) actions.push('copy');
       }
       if (canShare) actions.push('share');
 
-      const stat = await adapter.stat(node.storage_key);
-      if (!stat.exists) {
+      let latestStatExists = false;
+      let latestDestroyed = false;
+      try {
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: node.location_adapter_kind,
+          locationId: node.location_id,
+          storageKey: node.storage_key,
+          nodeId: node.id,
+          versionId: node.current_version_id ?? null,
+        });
+        latestStatExists = (await readable.adapter.stat(readable.storageKey)).exists;
+      } catch (err) {
+        if (err instanceof StorageError && err.code === 'BLOB_DESTROYED') {
+          latestDestroyed = true;
+        } else if (err instanceof StorageError && err.code === 'NOT_FOUND') {
+          latestStatExists = false;
+        } else {
+          throw err;
+        }
+      }
+      if (latestDestroyed || !latestStatExists) {
         return reply.code(200).send({
           status: 'unavailable' as const,
           ref,
-          reason: 'NOT_FOUND' as const,
-          message: 'Underlying file content is missing from storage',
+          reason: latestDestroyed ? ('VERSION_GONE' as const) : ('NOT_FOUND' as const),
+          message: latestDestroyed
+            ? 'Referenced file has been destroyed by compliance policy'
+            : 'Underlying file content is missing from storage',
           actions: [],
         });
       }
@@ -356,7 +403,7 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
           version: node.version,
           versionId: latestVer?.id ?? null,
           retentionState: latestVer?.retention_state ?? null,
-          sourceNodeStatus: node.status,
+          sourceNodeStatus: node.status === 'detached' ? 'active' : node.status,
           accessibleViaRetention: false,
           createdAt: node.created_at.toISOString(),
           updatedAt: node.updated_at.toISOString(),

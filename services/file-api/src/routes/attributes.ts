@@ -25,6 +25,7 @@ import {
 import { StorageError } from '../storage/adapter.js';
 import { propagateUpstreamVersionChange } from '../storage/dependencies.js';
 import { assertEditLockAllowsMutation } from '../storage/edit-locks.js';
+import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
 import { appendFileRevision, type FileRevision } from '../storage/versions.js';
 import { formatDisplayName, userDisplayNameSubquerySql } from './files/shared.js';
@@ -141,6 +142,7 @@ export function registerAttributeRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -204,7 +206,7 @@ export function registerAttributeRoutes(
                 return null;
               }
               const { rows: [revision] } = await db.query<FileRevision>(
-                `SELECT id, version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions
+                `SELECT id, version, blob_id, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions
                  WHERE node_id = $1 AND version = $2`,
                 [id, version]
               );
@@ -212,6 +214,10 @@ export function registerAttributeRoutes(
                 sendError(reply, 404, 'NOT_FOUND', 'Version not found', request.id);
                 return null;
               }
+              await assertBlobLiveForMutation(db, {
+                blobId: revision.blob_id ?? null,
+                versionId: revision.id ?? null,
+              });
               const created = await appendFileRevision(
                 db,
                 id,

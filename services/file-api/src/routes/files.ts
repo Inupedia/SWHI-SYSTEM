@@ -39,5 +39,5 @@ export function registerFileRoutes(
   registerNodeSourcesRoutes(app, pool, config, platformClient);
   registerNodeMutationRoutes(app, pool, config, platformClient, eventBus);
   registerFileContentRoutes(app, pool, config, platformClient, adapters, trackDownload, remoteStorage, eventBus);
-  registerTrashRoutes(app, pool, config, platformClient, adapters, eventBus);
+  registerTrashRoutes(app, pool, config, platformClient, eventBus);
 }

@@ -1,8 +1,8 @@
 # ADR-014 · Files 访问权限与生命周期
 
-- **状态**：部分被 [ADR-032](ADR-032-files-rebac-and-unified-grants.md) 取代
+- **状态**：部分被 [ADR-032](ADR-032-files-rebac-and-unified-grants.md)、[ADR-034](ADR-034-files-blob-layer-and-gc.md) 取代
 - **日期**：2026-12-08
-- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-032](ADR-032-files-rebac-and-unified-grants.md)
+- **关联**：[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-013](ADR-013-resource-and-vfs-architecture.md)、[ADR-032](ADR-032-files-rebac-and-unified-grants.md)、[ADR-034](ADR-034-files-blob-layer-and-gc.md)
 
 ## 访问权限
 
@@ -14,7 +14,7 @@
 ## 元数据与存储
 
 - 目录结构由 `parent_id` 决定。元数据变更持有所属空间的数据库行锁，移动在同一事务更新目录和后代展示路径。新写入校验同级名称、父节点类型、空间、个人所有者和循环关系。
-- 回收站保留每个节点原有状态。目录进回收站后，后代从浏览、搜索、共享与内容接口隐藏。恢复该目录重新显示仍处于活跃状态的后代。永久删除在操作存储前提交持久状态，删除失败可以重试，开始清理的资源不能恢复。
+- 回收站保留每个节点原有状态。目录进回收站后，后代从浏览、搜索、共享与内容接口隐藏。恢复该目录重新显示仍处于活跃状态的后代。永久删除与内容寻址物理对象回收现由 [ADR-034](ADR-034-files-blob-layer-and-gc.md) 规范（事务内仅摘除/脱离逻辑指针，事务提交后经宽限期由 `blob-gc` 异步删除物理对象）。
 - 上传在写入存储前记录待完成的对象 ID。同一事务登记文件和移除待上传记录。失败时尝试立即清理，超过一小时的孤立记录由服务定期回收。永久删除失败通过回收站重试。
 - NAS 索引仅在完整遍历后对未看到的现有条目做缺失判定。明确观察到原路径被替换时，新文件使用新 ID。旧引用保留其缺失状态。当前扫描仍是单请求内的有界遍历，后台扫描、移动识别和实际挂载健康检查留待 H03。
 - 最近访问按 Platform 用户 UUID 记录。旧的全局访问历史不回填到单个用户。

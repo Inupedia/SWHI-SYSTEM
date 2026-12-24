@@ -8,6 +8,7 @@ import { personalOwnerMatchSql } from '../../auth/scope.js';
 import type { createFileSessionGuard } from '../../auth/session.js';
 import type { FileEventBus } from '../../events/node-events.js';
 import { StorageError, type ManagedStorageAdapter } from '../../storage/adapter.js';
+import type { FileRouteAdapters } from '../../storage/registry.js';
 
 export const SEQUENTIAL_CHUNK_MAX = 4 * 1024 * 1024;
 export const DEFAULT_MULTIPART_PART_SIZE = 8 * 1024 * 1024;
@@ -25,6 +26,7 @@ export interface ResumableRouteContext {
   config: FileApiConfig;
   platformClient: PlatformAuthClient;
   adapter: ManagedStorageAdapter;
+  adapters: FileRouteAdapters;
   eventBus?: FileEventBus;
   requireReadSession: ReturnType<typeof createFileSessionGuard>;
   requireMutationSession: ReturnType<typeof createFileSessionGuard>;

@@ -105,6 +105,49 @@ export class UpstreamOssTokenResolver {
     return null;
   }
 
+  evictServiceUser(serviceUserId?: string): void {
+    if (serviceUserId) this.cache.delete(`svc:${serviceUserId}`);
+  }
+
+  async resolveServiceOrActorToken(options?: {
+    serviceToken?: string;
+    serviceUserId?: string;
+    fallbackUserId?: string;
+  }): Promise<string | null> {
+    const staticToken = options?.serviceToken?.trim();
+    if (staticToken) return staticToken;
+
+    const serviceUid = options?.serviceUserId?.trim();
+    if (serviceUid && this.platformClient.getUserUpstreamToken) {
+      const cacheKey = `svc:${serviceUid}`;
+      const cached = this.cache.get(cacheKey);
+      if (cached && cached.expiresAtMs > Date.now()) {
+        return cached.accessToken;
+      }
+      const res = await this.platformClient.getUserUpstreamToken(serviceUid).catch(() => null);
+      if (res?.ok) {
+        const expMs = Math.min(
+          Date.now() + CACHE_TTL_MS,
+          Number.isFinite(Date.parse(res.expiresAt))
+            ? Date.parse(res.expiresAt)
+            : Date.now() + CACHE_TTL_MS
+        );
+        this.putCache(cacheKey, { accessToken: res.accessToken, expiresAtMs: expMs });
+        return res.accessToken;
+      }
+    }
+
+    const actorToken = await this.resolveOptionalToken();
+    if (actorToken) return actorToken;
+
+    const fallbackUid = options?.fallbackUserId?.trim();
+    if (fallbackUid && this.platformClient.getUserUpstreamToken) {
+      const res = await this.platformClient.getUserUpstreamToken(fallbackUid).catch(() => null);
+      if (res?.ok) return res.accessToken;
+    }
+    return null;
+  }
+
   async requireToken(): Promise<string> {
     const token = await this.resolveOptionalToken();
     if (!token) {

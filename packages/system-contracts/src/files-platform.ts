@@ -15,6 +15,8 @@ import {
   AdminNasLocationSchema,
   ManagedStorageBackendConfigSchema,
   ManagedStorageBackendKindSchema,
+  RegisteredStorageBackendSummarySchema,
+  StorageBlobMetricsSchema,
 } from './storage-admin.js';
 
 export const PROJECT_FILE_CATEGORY_LABELS: Record<ProjectFileCategory, string> = {
@@ -242,6 +244,8 @@ export const StorageAdminOverviewSchema = z.object({
   }),
   activeResourceLinks: z.number().int().nonnegative(),
   activeEditLocks: z.number().int().nonnegative(),
+  registeredBackends: z.array(RegisteredStorageBackendSummarySchema).optional(),
+  blobMetrics: StorageBlobMetricsSchema.optional(),
   locations: z.array(StorageLocationAdminStatusSchema),
   checkedAt: z.string(),
   errorMessage: z.string().nullable().optional(),

@@ -41,6 +41,8 @@ export interface EnterpriseOssGatewayConfig {
   resourceBaseUrl: string;
   appId?: string;
   clientId?: string;
+  serviceToken?: string;
+  serviceUserId?: string;
   timeoutMs: number;
 }
 
@@ -112,6 +114,8 @@ export function loadFileApiConfig(): FileApiConfig {
       resourceBaseUrl: enterpriseResourceRaw.replace(/\/+$/, ''),
       appId: process.env.ENTERPRISE_APP_ID?.trim() || undefined,
       clientId: process.env.ENTERPRISE_CLIENT_ID?.trim() || undefined,
+      serviceToken: process.env.ENTERPRISE_SERVICE_TOKEN?.trim() || undefined,
+      serviceUserId: process.env.ENTERPRISE_SERVICE_USER_ID?.trim() || undefined,
       timeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 15_000,
     };
   }

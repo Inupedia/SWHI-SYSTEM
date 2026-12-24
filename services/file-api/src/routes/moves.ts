@@ -21,7 +21,7 @@ import {
 } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
 import { assertEditLockAllowsMutation } from '../storage/edit-locks.js';
-import { availableSiblingName, lockStorageReferences, subtreeSql, withFileTransaction } from '../storage/tree.js';
+import { availableSiblingName, subtreeSql, withFileTransaction } from '../storage/tree.js';
 
 export function registerMoveRoutes(
   app: FastifyInstance,
@@ -88,7 +88,6 @@ export function registerMoveRoutes(
           let result: { statusCode: number; body: { nodeId: string; name: string } } | null = null;
           try {
             result = await withFileTransaction(pool, async (db) => {
-              await lockStorageReferences(db);
               await db.query(
                 `SELECT id FROM fs_locations WHERE id = $1 OR id = (SELECT location_id FROM fs_nodes WHERE id = $2)
                  ORDER BY id FOR UPDATE`,

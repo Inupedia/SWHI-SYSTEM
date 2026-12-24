@@ -19,6 +19,7 @@ import { sendError } from './auth/session.js';
 import { registerFileRoutes } from './routes/files.js';
 import { registerAttributeRoutes } from './routes/attributes.js';
 import { registerResumableUploads } from './routes/resumable.js';
+import { registerInstantUploadRoutes } from './routes/uploads-instant.js';
 import { registerOfficePreview } from './routes/previews.js';
 import { registerMoveRoutes } from './routes/moves.js';
 import { registerFolderShortcuts } from './routes/shortcuts.js';
@@ -44,6 +45,11 @@ import {
   HealthDegradedResponseSchema,
   HealthLiveResponseSchema,
 } from './schemas.js';
+import {
+  enrichNonJsonOpenApiOperations,
+  type MutableOpenApiDocument,
+} from './openapi-enrich.js';
+import { registerBlobLifecycleWorker } from './storage/blob-gc.js';
 import { registerMountWorker } from './storage/mount-jobs.js';
 import { registerSubmissionHoldCleanup } from './storage/retention.js';
 import { registerAbandonedUploadCleanup } from './storage/uploads.js';
@@ -68,273 +74,6 @@ export interface BuildFileAppOptions {
   eventRoutesOptions?: EventRoutesOptions;
   logger?: boolean;
   enableBackgroundWorkers?: boolean;
-}
-
-interface MutableOpenApiOperation {
-  parameters?: Array<Record<string, unknown>>;
-  requestBody?: Record<string, unknown>;
-  responses?: Record<string, Record<string, unknown>>;
-}
-
-interface MutableOpenApiDocument {
-  paths?: Record<string, Record<string, MutableOpenApiOperation | undefined> | undefined>;
-}
-
-/**
- * Enrich the 5 non-JSON / binary / streaming / multipart / range endpoints in the
- * generated OpenAPI 3.1.0 document without attaching Fastify JSON body validators
- * or JSON response serializers that would break Readable streams, Buffer chunks,
- * or @fastify/multipart parsing at runtime.
- */
-function enrichNonJsonOpenApiOperations(doc: MutableOpenApiDocument): void {
-  const paths = doc.paths;
-  if (!paths) return;
-
-  // 1. POST /api/v1/files/upload (multipart/form-data streaming upload -> 201 JSON)
-  const uploadOp = paths['/api/v1/files/upload']?.post;
-  if (uploadOp) {
-    uploadOp.requestBody = {
-      required: true,
-      description: 'Multipart form-data payload containing a single binary file field.',
-      content: {
-        'multipart/form-data': {
-          schema: {
-            type: 'object',
-            required: ['file'],
-            properties: {
-              file: {
-                type: 'string',
-                format: 'binary',
-                contentMediaType: 'application/octet-stream',
-                description: 'Binary file stream to upload',
-              },
-            },
-          },
-        },
-      },
-    };
-  }
-
-  // 2. GET /api/v1/files/{id}/content & GET /api/v1/files/{id}/versions/{versionId}/content (binary stream with RFC 9110 Range / 206 / 304)
-  for (const contentPath of [
-    '/api/v1/files/{id}/content',
-    '/api/v1/files/{id}/versions/{versionId}/content',
-  ]) {
-    const contentOp = paths[contentPath]?.get;
-    if (!contentOp) continue;
-    const existingParams = Array.isArray(contentOp.parameters) ? contentOp.parameters : [];
-    contentOp.parameters = [
-      ...existingParams,
-      {
-        name: 'Range',
-        in: 'header',
-        required: false,
-        description: 'Optional RFC 9110 byte range header (e.g. bytes=0-1023)',
-        schema: { type: 'string' },
-      },
-      {
-        name: 'If-Range',
-        in: 'header',
-        required: false,
-        description: 'Optional strong ETag precondition for Range requests',
-        schema: { type: 'string' },
-      },
-    ];
-    const commonHeaders = {
-      'Accept-Ranges': {
-        description: 'Supported range unit',
-        schema: { type: 'string', enum: ['bytes'] },
-      },
-      'Content-Disposition': {
-        description: 'Inline or attachment filename disposition',
-        schema: { type: 'string' },
-      },
-      'Content-Length': {
-        description: 'Byte length of the streamed body',
-        schema: { type: 'string' },
-      },
-      'Content-Security-Policy': {
-        description: 'Sandbox policy applied to downloaded or inline content',
-        schema: { type: 'string' },
-      },
-      ETag: {
-        description: 'Entity tag for cache and If-Range validation',
-        schema: { type: 'string' },
-      },
-    };
-    contentOp.responses = {
-      ...(contentOp.responses ?? {}),
-      '200': {
-        description: 'Full binary file content stream (or safe inline media type)',
-        headers: commonHeaders,
-        content: {
-          'application/octet-stream': {
-            schema: {
-              type: 'string',
-              format: 'binary',
-            },
-          },
-        },
-      },
-      '206': {
-        description: 'Partial binary file content stream satisfying the requested Range',
-        headers: {
-          ...commonHeaders,
-          'Content-Range': {
-            description: 'Byte range returned in the form bytes start-end/total',
-            schema: { type: 'string' },
-          },
-        },
-        content: {
-          'application/octet-stream': {
-            schema: {
-              type: 'string',
-              format: 'binary',
-            },
-          },
-        },
-      },
-      '304': {
-        description: 'Not Modified',
-        headers: {
-          ETag: {
-            description: 'Entity tag matching the client cache validator',
-            schema: { type: 'string' },
-          },
-        },
-      },
-    };
-  }
-
-  // 3. GET /api/v1/files/archive (streaming ZIP download)
-  const archiveDownloadOp = paths['/api/v1/files/archive']?.get;
-  if (archiveDownloadOp) {
-    archiveDownloadOp.responses = {
-      ...(archiveDownloadOp.responses ?? {}),
-      '200': {
-        description: 'Streaming ZIP archive containing the selected files and folders',
-        headers: {
-          'Content-Disposition': {
-            description: 'Attachment filename for the generated ZIP archive',
-            schema: { type: 'string' },
-          },
-        },
-        content: {
-          'application/zip': {
-            schema: {
-              type: 'string',
-              format: 'binary',
-            },
-          },
-        },
-      },
-    };
-  }
-
-  // 4. GET /api/v1/files/{id}/preview/{representation} & GET /api/v1/files/{id}/versions/{versionId}/preview/{representation}
-  for (const previewPath of [
-    '/api/v1/files/{id}/preview/{representation}',
-    '/api/v1/files/{id}/versions/{versionId}/preview/{representation}',
-  ]) {
-    const previewOp = paths[previewPath]?.get;
-    if (!previewOp) continue;
-    previewOp.responses = {
-      ...(previewOp.responses ?? {}),
-      '200': {
-        description:
-          'Converted preview stream: office -> application/pdf, drawing -> application/dxf, worksheet -> application/json',
-        headers: {
-          'Content-Security-Policy': {
-            description: 'Sandbox policy applied to preview streams',
-            schema: { type: 'string' },
-          },
-          'Content-Length': {
-            description: 'Optional byte length forwarded from the preview sidecar',
-            schema: { type: 'string' },
-          },
-        },
-        content: {
-          'application/pdf': {
-            schema: {
-              type: 'string',
-              format: 'binary',
-            },
-          },
-          'application/dxf': {
-            schema: {
-              type: 'string',
-              format: 'binary',
-            },
-          },
-          'application/json': {
-            schema: {
-              type: 'object',
-              additionalProperties: true,
-            },
-          },
-        },
-      },
-    };
-  }
-
-  // 5. PATCH /api/v1/uploads/{id} (raw application/octet-stream chunk -> 200 JSON { offset })
-  const chunkUploadOp = paths['/api/v1/uploads/{id}']?.patch;
-  if (chunkUploadOp) {
-    chunkUploadOp.requestBody = {
-      required: true,
-      description: 'Raw binary chunk bytes (up to 4 MiB per request).',
-      content: {
-        'application/octet-stream': {
-          schema: {
-            type: 'string',
-            format: 'binary',
-          },
-        },
-      },
-    };
-  }
-
-  // 6. PUT /api/v1/uploads/{id}/parts/{partIndex} (raw application/octet-stream streaming multipart part)
-  const partUploadOp = paths['/api/v1/uploads/{id}/parts/{partIndex}']?.put;
-  if (partUploadOp) {
-    partUploadOp.requestBody = {
-      required: true,
-      description: 'Raw binary part stream (1 MiB to 16 MiB per part, streamed directly without RAM buffering).',
-      content: {
-        'application/octet-stream': {
-          schema: {
-            type: 'string',
-            format: 'binary',
-          },
-        },
-      },
-    };
-  }
-
-  // 7. GET /api/v1/events (SSE lightweight directory invalidation stream)
-  const eventsOp = paths['/api/v1/events']?.get;
-  if (eventsOp) {
-    eventsOp.responses = {
-      ...(eventsOp.responses ?? {}),
-      '200': {
-        description:
-          'Server-Sent Events stream delivering permission-isolated node.changed invalidation notices and keep-alive heartbeats',
-        headers: {
-          'Cache-Control': {
-            description: 'Disables proxy/browser caching for the live event stream',
-            schema: { type: 'string' },
-          },
-        },
-        content: {
-          'text/event-stream': {
-            schema: {
-              type: 'string',
-            },
-          },
-        },
-      },
-    };
-  }
 }
 
 export async function buildApp(options: BuildFileAppOptions): Promise<FastifyInstance> {
@@ -528,6 +267,24 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
       );
     }
 
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      error.code === '23514' &&
+      error.message.includes('Cannot bind version to blob')
+    ) {
+      const isDestroyed = error.message.includes('state destroyed');
+      return sendError(
+        reply,
+        isDestroyed ? 410 : 409,
+        isDestroyed ? 'BLOB_DESTROYED' : 'CONFLICT',
+        isDestroyed
+          ? '该文件已按规定销毁，不再提供访问'
+          : 'Stored file object is no longer available',
+        request.id
+      );
+    }
+
     const fastifyErr = error as FastifyError & {
       validationContext?: string;
     };
@@ -670,13 +427,15 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerInternalStorageAdminRoutes(app, pool, config, adapters, remoteStorage);
   registerInternalBridgeRoutes(app, pool, config, adapters, eventBus);
   registerInternalOutboxRoutes(app, pool, config);
-  registerResumableUploads(app, pool, config, platformClient, adapters.managed, eventBus);
+  registerInstantUploadRoutes(app, pool, config, platformClient, eventBus);
+  registerResumableUploads(app, pool, config, platformClient, adapters, eventBus);
   registerEventRoutes(app, pool, config, platformClient, eventBus, options.eventRoutesOptions);
 
   if (options.enableBackgroundWorkers ?? true) {
     registerAbandonedUploadCleanup(app, pool, adapters.managed);
     registerMountWorker(app, pool, adapters);
     registerSubmissionHoldCleanup(app, pool);
+    registerBlobLifecycleWorker(app, pool, adapters);
     if (eventBus instanceof PostgresOutboxEventBus) {
       eventBus.startRelay(app);
     }

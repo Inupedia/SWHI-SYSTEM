@@ -12,10 +12,12 @@ import type { FileQueries } from '../auth/scope.js';
 import { sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
+import { StorageError } from '../storage/adapter.js';
+import { purgeDetachedNodeIfUnreferenced } from '../storage/detached-nodes.js';
 import { sanitizeNodeName } from '../storage/mime.js';
+import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
 import {
   availableSiblingName,
-  lockStorageReferences,
   withFileTransaction,
 } from '../storage/tree.js';
 import {
@@ -273,6 +275,7 @@ export function registerInternalResourceAccessRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
         },
       },
       preValidation: providerGuard,
@@ -288,14 +291,24 @@ export function registerInternalResourceAccessRoutes(
         return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
       }
 
-      const outcome = await withFileTransaction(pool, async (db) => {
-        await lockStorageReferences(db);
+      let outcome:
+        | { error: { status: 403 | 404 | 409 | 410; code: string; message: string } }
+        | { ok: true; nodeId: string; name: string };
+      try {
+        outcome = await withFileTransaction(pool, async (db) => {
         const source = await authorize(db, actor, 'read', {
           resourceId: request.params.id,
           versionId: b.versionId ?? null,
         });
         const node = source.node;
-        if (!source.allowed || !node || node.kind !== 'file' || (node.status !== 'active' && !source.accessibleViaRetention)) {
+        if (
+          !source.allowed ||
+          !node ||
+          node.kind !== 'file' ||
+          (node.status !== 'active' &&
+            node.status !== 'detached' &&
+            !source.accessibleViaRetention)
+        ) {
           return {
             error: {
               status: source.reason === 'FORBIDDEN' ? (403 as const) : (404 as const),
@@ -329,6 +342,10 @@ export function registerInternalResourceAccessRoutes(
             error: { status: 404 as const, code: 'NOT_FOUND', message: '底层文件对象缺失' },
           };
         }
+        await assertBlobLiveForMutation(
+          db,
+          source.version ? { versionId: source.version.id } : { nodeId: node.id }
+        );
         const validName = sanitizeNodeName(node.name);
         if (!validName) {
           return {
@@ -384,8 +401,14 @@ export function registerInternalResourceAccessRoutes(
         );
         return { ok: true as const, nodeId: created!.id, name };
       });
+      } catch (err) {
+        if (err instanceof StorageError) {
+          return sendError(reply, err.statusCode, err.code, err.message, request.id);
+        }
+        throw err;
+      }
 
-      if ('error' in outcome && outcome.error) {
+      if ('error' in outcome) {
         return sendError(reply, outcome.error.status, outcome.error.code, outcome.error.message, request.id);
       }
       return reply.code(201).send(outcome);
@@ -418,6 +441,10 @@ export function registerInternalResourceAccessRoutes(
           [actorUserId, sourceType, sourceId]
         );
         if (res.rowCount && res.rowCount > 0) {
+          const uniqueResourceIds = [...new Set(res.rows.map((r) => r.resource_id))];
+          for (const resourceId of uniqueResourceIds) {
+            await purgeDetachedNodeIfUnreferenced(db, resourceId);
+          }
           await db.query(
             `INSERT INTO fs_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id, metadata)
              VALUES ($1::uuid, 'files.grant.revoke_source', $2, $3, 'success', $4, $5::jsonb)`,

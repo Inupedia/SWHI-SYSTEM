@@ -14,8 +14,10 @@ import {
   NodeIdParamsSchema,
   NodeMutationResultSchema,
 } from '../schemas.js';
+import { StorageError } from '../storage/adapter.js';
 import { sanitizeNodeName } from '../storage/mime.js';
-import { availableSiblingName, lockStorageReferences, subtreeSql, withFileTransaction } from '../storage/tree.js';
+import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
+import { availableSiblingName, subtreeSql, withFileTransaction } from '../storage/tree.js';
 
 export function registerCopyRoutes(
   app: FastifyInstance,
@@ -46,6 +48,7 @@ export function registerCopyRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -69,8 +72,9 @@ export function registerCopyRoutes(
         },
         async () => {
           const copiedEvents: Array<{ locationId: string; locationCategory: string; parentId: string | null; nodeId: string }> = [];
-          const result = await withFileTransaction(pool, async (db) => {
-            await lockStorageReferences(db);
+          let result: { statusCode: number; body: { nodeId: string; name: string } } | null = null;
+          try {
+            result = await withFileTransaction(pool, async (db) => {
             await db.query(
               `SELECT id FROM fs_locations
                WHERE id = $1 OR id = (SELECT location_id FROM fs_nodes WHERE id = $2)
@@ -82,7 +86,13 @@ export function registerCopyRoutes(
               versionId: versionId ?? null,
             });
             const node = source.node;
-            if (!source.allowed || !node || (node.status !== 'active' && !source.accessibleViaRetention)) {
+            if (
+              !source.allowed ||
+              !node ||
+              (node.status !== 'active' &&
+                node.status !== 'detached' &&
+                !source.accessibleViaRetention)
+            ) {
               sendError(
                 reply,
                 source.reason === 'FORBIDDEN' ? 403 : 404,
@@ -169,6 +179,13 @@ export function registerCopyRoutes(
                   )
                 : validName;
             const pinnedVer = source.version;
+            if (pinnedVer) {
+              await assertBlobLiveForMutation(db, { versionId: pinnedVer.id });
+            } else if (node.kind === 'file') {
+              await assertBlobLiveForMutation(db, { nodeId: node.id });
+            } else {
+              await assertBlobLiveForMutation(db, { subtreeRootId: node.id });
+            }
             const { rows: [created] } = pinnedVer
               ? await db.query<{ id: string }>(
                   `INSERT INTO fs_nodes (
@@ -224,6 +241,13 @@ export function registerCopyRoutes(
             });
             return { statusCode: 201, body: { nodeId: created!.id, name } };
           });
+          } catch (err) {
+            if (err instanceof StorageError) {
+              sendError(reply, err.statusCode, err.code, err.message, request.id);
+              return null;
+            }
+            throw err;
+          }
           if (result && eventBus) {
             for (const copiedEvent of copiedEvents) {
               eventBus.publish({

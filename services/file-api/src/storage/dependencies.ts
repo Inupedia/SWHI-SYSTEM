@@ -29,7 +29,7 @@ export interface ImpactedDownstreamRow extends VersionDependencyRow {
   upstream_retention_state: VersionRetentionState;
   downstream_name: string;
   downstream_location_id: string;
-  downstream_status: 'active' | 'trashed' | 'missing';
+  downstream_status: 'active' | 'trashed' | 'missing' | 'detached';
 }
 
 export interface UpstreamImpactItem {

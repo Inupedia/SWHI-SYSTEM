@@ -103,7 +103,7 @@ function buildRawGrantsCteSql(): string {
         ELSE NULL
       END AS target_user_login
     FROM fs_grants g0
-    JOIN fs_nodes n ON n.id = g0.resource_id AND n.status = 'active'
+    JOIN fs_nodes n ON n.id = g0.resource_id AND n.status IN ('active', 'detached')
     JOIN fs_locations l ON l.id = n.location_id AND l.enabled
     LEFT JOIN fs_file_versions pv ON pv.id = g0.version_id
     WHERE g0.revoked_at IS NULL
@@ -111,7 +111,7 @@ function buildRawGrantsCteSql(): string {
       AND NOT fs_hidden_by_parent(n.parent_id)
       AND ${clearanceSqlPredicate('n', '$1')}
       AND (
-        g0.granted_by_user_id = $1::uuid
+        (n.status = 'active' AND g0.granted_by_user_id = $1::uuid)
         OR (
           ${activeGrantSubjectMatchSql({
             alias: 'g0',
@@ -254,7 +254,7 @@ export async function handleSharedSmartView(params: {
     LEFT JOIN latest_received lr ON lr.dedup_key = rep.dedup_key
     LEFT JOIN latest_sent ls ON ls.dedup_key = rep.dedup_key
   ) g
-  JOIN fs_nodes n ON n.id = g.resource_id AND n.status = 'active'
+  JOIN fs_nodes n ON n.id = g.resource_id AND n.status IN ('active', 'detached')
   JOIN fs_locations l ON l.id = n.location_id AND l.enabled
   LEFT JOIN fs_file_versions pv ON pv.id = g.version_id`;
 

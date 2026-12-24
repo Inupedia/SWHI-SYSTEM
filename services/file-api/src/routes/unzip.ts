@@ -18,7 +18,8 @@ import { openZipDirectory, openZipFileEntry } from '../storage/archive-reader.js
 import { ArchiveError } from '../storage/archive-writer.js';
 import { extractExtension, inferMimeType, sanitizeNodeName } from '../storage/mime.js';
 import { getUploadDestination } from '../storage/publish-upload.js';
-import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import type { FileRouteAdapters } from '../storage/registry.js';
+import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import { availableSiblingName, lockFileLocation, withFileTransaction } from '../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../storage/uploads.js';
 import { setCurrentUploadFileName } from '../storage/actor-context.js';
@@ -54,6 +55,7 @@ export function registerZipExtraction(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           413: ApiErrorEnvelopeSchema,
           415: ApiErrorEnvelopeSchema,
           422: ApiErrorEnvelopeSchema,
@@ -102,13 +104,22 @@ export function registerZipExtraction(
       const signal = AbortSignal.any([controller.signal, timeout]);
       const cancel = () => controller.abort();
       reply.raw.once('close', cancel);
-      const storage = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
       const staged = new Map<string, StoredObjectResult>();
       const attempted = new Set<string>();
       let leaseIds: string[] = [];
       let published = false;
       try {
-        const stat = await storage.stat(node.storage_key);
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: node.location_adapter_kind,
+          locationId: node.location_id,
+          storageKey: node.storage_key,
+          nodeId: node.id,
+          versionId: node.current_version_id ?? null,
+        });
+        const storage = readable.adapter;
+        const stat = await storage.stat(readable.storageKey);
         if (!stat.exists) return sendError(reply, 404, 'RESOURCE_MISSING', 'ZIP is no longer on disk', request.id);
         if (stat.sizeBytes > config.maxUploadBytes) {
           return sendError(reply, 413, 'ARCHIVE_TOO_LARGE', 'ZIP exceeds the file size limit', request.id);
@@ -116,7 +127,7 @@ export function registerZipExtraction(
         const { zip, entries } = await openZipDirectory(
           {
             adapter: storage,
-            key: node.storage_key,
+            key: readable.storageKey,
             fingerprint: node.external_fingerprint ?? undefined,
             identity: node.external_identity,
           },

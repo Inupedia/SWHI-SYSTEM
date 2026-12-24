@@ -4,7 +4,7 @@ import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { createFileSessionGuard } from '../auth/session.js';
 import type { FileEventBus } from '../events/node-events.js';
-import type { ManagedStorageAdapter } from '../storage/adapter.js';
+import type { FileRouteAdapters } from '../storage/registry.js';
 import { registerResumableCompleteRoute } from './resumable/complete-route.js';
 import { registerResumableSessionRoutes } from './resumable/session-routes.js';
 import { registerResumableTransferRoutes } from './resumable/transfer-routes.js';
@@ -15,7 +15,7 @@ export function registerResumableUploads(
   pool: Pool,
   config: FileApiConfig,
   platformClient: PlatformAuthClient,
-  adapter: ManagedStorageAdapter,
+  adapters: FileRouteAdapters,
   eventBus?: FileEventBus
 ): void {
   // Pass raw Readable stream through with zero RAM buffering so PUT /parts/:partIndex streams directly to disk/S3.
@@ -28,7 +28,8 @@ export function registerResumableUploads(
     pool,
     config,
     platformClient,
-    adapter,
+    adapter: adapters.managed,
+    adapters,
     eventBus,
     requireReadSession: createFileSessionGuard(pool, config, platformClient),
     requireMutationSession: createFileSessionGuard(pool, config, platformClient, {

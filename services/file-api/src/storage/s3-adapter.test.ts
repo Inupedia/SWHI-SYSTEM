@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadFileApiConfig } from '../config/env.js';
 import { createStorageRegistry } from './registry.js';
 import { StorageError } from './adapter.js';
-import { S3StorageAdapter, signS3Request } from './s3-adapter.js';
+import { S3StorageAdapter } from './s3-adapter.js';
+import { signS3Request } from './s3-signing.js';
 
 interface StoredStubObject {
   body: Buffer;
@@ -403,6 +404,8 @@ describe('S3StorageAdapter (SigV4, streaming, Range 206/416, Multipart, fail-clo
     });
 
     expect(completed.sizeBytes).toBe(expectedAll.byteLength);
+    // Parallel multi-part S3 uploads must not store a fake composite hash-of-hashes
+    expect(completed.sha256).toBeNull();
     const downloaded = await adapter.openReadStream(completed.storageKey);
     const actualBytes = await streamToBuffer(downloaded.stream);
     expect(actualBytes.equals(expectedAll)).toBe(true);
@@ -482,5 +485,36 @@ describe('S3StorageAdapter (SigV4, streaming, Range 206/416, Multipart, fail-clo
     await expect(
       adapter.putStream(Readable.from([Buffer.alloc(2048)]), 1024)
     ).rejects.toMatchObject({ code: 'PAYLOAD_TOO_LARGE', statusCode: 413 });
+  });
+
+  it('aborts hung S3 requests with STORAGE_TIMEOUT (504)', async () => {
+    const hungFetch: typeof fetch = (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => reject(init.signal?.reason ?? new Error('aborted')),
+          { once: true }
+        );
+      });
+
+    const adapter = new S3StorageAdapter({
+      endpoint,
+      bucket: BUCKET,
+      region: REGION,
+      accessKeyId: ACCESS_KEY,
+      secretAccessKey: SECRET_KEY,
+      requestTimeoutMs: 60,
+      uploadTimeoutMs: 60,
+      fetchImpl: hungFetch,
+    });
+
+    await expect(adapter.stat('objects/ab/hung-object')).rejects.toMatchObject({
+      code: 'STORAGE_TIMEOUT',
+      statusCode: 504,
+    });
+    await expect(adapter.openReadStream('objects/ab/hung-object')).rejects.toMatchObject({
+      code: 'STORAGE_TIMEOUT',
+      statusCode: 504,
+    });
   });
 });

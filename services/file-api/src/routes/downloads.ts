@@ -119,15 +119,18 @@ export function registerDownloads(
           id,
           target.kind === 'file' && target.version ? 'write' : 'download'
         );
-        if (!access.allowed || access.node?.status !== 'active') {
+        if (
+          !access.allowed ||
+          (access.node?.status !== 'active' && access.node?.status !== 'detached')
+        ) {
           if (target.kind === 'file' && !target.version && access.reason === 'NOT_FOUND' && remoteStorage) {
             const remote = await remoteStorage.findNodeById(id, session);
             if (remote && remote.record.kind === 'file') continue;
           }
           return sendError(
             reply,
-            access.reason === 'FORBIDDEN' || !access.allowed ? 403 : 404,
-            access.reason ?? 'FORBIDDEN',
+            access.reason === 'FORBIDDEN' ? 403 : 404,
+            access.reason ?? 'NOT_FOUND',
             'Download permission denied or source is unavailable',
             request.id
           );

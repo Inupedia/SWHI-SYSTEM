@@ -1,4 +1,8 @@
 import {
+  AdminBlobLookupQuerySchema,
+  AdminBlobLookupResponseSchema,
+  AdminDestroyBlobInputSchema,
+  AdminDestroyBlobResultSchema,
   AdminNasLocationMutationResponseSchema,
   DeleteAdminNasLocationResponseSchema,
   StorageAdminOverviewSchema,
@@ -7,139 +11,27 @@ import {
   TestManagedStorageBackendInputSchema,
   UpdateManagedStorageBackendInputSchema,
   UpsertAdminNasLocationInputSchema,
-  type StorageAdminOverview,
 } from '@swhi/system-contracts';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { PlatformApiConfig } from '../config/env.js';
-import { sendApiError } from '../middleware/security.js';
 import { requireAdminSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
+import {
+  buildUnavailableStorageOverview,
+  forwardFileAdminJson,
+} from './storage-admin-proxy.js';
 
 const LocationIdParamsSchema = z.object({
   locationId: z.string().trim().min(1).max(80),
 });
 
-function buildUnavailableStorageOverview(message: string): StorageAdminOverview {
-  return {
-    serviceAvailable: false,
-    managedBackend: 'posix',
-    wgOssEndpointHost: null,
-    s3EndpointHost: null,
-    s3Bucket: null,
-    remoteLocations: [],
-    maxUploadBytes: 5 * 1024 * 1024 * 1024,
-    totalActiveFiles: 0,
-    totalManagedBytes: 0,
-    trashedFiles: 0,
-    projectSpaceCount: 0,
-    retentionCounts: {
-      standard: 0,
-      pendingSubmission: 0,
-      pinnedSubmission: 0,
-      archived: 0,
-    },
-    activeResourceLinks: 0,
-    activeEditLocks: 0,
-    locations: [],
-    checkedAt: new Date().toISOString(),
-    errorMessage: message,
-  };
-}
-
-async function forwardFileAdminJson<T>(params: {
-  config: PlatformApiConfig;
-  reply: FastifyReply;
-  requestId: string;
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  path: string;
-  body?: unknown;
-  schema: z.ZodType<T>;
-  timeoutMs?: number;
-}): Promise<T | null> {
-  const { config, reply, requestId, method, path, body, schema, timeoutMs = 10_000 } = params;
-  if (!config.fileApiInternalUrl || !config.fileApiProviderToken) {
-    sendApiError(
-      reply,
-      503,
-      'FILE_SERVICE_UNAVAILABLE',
-      '统一文件服务（file-api）内部提供者端点尚未启用或未配置。',
-      requestId
-    );
-    return null;
-  }
-
-  try {
-    const res = await fetch(`${config.fileApiInternalUrl}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${config.fileApiProviderToken}`,
-        Accept: 'application/json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-    const rawText = await res.text();
-    let rawJson: unknown = null;
-    try {
-      rawJson = rawText ? JSON.parse(rawText) : null;
-    } catch {
-      rawJson = null;
-    }
-
-    if (!res.ok) {
-      const errEnvelope =
-        rawJson &&
-        typeof rawJson === 'object' &&
-        'error' in rawJson &&
-        rawJson.error &&
-        typeof rawJson.error === 'object'
-          ? (rawJson.error as Record<string, unknown>)
-          : null;
-      const status =
-        res.status === 400 || res.status === 404 || res.status === 409 || res.status === 503
-          ? res.status
-          : 503;
-      sendApiError(
-        reply,
-        status,
-        typeof errEnvelope?.code === 'string' ? errEnvelope.code : 'FILE_SERVICE_ERROR',
-        typeof errEnvelope?.message === 'string'
-          ? errEnvelope.message
-          : `文件服务请求失败（HTTP ${res.status}）`,
-        requestId
-      );
-      return null;
-    }
-
-    const parsed = schema.safeParse(rawJson);
-    if (!parsed.success) {
-      sendApiError(
-        reply,
-        503,
-        'INVALID_UPSTREAM_RESPONSE',
-        '文件存储服务返回的数据结构与平台契约不匹配',
-        requestId
-      );
-      return null;
-    }
-    return parsed.data;
-  } catch {
-    sendApiError(
-      reply,
-      503,
-      'FILE_SERVICE_UNAVAILABLE',
-      '无法连接统一文件服务（file-api），请检查容器运行状态',
-      requestId
-    );
-    return null;
-  }
-}
+const BlobIdParamsSchema = z.object({
+  blobId: z.string().uuid(),
+});
 
 export function registerStorageAdminRoutes(
   app: FastifyInstance,
@@ -182,7 +74,11 @@ export function registerStorageAdminRoutes(
       if (!config.fileApiInternalUrl || !config.fileApiProviderToken) {
         return reply
           .code(200)
-          .send(buildUnavailableStorageOverview('统一文件服务（file-api）内部提供者端点尚未启用或未配置。'));
+          .send(
+            buildUnavailableStorageOverview(
+              '统一文件服务（file-api）内部提供者端点尚未启用或未配置。'
+            )
+          );
       }
       try {
         const res = await fetch(`${config.fileApiInternalUrl}/api/v1/internal/storage/overview`, {
@@ -196,7 +92,9 @@ export function registerStorageAdminRoutes(
         if (!res.ok) {
           return reply
             .code(200)
-            .send(buildUnavailableStorageOverview(`文件存储服务返回状态异常（HTTP ${res.status}）`));
+            .send(
+              buildUnavailableStorageOverview(`文件存储服务返回状态异常（HTTP ${res.status}）`)
+            );
         }
         const parsed = StorageAdminOverviewSchema.safeParse(await res.json());
         if (!parsed.success) {
@@ -208,7 +106,9 @@ export function registerStorageAdminRoutes(
       } catch {
         return reply
           .code(200)
-          .send(buildUnavailableStorageOverview('无法连接统一文件服务（file-api），请检查容器运行状态'));
+          .send(
+            buildUnavailableStorageOverview('无法连接统一文件服务（file-api），请检查容器运行状态')
+          );
       }
     }
   );
@@ -438,6 +338,92 @@ export function registerStorageAdminRoutes(
         timeoutMs: 12_000,
       });
       if (!data) return;
+      return reply.code(200).send(data);
+    }
+  );
+
+  typedApp.get(
+    '/api/v1/admin/storage/blobs/lookup',
+    {
+      schema: {
+        tags: ['Admin'],
+        summary:
+          'Search managed physical blobs by file node UUID, file name, SHA-256 prefix, or blob UUID for compliance destruction (platform_admin only)',
+        operationId: 'lookupAdminStorageBlobs',
+        security: [{ sessionCookie: [] }],
+        querystring: AdminBlobLookupQuerySchema,
+        response: {
+          200: AdminBlobLookupResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireAdminSession(request, reply, config, false)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const data = await forwardFileAdminJson({
+        config,
+        reply,
+        requestId: request.id,
+        method: 'GET',
+        path: `/api/v1/internal/storage/blobs/lookup?query=${encodeURIComponent(request.query.query)}`,
+        schema: AdminBlobLookupResponseSchema,
+      });
+      if (!data) return;
+      return reply.code(200).send(data);
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/admin/storage/blobs/:blobId/destroy',
+    {
+      schema: {
+        tags: ['Admin'],
+        summary: 'Permanently destroy a content-addressed physical blob across all versions (platform_admin only)',
+        operationId: 'destroyAdminStorageBlob',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: BlobIdParamsSchema,
+        body: AdminDestroyBlobInputSchema,
+        response: { 200: AdminDestroyBlobResultSchema, ...adminMutationResponses },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireAdminSession(request, reply, config, true)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const actorId = request.activeSession?.userId ?? null;
+      const actorLogin = request.activeSession?.user.login ?? null;
+      const { blobId } = request.params;
+      const data = await forwardFileAdminJson({
+        config,
+        reply,
+        requestId: request.id,
+        method: 'POST',
+        path: `/api/v1/internal/storage/blobs/${encodeURIComponent(blobId)}/destroy`,
+        body: { ...request.body, actorUserId: actorId, actorLogin },
+        schema: AdminDestroyBlobResultSchema,
+        timeoutMs: 20_000,
+      });
+      if (!data) return;
+      await recordAuditEvent(pool, {
+        actorId,
+        action: 'admin.storage.blob.destroy',
+        targetType: 'file_blob',
+        targetId: blobId,
+        outcome: 'success',
+        requestId: request.id,
+        metadata: {
+          reason: request.body.reason,
+          overrideRetention: request.body.overrideRetention,
+          physicalDeleted: data.physicalDeleted,
+          affectedVersions: data.affectedVersions,
+        },
+      });
       return reply.code(200).send(data);
     }
   );

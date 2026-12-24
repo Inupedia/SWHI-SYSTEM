@@ -7,6 +7,11 @@ import {
   CreateReferenceBodySchema,
   CreateReferenceResponseSchema,
 } from '../../schemas.js';
+import { StorageError } from '../../storage/adapter.js';
+import {
+  assertBlobLiveForMutation,
+  resolveReadableTarget,
+} from '../../storage/resolve-readable.js';
 import { createSubmissionHold, type VersionRetentionState } from '../../storage/retention.js';
 import { lockNodeLocation, withFileTransaction } from '../../storage/tree.js';
 import {
@@ -73,10 +78,73 @@ export function registerCreateReferenceRoute(ctx: ReferenceRouteContext): void {
           requestPayload: body,
         },
         async () => {
+          const effectiveMode = body.purpose === 'submission' ? 'pinned' : body.mode;
+          const requiredAccess = body.purpose === 'submission' ? 'submit' : 'read';
+
+          // Pre-verify physical storage outside transaction locks ONLY AFTER read/submit authorization succeeds
+          if (effectiveMode !== 'latest') {
+            const preAccess = await checkNodeAccess(pool, session.user, body.nodeId, requiredAccess, {
+              allowTrash: false,
+            });
+            if (
+              preAccess.allowed &&
+              preAccess.node?.kind === 'file' &&
+              preAccess.node.status === 'active' &&
+              preAccess.node.location_adapter_kind === 'managed_posix'
+            ) {
+              try {
+                const preVerRes = body.versionId
+                  ? await pool.query<{ id: string; storage_key: string }>(
+                      `SELECT id, storage_key FROM fs_file_versions WHERE node_id = $1 AND id = $2 LIMIT 1`,
+                      [body.nodeId, body.versionId]
+                    )
+                  : await pool.query<{ id: string; storage_key: string }>(
+                      `SELECT id, storage_key FROM fs_file_versions WHERE node_id = $1 ORDER BY version DESC LIMIT 1`,
+                      [body.nodeId]
+                    );
+                const preVer = preVerRes.rows[0];
+                if (preVer) {
+                  const readable = await resolveReadableTarget({
+                    db: pool,
+                    adapters,
+                    locationAdapterKind: preAccess.node.location_adapter_kind,
+                    locationId: preAccess.node.location_id,
+                    storageKey: preVer.storage_key,
+                    nodeId: body.nodeId,
+                    versionId: preVer.id,
+                  });
+                  const st = await readable.adapter.stat(readable.storageKey);
+                  if (!st.exists) {
+                    sendError(
+                      reply,
+                      410,
+                      'VERSION_GONE',
+                      'Target file version object is missing from storage',
+                      request.id,
+                      undefined,
+                      { retryable: false }
+                    );
+                    return null;
+                  }
+                }
+              } catch (err) {
+                if (err instanceof StorageError) {
+                  sendError(reply, err.statusCode, err.code, err.message, request.id);
+                  return null;
+                }
+                throw err;
+              }
+            }
+          }
+
           const outboxRows: Array<OutboxRecordRow | null> = [];
-          const result = await withFileTransaction(pool, async (db) => {
+          let result: Awaited<ReturnType<typeof withFileTransaction<{
+            statusCode: number;
+            body: Record<string, unknown>;
+          } | null>>> = null;
+          try {
+            result = await withFileTransaction(pool, async (db) => {
             await lockNodeLocation(db, body.nodeId);
-            const requiredAccess = body.purpose === 'submission' ? 'submit' : 'read';
             const access = await checkNodeAccess(db, session.user, body.nodeId, requiredAccess, {
               allowTrash: false,
             });
@@ -143,8 +211,8 @@ export function registerCreateReferenceRoute(ctx: ReferenceRouteContext): void {
               return null;
             }
 
-            const effectiveMode = body.purpose === 'submission' ? 'pinned' : body.mode;
             if (effectiveMode === 'latest') {
+              await assertBlobLiveForMutation(db, { nodeId: node.id });
               await db.query(
                 `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
                  VALUES ($1, $2, 'files.reference.create', 'file', $3, 'success', $4, $5::jsonb)`,
@@ -255,19 +323,7 @@ export function registerCreateReferenceRoute(ctx: ReferenceRouteContext): void {
               }
             }
 
-            const stat = await adapters.managed.stat(ver.storage_key);
-            if (!stat.exists) {
-              sendError(
-                reply,
-                410,
-                'VERSION_GONE',
-                'Target file version object is missing from storage',
-                request.id,
-                undefined,
-                { retryable: false }
-              );
-              return null;
-            }
+            await assertBlobLiveForMutation(db, { versionId: ver.id });
 
             let retentionState: VersionRetentionState = ver.retention_state;
             let holdId: string | undefined;
@@ -344,6 +400,13 @@ export function registerCreateReferenceRoute(ctx: ReferenceRouteContext): void {
               },
             };
           });
+          } catch (err) {
+            if (err instanceof StorageError) {
+              sendError(reply, err.statusCode, err.code, err.message, request.id);
+              return null;
+            }
+            throw err;
+          }
           if (result) dispatchOutbox(eventBus, outboxRows);
           return result;
         }

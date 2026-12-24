@@ -29,6 +29,9 @@ export function createPlatformSdk(
       /** Remove an external NAS server configuration and purge cached bindings (DELETE /api/v1/admin/storage/remote-locations/{locationId}) */
       deleteAdminNasLocation: (params: NonNullable<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/storage/remote-locations/{locationId}", { params: { path: params } }, options),
+      /** Permanently destroy a content-addressed physical blob across all versions (platform_admin only) (POST /api/v1/admin/storage/blobs/{blobId}/destroy) */
+      destroyAdminStorageBlob: (input: { path: NonNullable<paths["/api/v1/admin/storage/blobs/{blobId}/destroy"]["post"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/storage/blobs/{blobId}/destroy"]["post"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/blobs/{blobId}/destroy"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/blobs/{blobId}/destroy", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
       /** Inspect unified Files storage backend mode, configured NAS servers, location capacity/health, project spaces, and retention metrics (platform_admin only) (GET /api/v1/admin/storage/overview) */
       getAdminStorageOverview: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/overview"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/storage/overview", undefined, options),
@@ -38,6 +41,9 @@ export function createPlatformSdk(
       /** List all platform user accounts (GET /api/v1/admin/users) */
       listAdminUsers: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/users"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/users", undefined, options),
+      /** Search managed physical blobs by file node UUID, file name, SHA-256 prefix, or blob UUID for compliance destruction (platform_admin only) (GET /api/v1/admin/storage/blobs/lookup) */
+      lookupAdminStorageBlobs: (query: NonNullable<paths["/api/v1/admin/storage/blobs/lookup"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/blobs/lookup"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/storage/blobs/lookup", { params: { query } }, options),
       /** Revoke an application grant from a user (DELETE /api/v1/admin/grants) */
       revokeAdminGrant: (body: NonNullable<paths["/api/v1/admin/grants"]["delete"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/grants"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/grants", { body }, options),

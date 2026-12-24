@@ -219,6 +219,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/references/{resourceId}/links',
         '/api/v1/resources/{id}/access-explain',
         '/api/v1/uploads',
+        '/api/v1/uploads/instant',
         '/api/v1/uploads/{id}',
         '/api/v1/uploads/{id}/complete',
         '/api/v1/uploads/{id}/parts/{partIndex}',
@@ -229,7 +230,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(65);
+      expect(operations).toHaveLength(66);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -601,7 +602,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         mime_type: string;
         extension: string;
         size_bytes: string;
-        sha256: string;
+        sha256: string | null;
         etag: string;
         version: number;
         owner_login: string;
@@ -624,7 +625,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       name: string,
       ext: string,
       mime: string,
-      stored: { storageKey: string; sizeBytes: number; sha256: string; etag: string }
+      stored: { storageKey: string; sizeBytes: number; sha256: string | null; etag: string }
     ) => ({
       id,
       location_id: 'space.personal',

@@ -16,7 +16,14 @@ import {
 } from '../../schemas.js';
 import { setCurrentUploadFileName } from '../../storage/actor-context.js';
 import { StorageError } from '../../storage/adapter.js';
+import {
+  getActiveStorageBackend,
+  getStorageBackendByIdentity,
+  recordOrphanedBlob,
+} from '../../storage/blobs.js';
+import { runBlobHasherCycle } from '../../storage/blob-hasher.js';
 import { publishManagedUpload } from '../../storage/publish-upload.js';
+import { WG_OSS_KEY_PREFIX } from '../../storage/wg-oss-adapter.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
 import {
@@ -28,7 +35,7 @@ import {
 } from './shared.js';
 
 export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void {
-  const { typedApp, pool, config, platformClient, adapter, eventBus, requireMutationSession } = ctx;
+  const { typedApp, pool, config, platformClient, adapter, adapters, eventBus, requireMutationSession } = ctx;
 
   typedApp.post(
     '/api/v1/uploads/:id/complete',
@@ -142,6 +149,8 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
             rawConflict === 'ask' ? 'fail' : rawConflict;
 
           let completedStorageKey: string | null = null;
+          let completedSizeBytes = 0;
+          let completedSha256: string | null = null;
           let publishedSuccessfully = false;
           try {
             const size = Number(record.size_bytes);
@@ -164,6 +173,8 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
                   })
                 : await stageUpload(pool, adapter, size === 0 ? Readable.from([]) : adapter.readResumableUpload(id), size, objectId);
             completedStorageKey = object.storageKey;
+            completedSizeBytes = object.sizeBytes;
+            completedSha256 = object.sha256;
 
             if (object.sizeBytes !== size) {
               sendError(reply, 409, 'SIZE_MISMATCH', 'Upload data is incomplete', request.id);
@@ -230,8 +241,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
                 },
                 object,
                 request.id,
-                outboxRows,
-                adapter
+                outboxRows
               );
               if (!publishedNodeId) return null;
               await db.query('UPDATE fs_resumable_uploads SET completed_node_id = $2 WHERE id = $1', [
@@ -250,7 +260,15 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
             publishedSuccessfully = !publishedMeta.skipped;
 
             if (publishedMeta.skipped) {
-              await adapter.deleteObject(object.storageKey).catch(() => {});
+              const targetBackend = object.storageKey.startsWith(WG_OSS_KEY_PREFIX)
+                ? await getStorageBackendByIdentity(pool, 'wg_oss:default').catch(() => null)
+                : await getActiveStorageBackend(pool).catch(() => null);
+              await recordOrphanedBlob(pool, {
+                backendId: targetBackend?.id ?? null,
+                storageKey: object.storageKey,
+                sizeBytes: object.sizeBytes,
+                sha256: object.sha256,
+              }).catch(() => {});
             }
 
             if (record.mode === 'multipart' && adapter.backendKind === 'posix') {
@@ -261,6 +279,12 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
             await adapter.removeResumableUpload(id).catch((error: unknown) =>
               request.log.warn({ err: error, uploadId: id }, 'Could not clear uploaded chunks')
             );
+
+            if (!publishedMeta.skipped && object.sha256 === null) {
+              void runBlobHasherCycle(pool, adapters, { batchSize: 4 }).catch((err: unknown) =>
+                request.log.warn({ err, uploadId: id }, 'Opportunistic S3 blob hash pass deferred')
+              );
+            }
 
             if (!publishedMeta.skipped && eventBus) {
               if (eventBus instanceof PostgresOutboxEventBus && outboxRows.length > 0) {
@@ -295,7 +319,15 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
               completedStorageKey &&
               completedStorageKey !== `objects/${objectId.slice(0, 2)}/${objectId}`
             ) {
-              await adapter.deleteObject(completedStorageKey).catch(() => {});
+              const targetBackend = completedStorageKey.startsWith(WG_OSS_KEY_PREFIX)
+                ? await getStorageBackendByIdentity(pool, 'wg_oss:default').catch(() => null)
+                : await getActiveStorageBackend(pool).catch(() => null);
+              await recordOrphanedBlob(pool, {
+                backendId: targetBackend?.id ?? null,
+                storageKey: completedStorageKey,
+                sizeBytes: completedSizeBytes,
+                sha256: completedSha256,
+              }).catch(() => {});
             }
             await pool
               .query(

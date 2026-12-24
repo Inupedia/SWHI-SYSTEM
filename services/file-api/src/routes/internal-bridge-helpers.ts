@@ -13,8 +13,11 @@ import { z } from 'zod';
 import { checkNodeAccess, ownsPersonalNode, type FileActor } from '../auth/scope.js';
 import type { AuthenticatedFileSession } from '../auth/session.js';
 import { checkVersionReadAccess } from '../auth/version-access.js';
-import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import { StorageError } from '../storage/adapter.js';
+import type { FileRouteAdapters } from '../storage/registry.js';
+import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import type { VersionRetentionState } from '../storage/retention.js';
+import { registerExternalRefByStorageKey } from '../storage/blobs.js';
 import { extractWgOssId } from '../storage/wg-oss-adapter.js';
 import { resolveProviderActor, toFileActor } from './providers.js';
 
@@ -175,9 +178,26 @@ export async function resolveSingleRefForActor(
     }
     const { node, version: ver, accessibleViaRetention, canBrowse, canDownload, canPreview } =
       versionAccess;
-    const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
-    const stat = await adapter.stat(ver.storage_key);
-    if (!stat.exists) {
+    let statExists = false;
+    try {
+      const readable = await resolveReadableTarget({
+        db: pool,
+        adapters,
+        locationAdapterKind: node.location_adapter_kind,
+        locationId: node.location_id,
+        storageKey: ver.storage_key,
+        nodeId: node.id,
+        versionId: ver.id,
+      });
+      statExists = (await readable.adapter.stat(readable.storageKey)).exists;
+    } catch (err) {
+      if (err instanceof StorageError && (err.code === 'BLOB_DESTROYED' || err.code === 'NOT_FOUND')) {
+        statExists = false;
+      } else {
+        throw err;
+      }
+    }
+    if (!statExists) {
       return {
         key,
         ref,
@@ -193,6 +213,13 @@ export async function resolveSingleRefForActor(
     if (canBrowse) actions.push('reveal');
     if (!accessibleViaRetention) actions.push('versions');
     const wgOssId = extractWgOssId(ver.storage_key);
+    if (wgOssId) {
+      await registerExternalRefByStorageKey(pool, {
+        storageKey: ver.storage_key,
+        system: 'internal_bridge',
+        externalId: wgOssId,
+      }).catch(() => {});
+    }
     const grantSource = versionAccess.via.find((v) => v.path === 'grant')?.sourceType;
     return {
       key,
@@ -240,15 +267,35 @@ export async function resolveSingleRefForActor(
       actions: [],
     };
   }
-  const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
-  const stat = await adapter.stat(storageKey);
-  if (!stat.exists) {
+  let latestStatExists = false;
+  let latestDestroyed = false;
+  try {
+    const readable = await resolveReadableTarget({
+      db: pool,
+      adapters,
+      locationAdapterKind: node.location_adapter_kind,
+      locationId: node.location_id,
+      storageKey,
+      nodeId: node.id,
+      versionId: node.current_version_id ?? null,
+    });
+    latestStatExists = (await readable.adapter.stat(readable.storageKey)).exists;
+  } catch (err) {
+    if (err instanceof StorageError && err.code === 'BLOB_DESTROYED') {
+      latestDestroyed = true;
+    } else if (err instanceof StorageError && err.code === 'NOT_FOUND') {
+      latestStatExists = false;
+    } else {
+      throw err;
+    }
+  }
+  if (latestDestroyed || !latestStatExists) {
     return {
       key,
       ref,
       name: node.name,
       status: 'unavailable',
-      unavailableReason: 'NOT_FOUND',
+      unavailableReason: latestDestroyed ? 'VERSION_GONE' : 'NOT_FOUND',
       actions: [],
     };
   }
@@ -264,19 +311,31 @@ export async function resolveSingleRefForActor(
   const latestVer = verRes.rows[0];
   const effective = access.effectiveActions;
   const canBrowse =
-    node.location_category === 'personal'
-      ? ownsPersonalNode(node, actor)
-      : node.membership !== null &&
-        node.membership !== undefined &&
-        node.membership !== 'none' &&
-        (effective ? effective.has('browse') : true);
+    node.status === 'detached'
+      ? false
+      : node.location_category === 'personal'
+        ? ownsPersonalNode(node, actor)
+        : node.membership !== null &&
+          node.membership !== undefined &&
+          node.membership !== 'none' &&
+          (effective ? effective.has('browse') : true);
   const actions: FileAttachmentAction[] = ['open'];
   if (!effective || effective.has('preview')) actions.push('preview');
   if (!effective || effective.has('download')) actions.push('download');
   if (canBrowse) actions.push('reveal');
-  if (node.location_adapter_kind === 'managed_posix') actions.push('versions');
+  if (node.location_adapter_kind === 'managed_posix' && node.status !== 'detached') {
+    actions.push('versions');
+  }
 
-  const wgOssId = extractWgOssId(latestVer?.storage_key ?? storageKey);
+  const effectiveStorageKey = latestVer?.storage_key ?? storageKey;
+  const wgOssId = extractWgOssId(effectiveStorageKey);
+  if (wgOssId && effectiveStorageKey) {
+    await registerExternalRefByStorageKey(pool, {
+      storageKey: effectiveStorageKey,
+      system: 'internal_bridge',
+      externalId: wgOssId,
+    }).catch(() => {});
+  }
   return {
     key,
     ref,

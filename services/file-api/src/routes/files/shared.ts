@@ -13,14 +13,12 @@ import {
 import type { MatchedGrantSummary } from '../../auth/authorize-query.js';
 import { formatWatermarkText, tierRequiresWatermark } from '../../auth/constraints.js';
 import { activeGrantSubjectMatchSql } from '../../auth/principals.js';
+import type { AncestorAclNode, LocationPermission, NodeAclRule } from '../../auth/acl-evaluator.js';
 import {
   membershipActorMatchSql,
   nodeActions,
   ownsPersonalNode,
-  type AncestorAclNode,
   type FileActor,
-  type LocationPermission,
-  type NodeAclRule,
 } from '../../auth/scope.js';
 import type { FileEventBus, NodeChangedEvent } from '../../events/node-events.js';
 import { PostgresOutboxEventBus, type OutboxRecordRow } from '../../events/outbox.js';
@@ -58,7 +56,7 @@ export interface RawNodeRow {
   owner_login: string;
   owner_user_id?: string | null;
   owner_display_name?: string | null;
-  status: 'active' | 'trashed' | 'missing';
+  status: 'active' | 'trashed' | 'missing' | 'detached';
   created_at: Date;
   updated_at: Date;
   updated_at_us?: string;
@@ -269,7 +267,7 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
     tags: row.tags,
     capabilities,
     canBrowseLocation:
-      row.location_category === 'chat'
+      row.status === 'detached' || row.location_category === 'chat'
         ? false
         : row.location_category === 'personal'
           ? ownsPersonalNode(row, actor)
@@ -279,8 +277,8 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
               : row.location_category === 'department' ||
                 row.location_category === 'project' ||
                 row.location_category === 'knowledge'),
-    readOnly: Boolean(row.location_read_only),
-    status: row.status,
+    readOnly: Boolean(row.location_read_only) || row.status === 'detached',
+    status: row.status === 'detached' ? 'active' : row.status,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     trashedAt: row.trashed_at ? row.trashed_at.toISOString() : null,

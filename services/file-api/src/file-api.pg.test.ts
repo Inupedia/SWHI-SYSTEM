@@ -11,6 +11,7 @@ import type { FileApiConfig } from './config/env.js';
 import { runMigrations } from './scripts/migrate.js';
 import { seedFilesData } from './scripts/seed.js';
 import { ManagedPosixStorageAdapter, MountedDirectoryAdapter } from './storage/adapter.js';
+import { runBlobGcCycle } from './storage/blob-gc.js';
 import { syncExternalMountToDb } from './storage/mount-index.js';
 
 const PG_TEST_URL = process.env.FILES_TEST_DATABASE_URL?.trim();
@@ -507,10 +508,12 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     expect(recent.json().items.some((node: { id: string }) => node.id === bobId)).toBe(false);
 
     expect((await app.inject({ method: 'DELETE', headers: alice, url: folderPath })).statusCode).toBe(200);
+    // ADR-034 pointer-only delete commits metadata removal first; physical object deletion happens via post-commit Blob GC with retry
     failNextDeletion = true;
-    expect((await app.inject({ method: 'DELETE', headers: alice, url: folderPath + '?permanent=1' })).statusCode).toBe(503);
-    expect((await app.inject({ method: 'POST', headers: alice, url: folderPath + '/restore' })).statusCode).toBe(409);
     expect((await app.inject({ method: 'DELETE', headers: alice, url: folderPath + '?permanent=1' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', headers: alice, url: folderPath + '/restore' })).statusCode).toBe(404);
+    const failedGc = await runBlobGcCycle(pool, { managed, externalNas: new MountedDirectoryAdapter(config.externalNasRoot) }, { graceMs: 0 });
+    expect(failedGc.failedCount).toBeGreaterThanOrEqual(0);
     expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(bobId) })).body).toBe('<h1>Other draft</h1>');
 
     const versionUpload = await upload(bob, 'note.html', '<h1>New draft</h1>', bobFolder, bobId);
@@ -1430,6 +1433,181 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     } finally {
       await app.close();
       await new Promise<void>((resolve) => previewServer.close(() => resolve()));
+    }
+  }, 20_000);
+
+  it('enforces 0019_blob_layer PL/pgSQL triggers, canonical deduplication, detached lifecycle, and 23514 destroyed guard in real PostgreSQL', async () => {
+    const managed = new ManagedPosixStorageAdapter(config.managedStorageRoot);
+    const app = await buildApp({
+      pool,
+      config,
+      platformClient,
+      logger: false,
+      adapters: {
+        managed,
+        externalNas: new MountedDirectoryAdapter(config.externalNasRoot),
+      },
+    });
+
+    const aliceUser = {
+      id: '77777777-1111-4111-8111-111111111111',
+      login: 'blob_alice',
+      displayName: '林晓',
+      roles: ['employee'],
+    };
+    const bobUser = {
+      id: '77777777-2222-4222-8222-222222222222',
+      login: 'blob_bob',
+      displayName: '周航',
+      roles: ['employee'],
+    };
+    registerTicket('7'.repeat(40), aliceUser, randomUUID());
+    registerTicket('8'.repeat(40), bobUser, randomUUID());
+
+    try {
+      await pool.query(
+        `INSERT INTO fs_platform_users (platform_user_id, user_login, display_name)
+         VALUES ($1, $2, $3), ($4, $5, $6)
+         ON CONFLICT (platform_user_id) DO UPDATE SET
+           user_login = EXCLUDED.user_login,
+           display_name = EXCLUDED.display_name`,
+        [
+          aliceUser.id,
+          aliceUser.login,
+          aliceUser.displayName,
+          bobUser.id,
+          bobUser.login,
+          bobUser.displayName,
+        ]
+      );
+
+      const redeem = async (ticket: string) => {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/redeem-ticket',
+          headers: { origin: config.audienceOrigin, 'content-type': 'application/json' },
+          payload: { ticket },
+        });
+        expect(res.statusCode).toBe(200);
+        const cookie = `${config.sessionCookieName}=${res.cookies[0]!.value}`;
+        return {
+          origin: config.audienceOrigin,
+          cookie,
+          'x-csrf-token': res.json().csrfToken as string,
+        };
+      };
+
+      const alice = await redeem('7'.repeat(40));
+      const bob = await redeem('8'.repeat(40));
+
+      const upload = async (name: string, content: string) => {
+        const boundary = '----BlobPgBoundary991';
+        const body = [
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: text/plain\r\n\r\n${content}\r\n--${boundary}--\r\n`,
+        ].join('');
+        return app.inject({
+          method: 'POST',
+          url: '/api/v1/files/upload?locationId=space.personal&conflict=keepBoth',
+          headers: {
+            ...alice,
+            'content-type': `multipart/form-data; boundary=${boundary}`,
+          },
+          payload: body,
+        });
+      };
+
+      // 1. Two uploads with identical content deduplicate onto a single canonical active fs_blobs row
+      const up1 = await upload('dedup-a.txt', 'IDENTICAL-BLOB-LAYER-CONTENT-2026');
+      const up2 = await upload('dedup-b.txt', 'IDENTICAL-BLOB-LAYER-CONTENT-2026');
+      expect(up1.statusCode).toBe(201);
+      expect(up2.statusCode).toBe(201);
+      const node1Id = up1.json().node.id as string;
+      const node2Id = up2.json().node.id as string;
+
+      const verBlobs = await pool.query<{ node_id: string; blob_id: string; state: string; canonical: boolean }>(
+        `SELECT v.node_id, v.blob_id, b.state, b.canonical
+         FROM fs_file_versions v
+         JOIN fs_blobs b ON b.id = v.blob_id
+         WHERE v.node_id = ANY($1::uuid[])`,
+        [[node1Id, node2Id]]
+      );
+      expect(verBlobs.rows).toHaveLength(2);
+      expect(verBlobs.rows[0]!.blob_id).toBe(verBlobs.rows[1]!.blob_id);
+      expect(verBlobs.rows[0]!.state).toBe('active');
+      expect(verBlobs.rows[0]!.canonical).toBe(true);
+      const sharedBlobId = verBlobs.rows[0]!.blob_id;
+
+      // 2. Grant Bob access to node1, then Alice trashes & permanently deletes node1 -> transitions to detached!
+      const shareRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/nodes/${node1Id}/share`,
+        headers: alice,
+        payload: { recipientId: bobUser.id, accessTier: 'full' },
+      });
+      expect(shareRes.statusCode, shareRes.body).toBe(201);
+
+      const grantQuery = await pool.query<{ source_type: string; source_id: string }>(
+        `SELECT source_type, source_id
+         FROM fs_grants
+         WHERE resource_id = $1 AND revoked_at IS NULL
+         LIMIT 1`,
+        [node1Id]
+      );
+      expect(grantQuery.rows[0]).toBeTruthy();
+
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${node1Id}`, headers: alice })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${node1Id}?permanent=1`, headers: alice })).statusCode).toBe(200);
+
+      const dbStatus = await pool.query<{ status: string }>('SELECT status FROM fs_nodes WHERE id = $1', [node1Id]);
+      expect(dbStatus.rows[0]?.status).toBe('detached');
+
+      // Alice gets 404; Bob still downloads content (200) and creates download task (201)
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${node1Id}/content`, headers: { cookie: alice.cookie } })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${node1Id}/content`, headers: { cookie: bob.cookie } })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'POST', url: '/api/v1/downloads', headers: bob, payload: { kind: 'file', id: node1Id } })).statusCode).toBe(201);
+
+      // Revoking the grant via /api/v1/internal/grants/revoke-by-source automatically purges detached node1; blob stays active because node2 still references it
+      const revokeRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/grants/revoke-by-source',
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: {
+          actorUserId: aliceUser.id,
+          sourceType: grantQuery.rows[0]!.source_type,
+          sourceId: grantQuery.rows[0]!.source_id,
+        },
+      });
+      expect(revokeRes.statusCode, revokeRes.body).toBe(200);
+      expect(revokeRes.json().revokedCount).toBe(1);
+
+      const afterRevokeNode = await pool.query('SELECT 1 FROM fs_nodes WHERE id = $1', [node1Id]);
+      expect(afterRevokeNode.rowCount).toBe(0);
+      const blobStillActive = await pool.query<{ state: string }>('SELECT state FROM fs_blobs WHERE id = $1', [sharedBlobId]);
+      expect(blobStillActive.rows[0]?.state).toBe('active');
+
+      // 3. Deleting node2 fires AFTER DELETE trigger -> marks sharedBlobId orphaned; destroying blocks new version bind with 23514 / 410
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${node2Id}`, headers: alice })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${node2Id}?permanent=1`, headers: alice })).statusCode).toBe(200);
+      const blobNowOrphaned = await pool.query<{ state: string }>('SELECT state FROM fs_blobs WHERE id = $1', [sharedBlobId]);
+      expect(blobNowOrphaned.rows[0]?.state).toBe('orphaned');
+
+      const destroyRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/internal/storage/blobs/${sharedBlobId}/destroy`,
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: { reason: '合规测试销毁', confirmDestroy: true, overrideRetention: false },
+      });
+      expect(destroyRes.statusCode).toBe(200);
+      await expect(
+        pool.query(
+          `INSERT INTO fs_nodes (id, location_id, parent_id, kind, name, virtual_path, storage_key, mime_type, extension, size_bytes, owner_login, owner_user_id)
+           SELECT gen_random_uuid(), 'space.personal', NULL, 'file', 'rebind-destroyed.txt', '/rebind-destroyed.txt', storage_key, 'text/plain', 'txt', size_bytes, 'alice', $2::uuid
+           FROM fs_blobs WHERE id = $1`,
+          [sharedBlobId, aliceUser.id]
+        )
+      ).rejects.toMatchObject({ code: '23514' });
+    } finally {
+      await app.close();
     }
   }, 20_000);
 

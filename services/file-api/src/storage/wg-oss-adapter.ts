@@ -102,7 +102,37 @@ export class WgOssStorageAdapter implements ManagedStorageAdapter {
     }
   }
 
+  private async findReusableWgOssKey(sizeBytes: number, sha256: string): Promise<string | null> {
+    if (!this.pool || !sha256) return null;
+    const res = await this.pool
+      .query<{ storage_key: string }>(
+        `SELECT storage_key
+         FROM fs_blobs
+         WHERE storage_key LIKE 'wg-oss/%'
+           AND sha256 = $1
+           AND size_bytes = $2
+           AND state = 'active'
+         ORDER BY canonical DESC, created_at ASC
+         LIMIT 1`,
+        [sha256, sizeBytes]
+      )
+      .catch(() => ({ rows: [] as Array<{ storage_key: string }> }));
+    return res.rows[0]?.storage_key ?? null;
+  }
+
   private async uploadFileFromDisk(tmpPath: string, sizeBytes: number, sha256: string): Promise<StoredObjectResult> {
+    const existingWgKey = await this.findReusableWgOssKey(sizeBytes, sha256);
+    const existingOssId = extractWgOssId(existingWgKey);
+    if (existingWgKey && existingOssId) {
+      this.cacheObjectSize(existingOssId, sizeBytes);
+      return {
+        storageKey: existingWgKey,
+        sizeBytes,
+        sha256,
+        etag: `"${sha256}"`,
+      };
+    }
+
     const fileName = getStorageActorContext()?.uploadFileName?.trim() || 'document.bin';
     const attempt = async (retryOn401: boolean): Promise<string> => {
       const accessToken = await this.tokens.requireToken();
@@ -306,13 +336,61 @@ export class WgOssStorageAdapter implements ManagedStorageAdapter {
     const ossId = extractWgOssId(storageKey);
     if (!ossId) return;
     this.sizeCache.delete(ossId);
-    const token = await this.tokens.resolveOptionalToken();
-    if (!token) return;
-    await this.fetchImpl(`${this.gateway.resourceBaseUrl}/resource/oss/${encodeURIComponent(ossId)}`, {
-      method: 'DELETE',
-      headers: this.buildHeaders(token, { Accept: 'application/json' }),
-      signal: AbortSignal.timeout(this.gateway.timeoutMs),
-    }).catch(() => {});
+
+    const attempt = async (retryOn401: boolean): Promise<void> => {
+      const token = await this.tokens.resolveServiceOrActorToken({
+        serviceToken: this.gateway.serviceToken,
+        serviceUserId: this.gateway.serviceUserId,
+      });
+      if (!token) {
+        throw new StorageError(
+          'MOUNT_UNAVAILABLE',
+          '缺少企业 wg-api 服务访问凭证（ENTERPRISE_SERVICE_TOKEN / ENTERPRISE_SERVICE_USER_ID），无法执行物理对象删除',
+          503
+        );
+      }
+
+      const res = await this.fetchImpl(
+        `${this.gateway.resourceBaseUrl}/resource/oss/${encodeURIComponent(ossId)}`,
+        {
+          method: 'DELETE',
+          headers: this.buildHeaders(token, { Accept: 'application/json' }),
+          signal: AbortSignal.timeout(this.gateway.timeoutMs),
+        }
+      );
+      if (res.status === 404) return;
+
+      const text = await res.text().catch(() => '');
+      let parsed: { code?: number; msg?: string } | null = null;
+      try {
+        parsed = text ? (parseSafeInt64Json(text) as { code?: number; msg?: string }) : null;
+      } catch {
+        parsed = null;
+      }
+
+      if (res.status === 401 || parsed?.code === 401) {
+        this.tokens.evictServiceUser(this.gateway.serviceUserId);
+        this.tokens.evictCurrentActor();
+        if (retryOn401 && this.gateway.serviceUserId) {
+          return attempt(false);
+        }
+        throw new StorageError(
+          'MOUNT_UNAVAILABLE',
+          '企业 wg-api 删除凭证已失效或无权限',
+          503
+        );
+      }
+
+      if (!res.ok || (parsed?.code !== undefined && parsed.code !== 200 && parsed.code !== 0)) {
+        throw new StorageError(
+          'STORAGE_ERROR',
+          parsed?.msg || `企业 wg-api 物理对象删除失败（HTTP ${res.status}）`,
+          502
+        );
+      }
+    };
+
+    await attempt(true);
   }
 
   putUploadChunk(id: string, offset: number, bytes: Buffer): Promise<void> {

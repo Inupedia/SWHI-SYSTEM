@@ -5,7 +5,8 @@ import { ARCHIVE_ENTRY_LIMIT } from '@swhi/file-service-core';
 import { checkNodeAccess } from '../auth/scope.js';
 import type { AuthenticatedFileSession } from '../auth/session.js';
 import { sanitizeNodeName } from './mime.js';
-import { resolveAdapter, type FileRouteAdapters } from './registry.js';
+import type { FileRouteAdapters } from './registry.js';
+import { resolveReadableTarget } from './resolve-readable.js';
 
 export const archiveEntryLimit = ARCHIVE_ENTRY_LIMIT;
 type ArchiveUser = AuthenticatedFileSession['user'];
@@ -25,7 +26,10 @@ interface ArchiveEntry {
 async function requireArchiveRoots(pool: Pool, user: ArchiveUser, ids: string[]) {
   for (const id of ids) {
     const access = await checkNodeAccess(pool, user, id, 'download');
-    if (!access.allowed || access.node?.status !== 'active') {
+    if (
+      !access.allowed ||
+      (access.node?.status !== 'active' && access.node?.status !== 'detached')
+    ) {
       throw new ArchiveError(
         access.reason ?? 'FORBIDDEN',
         'An archive source is unavailable or restricted from bulk download',
@@ -57,7 +61,7 @@ export async function listArchiveEntries(pool: Pool, user: ArchiveUser, ids: str
   const { rows } = await pool.query<ArchiveEntry>(
     `WITH RECURSIVE nodes AS (
        SELECT id, id AS root_id, kind, ARRAY[name] AS segments FROM fs_nodes
-       WHERE id = ANY($1::uuid[]) AND status = 'active'
+       WHERE id = ANY($1::uuid[]) AND status IN ('active', 'detached')
        UNION ALL
        SELECT n.id, p.root_id, n.kind, p.segments || n.name
        FROM fs_nodes n JOIN nodes p ON n.parent_id = p.id
@@ -115,11 +119,28 @@ export function createArchiveStream(
       void (async () => {
         const access = await checkNodeAccess(pool, user, entry.id, 'download');
         const node = access.node;
-        if (output.destroyed || !access.allowed || access.watermark || node?.status !== 'active' || !node.storage_key) {
+        if (
+          output.destroyed ||
+          !access.allowed ||
+          access.watermark ||
+          (node?.status !== 'active' && node?.status !== 'detached') ||
+          !node.storage_key
+        ) {
           throw new ArchiveError('RESOURCE_CHANGED', 'Archive source is no longer available for unwatermarked export', 409);
         }
-        const opened = await resolveAdapter(node.location_adapter_kind, node.location_id, adapters).openReadStream(
-          node.storage_key, undefined, node.external_fingerprint
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: node.location_adapter_kind,
+          locationId: node.location_id,
+          storageKey: node.storage_key,
+          nodeId: node.id,
+          versionId: node.current_version_id ?? null,
+        });
+        const opened = await readable.adapter.openReadStream(
+          readable.storageKey,
+          undefined,
+          node.external_fingerprint
             ? { fingerprint: node.external_fingerprint, identity: node.external_identity }
             : undefined
         );

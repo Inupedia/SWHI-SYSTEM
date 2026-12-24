@@ -24,6 +24,7 @@ import {
   PatchNodeShareGrantBodySchema,
   ShareDirectoryQuerySchema,
 } from '../schemas-permissions.js';
+import { purgeDetachedNodeIfUnreferenced } from '../storage/detached-nodes.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
 import { queryShareDirectoryAndGrants } from './share-queries.js';
 
@@ -341,6 +342,9 @@ export function registerShareRoutes(
            RETURNING source_type`,
           [id, grantId, session.user.id, canManageAll]
         );
+        if (removed.rowCount && removed.rowCount > 0) {
+          await purgeDetachedNodeIfUnreferenced(db, id);
+        }
 
         if (!removed.rowCount) {
           // Check whether grant belongs to someone else and caller lacks manage permission

@@ -5,6 +5,11 @@ import {
   fileApiClient,
   unwrapFileResult,
 } from './client';
+import {
+  INSTANT_UPLOAD_MIN_BYTES,
+  computeFileSha256,
+  tryInstantFileUpload,
+} from './instant-upload';
 import type {
   CompleteResumableUploadBody,
   CompleteResumableUploadResponse,
@@ -166,6 +171,8 @@ export interface MultipartUploadOptions {
   uploadId?: string;
   createIdempotencyKey?: string;
   retryBaseDelayMs?: number;
+  /** Byte threshold above which client hashes file and attempts `/api/v1/uploads/instant` first (default 8 MiB). */
+  instantMinBytes?: number;
   onSession?: (session: MultipartUploadSessionInfo) => void;
   onProgress?: (confirmedBytes: number, uploadedPartCount: number, totalPartCount: number) => void;
   onVerifying?: () => void;
@@ -181,10 +188,48 @@ export async function uploadFileMultipart(
     uploadId,
     createIdempotencyKey,
     retryBaseDelayMs = 300,
+    instantMinBytes = INSTANT_UPLOAD_MIN_BYTES,
     onSession,
     onProgress,
     onVerifying,
   } = options;
+
+  if (!uploadId && file.size >= instantMinBytes) {
+    try {
+      const sha256 = await computeFileSha256(file, signal);
+      const instant = await tryInstantFileUpload({
+        locationId,
+        parentId: parentId ?? null,
+        replaceId,
+        name: file.name,
+        mime: file.type || 'application/octet-stream',
+        sizeBytes: file.size,
+        sha256,
+        conflict,
+        ifMatch,
+        idempotencyKey: createIdempotencyKey ? `instant:${createIdempotencyKey}` : undefined,
+        signal,
+      });
+      if (instant.instant) {
+        onProgress?.(file.size, 1, 1);
+        onVerifying?.();
+        return { nodeId: instant.nodeId };
+      }
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+      if (
+        err instanceof FileApiError &&
+        (err.status === 401 ||
+          err.status === 403 ||
+          err.status === 409 ||
+          err.status === 413 ||
+          err.status === 423)
+      ) {
+        throw err;
+      }
+      // Any transient preflight failure falls back cleanly to standard multipart upload
+    }
+  }
 
   let sessionId: string;
   let partSize = 8 * 1024 * 1024;

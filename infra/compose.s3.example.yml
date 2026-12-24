@@ -22,6 +22,28 @@
 # Usage B — Self-hosted S3-compatible container overlay for integration verification:
 #   docker compose --env-file .env.local-server \
 #     -f infra/compose.yml -f infra/compose.files.yml -f infra/compose.s3.example.yml up -d
+#
+# Mandatory Bucket Lifecycle Rule (ADR-034 — AbortIncompleteMultipartUpload):
+#   Configure a 2-day incomplete multipart upload expiration rule on the target S3 bucket
+#   so abandoned multipart staging parts are automatically reclaimed by the S3 engine:
+#
+#   AWS S3 / Ceph RGW / SeaweedFS / MinIO XML (`s3-lifecycle.xml`):
+#     <LifecycleConfiguration>
+#       <Rule>
+#         <ID>swhi-abort-incomplete-multipart</ID>
+#         <Filter><Prefix>objects/</Prefix></Filter>
+#         <Status>Enabled</Status>
+#         <AbortIncompleteMultipartUpload>
+#           <DaysAfterInitiation>2</DaysAfterInitiation>
+#         </AbortIncompleteMultipartUpload>
+#       </Rule>
+#     </LifecycleConfiguration>
+#
+#   Apply via AWS CLI or mc:
+#     aws --endpoint-url "$S3_ENDPOINT" s3api put-bucket-lifecycle-configuration \
+#       --bucket "$S3_BUCKET" --lifecycle-configuration file://s3-lifecycle.xml
+#   Periodic bucket vs `fs_blobs` orphan audit (dry-run by default):
+#     pnpm --filter @swhi/file-api blobs:reconcile
 
 services:
   s3-storage:

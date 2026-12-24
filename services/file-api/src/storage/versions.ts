@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 export interface FileRevision {
   id?: string;
   version: number;
+  blob_id?: string | null;
   storage_key: string;
   size_bytes: number | string;
   sha256: string | null;
@@ -31,12 +32,13 @@ export async function appendFileRevision(
     rows: [inserted],
   } = await db.query<{ id: string }>(
     `INSERT INTO fs_file_versions
-       (node_id, version, storage_key, size_bytes, sha256, etag, mime_type, author_login, author_user_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       (node_id, version, blob_id, storage_key, size_bytes, sha256, etag, mime_type, author_login, author_user_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING id`,
     [
       id,
       updated.version,
+      revision.blob_id ?? null,
       revision.storage_key,
       revision.size_bytes,
       revision.sha256,

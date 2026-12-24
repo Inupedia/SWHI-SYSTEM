@@ -7,10 +7,10 @@
 ## 1. 备份范围与一致性原则
 
 SWHI Files 的持久化状态由两部分组成：
-1. **元数据与版本/提资引用库**：PostgreSQL 16 独立数据库 `swhi_files`（含 `fs_nodes`、`fs_file_versions`、`fs_resource_links`、`fs_resumable_uploads`、`fs_upload_parts`、`fs_audit_events` 等全部业务表与 `schema_migrations`）。
+1. **元数据与版本/提资/Blob 引用库**：PostgreSQL 16 独立数据库 `swhi_files`（含 `fs_nodes`、`fs_file_versions`、`fs_storage_backends`、`fs_blobs`、`fs_blob_external_refs`、`fs_grants`、`fs_resource_links`、`fs_resumable_uploads`、`fs_upload_parts`、`fs_audit_events` 等全部业务表与 `schema_migrations`）。
 2. **不可变托管物理对象**：
-   - 默认 `FILE_MANAGED_BACKEND=posix`：本机持久化目录 `SWHI-Managed/objects/<aa>/<uuid>`（对象写入后不可变，不覆盖旧版本物理文件；`tmp/` 下的临时上传分片无需纳入持久备份）。
-   - 可选 `FILE_MANAGED_BACKEND=s3`：内网 MinIO / S3 Bucket 中的 `objects/<aa>/<uuid>` 对象（建议开启 Bucket Versioning 与定期跨机同步 `mc mirror`）。
+   - 默认 `FILE_MANAGED_BACKEND=posix`：本机持久化目录 `SWHI-Managed/objects/<aa>/<uuid>`（对象写入后不可变，仅在无引用且超过宽限期后由 `blob-gc` 事务外回收；`tmp/` 下的临时上传分片无需纳入持久备份）。
+   - 可选 `FILE_MANAGED_BACKEND=s3`：内网 S3 兼容存储桶中的 `objects/<aa>/<uuid>` 对象（建议开启 Bucket Versioning、`AbortIncompleteMultipartUpload` 生命周期规则，并通过 `scripts/files-backup.sh --s3-mc-source <alias/bucket>` 或 `--s3-mirror-dir` 归档镜像）。
 
 > **一致性顺序**：由于 `SWHI-Managed/objects` 为不可变内容寻址/UUID 分片对象且在数据库事务发布前已落盘，**先执行 PostgreSQL 一致性快照（`pg_dump --format=custom`），再归档 `objects/` 目录并生成全量 `objects.sha256` 清单**，即可确保快照时刻数据库引用的每一份活跃文件、历史版本及 `pinned_submission` 提资锁定对象均完整存在且 SHA-256 精确匹配。
 
@@ -87,6 +87,7 @@ bash scripts/files-restore-verify.sh \
 5. 启动回退版本的 `file-api`（并按需通过 `pnpm deploy:local:rollback -- files` 回退前端静态版本，统一前端网关为 `swhi-web`），抽检活跃文件、`pinned` 提资快照读取及 SHA-256 一致性；
 6. 确认业务恢复后归档并按留存策略清理 `swhi_files_pre_rollback_*` 现场库。
 
-### 4.3 切换至内网 MinIO / S3 后端时的补充说明
-- 默认 `FILE_MANAGED_BACKEND=posix`；若启用 `FILE_MANAGED_BACKEND=s3`，启动前必须完整配置 `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`（内网 MinIO 推荐 `S3_FORCE_PATH_STYLE=1`），缺失任一变量服务将 fail-closed 拒绝启动。
-- S3 模式下对象备份通过 MinIO `mc mirror` 或 S3 跨区域复制完成，数据库备份与恢复仍使用 `scripts/files-backup.sh` 的 `db.dump` 流程。
+### 4.3 切换至内网 S3 / 多存储后端时的补充说明（ADR-034）
+- 默认无企业网关时为 `FILE_MANAGED_BACKEND=posix`；若启用 `FILE_MANAGED_BACKEND=s3`，启动前必须完整配置 `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`（内网对象存储推荐 `S3_FORCE_PATH_STYLE=1`），缺失任一变量服务将 fail-closed 拒绝启动。
+- S3 模式下，`scripts/files-backup.sh` 支持 `--s3-mc-source <alias/bucket>`（自动调用 `mc mirror`）或 `--s3-mirror-dir <dir>` 一并打包 `s3-objects.tar.gz` 与 `s3-objects.sha256` 及 `blobs-manifest.tsv`；`scripts/files-restore-verify.sh` 自动按 `fs_blobs` 后端类型校验 POSIX、S3 镜像对象真实整文件 SHA-256 与 `wg-oss` 外部引用完整性。
+- 历史未定位后端的对象可通过 `pnpm --filter @swhi/file-api blobs:locate` 探测回填 `backend_id`；孤儿物理对象可通过 `pnpm --filter @swhi/file-api blobs:reconcile`（默认 dry-run，`--apply` 执行清理）与数据库对账。

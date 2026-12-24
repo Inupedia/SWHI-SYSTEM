@@ -1,7 +1,9 @@
 import type {
   ManagedStorageBackendConfig,
   ManagedStorageBackendKind,
+  RegisteredStorageBackendSummary,
   StorageAdminOverview,
+  StorageBlobMetrics,
   StorageLocationAdminStatus,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
@@ -15,7 +17,15 @@ export async function buildStorageAdminOverview(
   config: FileApiConfig,
   adapters: FileRouteAdapters
 ): Promise<StorageAdminOverview> {
-  const [locRes, nodeStatsRes, retentionRes, extraCountsRes, remoteLocations] = await Promise.all([
+  const [
+    locRes,
+    nodeStatsRes,
+    retentionRes,
+    extraCountsRes,
+    remoteLocations,
+    backendRowsRes,
+    blobMetricsRes,
+  ] = await Promise.all([
     pool.query<{
       id: string;
       name: string;
@@ -59,6 +69,57 @@ export async function buildStorageAdminOverview(
          (SELECT COUNT(*)::text FROM fs_edit_locks WHERE expires_at > now()) AS active_locks`
     ),
     listAdminRemoteLocations(pool),
+    pool
+      .query<{
+        id: string;
+        kind: ManagedStorageBackendKind;
+        label: string;
+        identity_key: string;
+        config_ref: Record<string, unknown> | null;
+        state: 'active' | 'readonly' | 'retired';
+        active_blobs: string;
+        active_bytes: string;
+        orphaned_blobs: string;
+      }>(
+        `SELECT
+           sb.id,
+           sb.kind,
+           sb.label,
+           sb.identity_key,
+           sb.config_ref,
+           sb.state,
+           COUNT(b.id) FILTER (WHERE b.state = 'active')::text AS active_blobs,
+           COALESCE(SUM(b.size_bytes) FILTER (WHERE b.state = 'active'), 0)::text AS active_bytes,
+           COUNT(b.id) FILTER (WHERE b.state IN ('orphaned', 'deleting'))::text AS orphaned_blobs
+         FROM fs_storage_backends sb
+         LEFT JOIN fs_blobs b ON b.backend_id = sb.id
+         GROUP BY sb.id
+         ORDER BY (sb.state = 'active') DESC, sb.created_at ASC`
+      )
+      .catch(() => ({ rows: [] })),
+    pool
+      .query<{
+        active_blobs: string;
+        active_bytes: string;
+        orphaned_blobs: string;
+        orphaned_bytes: string;
+        unlocated_blobs: string;
+        unhashed_blobs: string;
+        destroyed_blobs: string;
+        detached_nodes: string;
+      }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE state = 'active')::text AS active_blobs,
+           COALESCE(SUM(size_bytes) FILTER (WHERE state = 'active'), 0)::text AS active_bytes,
+           COUNT(*) FILTER (WHERE state IN ('orphaned', 'deleting'))::text AS orphaned_blobs,
+           COALESCE(SUM(size_bytes) FILTER (WHERE state IN ('orphaned', 'deleting')), 0)::text AS orphaned_bytes,
+           COUNT(*) FILTER (WHERE backend_id IS NULL AND state IN ('active', 'orphaned'))::text AS unlocated_blobs,
+           COUNT(*) FILTER (WHERE sha256 IS NULL AND state IN ('active', 'orphaned'))::text AS unhashed_blobs,
+           COUNT(*) FILTER (WHERE state = 'destroyed')::text AS destroyed_blobs,
+           (SELECT COUNT(*)::text FROM fs_nodes WHERE status = 'detached') AS detached_nodes
+         FROM fs_blobs`
+      )
+      .catch(() => ({ rows: [] })),
   ]);
 
   const statsByLoc = new Map(
@@ -138,6 +199,47 @@ export async function buildStorageAdminOverview(
     }
   }
 
+  const registeredBackends: RegisteredStorageBackendSummary[] = backendRowsRes.rows.map((row) => {
+    const ref = row.config_ref ?? {};
+    let endpointHost: string | null = null;
+    if (typeof ref.endpoint === 'string' && ref.endpoint) {
+      try {
+        endpointHost = new URL(ref.endpoint).host;
+      } catch {
+        endpointHost = ref.endpoint;
+      }
+    } else if (row.kind === 'wg_oss') {
+      endpointHost = backendConfig.wgOssEndpointHost;
+    }
+    const bucket = typeof ref.bucket === 'string' && ref.bucket ? ref.bucket : null;
+    return {
+      id: row.id,
+      kind: row.kind,
+      label: row.label,
+      identityKey: row.identity_key,
+      state: row.state,
+      endpointHost,
+      bucket,
+      activeBlobCount: Number(row.active_blobs ?? 0),
+      activeBlobBytes: Number(row.active_bytes ?? 0),
+      orphanedBlobCount: Number(row.orphaned_blobs ?? 0),
+    };
+  });
+
+  const bmRow = blobMetricsRes.rows[0];
+  const blobMetrics: StorageBlobMetrics | undefined = bmRow
+    ? {
+        activeBlobs: Number(bmRow.active_blobs ?? 0),
+        activeBlobBytes: Number(bmRow.active_bytes ?? 0),
+        orphanedBlobs: Number(bmRow.orphaned_blobs ?? 0),
+        orphanedBlobBytes: Number(bmRow.orphaned_bytes ?? 0),
+        unlocatedBlobs: Number(bmRow.unlocated_blobs ?? 0),
+        unhashedBlobs: Number(bmRow.unhashed_blobs ?? 0),
+        destroyedBlobs: Number(bmRow.destroyed_blobs ?? 0),
+        detachedNodes: Number(bmRow.detached_nodes ?? 0),
+      }
+    : undefined;
+
   return {
     serviceAvailable: true,
     managedBackend: backendConfig.activeBackend,
@@ -159,6 +261,8 @@ export async function buildStorageAdminOverview(
     },
     activeResourceLinks: Number(extra?.resource_links ?? 0),
     activeEditLocks: Number(extra?.active_locks ?? 0),
+    ...(registeredBackends.length > 0 ? { registeredBackends } : {}),
+    ...(blobMetrics ? { blobMetrics } : {}),
     locations,
     checkedAt: new Date().toISOString(),
     errorMessage: null,

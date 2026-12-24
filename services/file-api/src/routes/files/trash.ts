@@ -21,13 +21,11 @@ import {
   RestoreNodeResponseSchema,
 } from '../../schemas.js';
 import { StorageError } from '../../storage/adapter.js';
+import { detachOrPurgeTrashedSubtree } from '../../storage/detached-nodes.js';
 import { assertEditLockAllowsMutation } from '../../storage/edit-locks.js';
-import { resolveAdapter, type FileRouteAdapters } from '../../storage/registry.js';
 import { isSubtreeRetentionProtected } from '../../storage/retention.js';
 import {
   lockNodeLocation,
-  lockStorageReferences,
-  subtreeSql,
   withFileTransaction,
 } from '../../storage/tree.js';
 import { publishFileEvents } from './shared.js';
@@ -37,7 +35,6 @@ export function registerTrashRoutes(
   pool: Pool,
   config: FileApiConfig,
   platformClient: PlatformAuthClient,
-  adapters: FileRouteAdapters,
   eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
@@ -196,54 +193,36 @@ export function registerTrashRoutes(
       try {
         let blockedByRetention = false;
         await withFileTransaction(pool, async (db) => {
-          await lockStorageReferences(db);
           await lockNodeLocation(db, id);
           if (await isSubtreeRetentionProtected(db, id)) {
             blockedByRetention = true;
             await db.query('UPDATE fs_nodes SET purge_started_at = NULL WHERE id = $1', [id]);
             return;
           }
-          const keys = await db.query<{ storage_key: string }>(
-            `${subtreeSql}, objects AS (
-               SELECT n.storage_key FROM fs_nodes n JOIN subtree s ON n.id = s.id WHERE n.storage_key IS NOT NULL
-               UNION
-               SELECT v.storage_key FROM fs_file_versions v JOIN subtree s ON v.node_id = s.id
-             )
-             SELECT o.storage_key FROM objects o
-             WHERE NOT EXISTS (
-               SELECT 1 FROM fs_nodes other JOIN fs_locations loc ON loc.id = other.location_id
-               WHERE other.storage_key = o.storage_key AND loc.adapter_kind = $2
-                 AND NOT EXISTS (SELECT 1 FROM subtree owned WHERE owned.id = other.id)
-             ) AND NOT EXISTS (
-               SELECT 1 FROM fs_file_versions v WHERE $2 = 'managed_posix' AND v.storage_key = o.storage_key
-                 AND NOT EXISTS (SELECT 1 FROM subtree owned WHERE owned.id = v.node_id)
-             ) AND NOT EXISTS (
-               SELECT 1 FROM fs_file_versions pv
-               WHERE $2 = 'managed_posix' AND pv.storage_key = o.storage_key AND pv.retention_state IN ('pinned_submission', 'archived')
-             ) AND NOT EXISTS (
-               SELECT 1 FROM fs_resource_links rl
-               JOIN fs_nodes rn ON rn.id = rl.node_id
-               WHERE $2 = 'managed_posix' AND rn.storage_key = o.storage_key
-             ) AND NOT EXISTS (
-               SELECT 1 FROM fs_resource_links rl
-               JOIN fs_file_versions rv ON rv.id = rl.version_id
-               WHERE $2 = 'managed_posix' AND rv.storage_key = o.storage_key
-             )`,
-            [id, node!.location_adapter_kind]
+
+          // Pointer-only delete: files with live recipient grants transition to `detached`;
+          // unreferenced nodes are deleted in DB so triggers mark their blobs `orphaned` for post-commit GC.
+          const outcome = await detachOrPurgeTrashedSubtree(
+            db,
+            id,
+            node!.location_adapter_kind
           );
-          const adapter = resolveAdapter(node!.location_adapter_kind, node!.location_id, adapters);
-          for (const { storage_key } of keys.rows) await adapter.deleteObject(storage_key);
-          // Remove expired/released non-active holds referencing subtree before deleting node
-          await db.query(
-            `${subtreeSql} DELETE FROM fs_submission_holds WHERE node_id IN (SELECT id FROM subtree) AND status IN ('released', 'expired')`,
-            [id]
-          );
-          const deleted = await db.query('DELETE FROM fs_nodes WHERE id = $1', [id]);
-          if (deleted.rowCount) {
+
+          if (outcome.deletedRootCount > 0 || outcome.detachedNodeIds.length > 0) {
             await db.query(
-              `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
-               VALUES ($1, $2, 'files.node.purge', $3, $4, 'success', $5)`,
-              [session.user.id, session.user.login, node!.kind, id, request.id]
+              `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+               VALUES ($1, $2, 'files.node.purge', $3, $4, 'success', $5, $6::jsonb)`,
+              [
+                session.user.id,
+                session.user.login,
+                node!.kind,
+                id,
+                request.id,
+                JSON.stringify({
+                  detachedCount: outcome.detachedNodeIds.length,
+                  deletedRoot: outcome.deletedRootCount > 0,
+                }),
+              ]
             );
             purgeOutbox.push(
               await enqueueOutboxEvent(db, {

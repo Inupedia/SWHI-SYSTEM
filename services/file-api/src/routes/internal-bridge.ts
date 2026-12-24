@@ -19,6 +19,7 @@ import { StorageError } from '../storage/adapter.js';
 import { enterStorageActorContext } from '../storage/actor-context.js';
 import { sanitizeNodeName } from '../storage/mime.js';
 import { ensureProjectFileSpace, getProjectFileSpace } from '../storage/project-spaces.js';
+import { registerExternalRefByStorageKey } from '../storage/blobs.js';
 import { publishManagedUpload } from '../storage/publish-upload.js';
 import type { FileRouteAdapters } from '../storage/registry.js';
 import { createSubmissionHold, type VersionRetentionState } from '../storage/retention.js';
@@ -222,8 +223,7 @@ export function registerInternalBridgeRoutes(
             { locationId, parentId, conflict: 'keepBoth', name: cleanName, mime: part.mimetype },
             stored,
             request.id,
-            outboxRows,
-            adapters.managed
+            outboxRows
           );
           if (!nodeId) return null;
           await db.query('DELETE FROM fs_pending_uploads WHERE id = $1', [uploadId]);
@@ -272,6 +272,13 @@ export function registerInternalBridgeRoutes(
           }
 
           const wgOssId = extractWgOssId(ver.storage_key);
+          if (wgOssId) {
+            await registerExternalRefByStorageKey(db, {
+              storageKey: ver.storage_key,
+              system: 'internal_bridge',
+              externalId: wgOssId,
+            }).catch(() => {});
+          }
           const item: FileAttachmentItem = {
             key: buildFileAttachmentKey({ ref }),
             ref,

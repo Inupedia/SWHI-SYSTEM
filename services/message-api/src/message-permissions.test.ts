@@ -306,7 +306,7 @@ function makeStatefulMessagePool() {
               linked_task_id: null,
               client_message_id: null,
               recalled_at: null,
-              created_at: new Date('2026-12-22T09:00:00.000Z'),
+              created_at: new Date(),
             }
           : {
               id,
@@ -322,7 +322,7 @@ function makeStatefulMessagePool() {
               linked_task_id: null,
               client_message_id: params[offset + 8],
               recalled_at: null,
-              created_at: new Date('2026-12-22T09:00:00.000Z'),
+              created_at: new Date(),
             };
         messages.push(row);
         const conv = conversations.get(String(params[offset + 0]));

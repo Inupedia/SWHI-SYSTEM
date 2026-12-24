@@ -15,7 +15,8 @@ import { checkVersionReadAccess } from '../auth/version-access.js';
 import type { FileApiConfig } from '../config/env.js';
 import { StorageError } from '../storage/adapter.js';
 import { enterStorageActorContext } from '../storage/actor-context.js';
-import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import type { FileRouteAdapters } from '../storage/registry.js';
+import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import {
   parseInternalActorRolesHeader,
   requireInternalActor,
@@ -172,8 +173,17 @@ export function registerInternalCollaborationFileRoutes(
       reply.raw.once('close', () => controller.abort());
 
       try {
-        const adapter = resolveAdapter(adapterKind, locationId, adapters);
-        const stat = await adapter.stat(storageKey);
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: adapterKind,
+          locationId,
+          storageKey,
+          nodeId: request.params.id,
+          versionId: request.query.versionId ?? null,
+        });
+        const adapter = readable.adapter;
+        const stat = await adapter.stat(readable.storageKey);
         if (!stat.exists) {
           return sendError(reply, 410, 'VERSION_GONE', 'Underlying file object is missing', request.id);
         }
@@ -181,7 +191,7 @@ export function registerInternalCollaborationFileRoutes(
           return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'This preview supports files up to 32 MiB', request.id);
         }
         const original = await adapter.openReadStream(
-          storageKey,
+          readable.storageKey,
           undefined,
           externalFingerprint ? { fingerprint: externalFingerprint, identity: externalIdentity } : undefined
         );

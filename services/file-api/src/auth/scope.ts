@@ -2,13 +2,23 @@ import type {
   FileAccessDeniedBy,
   FileAccessTier,
   FileAclAction,
-  FileAclPrincipalType,
   FileSensitivityLevel,
   NodeAction,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
+import {
+  ALL_FILE_ACL_ACTIONS,
+  baselineActionsForPermission,
+  computeEffectiveAclActions,
+  MUTATING_ACL_ACTIONS,
+  type AncestorAclNode,
+  type LocationPermission,
+  type NodeAclRule,
+} from './acl-evaluator.js';
 import { authorize, type MatchedGrantSummary } from './authorize.js';
 import { ledDepartmentSubtreeCteSql } from './principals.js';
+
+export { ALL_FILE_ACL_ACTIONS, MUTATING_ACL_ACTIONS, type LocationPermission };
 
 export type FileQueries = Pick<Pool, 'query'>;
 
@@ -21,34 +31,7 @@ export interface FileActor {
   roles?: string[];
 }
 
-export type LocationPermission = 'none' | 'read' | 'write' | 'admin';
-
 export type RequiredNodeAccess = 'read' | 'write' | 'share' | FileAclAction;
-
-export const ALL_FILE_ACL_ACTIONS: readonly FileAclAction[] = [
-  'browse',
-  'preview',
-  'download',
-  'upload',
-  'edit',
-  'delete',
-  'share',
-  'submit',
-  'archive',
-  'manage',
-] as const;
-
-export const MUTATING_ACL_ACTIONS: ReadonlySet<FileAclAction> = new Set([
-  'upload',
-  'edit',
-  'delete',
-  'share',
-  'submit',
-  'archive',
-  'manage',
-]);
-
-const READ_ACTIONS: readonly FileAclAction[] = ['browse', 'preview', 'download'];
 
 export const ACL_ROLE_PRESETS: Record<
   'viewer' | 'reviewer' | 'editor' | 'submitter' | 'lead' | 'restricted',
@@ -61,103 +44,6 @@ export const ACL_ROLE_PRESETS: Record<
   lead: [...ALL_FILE_ACL_ACTIONS],
   restricted: [],
 };
-
-export interface AncestorAclNode {
-  id: string;
-  depth: number;
-  aclInherit: boolean;
-}
-
-export interface NodeAclRule {
-  nodeId: string;
-  principalType: FileAclPrincipalType;
-  principalId: string;
-  effect: 'allow' | 'deny';
-  actions: FileAclAction[];
-  inherit: boolean;
-}
-
-export function baselineActionsForPermission(
-  permission: LocationPermission | null | undefined,
-  ownsPersonal: boolean
-): FileAclAction[] {
-  if (ownsPersonal || permission === 'admin') {
-    return [...ALL_FILE_ACL_ACTIONS];
-  }
-  if (permission === 'write') {
-    return ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'share', 'submit'];
-  }
-  if (permission === 'read') {
-    return ['browse', 'preview', 'download'];
-  }
-  return [];
-}
-
-/**
- * Pure deterministic directory ACL evaluator with inheritance, break-inheritance boundaries,
- * descendant overrides, and fail-closed `deny > allow` precedence at every depth.
- */
-export function computeEffectiveAclActions(params: {
-  spaceBaseline: readonly FileAclAction[];
-  ancestors: readonly AncestorAclNode[];
-  rules: readonly NodeAclRule[];
-  isPersonalOwner: boolean;
-  isSpaceAdmin: boolean;
-  locationReadOnly: boolean;
-  directlyShared: boolean;
-}): Set<FileAclAction> {
-  const allowed = new Set<FileAclAction>(params.spaceBaseline);
-
-  const ordered = [...params.ancestors].sort((a, b) => b.depth - a.depth);
-  const rulesByNode = new Map<string, NodeAclRule[]>();
-  for (const rule of params.rules) {
-    const bucket = rulesByNode.get(rule.nodeId);
-    if (bucket) bucket.push(rule);
-    else rulesByNode.set(rule.nodeId, [rule]);
-  }
-
-  const deniedDirectlyOnTarget = new Set<FileAclAction>();
-
-  for (const ancestor of ordered) {
-    if (!ancestor.aclInherit && !params.isPersonalOwner && !params.isSpaceAdmin) {
-      allowed.clear();
-    }
-    const nodeRules = (rulesByNode.get(ancestor.id) ?? []).filter(
-      (rule) => ancestor.depth === 0 || rule.inherit
-    );
-    for (const rule of nodeRules) {
-      if (rule.effect !== 'allow') continue;
-      for (const action of rule.actions) allowed.add(action);
-    }
-    for (const rule of nodeRules) {
-      if (rule.effect !== 'deny') continue;
-      for (const action of rule.actions) {
-        allowed.delete(action);
-        if (ancestor.depth === 0) deniedDirectlyOnTarget.add(action);
-      }
-    }
-  }
-
-  if (params.isPersonalOwner || params.isSpaceAdmin) {
-    allowed.add('manage');
-  }
-
-  if (params.directlyShared) {
-    for (const action of READ_ACTIONS) {
-      if (!deniedDirectlyOnTarget.has(action)) {
-        allowed.add(action);
-      }
-    }
-  }
-
-  if (params.locationReadOnly) {
-    for (const action of MUTATING_ACL_ACTIONS) {
-      allowed.delete(action);
-    }
-  }
-
-  return allowed;
-}
 
 export function personalOwnerMatchSql(alias: string, userIdParam: string, loginParam: string): string {
   return `((${alias}.owner_user_id IS NOT NULL AND ${alias}.owner_user_id = ${userIdParam}::uuid) OR (${alias}.owner_user_id IS NULL AND ${alias}.owner_login = ${loginParam}))`;
@@ -270,7 +156,7 @@ export interface ScopedFileNode {
   current_version_id?: string | null;
   owner_login: string;
   owner_user_id?: string | null;
-  status: 'active' | 'trashed' | 'missing';
+  status: 'active' | 'trashed' | 'missing' | 'detached';
   created_at: Date;
   updated_at: Date;
   purge_started_at: Date | null;
@@ -328,30 +214,35 @@ export function ownsPersonalOrChatNode(
 }
 
 export function resolveEffectiveActions(
-  node: NodeAuthority,
+  node: NodeAuthority & { status?: string },
   actor: FileActor
 ): Set<FileAclAction> {
+  const isDetached = node.status === 'detached';
   const ownerScoped = node.location_category === 'personal' || node.location_category === 'chat';
-  const owns = ownsPersonalOrChatNode(node, actor);
-  const membership = ownerScoped ? null : node.membership;
-  const baseline = baselineActionsForPermission(membership, owns);
+  const owns = !isDetached && ownsPersonalOrChatNode(node, actor);
+  const membership = isDetached || ownerScoped ? null : node.membership;
+  const baseline = isDetached ? [] : baselineActionsForPermission(membership, owns);
 
-  const ancestors = Array.isArray(node.acl_chain) ? node.acl_chain : [];
-  const rules = Array.isArray(node.acl_rules) ? node.acl_rules : [];
+  const ancestors = isDetached || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;
+  const rules = isDetached || !Array.isArray(node.acl_rules) ? [] : node.acl_rules;
   const actions = computeEffectiveAclActions({
     spaceBaseline: baseline,
     ancestors,
     rules,
     isPersonalOwner: owns,
-    isSpaceAdmin: membership === 'admin',
+    isSpaceAdmin: !isDetached && membership === 'admin',
     locationReadOnly: Boolean(node.location_read_only),
-    directlyShared: Boolean(node.directly_shared),
+    directlyShared: !isDetached && Boolean(node.directly_shared),
   });
 
   if (Array.isArray(node.matched_grants)) {
     for (const g of node.matched_grants) {
       for (const act of g.actions) actions.add(act);
     }
+  }
+  if (isDetached) {
+    actions.delete('browse');
+    for (const mut of MUTATING_ACL_ACTIONS) actions.delete(mut);
   }
   if (node.location_category === 'chat') {
     actions.delete('browse');
@@ -382,6 +273,18 @@ export function nodeActions(
   if (node.status === 'trashed') {
     if (!mutable) return [];
     return node.purge_started_at ? ['purge'] : ['restore', 'purge'];
+  }
+  if (node.status === 'detached') {
+    const detachedActions: NodeAction[] = [];
+    if (effective.has('preview') || effective.has('download')) detachedActions.push('open');
+    if (node.kind === 'file') {
+      if (effective.has('preview')) detachedActions.push('preview');
+      if (effective.has('download')) {
+        detachedActions.push('download');
+        if (node.location_adapter_kind === 'managed_posix') detachedActions.push('copy');
+      }
+    }
+    return detachedActions;
   }
   if (node.status === 'missing') return canDelete && !node.location_read_only ? ['trash'] : [];
 

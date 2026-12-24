@@ -36,7 +36,7 @@ export type VersionReadAccessResult =
  * remains readable via its formal submission retention lifecycle.
  */
 export function evaluateTrashedVersionPolicy(params: {
-  nodeStatus: 'active' | 'trashed' | 'missing';
+  nodeStatus: 'active' | 'trashed' | 'missing' | 'detached';
   hiddenByParent: boolean;
   purgeStarted: boolean;
   retentionState: VersionRetentionState;
@@ -45,7 +45,7 @@ export function evaluateTrashedVersionPolicy(params: {
 }): { allowed: boolean; reason?: 'NOT_FOUND' | 'FORBIDDEN'; accessibleViaRetention: boolean } {
   const isInTrash = params.nodeStatus === 'trashed' || params.hiddenByParent;
   if (!isInTrash) {
-    if (params.nodeStatus !== 'active') {
+    if (params.nodeStatus !== 'active' && params.nodeStatus !== 'detached') {
       return { allowed: false, reason: 'NOT_FOUND', accessibleViaRetention: false };
     }
     if (!params.hasLiveNodeReadAccess && !params.hasAuthorizedSubmissionLink) {
@@ -97,6 +97,7 @@ export async function checkVersionReadAccess(
   const { node, version, effectiveActions } = decision;
   const canBrowse =
     !decision.accessibleViaRetention &&
+    node.status !== 'detached' &&
     node.location_category !== 'chat' &&
     (node.location_category === 'personal'
       ? ownsPersonalOrChatNode(node, actor)

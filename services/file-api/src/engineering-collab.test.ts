@@ -8,12 +8,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
 import type { PlatformAuthClient } from './auth/platform-client.js';
 import {
-  ACL_ROLE_PRESETS,
   baselineActionsForPermission,
   computeEffectiveAclActions,
-  nodeActions,
   type AncestorAclNode,
   type NodeAclRule,
+} from './auth/acl-evaluator.js';
+import {
+  ACL_ROLE_PRESETS,
+  nodeActions,
   type ScopedFileNode,
 } from './auth/scope.js';
 import { fileCsrfToken, sha256Hex } from './auth/session.js';

@@ -11,7 +11,8 @@ import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { enterStorageActorContext } from '../storage/actor-context.js';
 import { parseHttpRangeHeader, StorageError } from '../storage/adapter.js';
 import { safeInlineMime } from '../storage/mime.js';
-import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import type { FileRouteAdapters } from '../storage/registry.js';
+import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import {
   recordContentAccessAudit,
   sendWatermarkedContentBuffer,
@@ -184,8 +185,18 @@ export function registerInternalFileStreamRoutes(
       }
 
       try {
-        const adapter = resolveAdapter(adapterKind, locationId, adapters);
-        const st = await adapter.stat(storageKey);
+        const readable = await resolveReadableTarget({
+          db: pool,
+          adapters,
+          locationAdapterKind: adapterKind,
+          locationId,
+          storageKey,
+          nodeId: request.params.id,
+          versionId: request.query.versionId ?? null,
+        });
+        const adapter = readable.adapter;
+        const targetKey = readable.storageKey;
+        const st = await adapter.stat(targetKey);
         if (!st.exists) return sendError(reply, 410, 'VERSION_GONE', 'Underlying file object is missing', request.id);
         if (watermark && watermarkText) {
           recordContentAccessAudit(pool, {
@@ -206,7 +217,7 @@ export function registerInternalFileStreamRoutes(
             openFullStream: async () =>
               (
                 await adapter.openReadStream(
-                  storageKey,
+                  targetKey,
                   undefined,
                   externalFingerprint ? { fingerprint: externalFingerprint, identity: externalIdentity } : undefined
                 )
@@ -227,7 +238,7 @@ export function registerInternalFileStreamRoutes(
           return sendError(reply, 416, 'INVALID_RANGE', 'Requested range not satisfiable', request.id);
         }
         const readRes = await adapter.openReadStream(
-          storageKey,
+          targetKey,
           parsedRange ?? undefined,
           externalFingerprint ? { fingerprint: externalFingerprint, identity: externalIdentity } : undefined
         );

@@ -31,7 +31,7 @@
 s3://<S3_BUCKET>/objects/<shard>/<objectId>
 ```
 
-> **关于托管存储在线热切换、S3 选型与外部 NAS 动态管理（ADR-027）**：配置 `ENTERPRISE_BASE_URL` 的企业环境默认启用 `WgOssStorageAdapter`（`FILE_MANAGED_BACKEND=wg_oss`，对象键 `wg-oss/<ossId>`，直接写入院内 `wg-api` `/resource/oss/*` 并与生产管理免二次上传共享真实 `ossId`）；无上游网关的本地开发环境回退至 `posix`。平台管理员可在系统设置「存储管理」（`/api/v1/admin/storage/*`）**无需重启容器在线切换** `wg_oss`、`s3`（密钥经 AES-256-GCM 加密持久化于 `fs_storage_settings`）与 `posix`，历史文件按 `storage_key` 前缀自动路由读取；同时可在界面动态增删改查与连通测试群晖 DSM（`SynologyConnector`）和通用 SMB（`SmbConnector`）外部 NAS（持久化于 `fs_remote_locations`），员工在「文件」中心左侧导航栏使用各自 NAS 账号登录只读访问。S3 容器叠加示例见 [`infra/compose.s3.example.yml`](../../infra/compose.s3.example.yml)，一致性备份与恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
+> **关于托管存储在线热切换、多后端 Blob 注册表、提交后 GC 与外部 NAS 动态管理（ADR-027 / ADR-034）**：配置 `ENTERPRISE_BASE_URL` 的企业环境默认启用 `WgOssStorageAdapter`（`FILE_MANAGED_BACKEND=wg_oss`，对象键 `wg-oss/<ossId>`，直接写入院内 `wg-api` `/resource/oss/*` 并通过 `fs_blob_external_refs` 保护跨系统共享 `ossId`）；无上游网关的本地开发环境回退至 `posix`。平台管理员可在系统设置「存储管理」（`/api/v1/admin/storage/*`）**无需重启容器在线切换** `wg_oss`、`s3` 与 `posix`：所有物理后端持久化于 `fs_storage_backends`（切换 S3 Bucket 时历史桶保留为 `readonly`），内容寻址对象由 `fs_blobs` 统一维护真实整文件 SHA-256、受限零流量秒传（`/api/v1/uploads/instant`）、脱离态收件人指针保留（`detached`）、24 小时宽限期事务外 `blob-gc` 与合规物理销毁（`410 BLOB_DESTROYED`），所有读取入口经 `resolveReadableTarget` 按 `backend_id` 精确直达；同时可在界面动态增删改查与连通测试群晖 DSM（`SynologyConnector`）和通用 SMB（`SmbConnector`）外部 NAS（持久化于 `fs_remote_locations`），员工在「文件」中心左侧导航栏使用各自 NAS 账号登录只读访问。S3 容器叠加与 `AbortIncompleteMultipartUpload` 生命周期示例见 [`infra/compose.s3.example.yml`](../../infra/compose.s3.example.yml)，一致性备份与恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
 
 ## 3. 外部挂载（NAS）变化与安全约束
 
