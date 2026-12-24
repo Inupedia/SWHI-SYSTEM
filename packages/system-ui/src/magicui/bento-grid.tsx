@@ -65,7 +65,7 @@ const BentoCard = ({
 
       <div className="pointer-events-none flex w-full translate-y-0 transform-gpu flex-row items-center transition-[transform,opacity] duration-300 ease-out-soft group-hover:translate-y-0 group-hover:opacity-100 lg:hidden">
         {action ?? (
-          <Button variant="link" asChild size="sm" className="pointer-events-auto p-0">
+          <Button variant="link" asChild size="md" className="pointer-events-auto p-0">
             <a href={href}>
               {cta}
               <ArrowRight className="ms-2 h-4 w-4" />
@@ -77,7 +77,7 @@ const BentoCard = ({
 
     <div className="pointer-events-none absolute bottom-0 hidden w-full translate-y-10 transform-gpu flex-row items-center p-4 opacity-0 transition-[transform,opacity] duration-300 ease-out-soft group-hover:translate-y-0 group-hover:opacity-100 lg:flex">
       {action ?? (
-        <Button variant="link" asChild size="sm" className="pointer-events-auto p-0">
+        <Button variant="link" asChild size="md" className="pointer-events-auto p-0">
           <a href={href}>
             {cta}
             <ArrowRight className="ms-2 h-4 w-4" />

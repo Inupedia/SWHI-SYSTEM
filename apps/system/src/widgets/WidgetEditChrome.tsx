@@ -30,7 +30,7 @@ export const WidgetEditRemoveBadge: React.FC<WidgetEditRemoveBadgeProps> = ({
   <Button
     type="button"
     variant="secondary"
-    size="icon-xs"
+    size="icon"
     data-widget-remove-badge=""
     data-testid={`widget-remove-${widgetId}`}
     aria-label={`移除 ${title}`}
@@ -61,10 +61,10 @@ export const WidgetEditModeBanner: React.FC<WidgetEditModeBannerProps> = ({
     className="swhi-glass-regular pointer-events-auto fixed left-1/2 top-10 z-[var(--z-widget-drop)] flex -translate-x-1/2 items-center gap-2.5 rounded-full px-3.5 py-1.5 text-supporting text-foreground shadow-float"
   >
     <span className="font-medium">正在编辑桌面小组件</span>
-    <Button type="button" variant="outline" size="xs" onClick={onOpenGallery}>
+    <Button type="button" variant="outline" size="md" onClick={onOpenGallery}>
       添加小组件
     </Button>
-    <Button type="button" size="xs" data-testid="widget-edit-done" onClick={onDone}>
+    <Button type="button" size="md" data-testid="widget-edit-done" onClick={onDone}>
       <Check className="size-3.5" aria-hidden="true" />
       完成
     </Button>

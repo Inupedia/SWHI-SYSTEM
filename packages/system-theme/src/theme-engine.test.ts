@@ -53,9 +53,12 @@ describe('@swhi/system-theme v3 engine', () => {
     expect(redPanda.tokens['--swhi-font-display']).toContain('SWHI Noto Serif SC');
     expect(cyberCat.tokens['--swhi-font-mono']).toContain('SWHI JetBrains Mono');
 
-    expect(cyberCat.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.compact['--swhi-control-height']);
+    expect(cyberCat.density).toBe('regular');
+    expect(tianyuan.density).toBe('regular');
+    expect(cyberCat.tokens['--swhi-control-height']).toBe('2.5rem');
+    expect(cyberCat.tokens['--swhi-control-height-lg']).toBe('3rem');
     expect(panda.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.regular['--swhi-control-height']);
-    expect(tianyuan.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.comfortable['--swhi-control-height']);
+    expect(tianyuan.tokens['--swhi-control-height']).toBe(DENSITY_TOKENS.regular['--swhi-control-height']);
 
     expect(cyberCat.tokens['--swhi-motion-press']).toBe('65ms');
     expect(redPanda.tokens['--swhi-motion-press']).toBe('130ms');

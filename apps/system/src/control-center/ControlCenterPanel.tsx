@@ -7,6 +7,7 @@ import {
 } from '@swhi/system-ui/motion';
 import {
   Button,
+  LiquidGlassPaneLayer,
   REDUCED_OPACITY_TRANSITION,
   SPRING_POPOVER,
   SPRING_PRESS,
@@ -91,8 +92,9 @@ export const ControlCenterPanel: React.FC = () => {
           aria-modal="false"
           aria-label="控制中心"
           tabIndex={-1}
+          data-glass-host=""
           data-testid="control-center-panel"
-          className="swhi-glass-regular fixed top-9 z-[var(--z-panel)] w-[348px] max-w-[calc(100vw-24px)] rounded-2xl p-4 text-foreground outline-none"
+          className="swhi-glass-regular fixed top-9 z-[var(--z-panel)] w-[348px] max-w-[calc(100vw-24px)] overflow-hidden rounded-3xl p-4 text-foreground outline-none"
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.94 }}
           animate={{
             opacity: 1,
@@ -107,7 +109,8 @@ export const ControlCenterPanel: React.FC = () => {
           }
           style={{ right: anchorRight, transformOrigin: 'top right' }}
         >
-          <div className="space-y-3">
+          <LiquidGlassPaneLayer kind="pane" />
+          <div className="relative z-10 space-y-3">
             <div>
               <div className="mb-1.5 flex items-center justify-between text-supporting font-semibold text-foreground/80">
                 <span>昼夜模式</span>
@@ -283,12 +286,11 @@ export const ControlCenterPanel: React.FC = () => {
           <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
           {/* Quick System Actions */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="relative z-10 grid grid-cols-2 gap-2">
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="border border-foreground/[0.08] bg-white/65 shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0.5px_0_rgb(255_255_255/0.7)] hover:bg-white/85 dark:border-white/[0.10] dark:bg-white/[0.09] dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.08)] dark:hover:bg-white/[0.15]"
+              size="md"
               onClick={() => {
                 core.setOverlay('none');
                 core.setSettingsOpen(true);
@@ -300,8 +302,7 @@ export const ControlCenterPanel: React.FC = () => {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="border border-foreground/[0.08] bg-white/65 shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0.5px_0_rgb(255_255_255/0.7)] hover:bg-white/85 dark:border-white/[0.10] dark:bg-white/[0.09] dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.08)] dark:hover:bg-white/[0.15]"
+              size="md"
               onClick={() => {
                 core.setOverlay('none');
                 void workspace.lock();

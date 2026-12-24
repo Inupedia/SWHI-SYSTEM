@@ -409,7 +409,7 @@ export function TaskExecution() {
                     )}
                   </Button>
                 </DialogTrigger>
-                <ControlSizeProvider value="default">
+                <ControlSizeProvider value="md">
                   <DialogContent
                     className="sm:max-w-xl"
                     footer={
@@ -485,11 +485,11 @@ export function TaskExecution() {
         {view === 'list' && selectedIds.length > 0 && (
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-muted/40 px-4 py-2" aria-live="polite">
             <strong className="text-control font-semibold text-foreground">{selectedIds.length} 项已选</strong>
-            <Button size="xs" type="button" onClick={exportSelectedTasks}>
+            <Button size="md" type="button" onClick={exportSelectedTasks}>
               <FileDown size={14} />
               导出已选任务
             </Button>
-            <Button variant="ghost" size="xs" className="text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
+            <Button variant="ghost" size="md" className="text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
               清除选择
             </Button>
           </div>
@@ -612,7 +612,7 @@ export function TaskExecution() {
                     detail={search || filter !== 'all' ? '清除搜索或环节筛选后重试。' : '完成专业派工后，任务会按设计、校核与审查流程出现在这里。'}
                     action={
                       search || filter !== 'all' ? (
-                        <Button variant="outline" size="sm" type="button" onClick={() => updateTaskParams({ search: '', filter: 'all' })}>
+                        <Button variant="outline" size="md" type="button" onClick={() => updateTaskParams({ search: '', filter: 'all' })}>
                           清除筛选
                         </Button>
                       ) : undefined
@@ -698,7 +698,7 @@ export function TaskExecution() {
                                       <Button
                                         type="button"
                                         variant="ghost"
-                                        size="xs"
+                                        size="md"
                                         className="text-muted-foreground"
                                         aria-haspopup="dialog"
                                         aria-label={`快览任务：${task.title}`}
@@ -853,7 +853,7 @@ function TaskTimeline({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon"
                     className="mt-0.5 shrink-0 text-muted-foreground"
                     aria-label={expanded ? `收起 ${task.title} 分环节计划` : `展开 ${task.title} 分环节计划`}
                     aria-expanded={expanded}
@@ -891,7 +891,7 @@ function TaskTimeline({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="xs"
+                    size="md"
                     className="gap-1 text-muted-foreground"
                     onClick={() => setPhaseTarget(task)}
                   >
@@ -901,7 +901,7 @@ function TaskTimeline({
                   <Button
                     type="button"
                     variant="outline"
-                    size="xs"
+                    size="md"
                     className="gap-1"
                     onClick={() => setAdjustTarget(task)}
                   >
@@ -949,7 +949,7 @@ function TaskTimeline({
                             待配置分环节计划（不自动均分总工期）
                           </span>
                         )}
-                        <Button type="button" variant="ghost" size="xs" onClick={() => setPhaseTarget(task)}>
+                        <Button type="button" variant="ghost" size="md" onClick={() => setPhaseTarget(task)}>
                           配置
                         </Button>
                       </div>
@@ -1039,7 +1039,7 @@ function TaskWorkflowDetailInner() {
           title="任务不存在"
           detail="请返回项目任务办理列表重新选择。"
           action={
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="md">
               <Link to={`/projects/${projectId}/stages/${stageId}/execution`}>返回任务列表</Link>
             </Button>
           }
@@ -1187,7 +1187,7 @@ function TaskWorkflowDetailInner() {
                     岗位与协作（{roles.length + collaborators.length}）
                   </Button>
                 </SheetTrigger>
-                <ControlSizeProvider value="default">
+                <ControlSizeProvider value="md">
                   <SheetContent side="right" className="w-[min(380px,calc(100vw-1rem))] gap-0 p-0">
                     <SheetHeader className="border-b border-border px-5 py-4 pr-14">
                       <SheetTitle>岗位任命与协作人员</SheetTitle>
@@ -1249,7 +1249,7 @@ function TaskWorkflowDetailInner() {
             )}
           </div>
           {nextIsActionable ? (
-            <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={goToNextAction}>
+            <Button type="button" variant="outline" size="md" className="shrink-0" onClick={goToNextAction}>
               前往办理
               <ArrowRight size={14} aria-hidden="true" />
             </Button>
@@ -1257,7 +1257,7 @@ function TaskWorkflowDetailInner() {
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="md"
               className="shrink-0"
               onClick={() => changeTab(task.state === '已完成' ? 'files' : 'history')}
             >
@@ -1303,7 +1303,7 @@ function TaskWorkflowDetailInner() {
                         <Button
                           id="task-action-confirm"
                           variant="outline"
-                          size="xs"
+                          size="md"
                           className="mt-2 px-2"
                           type="button"
                           onClick={() => onAction('任务安排已确认。', () => actions.confirmAssignment(task.id, actorId))}
@@ -1503,7 +1503,7 @@ function TaskWorkflowDetailInner() {
                         <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                         <span className="min-w-0 flex-1 basis-40 break-all">{draftFile.filename}</span>
                         <span className="text-supporting tabular text-muted-foreground">{bytes(draftFile.size)}</span>
-                        <Button variant="outline" size="sm" type="button" onClick={saveDraft}>
+                        <Button variant="outline" size="md" type="button" onClick={saveDraft}>
                           保存为草稿
                         </Button>
                       </div>
@@ -1551,7 +1551,7 @@ function TaskWorkflowDetailInner() {
                       </p>
                     )}
                     <div className="sticky bottom-0 z-10 -mx-3 -mb-3 mt-1 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-3 py-3 backdrop-blur-sm sm:-mx-4 sm:-mb-4 sm:px-4">
-                      <Button variant="outline" size="sm" type="button" onClick={addOpinion}>
+                      <Button variant="outline" size="md" type="button" onClick={addOpinion}>
                         保存意见草稿
                       </Button>
                       {reviewRole === '校核主办' && isCheckPrimary && (
@@ -1613,7 +1613,7 @@ function TaskWorkflowDetailInner() {
                             placeholder="说明修改结果、依据或不采纳原因"
                           />
                         </FormField>
-                        <Button variant="outline" size="sm" type="button" disabled={!isDesignPrimary} onClick={() => saveResponse(item)}>
+                        <Button variant="outline" size="md" type="button" disabled={!isDesignPrimary} onClick={() => saveResponse(item)}>
                           保存处理说明
                         </Button>
                       </div>

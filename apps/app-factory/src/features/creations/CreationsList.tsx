@@ -258,7 +258,7 @@ export function CreationsList({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               onClick={() => {
                 onFilterChange('all');
                 setSearchQuery('');
@@ -321,7 +321,7 @@ export function CreationsList({
                                   <IconButton
                                     type="button"
                                     variant="ghost"
-                                    size="sm"
+                                    size="md"
                                     aria-label={`更多操作：${creation.title}`}
                                     className="shrink-0 text-muted-foreground"
                                   >
@@ -398,7 +398,7 @@ export function CreationsList({
                             <Button
                               type="button"
                               variant={hasUninstalledVersion(creation) ? 'default' : 'outline'}
-                              size="sm"
+                              size="md"
                               aria-label={`${actionLabel}：${creation.title}`}
                               onClick={() => onSelect(creation.id)}
                             >
@@ -456,7 +456,7 @@ export function CreationsList({
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="md"
                           aria-label={`${action}：${creation.title}`}
                           onClick={() => onSelect(creation.id)}
                         >
@@ -467,7 +467,7 @@ export function CreationsList({
                             <IconButton
                               type="button"
                               variant="ghost"
-                              size="sm"
+                              size="md"
                               aria-label={`更多操作：${creation.title}`}
                             >
                               <MoreHorizontal className="size-4" aria-hidden="true" />
@@ -509,7 +509,7 @@ export function CreationsList({
 
       {hasMore && onLoadMore && (
         <div className="flex justify-center pt-1">
-          <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={onLoadMore}>
+          <Button type="button" variant="outline" size="md" disabled={loadingMore} onClick={onLoadMore}>
             {loadingMore && <Spinner aria-hidden="true" />}
             {loadingMore ? '正在加载…' : '加载更多应用'}
           </Button>

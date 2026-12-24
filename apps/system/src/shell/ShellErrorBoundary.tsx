@@ -46,7 +46,7 @@ export class ShellErrorBoundary extends React.Component<Props, State> {
         <p className="max-w-xs text-caption text-muted-foreground">{this.state.errorMessage}</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button
-            size="sm"
+            size="md"
             variant="outline"
             onClick={() =>
               this.setState({ hasError: false, errorMessage: '', errorStack: '', logOpen: false })
@@ -56,7 +56,7 @@ export class ShellErrorBoundary extends React.Component<Props, State> {
             重新加载区域
           </Button>
           <Button
-            size="sm"
+            size="md"
             variant="ghost"
             onClick={() => this.setState({ logOpen: true })}
           >

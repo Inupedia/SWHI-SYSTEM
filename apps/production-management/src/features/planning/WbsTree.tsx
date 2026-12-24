@@ -91,7 +91,7 @@ function TreeNodeAction({
         <IconButton
           type="button"
           variant="ghost"
-          size="xs"
+          size="md"
           className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100"
           aria-label={`${node.name} 目录操作`}
           onClick={(event) => event.stopPropagation()}
@@ -276,7 +276,7 @@ export function WbsTree({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="md"
             className="gap-1 px-2"
             onClick={() => onAdd(null)}
             disabled={!(canAddRoot ?? editable)}
@@ -286,7 +286,7 @@ export function WbsTree({
           <IconButton
             type="button"
             variant="ghost"
-            size="xs"
+            size="md"
             className="text-muted-foreground"
             aria-label="展开全部"
             tooltip="展开全部"
@@ -297,7 +297,7 @@ export function WbsTree({
           <IconButton
             type="button"
             variant="ghost"
-            size="xs"
+            size="md"
             className="text-muted-foreground"
             aria-label="折叠全部"
             tooltip="折叠全部"
@@ -425,7 +425,7 @@ export function WbsTree({
                         {renamingId === node.id ? (
                           <Input
                             autoFocus
-                            size="xs"
+                            size="md"
                             className="min-w-0 flex-1 px-1.5"
                             value={renamingValue}
                             aria-label="目录名称"

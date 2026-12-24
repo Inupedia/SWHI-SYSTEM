@@ -1,20 +1,28 @@
+'use client';
+
 import * as React from 'react';
 import { Search, X } from 'lucide-react';
-import { cn } from '../lib/cn.js';
 
-export interface GlassSearchFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+import { cn } from '../lib/cn';
+import { LiquidGlassPaneLayer } from '../lib/liquid-glass-surface';
+import { useControlSize, type ControlSize } from '../ui/control-size';
+
+export interface GlassSearchFieldProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size'> {
   value: string;
   onChange: (value: string) => void;
   onClear?: () => void;
+  size?: ControlSize;
 }
 
 /**
- * Dark-wallpaper frosted-glass search field exclusively for `apps/system` desktop overlays
- * (Launchpad / Spotlight). DO NOT use in business apps or light/dark workspace surfaces —
- * white text becomes illegible on light canvases. Use `SearchInput` instead.
+ * Desktop-wallpaper Liquid Glass search pill exclusively for `apps/system` overlays
+ * (Launchpad / Spotlight). Powered by `bilalgursen/liquid-glass` `GlassLayer`.
+ * Business apps must use `SearchInput` instead.
  */
 export const GlassSearchField = React.forwardRef<HTMLInputElement, GlassSearchFieldProps>(
-  ({ value, onChange, onClear, className, placeholder = '搜索…', ...props }, forwardedRef) => {
+  ({ value, onChange, onClear, size, className, placeholder = '搜索…', ...props }, forwardedRef) => {
+    const resolvedSize = useControlSize(size, 'lg');
     const innerRef = React.useRef<HTMLInputElement>(null);
     const setRefs = React.useCallback(
       (node: HTMLInputElement | null) => {
@@ -26,20 +34,24 @@ export const GlassSearchField = React.forwardRef<HTMLInputElement, GlassSearchFi
     );
     return (
       <div
+        data-glass-host=""
         data-slot="glass-search-field"
+        data-control-size={resolvedSize}
         className={cn(
-          'flex items-center gap-2.5 rounded-full border border-white/20 bg-white/12 px-4 py-2 text-white shadow-soft backdrop-blur-md transition-[border-color,background-color] focus-within:border-white/40 focus-within:bg-white/16 focus-within:ring-2 focus-within:ring-white/30',
+          'relative isolate flex items-center gap-2.5 rounded-full border border-white/25 bg-white/15 px-4 text-white shadow-soft transition-[border-color,background-color] focus-within:ring-2 focus-within:ring-white/35',
+          resolvedSize === 'lg' ? 'h-(--control-height-lg)' : 'h-(--control-height)',
           className
         )}
       >
-        <Search className="h-4 w-4 shrink-0 text-white/75" aria-hidden="true" />
+        <LiquidGlassPaneLayer kind="field" surface="liquid" />
+        <Search className="relative z-10 h-4 w-4 shrink-0 text-white/80" aria-hidden="true" />
         <input
           ref={setRefs}
           type="search"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full bg-transparent text-control text-white placeholder:text-white/65 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+          className="relative z-10 h-full w-full bg-transparent text-control text-white placeholder:text-white/70 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
           {...props}
         />
         {value && (
@@ -51,7 +63,7 @@ export const GlassSearchField = React.forwardRef<HTMLInputElement, GlassSearchFi
               innerRef.current?.focus();
             }}
             aria-label="清空搜索"
-            className="touch-target rounded-full p-0.5 text-white/70 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target relative z-10 inline-flex size-7 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

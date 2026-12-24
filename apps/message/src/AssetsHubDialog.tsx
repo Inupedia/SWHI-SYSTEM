@@ -164,7 +164,7 @@ export function AssetsHubDialog({
         <div className="space-y-2.5 px-5 pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedControl<ConversationAssetKind>
-              size="xs"
+              size="md"
               ariaLabel="资产类别"
               value={tab}
               onValueChange={setTab}
@@ -177,7 +177,7 @@ export function AssetsHubDialog({
 
             {activeConversation ? (
               <SegmentedControl<'all' | 'current'>
-                size="xs"
+                size="md"
                 ariaLabel="汇总范围"
                 value={scope}
                 onValueChange={setScope}
@@ -196,7 +196,7 @@ export function AssetsHubDialog({
           </div>
 
           <SearchInput
-            size="sm"
+            size="md"
             value={query}
             onChange={setQuery}
             onClear={() => setQuery('')}
@@ -231,7 +231,7 @@ export function AssetsHubDialog({
                 <p className="text-supporting text-destructive">{error}</p>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="outline"
                   onClick={() => setRetryNonce((n) => n + 1)}
                 >
@@ -274,14 +274,14 @@ export function AssetsHubDialog({
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <Button
-                            size="xs"
+                            size="md"
                             variant="outline"
                             onClick={() => onPreviewFile(item.file)}
                           >
                             预览
                           </Button>
                           <Button
-                            size="xs"
+                            size="md"
                             variant="ghost"
                             onClick={() => {
                               onJumpToMessage(item.conversationId, item.messageId, item.seq);
@@ -332,7 +332,7 @@ export function AssetsHubDialog({
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <Button asChild size="xs" variant="outline">
+                          <Button asChild size="md" variant="outline">
                             <a
                               href={item.url}
                               target="_blank"
@@ -344,7 +344,7 @@ export function AssetsHubDialog({
                             </a>
                           </Button>
                           <Button
-                            size="xs"
+                            size="md"
                             variant="ghost"
                             onClick={() => {
                               onJumpToMessage(item.conversationId, item.messageId, item.seq);
@@ -380,7 +380,7 @@ export function AssetsHubDialog({
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Button
-                          size="xs"
+                          size="md"
                           variant="outline"
                           onClick={() => {
                             onOpenTask(item.taskId, item.provider, item.route, item.messageId);
@@ -390,7 +390,7 @@ export function AssetsHubDialog({
                           查看任务
                         </Button>
                         <Button
-                          size="xs"
+                          size="md"
                           variant="ghost"
                           onClick={() => {
                             onJumpToMessage(item.conversationId, item.messageId, item.seq);

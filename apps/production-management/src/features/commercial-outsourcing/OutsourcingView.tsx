@@ -426,7 +426,7 @@ export function Outsourcing() {
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
+                      size="md"
                       onClick={() =>
                         setParams(
                           (current) => {

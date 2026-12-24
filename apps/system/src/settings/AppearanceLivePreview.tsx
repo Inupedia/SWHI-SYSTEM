@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import type { UserPreferences } from '@swhi/system-contracts';
 import {
-  CONTROL_DENSITY_OPTIONS,
   SURFACE_MATERIAL_OPTIONS,
   defaultThemeRegistry,
 } from '@swhi/system-theme';
@@ -44,9 +43,6 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   const materialOption =
     SURFACE_MATERIAL_OPTIONS.find((item) => item.id === effectiveMaterialId) ??
     SURFACE_MATERIAL_OPTIONS[0]!;
-  const densityOption =
-    CONTROL_DENSITY_OPTIONS.find((item) => item.id === prefs.density) ??
-    CONTROL_DENSITY_OPTIONS[1]!;
   const sceneLabel = scene === 'desktop' ? '桌面' : scene === 'files' ? '文件' : '业务';
 
   return (
@@ -63,7 +59,7 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
           ]}
         />
         <p className="tabular text-caption text-muted-foreground">
-          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '夜色' : '昼光'} · {densityOption.name} ·{' '}
+          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '夜色' : '昼光'} · 40/48px ·{' '}
           {materialOption.name}
           {prefs.accessibility.highContrast ? ' · 高对比度' : ''} · {sceneLabel}
         </p>
@@ -253,9 +249,9 @@ function BusinessScene() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="min-w-[180px] flex-1 space-y-1">
           <span className="text-caption text-muted-foreground">项目名称</span>
-          <Input size="sm" readOnly tabIndex={-1} value="骨干水库汛期巡检" />
+          <Input size="md" readOnly tabIndex={-1} value="骨干水库汛期巡检" />
         </label>
-        <Button type="button" size="sm" tabIndex={-1}>
+        <Button type="button" size="md" tabIndex={-1}>
           <Plus size={14} aria-hidden="true" />
           新建项目
         </Button>

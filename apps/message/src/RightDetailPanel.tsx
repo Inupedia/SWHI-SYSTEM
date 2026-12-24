@@ -204,7 +204,7 @@ export function RightDetailPanel({
         <h2 className="text-section-title font-semibold text-foreground">{title}</h2>
         {!inSheet ? (
           <IconButton
-            size="xs"
+            size="md"
             variant="ghost"
             aria-label="关闭面板"
             tooltip="关闭面板"
@@ -235,7 +235,7 @@ export function RightDetailPanel({
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="border-b border-border p-3.5">
             <SearchInput
-              size="xs"
+              size="md"
               value={query}
               onChange={setQuery}
               onClear={() => setQuery('')}
@@ -276,7 +276,7 @@ export function RightDetailPanel({
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="space-y-2 border-b border-border p-3.5">
             <SearchInput
-              size="xs"
+              size="md"
               value={query}
               onChange={setQuery}
               onClear={() => setQuery('')}
@@ -284,7 +284,7 @@ export function RightDetailPanel({
             />
             {onOpenAssetsHub ? (
               <Button
-                size="xs"
+                size="md"
                 variant="outline"
                 onClick={() => onOpenAssetsHub('files')}
                 className="w-full"

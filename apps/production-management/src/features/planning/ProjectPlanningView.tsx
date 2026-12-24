@@ -583,21 +583,21 @@ export function ProjectPlanning() {
     <FloatingActionBar
       open={isEditable && checkedNodeIds.size > 0}
       variant="docked"
-      controlSize="xs"
+      controlSize="md"
       ariaLabel="WBS 批量操作"
       testId="planning-selection-bar"
       className="mb-2 shrink-0 rounded-lg border border-primary/20 bg-accent/55 px-2.5 py-1.5 text-accent-foreground shadow-none"
     >
       <span className="tabular">已选 {checkedNodeIds.size > 0 ? checkedNodeIds.size : cachedCheckedCount} 项</span>
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="xs" className="gap-1 px-2" onClick={copyCheckedNodes}>
+        <Button type="button" variant="ghost" size="md" className="gap-1 px-2" onClick={copyCheckedNodes}>
           <Copy size={12} aria-hidden="true" />
           复制
         </Button>
         <Button
           type="button"
           variant="ghost"
-          size="xs"
+          size="md"
           className="gap-1 px-2 text-danger hover:bg-danger-soft hover:text-danger"
           onClick={() => requestDeleteWbsNodes(checkedRoots())}
         >
@@ -607,7 +607,7 @@ export function ProjectPlanning() {
         <Button
           type="button"
           variant="ghost"
-          size="xs"
+          size="md"
           className="px-2"
           onClick={() => setCheckedNodeIds(new Set())}
         >
@@ -802,7 +802,7 @@ export function ProjectPlanning() {
               }
             />
 
-            <ControlSizeProvider value="xs">
+            <ControlSizeProvider value="md">
               <div className="empty:hidden flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-1.5">
                 <div className="empty:hidden flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
                   {isEditable && mode !== '编审发布' ? (

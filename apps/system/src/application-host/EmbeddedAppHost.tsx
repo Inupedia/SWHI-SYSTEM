@@ -647,7 +647,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           该应用配置为独立外部链接模式（external_link），不嵌入工作空间 iframe，也不建立 SDK 通信。
         </p>
         <Button
-          size="sm"
+          size="md"
           onClick={() => window.open(grantedApp.manifest.entry, '_blank', 'noopener,noreferrer')}
         >
           <ExternalLink className="h-3.5 w-3.5" />
@@ -688,7 +688,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         </p>
         <div className="mt-1 flex gap-2">
           <Button
-            size="sm"
+            size="md"
             data-testid={`app-host-retry-${grantedApp.manifest.id}`}
             onClick={() => core.retryApp(win.instanceId, { force: true })}
           >
@@ -696,7 +696,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             {win.dirty ? '放弃未保存状态并重试加载' : '重试加载'}
           </Button>
           <Button
-            size="sm"
+            size="md"
             variant="outline"
             onClick={() => core.closeWindow(win.id, { force: true })}
           >
@@ -716,7 +716,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         <span className="max-w-md text-supporting">
           「{grantedApp.manifest.name}」已挂起释放内存，恢复后将按当前路径重新加载
         </span>
-        <Button size="sm" onClick={() => core.restoreWindow(win.id)}>
+        <Button size="md" onClick={() => core.restoreWindow(win.id)}>
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           立即恢复
         </Button>
@@ -735,7 +735,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         <p className="max-w-md text-supporting text-muted-foreground">{accessError}</p>
         <div className="mt-1 flex gap-2">
           <Button
-            size="sm"
+            size="md"
             data-testid={`app-host-access-retry-${grantedApp.manifest.id}`}
             onClick={() => setAccessRetry((value) => value + 1)}
           >
@@ -743,7 +743,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             重试获取访问凭证
           </Button>
           <Button
-            size="sm"
+            size="md"
             variant="outline"
             onClick={() => core.closeWindow(win.id, { force: true })}
           >

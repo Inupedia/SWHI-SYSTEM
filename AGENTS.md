@@ -16,7 +16,7 @@
 
 - **共享包（`packages/*`）**：
   - 内核与协议：`@swhi/system-contracts`（纯 TS/Zod，零依赖）· `@swhi/system-core`（仅 contracts + `zustand/vanilla`，禁入 React/DOM/HTTP/存储）· `@swhi/system-sdk`（仅 contracts + `zod`，通信收口 `transport/` 含 `./http`）· `@swhi/system-runtime`（Web 适配，原生能力恒返 `false` / `NOT_SUPPORTED`）。
-  - 主题与 UI：`@swhi/system-theme` · `@swhi/system-theme-adapters` · `@swhi/system-ui`（唯一第一方 UI 入口；业务应用严禁直引 Radix/lucide/motion/sonner 或重定义全局主题色）。
+  - 主题与 UI：`@swhi/system-theme` · `@swhi/system-theme-adapters` · `@swhi/system-ui`（唯一第一方 UI 入口，内置原样 vendored `bilalgursen/liquid-glass` WebGL2 光学引擎与锁版 `@ui-sdk/*`、统一 40/48px 控件尺度；业务应用严禁直引 Radix/lucide/motion/`@ui-sdk/*` 或重定义全局主题色）。
   - 契约、领域与后端基建：`@swhi/api-client`（OpenAPI 生成物，禁手写；内部走 `pnpm openapi:generate` + `pnpm api:types:generate`，上游走 `pnpm openapi:sync:legacy`）· `@swhi/production-domain` · `@swhi/file-service-core` · `@swhi/app-factory-contracts` · `@swhi/service-kit`（仅限 `services/*` 引入，统一 CSRF、Origin/会话校验、PG 连接池、咨询锁迁移、脱敏日志与配置解析）。
 - **官方前端（`apps/*`）**：`apps/system`（宿主）及独立 Origin 应用 `apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics`；`examples/sdk-test-app` 仅限开发/测试。
 - **后端服务（`services/*`，禁引前端包）**：`services/platform-api`、`services/production-api`、`services/file-api`、`services/file-preview`（无网预览沙箱）、`services/message-api`、`services/app-factory`（含 Node 24 `runner/` 与只读 `gateway/`）。
@@ -37,7 +37,7 @@
 - **真实证据与交付即推送**：禁止跳过测试、伪造断言或用 Mock 冒充真实 API；通过对应门禁（及必要的远端部署核验）后，先 `git fetch` 整合远端提交，再 `git commit` 与 `git push` 收尾。
 
 ```bash
-pnpm check:static       # L0 秒级门禁（boundaries + design + docs + unused + ratchet）
+pnpm check:static       # L0 秒级门禁（boundaries + design + docs + unused + ratchet + liquid-glass）
 pnpm lint && pnpm typecheck && pnpm test:scripts && pnpm test
 pnpm build && pnpm check:artifacts && pnpm check:openapi && pnpm check:api-types
 ```
@@ -50,6 +50,6 @@ pnpm build && pnpm check:artifacts && pnpm check:openapi && pnpm check:api-types
 - 门禁：`pnpm check`
 - 验收：`pnpm deploy:local -- --status`
 - 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`packages/service-kit/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
-- 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`services/app-factory/engineering/templates/app-template/`（含构建期生成的 vendor 目录）
+- 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`packages/system-ui/src/vendor/liquid-glass/**`（更新走 `pnpm liquid-glass:sync`）、`services/app-factory/engineering/templates/app-template/`（含构建期生成的 vendor 目录）
 - 重构建：`services/file-preview/`、`services/app-factory/runner/`
 - 文件上限：`500`

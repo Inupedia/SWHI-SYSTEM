@@ -189,7 +189,7 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border p-2">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="上一页" disabled={page === 1} onClick={() => changePage(page - 1)}><ChevronLeft className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="上一页" disabled={page === 1} onClick={() => changePage(page - 1)}><ChevronLeft className="size-4" /></Button>
         <Input
           type="text"
           inputMode="numeric"
@@ -208,9 +208,9 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
           }}
         />
         <span className="px-1 text-control">/ {pdf.numPages}</span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="下一页" disabled={page === pdf.numPages} onClick={() => changePage(page + 1)}><ChevronRight className="size-4" /></Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => setZoom((old) => Math.max(0.5, old / 1.2))}><ZoomOut className="size-4" /></Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="放大" onClick={() => setZoom((old) => Math.min(3, old * 1.2))}><ZoomIn className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="下一页" disabled={page === pdf.numPages} onClick={() => changePage(page + 1)}><ChevronRight className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="缩小" onClick={() => setZoom((old) => Math.max(0.5, old / 1.2))}><ZoomOut className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="放大" onClick={() => setZoom((old) => Math.min(3, old * 1.2))}><ZoomIn className="size-4" /></Button>
         <Button type="button" variant="ghost" aria-expanded={thumbs} onClick={() => setThumbs(!thumbs)}>
           {thumbs ? '隐藏缩略图' : '显示缩略图'}
         </Button>
@@ -222,7 +222,7 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
         )}
         <form onSubmit={(event) => void find(event)} className="ms-auto flex items-center gap-1">
           <Input aria-label="搜索 PDF 正文" placeholder="搜索正文" value={query} onChange={(event) => setQuery(event.target.value)} className="w-36" />
-          <Button type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search className="size-4" /></Button>
+          <Button type="submit" variant="ghost" size="icon" aria-label="搜索"><Search className="size-4" /></Button>
         </form>
       </div>
       {status && <div role="status" className="shrink-0 border-b border-border px-3 py-1 text-control text-muted-foreground">{status}</div>}

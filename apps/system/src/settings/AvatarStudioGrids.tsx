@@ -217,7 +217,7 @@ export const AvatarStudioGrids: React.FC<AvatarStudioGridsProps> = ({
     <div className="mb-3 flex items-center justify-between gap-2">
       <span className="text-caption text-muted-foreground">风格筛选</span>
       <SegmentedControl<AvatarStyleFilter>
-        size="sm"
+        size="md"
         ariaLabel="男女与风格筛选"
         value={styleFilter}
         onValueChange={onStyleFilterChange}

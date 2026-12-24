@@ -260,7 +260,7 @@ export function StandardForms() {
             <Empty
               title="没有匹配的表单"
               detail="换一个表号或表名关键词，或清除搜索。"
-              action={<Button variant="outline" size="sm" onClick={() => setQuery('')}>清除搜索</Button>}
+              action={<Button variant="outline" size="md" onClick={() => setQuery('')}>清除搜索</Button>}
             />
           </div>
         )}
@@ -375,7 +375,7 @@ export function StandardFormDetail() {
             title="没有这张标准表单"
             detail={`表单目录中不存在表号 ${formNo}。`}
             action={
-              <Button asChild variant="outline" size="sm">
+              <Button asChild variant="outline" size="md">
                 <Link to={formPath(projectId, stageId, undefined, undefined, query)}>返回表单目录</Link>
               </Button>
             }
@@ -394,7 +394,7 @@ export function StandardFormDetail() {
             action={
               <Button
                 variant="outline"
-                size="sm"
+                size="md"
                 type="button"
                 onClick={() => setReloadToken((value) => value + 1)}
               >
@@ -699,7 +699,7 @@ export function StandardFormDetail() {
                         actions={
                           <Button
                             variant="outline"
-                            size="sm"
+                            size="md"
                             type="button"
                             disabled={repeatedRowsLocked}
                             onClick={addRow}
@@ -737,7 +737,7 @@ export function StandardFormDetail() {
                               {Array.from({ length: repeatedColumnCount }, (_, columnIndex) => (
                                 <TableCell key={columnIndex} className={cn('p-1.5', repeatedColumnClass[columnIndex])}>
                                   <Input
-                                    size="sm"
+                                    size="md"
                                     disabled={repeatedRowsLocked}
                                     aria-label={`${formNo === '020' ? '收发登记' : '产品发送'}第 ${rowIndex + 1} 行 ${columnIndex + 1} 列`}
                                     value={row[columnIndex] ?? ''}
@@ -750,7 +750,7 @@ export function StandardFormDetail() {
                               <TableCell className="p-1.5 pr-3 text-right">
                                 <Button
                                   variant="ghost"
-                                  size="sm"
+                                  size="md"
                                   className="text-danger hover:bg-danger-soft hover:text-danger"
                                   type="button"
                                   disabled={repeatedRowsLocked}

@@ -150,7 +150,8 @@ describe('local-coordinate selection indicators (window-drag teleport regression
 
     const pillsAfterSelect = host.querySelectorAll('[data-slot="segmented-control-pill"]');
     expect(pillsAfterSelect).toHaveLength(1);
-    expect(pillsAfterSelect[0]!.parentElement).toBe(track);
+    expect(pillsAfterSelect[0]!.parentElement).toBe(buttons[1]);
+    expect(pillsAfterSelect[0]!.hasAttribute('data-glass-highlight')).toBe(true);
 
     // Simulate dragging the parent window to a new x coordinate without changing selection
     await act(async () => {
@@ -159,7 +160,7 @@ describe('local-coordinate selection indicators (window-drag teleport regression
 
     const pillsAfterDrag = host.querySelectorAll('[data-slot="segmented-control-pill"]');
     expect(pillsAfterDrag).toHaveLength(1);
-    expect(pillsAfterDrag[0]!.parentElement).toBe(track);
+    expect(pillsAfterDrag[0]!.parentElement).toBe(buttons[1]);
 
     await act(async () => {
       root.unmount();

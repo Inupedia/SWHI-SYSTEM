@@ -197,7 +197,7 @@ function DemoTeam() {
   if (error && !data) {
     return (
       <AppPage layout="viewport">
-        <Empty fill title="项目团队加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Empty fill title="项目团队加载失败" detail={error.message} action={<Button size="md" variant="outline" onClick={() => void load()}>重试</Button>} />
         <Failure error={error} retry={() => void load()} />
       </AppPage>
     )
@@ -242,7 +242,7 @@ function DemoTeam() {
                   配置参与专业
                 </Button>
               </DialogTrigger>
-              <ControlSizeProvider value="default">
+              <ControlSizeProvider value="md">
                 <DialogContent
                   className="sm:max-w-lg"
                   footer={
@@ -341,7 +341,7 @@ function DemoTeam() {
           ariaLabel="选择参与专业"
           empty={
             visibleDisciplines.length ? undefined : (
-              <SelectionListEmpty title="没有匹配的专业" detail="调整搜索条件后再试。" action={<Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>清除搜索</Button>} />
+              <SelectionListEmpty title="没有匹配的专业" detail="调整搜索条件后再试。" action={<Button type="button" variant="outline" size="md" onClick={() => setSearch('')}>清除搜索</Button>} />
             )
           }
           footer="左侧仅展示本项目已配置的参与专业；每个专业维护一名有效负责人，变更自动留存交接历史。"
@@ -580,7 +580,7 @@ function DemoTeam() {
                       </p>
                       <Button
                         variant="outline"
-                        size="xs"
+                        size="md"
                         type="button"
                         onClick={() => setCandidateRows((rows) => [...rows, emptyCandidate()])}
                       >
@@ -601,7 +601,7 @@ function DemoTeam() {
                               </span>
                               <IconButton
                                 variant="ghost"
-                                size="xs"
+                                size="md"
                                 type="button"
                                 className="text-muted-foreground"
                                 aria-label={`移除第 ${index + 1} 行`}

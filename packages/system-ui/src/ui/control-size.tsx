@@ -1,12 +1,11 @@
 import * as React from 'react';
 
 /**
- * Unified 3-tier geometric control height scale for `@swhi/system-ui`:
- * - `'xs'`: `32px` (`--control-height-xs: 2rem`, radius `8px` / `rounded-sm`) — inline table actions, paginators, narrow inspectors
- * - `'sm'`: `36px` (`--control-height-sm: 2.25rem`, radius `10px` / `rounded-md`) — default for ALL toolbars (`PageToolbar`) & page header actions (`PageHeader`)
- * - `'default'`: `40px` (`--control-height: 2.5rem`, radius `10px` / `rounded-md`) — forms, dialogs, standalone hero CTAs
+ * Unified 2-tier Liquid Glass geometric control height scale for `@swhi/system-ui`:
+ * - `'md'` (`40px`, `--control-height: 2.5rem`) — default for buttons, inputs, tabs, toolbars, and forms
+ * - `'lg'` (`48px`, `--control-height-lg: 3rem`) — prominent controls and rows paired with `Select`
  */
-export type ControlSize = 'xs' | 'sm' | 'default';
+export type ControlSize = 'md' | 'lg';
 
 export const ControlSizeContext = React.createContext<ControlSize | undefined>(undefined);
 
@@ -21,11 +20,11 @@ export function ControlSizeProvider({ value, children }: ControlSizeProviderProp
 
 /**
  * Resolves the effective `ControlSize` for an interactive control:
- * explicit prop > nearest `ControlSizeProvider` > fallback (`'default'`).
+ * explicit prop > nearest `ControlSizeProvider` > fallback (`'md'`).
  */
 export function useControlSize(
   explicit?: ControlSize | null,
-  fallback: ControlSize = 'default'
+  fallback: ControlSize = 'md'
 ): ControlSize {
   const inherited = React.useContext(ControlSizeContext);
   return explicit ?? inherited ?? fallback;

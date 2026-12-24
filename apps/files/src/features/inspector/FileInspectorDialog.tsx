@@ -82,7 +82,7 @@ export function FileInspectorDialog({
                     <Button
                       type="button"
                       variant="outline"
-                      size="xs"
+                      size="md"
                       className="ml-auto gap-1 px-2 text-caption"
                       onClick={() => {
                         onClose();

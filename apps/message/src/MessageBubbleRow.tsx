@@ -374,7 +374,7 @@ export function MessageBubbleRow({
         {msg.linkedTaskId ? (
           <Button
             type="button"
-            size="xs"
+            size="md"
             variant="outline"
             onClick={(e) => {
               e.stopPropagation();
@@ -429,7 +429,7 @@ export function MessageBubbleRow({
                 </span>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   onClick={() => onRetrySend(msg)}
                   className="text-primary dark:text-blue-200"
@@ -438,7 +438,7 @@ export function MessageBubbleRow({
                 </Button>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   onClick={() => onEditFailed(msg)}
                   className="gap-1 text-foreground"
@@ -448,7 +448,7 @@ export function MessageBubbleRow({
                 </Button>
                 <IconButton
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   tooltip="删除失败消息"
                   aria-label="删除失败消息"

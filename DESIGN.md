@@ -1,14 +1,14 @@
 ---
-version: "3.0"
-name: "InupediaOS · macOS 26 (Tahoe / Liquid Glass) 统一应用设计规范"
-description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、纯白工作画布与浅灰侧栏表面哲学、按密度档位驱动的语义控件高度契约（28/32/36 · 32/36/40 · 36/40/44px）、标准页面骨架、macOS 26 材质分层与 Theme System v3（原生 macOS 26 + 可选主题皮肤）完整视觉语言规范"
+version: "4.0"
+name: "InupediaOS · Liquid Glass (WebGL2) 统一应用设计规范"
+description: "全系统（含 apps/system 与所有独立业务应用）遵循的四层设计架构（L0–L3）、基于 bilalgursen/liquid-glass 的 WebGL2 真实光学玻璃与控件优先法则、全局统一 40/48px 两档语义控件契约、纯白工作画布与浅灰侧栏表面哲学，以及 Theme System v3 视觉语言规范"
 reference_os: "macOS 26 (Tahoe · Liquid Glass)"
 shared_package: "@swhi/system-ui"
 ---
 
-# SWHI System（界面品牌：InupediaOS）· macOS 26 统一应用设计规范（DESIGN.md）
+# SWHI System（界面品牌：InupediaOS）· Liquid Glass 统一应用设计规范（DESIGN.md）
 
-> **核心原则**：目标不是做出“长得像 macOS 的网页”，而是以 **macOS 26（Tahoe）视觉语言 + Apple HIG 交互习惯 + 成熟企业级桌面软件信息密度**，建立可约束全平台所有应用（含 `apps/system`、`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics` 与 App Factory 生成应用）的统一设计标准。所有基础控件与皮肤契约集中托管于 `@swhi/system-ui`，任何应用不得私自引入第三方 UI 库或另造外壳。
+> **核心原则**：全面采用 [`bilalgursen/liquid-glass`](https://github.com/bilalgursen/liquid-glass)（WebGL2 真实光学折射 + 物理弹簧交互，原样 vendored 于 `packages/system-ui/src/vendor/liquid-glass/`，详见 [ADR-034](docs/adr/ADR-034-liquid-glass-webgl2-ui-adoption.md)），以 **macOS 26（Tahoe）Liquid Glass 视觉语言 + Apple HIG 交互习惯 + 成熟企业级桌面软件信息结构**，建立约束全平台所有应用（含 `apps/system`、`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics`）的统一设计标准。所有基础控件、光学材质桥接与皮肤契约集中托管于 `@swhi/system-ui`，任何应用不得私自引入第三方 UI 库或另造外壳。
 
 ---
 
@@ -16,73 +16,80 @@ shared_package: "@swhi/system-ui"
 
 ### 1.1 SWHI 四层设计架构（L0 – L3）
 
-**越接近桌面与系统导航，越可以使用玻璃；越接近业务数据，越需要稳定、清晰、高对比的实色表面。**
+**玻璃属于交互控件、系统浮层与顶层导航，绝不用于业务主画布与数据容器；越接近业务数据，越需要稳定、清晰、高对比的实色表面。**
 
 | 层级 | 范围 | 典型元素 | 默认材质原则 |
 |---|---|---|---|
-| **L0 · Desktop Environment** | OS 桌面空间 | Wallpaper、透明 MenuBar、悬浮 Dock、桌面小组件、Mission Control | 透明 / `shell.glass.regular` / `shell.glass.clear` |
-| **L1 · System Chrome** | 共享系统铬条 | Window Titlebar、App Toolbar、Sidebar、Inspector、Control Center、Spotlight、Notification Center | `shell.glass.frosted` / `shell.glass.regular` / `shell.glass.clear` |
-| **L2 · Application Workspace** | 应用工作空间 | 导航结构、Page Header、FilterPanel、DataTable、表单、业务面板 | 实色 `surface.window` / `surface.canvas` / `surface.card` |
+| **L0 · Desktop Environment** | OS 桌面空间 | Wallpaper、透明 MenuBar、悬浮 Dock、桌面小组件、Mission Control | 透明 / WebGL2 `LiquidGlassPaneLayer` + `shell.glass.regular` / `shell.glass.clear` |
+| **L1 · System Chrome** | 共享系统铬条与浮层 | Window Titlebar、App Toolbar、Sidebar、Control Center、Spotlight、Notification Center、Intelligence Panel | 侧栏与标题栏实色/磨砂分界；悬浮面板启用 WebGL2 `LiquidGlassPaneLayer` |
+| **L2 · Application Workspace** | 应用工作空间 | 导航结构、Page Header、FilterPanel、DataTable、业务卡片、表单容器、ScrollArea | **容器恒为实色** `surface.window` / `surface.canvas` / `surface.card`；**内部交互控件与弹出层使用 Liquid Glass** |
 | **L3 · Domain Content** | 业务专业领域 | 水利工程、水文监测、GIS 地图、BIM/CAD 预览、项目与工时台账 | 高对比实色 + 受保护的 `status.*` / `domain.*` 语义色 |
 
 ### 1.2 唯一 UI 依赖层边界
 
-- **全量依赖托管**：shadcn/ui、Radix UI、Animate UI（`@animate-ui/react`）、Base UI（`@base-ui/react`）、Magic UI（含 `ProgressiveBlur`）、ReUI、Motion、Sonner、Lucide Icons、Date-fns、Headless Tree 与 Tailwind v4 主题全部由 `@swhi/system-ui` 统一安装与源码导出。
+- **全量依赖托管**：`bilalgursen/liquid-glass`（原样 vendored，禁止手改）、`@ui-sdk/core` / `@ui-sdk/react`（严格锁版本匹配 `packages/system-ui/src/vendor/liquid-glass/UPSTREAM.json`）、shadcn/ui、Radix UI、Animate UI（`@animate-ui/react`）、Base UI（`@base-ui/react`）、Magic UI（含 `ProgressiveBlur`）、ReUI、Motion、Lucide Icons、Date-fns、Headless Tree 与 Tailwind v4 主题全部由 `@swhi/system-ui` 统一安装与源码导出。全站 Toast 已由上游 `GlassToaster` 替代 Sonner，不再引入 `sonner`。
 - **应用零重复安装**：`apps/system`、`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics` 及未来新应用仅依赖 `@swhi/system-ui` 与统一的 `<SystemUIProvider>` / `notify.*` 反馈入口，只在各自包内编写**业务定制组件**。
 - **`cn()` 自定义 Token 保护**：[cn.ts](packages/system-ui/src/lib/cn.ts) 必须通过 `extendTailwindMerge` 显式注册全部自定义 `@theme` 字号类（`display` / `page-title` / `detail-title` / `section-title` / `body` / `control` / `supporting` / `caption` / `metric`）与阴影类（`soft` / `card` / `float` / `modal`），禁止退回裸 `twMerge`，避免与颜色类组合时静默剥离字号或颜色（已由 [consistency.test.ts](packages/system-ui/src/__tests__/consistency.test.ts) 自动化锁死）。
-- **自动化约束**：`pnpm check:boundaries` 与 ESLint 禁止第一方应用直接依赖 Radix、Animate UI、Base UI、Lucide、Sonner、Motion，禁止应用内新建 `src/ui` 平台控件，禁止在应用样式中重定义全局主题色，并限制新增任意色值工具类。第三方 UI 只能由 `@swhi/system-ui` 封装后再导出。
+- **自动化约束**：`pnpm check:boundaries`、`pnpm check:liquid-glass` 与 ESLint 禁止第一方应用直接依赖 Radix、Animate UI、Base UI、Lucide、Motion 或 `@ui-sdk/*`，禁止篡改 `packages/system-ui/src/vendor/liquid-glass/**`，禁止应用内新建 `src/ui` 平台控件或重定义全局主题色。
 
 ---
 
-## 2. macOS 26 Liquid Glass 材质与窗口外壳契约
+## 2. Liquid Glass（WebGL2）材质引擎与窗口外壳契约
 
-### 2.1 材质分层与规范 Token（全部由 Theme Engine 下发）
+### 2.1 WebGL2 光学桥接与无障碍降级（`LiquidGlassSurfaceBridge`）
 
-玻璃属于**功能与导航层**，绝不作为窗口主体或业务内容的默认背景。组件不得自行写死 `blur`、`opacity` 或暗色阴影，必须统一消费 Theme Engine 的 `--swhi-*` Token，保证 `liquid-glass` / `frosted` / `solid` / `high-contrast` / `reduce-transparency` 一致降级：
+`<SystemUIProvider>` 在根部挂载 `<LiquidGlassSurfaceBridge>`（[liquid-glass-surface.tsx](packages/system-ui/src/lib/liquid-glass-surface.tsx)），实时观测 `<html>` 的 Theme Engine 状态并驱动上游 `GlassSurfaceProvider` 与物理节拍 `setGlassTempo('quick')`：
 
-| 逻辑 Token | CSS 变量 / 工具类 | 适用区域 | 材质行为 |
+- **`material="liquid-glass"`（默认）**：向控件下发 `surface="hybrid"`，向弹出层/系统浮层下发 `LiquidGlassPaneLayer`（`tint: 0.6` / `blur: 10.25` / 边缘折射着色器），向输入域下发 `kind="field"`（`tint: 0.74` / `blur: 3.5`）。
+- **`material="frosted"`**：切换为柔和磨砂 `surface="frosted"`。
+- **`material="solid"` / `data-reduce-transparency="true"` / `data-high-contrast="true"`**：标记 `data-swhi-glass-solid="true"`，卸载非交互 `LiquidGlassPaneLayer` 并通过 `--glass-tint: 1` 强制全部 `[data-glass-host]` 退回不透明高对比实色表面。
+- **WebGL2 自动兜底**：若运行环境无 WebGL2 上下文（如无头测试或禁用硬件加速），上游引擎自动回落到等价 CSS 玻璃表现，不抛异常。
+
+### 2.2 材质分层与规范 Token（全部由 Theme Engine 下发）
+
+组件不得自行写死 `blur`、`opacity` 或暗色阴影，必须统一消费 Theme Engine 的 `--swhi-*` Token 与 `@swhi/system-ui` 光学组件：
+
+| 逻辑 Token | CSS 变量 / 组件与工具类 | 适用区域 | 材质行为 |
 |---|---|---|---|
 | `shell.menubar` | `--swhi-shell-menubar-bg` / `.swhi-menubar-glass` | 顶部菜单栏（`28px`） | 默认**全透明**悬浮于壁纸之上，按壁纸顶缘亮度自动切换 `data-menubar-tone="dark" \| "light"` 可读墨色；`frosted` 为轻磨砂；`solid` / `high-contrast` / `reduce-transparency` 退回不透明实色 |
-| `shell.glass.regular` | `--swhi-shell-glass-regular` / `.swhi-glass-regular` | Control Center、Notification Center、Intelligence Panel、悬浮 Dock（`.swhi-dock-glass` + `--swhi-shell-dock-shadow`） | 轻透柔和 Regular Glass（`blur(34px–36px) saturate(185%–190%)`）；Dock 胶囊轻薄且阴影全部 Token 化，`AppIcon` 统一柔和顶光与底影，与胶囊分离 |
-| `shell.glass.clear` | `--swhi-shell-glass-clear` / `.swhi-glass-clear` | Spotlight、App Switcher HUD、桌面小组件（`--swhi-shell-widget-*`） | 更高透明度 Clear Glass（`blur(40px) saturate(195%)`），配高对比文字与明晰内高光边 |
-| `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`，浅色 `#f5f5f7` / 深色 `#232325`）、应用停靠顶栏（`56px`） | 柔和导航层玻璃；`<AppShell>` 默认采用 `headerMode="docked"` 停靠纯白磨砂顶栏（带底部分隔线，不再因 `scrollStage` 隐式变为灰底浮动顶栏）；仅当显式传入 `headerMode="floating"` 时在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`） |
-| `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（与当前主题 `canvas` 一致，默认浅色 `#ffffff` / 深色 `#1c1c1e`），彻底杜绝全窗毛玻璃与壁纸透色 |
-| `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **纯白工作画布（Option A）**：默认浅色 `#ffffff` / 深色 `#1c1c1e`，与中性灰侧栏（`--sidebar: #f5f5f7` / `#232325`）形成清晰 L1/L2 中性分层；应用路由根容器严禁私自覆写 `bg-card` / `bg-white` / `bg-canvas` |
-| `surface.card` | `--swhi-color-surface-card` / `<ContentSurface variant="card">` / `.surface-frame` | 数据卡片、表格、表单、GIS 信息面板 | 实色结构化细描边表面（`rounded-lg border border-border/85 bg-card shadow-soft`），遵循**外大内小同心圆角递减法则**（窗口 `--swhi-radius-window` → 弹窗 `rounded-xl` → 一级卡片/表格 `rounded-lg` → 嵌套子块/控件 `rounded-md` → 复选框/微件 `rounded-xs`/`sm`），严禁无意义的卡片套卡片或硬编码 `rounded-[Npx]` |
-| `surface.popover` | `--swhi-color-surface-popover` / `.macos-popover-glass` | 下拉菜单、右键菜单、选择器浮层 | 轻微透明毛玻璃（`rounded-xl shadow-float`），`solid` 与高对比度时退回实色 |
+| `shell.glass.regular` | `--swhi-shell-glass-regular` / `.swhi-glass-regular` + `<LiquidGlassPaneLayer>` | Control Center、Notification Center、Intelligence Panel、悬浮 Dock（`.swhi-dock-glass` + `--swhi-shell-dock-shadow`） | WebGL2 光学折射面板 + Token 化 Dock 阴影与圆润胶囊（`rounded-3xl`）；`AppIcon` 与胶囊分离 |
+| `shell.glass.clear` | `--swhi-shell-glass-clear` / `.swhi-glass-clear` + `<LiquidGlassPaneLayer>` | Spotlight、App Switcher HUD、桌面小组件（`--swhi-shell-widget-*`） | 更高透明度 Clear Glass，配高对比文字与清晰折射高光边 |
+| `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`，浅色 `#f5f5f7` / 深色 `#232325`）、应用停靠顶栏（`56px`） | 柔和导航层分界；`<AppShell>` 默认采用 `headerMode="docked"` 停靠纯白磨砂顶栏（带底部分隔线）；显式 `headerMode="floating"` 时在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`） |
+| `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（默认浅色 `#ffffff` / 深色 `#1c1c1e`），杜绝全窗毛玻璃与壁纸透色 |
+| `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **纯白工作画布**：默认浅色 `#ffffff` / 深色 `#1c1c1e`，与中性灰侧栏形成清晰 L1/L2 分层；路由根容器严禁私自覆写 `bg-card` / `bg-white` / `bg-canvas` |
+| `surface.card` | `--swhi-color-surface-card` / `<ContentSurface variant="card">` / `.surface-frame` | 数据卡片、表格、表单容器、GIS 信息面板 | 实色结构化细描边表面（`rounded-2xl` / `rounded-lg border border-border/85 bg-card shadow-soft`），遵循**外大内小同心圆角递减法则**（窗口 `--swhi-radius-window` → 玻璃弹窗/抽屉 `rounded-3xl` → 菜单/卡片 `rounded-2xl` / `rounded-lg` → 胶囊控件 `rounded-full` / `rounded-xl`），严禁硬编码 `rounded-[Npx]` |
+| `surface.popover` | `data-glass-host=""` + `<LiquidGlassPaneLayer>` | 下拉菜单、右键菜单、选择器、Popover、Dialog、Sheet、Drawer、Tooltip、HoverCard | WebGL2 实时折射浮层（`rounded-2xl` / `rounded-3xl`），`solid` / 高对比度 / 降低透明度时退回实色 |
 
-> **LightningCSS / Vite 8 强制规则**：所有手写 CSS 规则中，**`-webkit-backdrop-filter` 必须写在标准 `backdrop-filter` 之前**，否则 Vite 8 / LightningCSS 压缩时会丢弃标准 `backdrop-filter` 导致 Chromium 模糊完全失效（已由单元测试锁死）。
+> **LightningCSS / Vite 8 强制规则**：所有手写 CSS 规则中，**`-webkit-backdrop-filter` 必须写在标准 `backdrop-filter` 之前**，否则 Vite 8 / LightningCSS 压缩时会丢弃标准 `backdrop-filter`（已由单元测试锁死）。
 
-### 2.2 标准 `<AppShell>`、统一页面骨架与跨应用布局模板
+### 2.3 标准 `<AppShell>`、统一页面骨架与跨应用布局模板
 
-- **侧栏与折叠规范（全应用统一，禁止自造侧栏）**：所有第一方业务应用必须使用 `@swhi/system-ui` 的 `<AppShell>`，禁止另起 `<aside>` 或在顶栏自造折叠图标按钮。侧栏提供标准宽度 `sidebarWidth="default"`（`240px` / `w-60`，适用项目/文件/工坊/诊断）与宽列表预设 `sidebarWidth="wide"`（`288px` / `w-72`，适用即时通讯等主从列表应用）；两者折叠后均平滑收窄至 `64px`（`w-16`），统一通过侧栏右侧垂直居中的边缘折叠胶囊（`data-slot="app-shell-sidebar-toggle"`，内置旋转 `ChevronLeft` 与右侧 `Tooltip`）切换，窄屏 `<1024px` 自动切换左侧 `<Sheet>`。品牌图标、折叠态列表项头像/图标及底部 `<AppShellIdentityFooter>` 全部锁定在 `x = 32px` 垂直中轴（0px 水平跳动）；侧栏搜索/筛选区通过 `renderSidebarTop` + `<AppShellCollapsibleSection>` 平滑收放，品牌区主动作通过 `brandAction` 承载。侧栏采用 macOS 中性灰 L1 表面（默认 `#f5f5f7` / `#232325`），与主画布（`#ffffff` / `#1c1c1e`）清晰分离；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
-- **顶栏与身份栏**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，与 `scrollStage` 解耦，仅承载面包屑与业务操作区 `headerRight`，**严禁**在顶栏渲染「SWHI 统一认证」等认证状态胶囊）；用户身份与角色统一由侧栏左下角 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异承载。
+- **侧栏与折叠规范（全应用统一，禁止自造侧栏）**：所有第一方业务应用必须使用 `@swhi/system-ui` 的 `<AppShell>`，禁止另起 `<aside>` 或在顶栏自造折叠图标按钮。侧栏提供标准宽度 `sidebarWidth="default"`（`240px` / `w-60`）与宽列表预设 `sidebarWidth="wide"`（`288px` / `w-72`，适用即时通讯等主从列表应用）；折叠后均收窄至 `64px`（`w-16`），通过右侧居中边缘折叠胶囊（`data-slot="app-shell-sidebar-toggle"`）切换，窄屏 `<1024px` 自动切换左侧 `<Sheet>`。品牌图标、折叠态图标与底部 `<AppShellIdentityFooter>` 锁定在 `x = 32px` 中轴；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
+- **顶栏与身份栏**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，仅承载面包屑与 `headerRight`，**严禁**在顶栏渲染认证状态胶囊）；用户身份与角色统一由侧栏左下角 `<AppShellIdentityFooter>` 跨应用零差异承载。
 - **统一 SDK 页面解剖（全部从 `@swhi/system-ui` 根入口导出）**：
-  - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
-  - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="sm">`（`36px`）。
-  - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供结构化细描边主容器（`rounded-lg border border-border/85 bg-card shadow-soft overflow-hidden`）；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
-  - `<PageToolbar variant="attached" | "standalone" density="toolbar" | "comfortable" | "compact" collapseBelow narrowBelow start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarButtonGroup>` / `<ToolbarSeparator>` / `<ToolbarFilterPopover>` / `<ToolbarOverflowMenu>`）：默认 `density="toolbar"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `sm`（`36px`），零手写高度覆写；内置 `ResizeObserver` 容器宽度感知（`start` / `filters` / `end` 支持接收 `{ width, isCompact, isNarrow }`），并强制遵循**桌面单行工具栏纪律**：
+  - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
+  - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="md">`（`40px`）。
+  - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供实色结构化细描边主容器；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
+  - `<PageToolbar variant="attached" | "standalone" density="md" | "lg" collapseBelow narrowBelow start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarButtonGroup>` / `<ToolbarSeparator>` / `<ToolbarFilterPopover>` / `<ToolbarOverflowMenu>`）：默认 `density="md"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `md`（`40px`），显式 `density="lg"` 下发 `lg`（`48px`），零手写高度覆写；内置 `ResizeObserver` 容器宽度感知，并强制遵循**桌面单行工具栏纪律**：
     - `search` 槽位锁定最小可用宽度（`min-w-[10.5rem]`），严禁被兄弟控件挤压至占位符不可见；
-    - 禁止在同一卡片顶部叠加空壳主工具栏 + 超载次工具栏（如视图切换器独占一行、下方按钮被迫折成两排错落换行）；
-    - 当容器宽度低于 `collapseBelow` 时，次要筛选条件与次要按钮必须折叠进 `<ToolbarFilterPopover>`（带活跃计数徽标与一键重置）或 `<ToolbarOverflowMenu>`，保持桌面端（`1024–1920px`）始终单行整齐，被动图例与统计条下沉至卡片底部状态栏。
-- **启动台（Launchpad）**：外层网格画布最大宽度 `960px` 水平居中（与搜索栏共享同一垂直中轴），内部采用固定单元宽 `140px`、自适应 `3–6` 列 CSS Grid，严格从搜索栏正下方第 1 行第 1 列（左上锚点，`items-start` + `content-start`）起排；末行未满时严格对齐上方列轨道，保障键盘导航与拖拽槽位稳定（仅空状态容器居中展示）。
-- **按应用类型选择页面模板**（共享同一 `<AppShell>` + `<AppPage>` + `<PageHeader>` + `<PageToolbar>` + `<ContentSurface>` 骨架）：
+    - 禁止在同一卡片顶部叠加空壳主工具栏 + 超载次工具栏；
+    - 当容器宽度低于 `collapseBelow` 时，次要筛选条件与次要按钮必须折叠进 `<ToolbarFilterPopover>`（带活跃计数徽标与一键重置）或 `<ToolbarOverflowMenu>`，保持桌面端（`1024–1920px`）单行整齐，被动图例与统计条下沉至卡片底部状态栏。
+- **启动台（Launchpad）**：外层网格画布最大宽度 `960px` 水平居中，内部采用固定单元宽 `140px`、自适应 `3–6` 列 CSS Grid，严格从搜索栏正下方第 1 行第 1 列（`items-start` + `content-start`）起排。
+- **按应用类型选择页面模板**：
   - **管理系统**（如生产项目管理）：`Sidebar + Docked Header + AppPage + PageHeader + ContentSurface(card) + PageToolbar(attached)`
   - **文件系统**（如文件资源）：`Sidebar + Docked Header + AppPage(viewport) + PageHeader + ContentSurface(card/split) + PageToolbar(attached)`
   - **工坊 / 卡片网格类**（如应用工厂）：`Sidebar + Docked Header + AppPage(scroll, contained/narrow) + PageHeader + PageToolbar(standalone) + ContentSurface(plain)`
-  - **即时协作 / 主从列表类**（如即时通讯）：`AppShell(sidebarWidth="wide", brandAction, renderSidebarTop + AppShellCollapsibleSection, scrollStage=false) + Docked Header(会话标题与右侧操作) + 主舞台(时间线与输入区 + 按需右侧详情面板)`
+  - **即时协作 / 主从列表类**（如即时通讯）：`AppShell(sidebarWidth="wide", brandAction, renderSidebarTop + AppShellCollapsibleSection, scrollStage=false) + Docked Header + 主舞台`
   - **GIS / 图纸类**：`Map Canvas + Floating Inspector`
   - **工具类 / 轻量应用**：`Compact Workspace`（单主舞台 + 精简顶栏）
 
----
-
-### 2.3 可调整窗口内的设置布局
+### 2.4 可调整窗口内的设置布局
 
 - 系统设置以正文区 `@container/settings` 的可用宽度决定列数，独立弹窗按自身容器排版。窗口内的表单和选项网格禁止用浏览器视口断点切列。
 - 使用 `SettingsGroup` 和 `SettingsRow`。短状态用 `ToneBadge` 单行完整显示。空间不足时，标签、按钮或操作组整体换行，禁止缩小字号、挤压图标或截断状态。说明、路径和长地址允许在行内断开。
 - **验收覆盖**：窄窗、默认窗口、最大化与放大字体，检查状态、长地址、多操作组及键盘焦点，确保内容不横向溢出。`pnpm check:design` 校验容器、网格断点及共享布局约束。
 
-### 2.4 OverlayManager Z-Index 层级契约
+### 2.5 OverlayManager Z-Index 层级契约
 
 全桌面与窗口浮层严格绑定以下 CSS 变量，确保锁屏恒在最高层，对话框内打开的选择器/提示不被遮挡，普通应用窗口恒留在顶部菜单栏之下：
 
@@ -106,10 +113,12 @@ shared_package: "@swhi/system-ui"
 | 系统横幅 | `--z-banner` | `690` | 桌面警告条 |
 | 模态对话框 | `--z-dialog` | `860` | Dialog、Alert、Sheet、Drawer |
 | 菜单与弹出层 | `--z-popover` | `880` | Popover、HoverCard、下拉、右键和选择器；可从对话框内打开 |
-| 提示 | `--z-tooltip` | `890` | 不透明弹出表面，低于锁屏 |
+| 提示 | `--z-tooltip` | `890` | 玻璃/不透明弹出提示，低于锁屏 |
 | 主题点击微粒 | `--z-click-fx` | `892` | 主题桌面点击瞬时粒子反馈（`pointer-events: none`） |
 | 拖拽幽灵层 | `--z-drag-overlay` | `895` | 甘特图/看板跨区拖拽跟随浮层，严禁越过锁屏 |
 | 隐私锁屏 | `--z-lock` | `900` | 服务端锁屏全屏遮罩（全系统最高层，严禁任何业务组件 ≥ 900） |
+
+---
 
 ## 3. 系统级字体缩放与统一排印体系
 
@@ -134,53 +143,51 @@ shared_package: "@swhi/system-ui"
 | `text-supporting` | `0.75rem`（`12px`） | 窗口标题、表头、状态胶囊、面包屑、计数与时间戳 |
 | `text-caption` | `0.75rem`（`12px`） | 次要说明，字距 `0.01em` |
 
-字重沿用 `font-medium` / `font-semibold`。中英文使用同一系统字体栈。数字、版本、容量与时间使用 `.tabular`。长文本使用截断，不缩小到语义字阶之外。工程表格的紧凑密度通过 `fontScale=compact` 实现，不另造字号。
+字重沿用 `font-medium` / `font-semibold`。中英文使用同一系统字体栈。数字、版本、容量与时间使用 `.tabular`。长文本使用截断，不缩小到语义字阶之外。工程表格的紧凑浏览通过 `fontScale=compact` 实现，不另造字号。
 
 > **铁律**：严禁在 `apps/system` 或任何业务 App 中使用 `text-[10px]`、`text-[11px]`、`text-xs`、`text-sm` 替代上述语义字阶。数字、版本、容量与时间统一启用 `.tabular`（`tabular-nums`）。
 
 ---
 
-## 4. 统一控件、高度、动效与触控交互矩阵
+## 4. 统一 Liquid Glass 控件、40/48px 标尺、动效与触控交互矩阵
 
-### 4.1 几何尺寸与按密度驱动的外盒控件契约（三档密度 × 三档 `ControlSize` + `ControlSizeContext`）
+### 4.1 全局统一两档控件尺度（废除 28/32/36px 紧凑体系）
 
-全平台交互控件统一绑定 `theme.css` 语义高度 Token（由 Theme Engine 按 `density: compact | regular | comfortable` 下发，并随 `html[data-font-scale]` 等比 `rem` 缩放），严禁使用 `min-h-*` + 内部固定高度导致外盒撑爆：
+全平台交互控件废除历史三档密度（`compact`/`regular`/`comfortable`）与 `xs`/`sm` 紧凑高度，统一对齐上游 Liquid Glass 胶囊几何，仅保留两档全局尺度（随 `html[data-font-scale]` 等比 `rem` 缩放），严禁手写 `h-*` 覆写控件高度：
 
-| 档位 (`ControlSize`) | CSS Token | `compact`（紧凑） | `regular`（标准·默认） | `comfortable`（宽松） | 适用场景 |
-|---|---|---:|---:|---:|---|
-| **`xs`** | `--control-height-xs` (`--swhi-control-height-xs`) | **`28px`** (`1.75rem`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | 表格行内操作、分页器、窄 Inspector 面板 |
-| **`sm`** *(工具栏与页头默认)* | `--control-height-sm` (`--swhi-control-height-sm`) | **`32px`** (`2rem`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
-| **`default`** *(表单与主 CTA)* | `--control-height` (`--swhi-control-height`) | **`36px`** (`2.25rem`) | **`40px`** (`2.5rem`) | **`44px`** (`2.75rem`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
+| 档位 (`ControlSize`) | CSS Token | 高度 (`default` 字阶) | 适用场景 |
+|---|---|---:|---|
+| **`md`** *(全站默认)* | `--control-height` (`--swhi-control-height`) | **`40px`** (`2.5rem`) | **全部表单字段、`<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>`、工具栏按钮、筛选器、分段切换、对话框操作与行内动作** |
+| **`lg`** *(大号突出 CTA)* | `--control-height-lg` (`--swhi-control-height-lg`) | **`48px`** (`3rem`) | 登录/锁屏主按钮、Hero/引导主 CTA、显式 `density="lg"` 工具栏 |
 
-圆角同样由当前主题的 `--swhi-radius-*` Token 驱动（默认 macOS 26 `10/12px`、竹韵熊猫圆润 `12/14px`、暖阳阿黄舒朗 `14/16px`、沧澜江豚流线 `14/16px`、赛博机甲猫切角 `6/8px`、丹枫小熊猫雅致 `10/12px`）；表格行高与表头高由 `--swhi-table-row-height` / `--swhi-table-head-height` 跟随密度自动缩放。
+所有核心交互控件均接入 `useControlSize()` 并由 `bilalgursen/liquid-glass` 原语驱动；数据容器恒保持实色：
 
-所有核心交互控件均接入 `useControlSize()` 并锁定外盒精确高度与统一 `border-input` 描边对比度；放在 `<PageToolbar>` 或 `<PageHeader actions>` 内时无需手工传入 `size` 或 `h-*`：
-
-| 控件类型 | `default` / `sm` / `xs` 外盒高度 | 强制组件（严禁手写原生替代或覆写 `h-*`） |
+| 控件类型 | 外盒高度 (`md` / `lg`) | 强制组件与底层实现（严禁手写原生替代或覆写 `h-*`） |
 |---|---|---|
-| **输入框 / 组合输入框** | `40px / 36px / 32px` | `<Input>` / `<InputGroup>`（`bg-card border-input`，`InputGroupInput` 恒 `h-full`） |
-| **业务搜索框** | `40px / 36px / 32px` | `<SearchInput>`（基于 `InputGroup`，支持清空与快捷键；**严禁在业务应用中使用深色壁纸专用的 `<GlassSearchField>`**） |
-| **下拉选择器** | `40px / 36px / 32px` | `<Select>` + `<SelectTrigger>` / `<SelectControl width="..." size="..." />`（`@animate-ui/react` + `.macos-popover-glass`） |
-| **日期选择器** | `40px / 36px / 32px` | `<DatePicker>`（透传 `size` 并继承 `ControlSizeContext`） |
-| **分段切换 / 单选组** | `40px / 36px / 32px` | `<SegmentedControl>`（`role="radiogroup"`，外盒定高 + 内部项恒 `h-full`，无面板的切换禁止误用 `<Tabs>`） |
-| **标签页** | `40px / 36px / 32px` | `<Tabs>` + `<TabsList>` + `<TabsTrigger>` + `<TabsContent>` |
-| **按钮 / 图标按钮 / 拆分按钮** | `40px / 36px / 32px` | `<Button>` / `<IconButton>` / `<SplitButton>`（`outline` 统一 `border-input`；紧凑尺寸内置 `touch-target`） |
-| **滑块 / 开关** | 标准轨道 | `<Slider>` / `<Switch>`（禁止使用原生 `<input type="range">`） |
-| **滚动容器** | 自适应 | `<ScrollArea>`（禁止在主舞台与面板手写裸 `overflow-y-auto`）；弹窗 `<DialogContent>` 与抽屉 `<SheetContent>` / `<RecordDrawer>` 严格采用**三段式结构**（固定头部含关闭按钮 `X` → 独立正文 `<ScrollArea>` 并留足右侧安全间距 → 固定底部操作栏），禁止滚动条与关闭按钮或表单边框贴靠重叠 |
-| **表格与列表行** | 行 `44px`（`h-11`）/ 表头 `40px`（`h-10`） | `<Table>` / `<DataTable>`（支持键盘滚动与焦点管理） |
+| **按钮 / 图标按钮 / 拆分按钮** | `40px / 48px` | `<Button>`（`default`/`destructive`/`outline`/`secondary`/`glass` 由 `GlassButton` 驱动；`ghost`/`link` 为轻胶囊；`size="md" \| "lg" \| "icon" \| "icon-lg"`）/ `<IconButton>` / `<SplitButton>`（`GlassButtonGroup` 一体化玻璃体） |
+| **输入框 / 组合输入框 / 文本域** | `40px / 48px` | `<Input>` / `<InputGroup>` / `<Textarea>` / `<FileInput>`（`GlassLayer kind="field"` 胶囊或 `rounded-3xl` 玻璃域，非法态触发 `INPUT_SHAKE`；`InputGroup` 内部通过 `InsideInputGroupContext` 防止双重玻璃） |
+| **业务搜索框** | `40px / 48px` | `<SearchInput>`（基于 `InputGroup`，支持清空与快捷键；**严禁在业务应用中使用深色壁纸专用的 `<GlassSearchField>`**） |
+| **下拉选择器 / 组合检索框 / 日期选择** | `40px / 48px` | `<Select>` + `<SelectTrigger>` / `<SelectControl>` / `<Combobox>` / `<PeoplePicker>` / `<DatePicker>`（弹层全部挂 `data-glass-host=""` + `<LiquidGlassPaneLayer>`） |
+| **分段切换 / 标签页** | `40px / 48px` | `<SegmentedControl>`（`role="radiogroup"`）与 `<TabsList>`（`role="tablist"`），均由 `GlassLayer` 底座 + `GlassLens` 滑动折射透镜驱动（无面板单选严禁误用 `<Tabs>`） |
+| **开关 / 滑块 / 复选框 / 单选组** | 标准物理尺寸 | `<Switch>`（上游 `controls/Switch`，动态同步主题主色）/ `<Slider>`（上游 `controls/RangeSlider`）/ `<Checkbox>` 与 `<RadioGroup>`（上游 `useGlassCap` 物理水滴帽；禁止使用原生 `<input type="range" | "checkbox" | "radio">`） |
+| **弹出浮层与模态抽屉** | 自适应 | `<Dialog>` / `<AlertDialog>` / `<Sheet>` / `<Drawer>` / `<RecordDrawer>` / `<Popover>` / `<DropdownMenu>` / `<ContextMenu>` / `<Menubar>` / `<Tooltip>` / `<HoverCard>` / `<Accordion>`（统一 `data-glass-host=""` + `<LiquidGlassPaneLayer>`；弹窗与抽屉坚持**三段式布局**：固定头部含关闭钮 → 独立 `<ScrollArea>` 正文 → 固定底部栏） |
+| **瞬时反馈 Toast** | 自适应 | `<Toaster>`（上游 `GlassToaster`）+ `notify.*`（`@ui-sdk/react/toast`）；已彻底移除 Sonner |
+| **实色容器与数据表格** | 行 `48px`（`3rem`）/ 表头 `44px`（`2.75rem`） | `<Table>` / `<DataTable>` / `<Card>` / `<ContentSurface>` / `<ScrollArea>` / `<Empty>` / `<Skeleton>` / `<Separator>`（**恒为实色表面，不叠加玻璃背景**） |
+
+此外，`@swhi/system-ui`（与子路径 `@swhi/system-ui/liquid-glass`）亦直接导出上游高级原语（`GlassCard`、`GlassActionButton`、`GlassSlideToConfirm`、`GlassCounter`、`GlassDateReel`、`GlassSearch`、`GlassBadge`、`GlassButtonGroup`、`GlassLayer`、`GlassLens`、`sweepPage` 等）供 `apps/system` 与特定交互按需组合。
 
 ### 4.2 动效与触控交互标准
 
-- **统一 Motion Tokens 与降级钩子**：Button Press `90–100ms`、Hover/Feedback `120–160ms`、Menu/Popover `150–200ms`、Page Transition `180–240ms`、Window Open `250–320ms`、Launchpad `300–350ms`、Window Minimize `350–450ms`。优先使用 `transform` / `opacity`，窗口位置与 Dock 放大保持连续 Spring，禁止无意义的持续闪烁或装饰性动画；所有动效严格响应 `prefers-reduced-motion: reduce` 与用户偏好类 `.swhi-reduce-motion`，降低毛玻璃透明度开关 `.swhi-reduce-transparency` 立即关闭 `backdrop-filter` 并退回高对比实色表面。
-- **触控 Hit Area（Apple HIG）**：桌面端保持视觉紧凑，不强行放大图标；所有紧凑图标按钮、窗口交通灯、菜单栏按钮与关闭按钮均通过 `touch-target` 工具类在 `@media (pointer: coarse)` 下扩展不可见 `44×44px` 点击区。
+- **物理弹簧与降级钩子**：Liquid Glass 控件统一使用上游物理弹簧与 `setGlassTempo('quick')` 节拍；窗口打开 `250–320ms`、Launchpad `300–350ms`、最小化 `350–450ms`。优先使用 `transform` / `opacity`，禁止无意义的持续闪烁或装饰性动画；所有动效严格响应 `prefers-reduced-motion: reduce` 与 `.swhi-reduce-motion`；开启降低透明度（`data-reduce-transparency="true"`）或高对比度（`data-high-contrast="true"`）时，立即关闭 WebGL2 玻璃折射与 `backdrop-filter` 并退回不透明高对比实色表面。
+- **触控 Hit Area（Apple HIG）**：40/48px 默认控件天然接近 Apple HIG 44pt 触控标准；窗口交通灯、菜单栏按钮与图标按钮均通过 `touch-target` 在 `@media (pointer: coarse)` 下保证 `44×44px` 热区。
 - **键盘优先**：重要操作不得仅存在于右键菜单；窗口、启动台、Spotlight、设置侧栏与表格均须支持键盘操作与可见焦点环。全局键盘快捷键须统一通过 `@swhi/system-ui` 的 `isOverlayOpen()` 判断是否存在激活的模态弹窗或打开菜单，禁止各自手写 DOM 选择器。
 
 ### 4.3 交互语义、文本截断与图标尺寸契约
 
-- **热区零重叠与符号隔离**：同一角落严禁叠加两个可点动作（如小组件右上角专属留给 `WidgetHeaderAction` `↗`，日常态禁止放置悬浮删除叉号；Launchpad 固定操作收归右键菜单；Mission Control 关闭统一置于缩略图左上角；窗口缩放热区置于窗口外沿 `-inset-1.5` 不遮挡滚动条）。`CloseButton`（`×`）**仅限无损关闭视图、收起面板或清空输入**；可逆移除使用「即时执行 + 撤销 Toast」；不可逆业务删除/撤回统一调用 `useConfirm()`，禁止各应用散装手写 `AlertDialog`。
-- **提示与悬浮资料卡**：交互按钮统一使用 `<Button tooltip="...">` / `<IconButton tooltip="...">` 或 `<Tooltip>`，**严禁在交互按钮上使用原生 `title=`**；结构化成员/资源预览统一使用 `@swhi/system-ui` `<HoverCard>`（默认 `250ms` 延迟，兼顾键盘聚焦与触屏）。
-- **文本省略规范**：带扩展名或版本号的文件名必须使用 `<MiddleTruncate>` 中间省略（始终保留末尾版本与 `.ext`，仅在真实溢出时悬停弹出 `Tooltip`）；「主名称 + 次要说明/后缀」（如 `@候选` 的「姓名 + 末级部门」、群成员「姓名 +（我）」、转发头「群名 + 发送人」）必须拆分为独立弹性节点，确保主标识或关键短后缀 `shrink-0` 不被次要长文本挤压截断。
-- **空状态与四档图标尺度**：第一方业务应用统一使用 `<Empty>`（属性驱动工作区空态）或 `<EmptyState>`（组合式空态），`StatePanel` 仅保留给 App Factory 模板兼容；Lucide 图标收敛为 4 档标准尺度：紧凑辅助 `14px`（`size-3.5`）、常规控件/菜单 `16px`（`size-4`）、导航与面板头部 `20px`（`size-5`）、空状态与特征徽标 `24–32px`（`size-6`–`size-8`）。
+- **热区零重叠与符号隔离**：同一角落严禁叠加两个可点动作；`CloseButton`（`×`）**仅限无损关闭视图、收起面板或清空输入**；可逆移除使用「即时执行 + 撤销 Toast」；不可逆业务删除/撤回统一调用 `useConfirm()`，禁止各应用散装手写 `AlertDialog`。
+- **提示与悬浮资料卡**：交互按钮统一使用 `<Button tooltip="...">` / `<IconButton tooltip="...">` 或 `<Tooltip>`，**严禁在交互按钮上使用原生 `title=`**；结构化成员/资源预览统一使用 `@swhi/system-ui` `<HoverCard>`（默认 `250ms` 延迟）。
+- **文本省略规范**：带扩展名或版本号的文件名必须使用 `<MiddleTruncate>` 中间省略；「主名称 + 次要说明/后缀」必须拆分为独立弹性节点，确保主标识或短后缀 `shrink-0`。
+- **空状态与四档 Lucide 图标尺度**：第一方业务应用统一使用 `<Empty>` 或 `<EmptyState>`；全平台统一沿用 Lucide Icons（经 `@swhi/system-ui/icons` 导出），收敛为 4 档标准尺度：紧凑辅助 `14px`（`size-3.5`）、常规控件/菜单 `16px`（`size-4`）、导航与面板头部 `20px`（`size-5`）、空状态与特征徽标 `24–32px`（`size-6`–`size-8`）。
 
 ---
 
@@ -197,27 +204,26 @@ shared_package: "@swhi/system-ui"
 
 ## 6. 平台级主题系统架构（Theme System v3 · 全维动态沉浸皮肤 · 壳内分离）
 
-为让系统外观突破单纯换色换壁纸，实现搜狗输入法皮肤式的全维感官联动，同时严守**「只换系统外壳、绝不侵入业务应用内容区」**的工程边界，主题系统演进至 v3（详见 [ADR-033](docs/adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md)）：
+主题系统在保持「只换系统外壳、绝不侵入业务应用内容区」边界的基础上，与 WebGL2 Liquid Glass 光学引擎协同工作（详见 [ADR-033](docs/adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md) 与 [ADR-034](docs/adr/ADR-034-liquid-glass-webgl2-ui-adoption.md)）：
 
 1. **原生默认 macOS 26 + 五套可选主题皮肤（全部支持日/夜浅深双模式）**：
-   - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供无限清晰昼/夜双态纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳阿黄（`tianyuan`，中华田园犬与金桂青瓦小院）**、**沧澜江豚（`jiangtun`，致敬水利工程）**、**赛博机甲猫（`cyber-cat`，默认深色、亦支持浅色全息）**、**丹枫小熊猫（`red-panda`，思源宋体标题 + 朱砂丹枫）**；
-   - 切换主题时重置其默认搭配（`mode`、`material`、`density`、`accentColor`），之后用户可独立覆盖；旧版 v1/v2 偏好通过 `migrateLegacyPreferencesInput()` 无损迁移（中性旧主题 `jingwei`/`graphite`/`default` 归入原生 `default`）；
-   - 取消独立静态壁纸库与独立节日覆盖层，原生默认采用纯 SVG 液态玻璃曲面壁纸（全分辨率零模糊），5 套可选主题自带统一手办级日/夜双态 WebP 静止场景壁纸（3 个可点击热点 `SceneAnchor`，关闭鼠标视差晃动）。
+   - `themeId` 默认为无额外皮肤修饰的 **`default`（默认 · macOS 26 流体玻璃）**，提供无限清晰昼/夜双态纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰系统外壳；另提供 5 套可选主题皮肤：**竹韵熊猫（`panda`）**、**暖阳阿黄（`tianyuan`）**、**沧澜江豚（`jiangtun`）**、**赛博机甲猫（`cyber-cat`，默认深色）**、**丹枫小熊猫（`red-panda`）**；
+   - 切换主题时重置其默认搭配（`mode`、`material`、`accentColor`），之后用户可独立覆盖；控件密度已全局统一为 `40/48px`（系统设置不再展示密度选项，`migrateLegacyPreferencesInput()` 将历史 `compact`/`comfortable` 无损归一为 `'regular'`）。
 2. **「默认纯净原生 · 可选皮肤克制 · 业务内区零侵入」的严格边界（`@swhi/system-theme` + `@swhi/system-ui` + `apps/system`）**：
-   - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体（思源宋体标题子集、JetBrains Mono）、阴影、密度几何、动效曲线与 3 项可选皮肤细粒度开关（`immersion`: `cursorEnabled` 独立主题自定义指针开关，关闭即全桌面与应用恢复系统原生指针；`frameMascotEnabled` 主题互动装饰与点击微粒；`themedEmojiEnabled` 聊天表情皮肤，在 `default` 原生模式下恒定关闭）；支持控制中心一键切换主题指针与专注模式；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤；
-   - **系统外壳层（L0/L1）**：全系统彻底移除窗口耳朵、角贴与桌面灵宠；保留标准圆形 macOS 交通灯、纯净毛玻璃 Dock 与纯净桌面小组件；原生 `default` 下零附加装饰，切换至 5 套可选主题皮肤时在 L0/L1 启用聚焦窗柔光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；
-   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局，不叠加任何遮挡装饰；原生 `default` 或关闭「使用主题自定义指针」时保持系统默认光标，启用可选主题指针时由 `@swhi/system-theme-adapters` 本地查表注入可信内置高精矢量 SVG 硬件光标（`data:image/svg+xml`，Retina 屏幕清晰无锯齿，严禁通过不可信 RPC Token 传递 `url()`）；`apps/message` 通过 `@swhi/system-ui/themed-emoji`（与 `@swhi/system-ui/desktop-themes` 桌面壁纸/外壳资产隔离）的 `<ThemedEmoji>` 呈现 18 枚常用聊天表情的透明 WebP 立体贴纸，后端数据库仍存标准 Unicode 零侵入；
+   - `THEME_TOKEN_VERSION = 3`：覆盖全套色板、圆角、自托管 OFL 字体、阴影、统一 40/48px 控件几何、动效曲线与 3 项可选皮肤细粒度开关（`immersion`: `cursorEnabled`、`frameMascotEnabled`、`themedEmojiEnabled`，在 `default` 原生模式下恒定关闭）；无障碍（高对比度、减弱动态、降低透明度）优先级恒高于装饰皮肤与玻璃折射；
+   - **系统外壳层（L0/L1）**：全系统保留标准圆形 macOS 交通灯、WebGL2 光学折射 Dock/面板与纯净桌面小组件；原生 `default` 下零附加装饰，切换至 5 套可选主题皮肤时在 L0/L1 启用聚焦窗柔光边、Spotlight 框顶探头视线追踪、登录/锁屏密码遮眼交互与顶栏印记；
+   - **业务应用层（L2/L3 跨域 iframe）**：保持实色无干扰工作区与标准布局；`apps/message` 通过 `@swhi/system-ui/themed-emoji` 呈现 18 枚聊天表情透明 WebP 贴纸，后端仍存标准 Unicode；
    - `status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎最终覆写锁定，6 套内置主题 × 浅/深双色均通过 WCAG AA ≥ 4.5:1 自动化校验。
 3. **跨框架适配（`@swhi/system-theme-adapters`）**：
-   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support`（`full` / `color` / `mode` / `none`）与 `supportsDensity` 裁剪分发；`cssVarsAdapter` 同步写入 `data-swhi-theme` / `data-swhi-cursor` / `data-swhi-emoji` / `data-swhi-frame-mascot` 及内置光标 CSS 变量（`default` 下自动关闭自定义光标与皮肤标志）；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与控件高度。
+   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照并按 Manifest `appearance.support` 裁剪分发；`cssVarsAdapter` 同步写入 `data-swhi-theme` / `data-swhi-cursor` / `data-swhi-emoji` / `data-swhi-frame-mascot` 与内置高精矢量 SVG 硬件光标；`antDesignAdapter()`、`elementPlusAdapter()` 同步映射圆角、字体与统一 `40px`（`2.5rem`）控件高度。
 
 ---
 
 ## 7. 组件进入 system-ui 与 App Factory 三层约束
 
-- **组件准入门槛**：新组件在导出前必须同时具备 Props/Events/Slots API、浅色与深色、三种材质、窗口尺寸适配、键盘与焦点、粗指针触控热区、统一动效、完整状态（Default / Hover / Active / Disabled / Loading / Error）与组件测试。
+- **组件准入门槛**：新组件在导出前必须同时具备 Props/Events/Slots API、浅色与深色、三种材质（含实色/高对比降级）、统一 `md`/`lg` 尺度、窗口尺寸适配、键盘与焦点、粗指针触控热区、物理动效、完整状态与组件测试。
 - **App Factory 三层治理**：
-  1. **Design Contract**：生成前必须读取本 `DESIGN.md` 与实际 `@swhi/system-ui` 公共导出，按应用类型选择匹配模板并明确内容层实色与导航层玻璃分离。
+  1. **Design Contract**：生成前必须读取本 `DESIGN.md` 与实际 `@swhi/system-ui` 公共导出，按应用类型选择匹配模板并明确内容层实色与交互/导航层玻璃分离。
   2. **Component Contract**：静态与设计审查强校验优先使用 `@swhi/system-ui`，禁止重复引入第三方 UI 库或私改全局主题色。
   3. **Visual QA**：隐藏 QA 自动在真实 Chromium/WebKit 中验证 Light/Dark、Liquid Glass/Frosted/Solid、Compact/Default/Large 字体与多宽度视口，由独立多模态 Reviewer 查看真实截图给出结论。
 
@@ -235,7 +241,7 @@ shared_package: "@swhi/system-ui"
 
 ## 9. 验证基线与回归门禁
 
-- **静态门禁**：`pnpm check:design` 校验 Token、内容实色与玻璃铬条分离、透明菜单栏自适应墨色、启动台居中网格、程序坞 Token 化阴影、触控热区、领域组件、Files 工具栏分层、语义字号与纯文本渲染；`pnpm check:boundaries` 与 ESLint 约束第一方应用只能经 `@swhi/system-ui` 使用 UI。CI 同时运行两者。
-- **质量门禁**：`pnpm test:quality` 覆盖可访问名称、点击区、对话框语义、Tab 焦点陷阱与焦点恢复、键盘切换主题、透明菜单栏对比度与降级、实色窗口主体、1024–1920 响应式无溢出，以及多窗口开启时延、长任务预算与大尺寸毛玻璃层上限。
-- **视觉回归**：`pnpm test:visual` 按「主题 × 材质 × 排印 × 高对比度」矩阵截取桌面、启动台、Spotlight、控制中心、设置三预览场景与业务窗口。基线按操作系统与浏览器分目录存放于 `tests/e2e/__screenshots__/<platform>/<browser>/`；缺失平台基线时该平台跳过而不是误报失败，需先执行 `pnpm test:visual --update-snapshots` 生成基线。
+- **静态门禁**：`pnpm check:design` 校验 Token、内容实色与玻璃铬条分离、透明菜单栏自适应墨色、启动台居中网格、程序坞 Token 化阴影、触控热区、领域组件、语义字号与纯文本渲染；`pnpm check:boundaries`、`pnpm check:liquid-glass` 与 ESLint 共同守护第一方应用仅经 `@swhi/system-ui` 使用 UI、vendor 44 文件零篡改以及 `@ui-sdk/*` 精确锁版本。CI 串联运行 `pnpm check:static`。
+- **质量门禁**：`pnpm test:quality` 覆盖可访问名称、点击区、对话框语义、Tab 焦点陷阱与焦点恢复、键盘切换主题、透明菜单栏对比度与降级、实色窗口主体、1024–1920 响应式无溢出，以及多窗口开启时延与长任务预算。
+- **视觉回归**：`pnpm test:visual` 按「主题 × 材质 × 排印 × 高对比度」矩阵截取桌面、启动台、Spotlight、控制中心、设置三预览场景与业务窗口。基线按操作系统与浏览器分目录存放于 `tests/e2e/__screenshots__/<platform>/<browser>/`；缺失平台基线时需先执行 `pnpm test:visual --update-snapshots` 生成基线。
 - **截图稳定性**：截屏前固定系统时钟、关闭外壳动效（`reduceMotion`）、将指针移离程序坞并释放焦点，避免 Tooltip 与焦点环进入基线；焦点行为由质量门禁单独验证。

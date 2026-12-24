@@ -68,7 +68,7 @@ export function FileInspectorLockSection({
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="md"
               data-testid="inspector-lock-checkout"
               disabled={busy}
               onClick={() =>
@@ -90,7 +90,7 @@ export function FileInspectorLockSection({
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
+                size="md"
                 data-testid="inspector-lock-checkin"
                 disabled={busy}
                 onClick={() =>
@@ -114,7 +114,7 @@ export function FileInspectorLockSection({
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 data-testid="inspector-lock-release"
                 disabled={busy}
                 onClick={() =>
@@ -135,7 +135,7 @@ export function FileInspectorLockSection({
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="md"
               data-testid="inspector-lock-force-release"
               disabled={busy}
               onClick={() =>

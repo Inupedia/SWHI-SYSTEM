@@ -305,7 +305,7 @@ export function FileAttachmentField({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="md"
                 disabled={disabled || picking}
                 onClick={() => void handlePickFromFiles()}
               >
@@ -316,7 +316,7 @@ export function FileAttachmentField({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               disabled={disabled}
               onClick={() => fileInputRef.current?.click()}
             >
@@ -344,7 +344,7 @@ export function FileAttachmentField({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       onClick={() => void runSingleUpload(u)}
                     >
                       <RotateCcw size={13} aria-hidden="true" />
@@ -354,7 +354,7 @@ export function FileAttachmentField({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="md"
                     aria-label={`取消 ${u.file.name}`}
                     onClick={() =>
                       setUploads((prev) => prev.filter((item) => item.localId !== u.localId))

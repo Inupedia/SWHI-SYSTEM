@@ -157,7 +157,7 @@ describe('@swhi/system-theme-adapters v3', () => {
 
     expect(fake.styles.get('--el-color-primary')).toBe('#0369a1');
     expect(fake.styles.get('--el-border-radius-base')).toBe('14px');
-    expect(fake.styles.get('--el-component-size')).toBe('2.75rem');
+    expect(fake.styles.get('--el-component-size')).toBe('2.5rem');
     expect(fake.styles.get('--el-color-danger')).toBe('#c61a2c');
     expect(fake.classes.has('dark')).toBe(false);
   });
@@ -184,8 +184,8 @@ describe('@swhi/system-theme-adapters v3', () => {
     expect(received).not.toBeNull();
     expect(received!.algorithm).toBe('dark');
     expect(received!.token.borderRadius).toBe(6);
-    expect(received!.token.controlHeight).toBe(36);
-    expect(received!.token.controlHeightSM).toBe(32);
+    expect(received!.token.controlHeight).toBe(40);
+    expect(received!.token.controlHeightSM).toBe(40);
     expect(received!.token.colorError).toBe('#f87171');
     expect(received!.token.fontSize).toBe(13);
   });
@@ -208,7 +208,7 @@ describe('@swhi/system-theme-adapters v3', () => {
     adapter.apply(snap);
 
     expect(payload).not.toBeNull();
-    expect(payload!.density).toBe('compact');
+    expect(payload!.density).toBe('regular');
     expect(payload!.immersion.cursorEnabled).toBe(true);
     expect(payload!.typography.mono).toContain('SWHI JetBrains Mono');
     expect(payload!.chartPalette).toHaveLength(5);
@@ -274,7 +274,7 @@ describe('@swhi/system-theme-adapters v3', () => {
     expect(fake.attrs.get('data-theme')).toBe('dark');
     expect(fake.attrs.get('data-swhi-theme')).toBe('panda');
     expect(fake.attrs.get('data-swhi-cursor')).toBe('off');
-    expect(fake.attrs.get('data-density')).toBe('compact');
+    expect(fake.attrs.get('data-density')).toBe('regular');
     expect(appliedRevisions.length).toBe(2);
 
     dispose();

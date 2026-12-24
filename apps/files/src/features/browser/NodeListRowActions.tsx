@@ -27,7 +27,7 @@ export function NodeListRowActions({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           tabIndex={actionTabIndex}
           aria-label={`快速预览 ${node.name}`}
           tooltip="快速预览 (Space)"
@@ -41,7 +41,7 @@ export function NodeListRowActions({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="md"
             tabIndex={actionTabIndex}
             aria-label={`恢复 ${node.name}`}
             tooltip="还原到原位置"
@@ -54,7 +54,7 @@ export function NodeListRowActions({
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
+              size="icon"
               tabIndex={actionTabIndex}
               aria-label={`彻底删除 ${node.name}`}
               tooltip="彻底删除"
@@ -71,7 +71,7 @@ export function NodeListRowActions({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             tabIndex={actionTabIndex}
             aria-label={node.isFavorite ? `取消收藏 ${node.name}` : `收藏 ${node.name}`}
             aria-pressed={node.isFavorite}

@@ -384,7 +384,7 @@ export function AppShellNavGroup({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="md"
             data-slot="app-shell-nav-group-trigger"
             data-motion-opacity-confirm=""
             aria-expanded={open}
@@ -790,7 +790,7 @@ export function AppShell({
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
+              size="icon"
               data-slot="app-shell-sidebar-toggle"
               aria-label={collapsed ? toggleExpandLabel : toggleCollapseLabel}
               aria-expanded={!collapsed}
@@ -875,7 +875,7 @@ export function AppShell({
               ref={mobileMenuTrigger}
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label="打开导航"
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen(true)}

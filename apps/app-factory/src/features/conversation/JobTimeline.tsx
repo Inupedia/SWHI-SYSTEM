@@ -256,7 +256,7 @@ export function JobTimeline({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               disabled={cancelBusy}
               onClick={() => {
                 void confirm({
@@ -479,7 +479,7 @@ export function JobTimeline({
             }
             action={
               events.length > 0 ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => setDetailsOpen(true)}>
+                <Button type="button" variant="outline" size="md" onClick={() => setDetailsOpen(true)}>
                   <FileText size={14} aria-hidden="true" />
                   查看执行日志
                 </Button>
@@ -509,7 +509,7 @@ export function JobTimeline({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             onClick={() => setDetailsOpen(true)}
             data-testid="job-timeline-open-logs"
           >
@@ -530,7 +530,7 @@ export function JobTimeline({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="md"
                 onClick={() =>
                   canInteractiveApproval
                     ? setApprovalOpen(true)
@@ -574,12 +574,12 @@ export function JobTimeline({
             }
             footer={
               <DialogFooter>
-                <Button type="button" variant="outline" size="sm" onClick={() => setApprovalOpen(false)}>
+                <Button type="button" variant="outline" size="md" onClick={() => setApprovalOpen(false)}>
                   取消
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   disabled={resuming || (needsMigrationApproval && !allowMigration)}
                   onClick={handleResumeClick}
                 >
@@ -602,7 +602,7 @@ export function JobTimeline({
                   <Input
                     id={`resume-calls-${job.id}`}
                     type="number"
-                    size="sm"
+                    size="md"
                     min={0}
                     max={10000}
                     value={extraModelCalls}
@@ -618,7 +618,7 @@ export function JobTimeline({
                   <Input
                     id={`resume-tokens-${job.id}`}
                     type="number"
-                    size="sm"
+                    size="md"
                     min={0}
                     max={500000000}
                     step={50000}

@@ -101,7 +101,7 @@ export function VisualConnectionSection({
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
+                size="md"
                 onClick={onEnableRecommendedVisual}
               >
                 一键启用独立视觉服务商
@@ -119,7 +119,7 @@ export function VisualConnectionSection({
               <Button
                 type="button"
                 variant="secondary"
-                size="xs"
+                size="md"
                 disabled={saving || visualDiscovering}
                 onClick={onDiscoverVisualModels}
               >

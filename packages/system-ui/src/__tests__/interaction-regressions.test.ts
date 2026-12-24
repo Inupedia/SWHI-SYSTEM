@@ -2,20 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { messageOf, notify } from '../lib/feedback';
 import { containTabKey } from '../lib/focus-trap';
 
-vi.mock('sonner', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-    info: vi.fn(),
-    warning: vi.fn(),
-    dismiss: vi.fn(),
-    promise: vi.fn((promiseOrFn: Promise<unknown> | (() => Promise<unknown>)) => {
-      const p = typeof promiseOrFn === 'function' ? promiseOrFn() : promiseOrFn;
-      return { unwrap: () => p };
-    }),
-  },
-}));
-
 describe('feedback helpers', () => {
   it('unwraps notify.promise resolution and preserves rejection errors', async () => {
     const resolved = await notify.promise(Promise.resolve({ ok: true }), {

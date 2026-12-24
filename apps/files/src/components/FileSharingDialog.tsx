@@ -406,7 +406,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                               <SelectControl
                                 label={`变更 ${item.subjectLabel || item.subjectId} 的访问权限`}
                                 width="compact"
-                                controlSize="xs"
+                                controlSize="md"
                                 value={item.accessTier}
                                 disabled={loading || saving}
                                 onChange={(val) =>
@@ -417,7 +417,7 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                               <Button
                                 type="button"
                                 variant="ghost"
-                                size="xs"
+                                size="md"
                                 disabled={loading || saving}
                                 aria-label={`撤销 ${item.subjectLabel || item.subjectId} 的共享`}
                                 onClick={() => void save(() => revokeNodeShare(node.id, item.id))}

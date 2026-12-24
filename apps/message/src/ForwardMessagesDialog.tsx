@@ -134,7 +134,7 @@ export function ForwardMessagesDialog({
         <div className="px-5 pb-3.5">
           <SearchInput
             autoFocus
-            size="default"
+            size="md"
             value={query}
             onChange={setQuery}
             onClear={() => setQuery('')}
@@ -213,18 +213,18 @@ export function ForwardMessagesDialog({
             />
           ) : null}
           <Input
-            size="sm"
+            size="md"
             value={comment}
             maxLength={1000}
             onChange={(e) => setComment(e.target.value)}
             placeholder="附加留言（选填）"
           />
           <div className="flex items-center justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={onClose}>
+            <Button size="md" variant="outline" onClick={onClose}>
               取消
             </Button>
             <Button
-              size="sm"
+              size="md"
               disabled={selectedConvIds.length === 0 || submitting}
               onClick={() => void handleConfirm()}
             >

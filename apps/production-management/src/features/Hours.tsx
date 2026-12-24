@@ -311,7 +311,7 @@ export function PersonalHours() {
                 <IconButton
                   type="button"
                   variant="ghost"
-                  size="xs"
+                  size="md"
                   className="shrink-0 text-muted-foreground"
                   aria-label="查看工时审批链"
                   onPointerEnter={openChainOnHover}
@@ -531,7 +531,7 @@ export function PersonalHours() {
                       <div className="mt-1 flex flex-wrap items-end gap-2 border-t border-border pt-2">
                         <Input
                           aria-label={`工时更正原因 · ${entry.workDate} · ${batch.id}`}
-                          size="xs"
+                          size="md"
                           value={correctionReasonByBatch[batch.id] ?? ''}
                           onChange={(event) => setCorrectionReasonByBatch((current) => ({ ...current, [batch.id]: event.target.value }))}
                           placeholder="填写更正原因"
@@ -539,7 +539,7 @@ export function PersonalHours() {
                         />
                         <Button
                           variant="ghost"
-                          size="xs"
+                          size="md"
                           className="px-2"
                           type="button"
                           disabled={!(correctionReasonByBatch[batch.id] ?? '').trim()}
@@ -562,7 +562,7 @@ export function PersonalHours() {
                     {isDraft ? (
                       <Button
                         variant="ghost"
-                        size="xs"
+                        size="md"
                         className="px-2"
                         type="button"
                         onClick={() => {
@@ -573,7 +573,7 @@ export function PersonalHours() {
                         编辑草稿
                       </Button>
                     ) : editable && batch ? (
-                      <Button variant="ghost" size="xs" className="px-2" type="button" onClick={() => showEdit(batch, entry)}>
+                      <Button variant="ghost" size="md" className="px-2" type="button" onClick={() => showEdit(batch, entry)}>
                         修改明细
                       </Button>
                     ) : null}
@@ -602,7 +602,7 @@ export function PersonalHours() {
                 {batch.correctionReason} · <span className="tabular">{batch.totalHours.toFixed(2)}</span> 小时
               </span>
             </div>
-            <Button size="sm" type="button" onClick={() => run(() => actions.submitHourCorrection(batch.id, actorId), '更正已提交，原批次在新审批通过前保持有效。')}>
+            <Button size="md" type="button" onClick={() => run(() => actions.submitHourCorrection(batch.id, actorId), '更正已提交，原批次在新审批通过前保持有效。')}>
               提交更正
             </Button>
           </div>
@@ -617,7 +617,7 @@ export function PersonalHours() {
                 {batch.verificationNote || batch.approvalNote || '请先修改明细'} · <span className="tabular">{batch.totalHours.toFixed(2)}</span> 小时
               </span>
             </div>
-            <Button size="sm" type="button" onClick={() => run(() => actions.resubmitHours(batch.id, actorId), '退回批次已重新进入专业核对。')}>
+            <Button size="md" type="button" onClick={() => run(() => actions.resubmitHours(batch.id, actorId), '退回批次已重新进入专业核对。')}>
               <Send size={13} aria-hidden="true" />
               重新提交整批
             </Button>
@@ -633,7 +633,7 @@ export function PersonalHours() {
                 <span className="tabular">{batch.totalHours.toFixed(2)}</span> 小时 · {stageName(production.stages, batch.stageId)}
               </span>
             </div>
-            <Button variant="outline" size="sm" type="button" onClick={() => void withdrawBatch(batch)}>
+            <Button variant="outline" size="md" type="button" onClick={() => void withdrawBatch(batch)}>
               <Undo2 size={13} aria-hidden="true" />
               撤回
             </Button>
@@ -851,7 +851,7 @@ export function HoursReview() {
               action={hasActiveFilters ? (
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="outline"
                   onClick={() => {
                     setSearch('')
@@ -984,7 +984,7 @@ export function HoursReview() {
             </section>
           ) : null}
 
-          <Button variant="ghost" size="sm" className="px-2 text-muted-foreground" type="button" onClick={exportCsv}>
+          <Button variant="ghost" size="md" className="px-2 text-muted-foreground" type="button" onClick={exportCsv}>
             <ArrowDownToLine size={14} aria-hidden="true" />
             导出本批次明细
           </Button>

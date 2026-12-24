@@ -170,7 +170,7 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
         }
       />
 
-      <PageToolbar density="compact">
+      <PageToolbar density="md">
         <ToolbarGroup>
           <ToneBadge tone="info">
             <ShieldAlert size={13} aria-hidden="true" />
@@ -293,7 +293,7 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
-                  size="xs"
+                  size="md"
                   onClick={() => void handleCopy(result.requestId, '已复制 Request ID')}
                 >
                   <Copy size={13} aria-hidden="true" />
@@ -301,7 +301,7 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
                 </Button>
                 <Button
                   variant="outline"
-                  size="xs"
+                  size="md"
                   onClick={() => setLogOpen(true)}
                 >
                   <FileText size={13} aria-hidden="true" />
@@ -309,7 +309,7 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
                 </Button>
                 <Button
                   variant="outline"
-                  size="xs"
+                  size="md"
                   onClick={() => void handleCopy(formatProbeReport(result), '已复制排查摘要')}
                 >
                   <FileText size={13} aria-hidden="true" />

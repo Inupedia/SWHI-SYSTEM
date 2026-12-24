@@ -48,14 +48,14 @@ const GANTT_SCALES: GanttScale[] = ["day", "week", "month", "quarter", "year"]
 /** Configured nav button variant/size (viewConfig.navButtonVariant/Size). */
 function useNavButtonProps(): {
   variant: "ghost" | "outline" | "secondary" | "default"
-  size: "sm" | "default"
-  iconSize: "icon-sm" | "icon"
+  size: "md" | "lg"
+  iconSize: "icon" | "icon-lg"
 } {
   const viewConfig = useGanttViewConfig()
   return {
     variant: viewConfig.navButtonVariant,
-    size: viewConfig.navButtonSize,
-    iconSize: viewConfig.navButtonSize === "sm" ? "icon-sm" : "icon",
+    size: "md",
+    iconSize: "icon",
   }
 }
 

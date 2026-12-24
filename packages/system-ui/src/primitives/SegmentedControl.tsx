@@ -1,45 +1,43 @@
+'use client';
+
 import * as React from 'react';
 import { cva } from 'class-variance-authority';
-import * as m from 'motion/react-m';
-import { cn } from '../lib/cn.js';
-import { motionTransitions } from '../motion/tokens.js';
-import { useEffectiveReduceMotion } from '../provider.js';
-import { useControlSize, type ControlSize } from '../ui/control-size.js';
-import { nextRadioIndex } from '../ui/radio-group.js';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.js';
-import {
-  measureOffsetWithin,
-  useIsomorphicLayoutEffect,
-  type LocalPillRect,
-} from './local-pill.js';
+
+import { cn } from '../lib/cn';
+import { useLiquidGlassTheme } from '../lib/liquid-glass-surface';
+import { useControlSize, type ControlSize } from '../ui/control-size';
+import { nextRadioIndex } from '../ui/radio-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { GlassLayer } from '#liquid-glass/glass-layer';
+import { GlassLens } from '#liquid-glass/glass-lens';
 
 export const segmentedControlVariants = cva(
-  'relative items-center gap-0.5 border border-border/80 bg-foreground/[0.055] shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.08] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]',
+  'relative isolate items-center gap-1 rounded-full border border-border/80 bg-foreground/[0.055] p-1 shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.10] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]',
   {
     variants: {
       size: {
-        default: 'h-(--control-height) rounded-md p-1',
-        sm: 'h-(--control-height-sm) rounded-md p-0.5',
-        xs: 'h-(--control-height-xs) rounded-sm p-0.5',
+        md: 'h-(--control-height) rounded-full p-1',
+        lg: 'h-(--control-height-lg) rounded-full p-1',
       },
     },
     defaultVariants: {
-      size: 'default',
+      size: 'md',
     },
   }
 );
 
-const INNER_RADIUS_BY_SIZE: Record<ControlSize, string> = {
-  xs: 'rounded-xs',
-  sm: 'rounded-sm',
-  default: 'rounded-xs',
+const INNER_PADDING_BY_SIZE: Record<ControlSize, { text: string; iconOnly: string }> = {
+  md: { text: 'px-3.5', iconOnly: 'w-9 px-0' },
+  lg: { text: 'px-4', iconOnly: 'w-10 px-0' },
 };
 
-const INNER_PADDING_BY_SIZE: Record<ControlSize, { text: string; iconOnly: string }> = {
-  xs: { text: 'px-2', iconOnly: 'w-6.5 px-0' },
-  sm: { text: 'px-2.5', iconOnly: 'w-7.5 px-0' },
-  default: { text: 'px-3', iconOnly: 'w-8 px-0' },
-};
+const TRACK_OPTICS = {
+  shadow: 0,
+  light: 0,
+  rim: 0.7,
+  mirror: 0.25,
+  pointerLight: false,
+} as const;
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -55,22 +53,18 @@ export interface SegmentedControlProps<T extends string> {
   options: ReadonlyArray<SegmentedOption<T>>;
   ariaLabel: string;
   /**
-   * Control height (`xs`: `32px`, `sm`: `36px`, `default`: `40px`).
+   * Unified Liquid Glass control height (`md`: `40px`, `lg`: `48px`).
    * Inherits `ControlSizeContext` when omitted.
-   * `'md'` is accepted as a deprecated alias for `'default'`.
    */
-  size?: ControlSize | 'md';
+  size?: ControlSize;
   /** Stretch segments evenly across the full width (panel / form rows). */
   fullWidth?: boolean;
   className?: string;
 }
 
 /**
- * The single segmented (single-choice) control of the design system.
- *
- * Use this instead of `Tabs` whenever there is no tab panel: it renders a real
- * `radiogroup` with roving focus, fixed outer height (`32px / 36px / 40px`) aligned
- * to `ControlSizeContext`, `h-full` inner segments, and a visible track border.
+ * Single-choice Liquid Glass segmented control powered by `bilalgursen/liquid-glass`
+ * `GlassLayer` + travelling `GlassLens` magnifying optics (`40px` / `48px`).
  */
 export function SegmentedControl<T extends string>({
   value,
@@ -81,92 +75,23 @@ export function SegmentedControl<T extends string>({
   fullWidth = false,
   className,
 }: SegmentedControlProps<T>) {
-  const explicitSize: ControlSize | undefined = size === 'md' ? 'default' : size;
-  const resolvedSize = useControlSize(explicitSize);
-  const innerRadius = INNER_RADIUS_BY_SIZE[resolvedSize];
+  const glass = useLiquidGlassTheme();
+  const resolvedSize = useControlSize(size);
   const innerPadding = INNER_PADDING_BY_SIZE[resolvedSize];
-  const reduced = useEffectiveReduceMotion();
-  const trackRef = React.useRef<HTMLDivElement | null>(null);
   const buttonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const matchedIndex = options.findIndex((opt) => opt.value === value);
   const activeIndex = Math.max(0, matchedIndex);
-  const prevValueRef = React.useRef<T>(value);
-  const [pillState, setPillState] = React.useState<{
-    rect: LocalPillRect;
-    animate: boolean;
-  } | null>(null);
+  const showGlass = !glass.isSolid;
+  const frostedTrack = showGlass && (glass.surface === 'frosted' || glass.surface === 'hybrid');
 
-  const readActiveRect = React.useCallback((): LocalPillRect | null => {
-    if (matchedIndex < 0) return null;
-    const track = trackRef.current;
-    const activeButton = buttonRefs.current[matchedIndex];
-    if (!track || !activeButton) return null;
-    return measureOffsetWithin(activeButton, track);
-  }, [matchedIndex]);
-
-  useIsomorphicLayoutEffect(() => {
-    const valueChanged = prevValueRef.current !== value;
-    prevValueRef.current = value;
-
-    const nextRect = readActiveRect();
-    if (!nextRect) {
-      setPillState(null);
-      return;
-    }
-
-    setPillState((prev) => {
-      if (
-        prev !== null &&
-        prev.rect.left === nextRect.left &&
-        prev.rect.top === nextRect.top &&
-        prev.rect.width === nextRect.width &&
-        prev.rect.height === nextRect.height
-      ) {
-        return prev;
-      }
-      return {
-        rect: nextRect,
-        animate: valueChanged && prev !== null && !reduced,
-      };
-    });
-  }, [value, matchedIndex, options.length, resolvedSize, fullWidth, reduced, readActiveRect]);
-
-  React.useEffect(() => {
-    const track = trackRef.current;
-    if (!track || typeof ResizeObserver === 'undefined') return;
-    const syncWithoutAnimation = () => {
-      const nextRect = readActiveRect();
-      if (!nextRect) return;
-      setPillState((prev) => {
-        if (
-          prev !== null &&
-          prev.rect.left === nextRect.left &&
-          prev.rect.top === nextRect.top &&
-          prev.rect.width === nextRect.width &&
-          prev.rect.height === nextRect.height
-        ) {
-          return prev;
-        }
-        return { rect: nextRect, animate: false };
-      });
-    };
-    const observer = new ResizeObserver(syncWithoutAnimation);
-    observer.observe(track);
-    const activeButton = matchedIndex >= 0 ? buttonRefs.current[matchedIndex] : null;
-    if (activeButton) observer.observe(activeButton);
-    return () => observer.disconnect();
-  }, [matchedIndex, options.length, readActiveRect]);
-
-  const pillSurfaceClass = cn(
-    'pointer-events-none border border-black/[0.06] bg-card shadow-soft dark:border-white/[0.12] dark:bg-white/[0.16] dark:shadow-[0_1px_2px_rgb(0_0_0/0.28),inset_0_0.5px_0_rgb(255_255_255/0.12)]',
-    innerRadius
-  );
+  const pillSurfaceClass =
+    'pointer-events-none absolute inset-0 rounded-full border border-black/[0.06] bg-card shadow-soft [[data-glass-moving]_&]:opacity-0 dark:border-white/[0.12] dark:bg-white/[0.16] dark:shadow-[0_1px_2px_rgb(0_0_0/0.28),inset_0_0.5px_0_rgb(255_255_255/0.12)]';
 
   return (
     <div
-      ref={trackRef}
       role="radiogroup"
       aria-label={ariaLabel}
+      data-glass-host=""
       data-slot="segmented-control"
       data-control-size={resolvedSize}
       className={cn(
@@ -175,21 +100,10 @@ export function SegmentedControl<T extends string>({
         className
       )}
     >
-      {pillState && (
-        <m.span
-          aria-hidden="true"
-          data-slot="segmented-control-pill"
-          initial={false}
-          animate={{
-            x: pillState.rect.left,
-            y: pillState.rect.top,
-            width: pillState.rect.width,
-            height: pillState.rect.height,
-          }}
-          transition={pillState.animate ? motionTransitions.selection : { duration: 0 }}
-          className={cn('absolute left-0 top-0 z-0', pillSurfaceClass)}
-        />
-      )}
+      {frostedTrack ? (
+        <GlassLayer surface={glass.surface} swell={false} pull={false} optics={TRACK_OPTICS} />
+      ) : null}
+      {showGlass ? <GlassLens value={value} surface={glass.surface} /> : null}
       {options.map((opt, index) => {
         const active = opt.value === value;
         const tabStop = index === activeIndex;
@@ -218,20 +132,22 @@ export function SegmentedControl<T extends string>({
               }
             }}
             className={cn(
-              'app-press relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              innerRadius,
+              'relative inline-flex h-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-control font-medium transition-colors duration-200 outline-none select-none [[data-glass-moving]_&]:transition-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:shrink-0',
               opt.iconOnly ? innerPadding.iconOnly : innerPadding.text,
-              active ? 'text-foreground' : 'text-foreground/65 hover:text-foreground'
+              active
+                ? 'text-foreground [[data-glass-traveling]_&]:text-muted-foreground'
+                : 'text-foreground/65 hover:text-foreground'
             )}
           >
-            {active && !pillState && (
+            {active ? (
               <span
                 aria-hidden="true"
+                data-glass-highlight=""
                 data-slot="segmented-control-pill"
-                className={cn('absolute inset-0', pillSurfaceClass)}
+                className={pillSurfaceClass}
               />
-            )}
-            <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
+            ) : null}
+            <span className="relative z-20 inline-flex items-center justify-center gap-1.5">
               {opt.icon}
               {!opt.iconOnly && <span>{opt.label}</span>}
             </span>

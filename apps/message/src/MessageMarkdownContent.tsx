@@ -41,7 +41,7 @@ export function CodeBlockCard({
         </span>
         <Button
           type="button"
-          size="xs"
+          size="md"
           variant="ghost"
           onClick={handleCopy}
           className="gap-1 text-caption text-muted-foreground hover:text-foreground"

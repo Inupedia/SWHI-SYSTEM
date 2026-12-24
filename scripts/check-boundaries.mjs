@@ -101,9 +101,9 @@ const FIRST_PARTY_UI_APPS = new Set([
   '@swhi/message',
 ]);
 const FORBIDDEN_APP_UI_PACKAGES = ['lucide-react', 'sonner', 'motion', 'framer-motion'];
-const FORBIDDEN_APP_UI_PREFIXES = ['@radix-ui/', '@animate-ui/', '@base-ui/', '@mui/', '@dnd-kit/'];
+const FORBIDDEN_APP_UI_PREFIXES = ['@radix-ui/', '@animate-ui/', '@base-ui/', '@ui-sdk/', '@mui/', '@dnd-kit/'];
 const APP_UI_IMPORT =
-  /from\s+['"](?:@radix-ui\/[^'"]+|@animate-ui\/[^'"]+|@base-ui\/[^'"]+|@mui\/[^'"]+|@dnd-kit\/[^'"]+|lucide-react|sonner|framer-motion|antd|element-plus|motion(?:\/[^'"]+)?)['"]/;
+  /from\s+['"](?:@radix-ui\/[^'"]+|@animate-ui\/[^'"]+|@base-ui\/[^'"]+|@ui-sdk\/[^'"]+|@mui\/[^'"]+|@dnd-kit\/[^'"]+|lucide-react|sonner|framer-motion|antd|element-plus|motion(?:\/[^'"]+)?)['"]/;
 const APP_THEME_ROOT =
   /:root\s*\{[^}]*(?:--primary|--background|--foreground|--swhi-color-)\s*:/s;
 /**

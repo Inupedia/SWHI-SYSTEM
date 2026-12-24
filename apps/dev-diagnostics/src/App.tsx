@@ -196,7 +196,7 @@ export function App() {
               <BreadcrumbLink asChild>
                 <Button
                   variant="ghost"
-                  size="xs"
+                  size="md"
                   onClick={() => setView('connectivity')}
                 >
                   网关与联调诊断

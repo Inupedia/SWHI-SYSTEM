@@ -37,7 +37,7 @@ export interface FloatingActionBarProps {
 export function FloatingActionBar({
   open,
   variant = 'floating',
-  controlSize = 'sm',
+  controlSize = 'md',
   ariaLabel = '批量操作栏',
   reduceMotion,
   testId,

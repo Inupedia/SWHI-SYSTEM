@@ -25,7 +25,7 @@ export function WorkspaceToolbar({
   compactViewsLabel,
   className,
   standalone = false,
-  density = 'toolbar',
+  density = 'md',
 }: {
   search?: ReactNode
   primaryFilters?: ReactNode
@@ -130,7 +130,7 @@ export function WorkspaceToolbar({
                   </Button>
                 )}
               </DialogTrigger>
-              <ControlSizeProvider value="default">
+              <ControlSizeProvider value="md">
                 <DialogContent
                   className="sm:max-w-xl"
                   footer={
@@ -222,9 +222,8 @@ export function WorkspaceToolbar({
 }
 
 const WORKSPACE_TABS_SIZE_CLASSES: Record<ControlSize, string> = {
-  xs: 'min-h-(--control-height-xs) [&>[role=tab]]:h-[calc(var(--control-height-xs)-6px)]',
-  sm: 'min-h-(--control-height-sm) [&>[role=tab]]:h-[calc(var(--control-height-sm)-6px)]',
-  default: 'min-h-(--control-height) [&>[role=tab]]:h-[calc(var(--control-height)-10px)]',
+  md: 'min-h-(--control-height) [&>[role=tab]]:h-[calc(var(--control-height)-8px)]',
+  lg: 'min-h-(--control-height-lg) [&>[role=tab]]:h-[calc(var(--control-height-lg)-8px)]',
 }
 
 export function WorkspaceTabs({ className, size, ...props }: ComponentProps<typeof TabsList>) {
@@ -313,7 +312,7 @@ export function WorkspaceSearch({
       {inputValue && (
         <InputGroupAddon align="inline-end">
           <InputGroupButton
-            size="icon-xs"
+            size="icon-md"
             aria-label="清除搜索"
             onClick={() => {
               commit('')

@@ -290,7 +290,7 @@ function Actions({
           <Button
             type="button"
             key={op.title}
-            size="sm"
+            size="md"
             variant="outline"
             disabled={busy}
             onClick={() => {
@@ -309,7 +309,7 @@ function Actions({
         <div className="rounded-md border p-3 space-y-2">
           <div className="flex justify-between">
             <strong>{action.title}</strong>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => select(undefined)}>
+            <Button type="button" size="md" variant="ghost" disabled={busy} onClick={() => select(undefined)}>
               收起
             </Button>
           </div>
@@ -474,7 +474,7 @@ function Results({
         <div className="flex items-center gap-2">
           <Button
             type="button"
-            size="sm"
+            size="md"
             variant="outline"
             disabled={page <= 1}
             onClick={() => change(page - 1)}
@@ -486,7 +486,7 @@ function Results({
           </span>
           <Button
             type="button"
-            size="sm"
+            size="md"
             variant="outline"
             disabled={!rows.length || page * Number(paged.size || 15) >= Number(paged.total)}
             onClick={() => change(page + 1)}
@@ -563,7 +563,7 @@ function ProjectSection({
         <Empty
           title={`无法加载${section}`}
           detail="点击重试以重新获取企业项目数据。"
-          action={<Button type="button" size="sm" variant="outline" onClick={refresh}>重试</Button>}
+          action={<Button type="button" size="md" variant="outline" onClick={refresh}>重试</Button>}
         />
         <FeedbackModal open tone="error" title={`无法加载${section}`} message={error} onRetry={refresh} />
       </>

@@ -194,7 +194,7 @@ export function SettingsBody({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon"
                   aria-label="向左滚动设置分类"
                   onClick={() => scrollStackedNav(-160)}
                 >
@@ -235,7 +235,7 @@ export function SettingsBody({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon"
                   aria-label="向右滚动设置分类"
                   onClick={() => scrollStackedNav(160)}
                 >

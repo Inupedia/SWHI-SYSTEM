@@ -177,7 +177,7 @@ export function FileInspector({
             </div>
           </div>
           {onClose && (
-            <IconButton type="button" variant="ghost" size="xs" aria-label="关闭属性面板" onClick={onClose}>
+            <IconButton type="button" variant="ghost" size="md" aria-label="关闭属性面板" onClick={onClose}>
               <X className="size-4" />
             </IconButton>
           )}
@@ -227,7 +227,7 @@ export function FileInspector({
       </dl>
 
       {!embedded && node.capabilities.includes('preview') && (
-        <Button type="button" variant="outline" size="sm" className="mb-3" onClick={onPreview}>
+        <Button type="button" variant="outline" size="md" className="mb-3" onClick={onPreview}>
           <Eye className="size-4" />
           快速预览
         </Button>
@@ -282,7 +282,7 @@ export function FileInspector({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon-xs"
+                      size="icon"
                       aria-label={`移除 ${tag.name}`}
                       disabled={busy}
                       className="size-4 p-0 text-muted-foreground hover:text-foreground"
@@ -305,7 +305,7 @@ export function FileInspector({
           {canTag && (
             <form onSubmit={addTag} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <Input
-                size="sm"
+                size="md"
                 aria-label="新标签"
                 placeholder="输入标签名称…"
                 maxLength={40}
@@ -316,7 +316,7 @@ export function FileInspector({
               <SelectControl
                 label="标签颜色"
                 width="compact"
-                controlSize="sm"
+                controlSize="md"
                 className="w-24 shrink-0"
                 value={color}
                 onChange={(value) => setColor(value as FileTag['color'])}
@@ -325,7 +325,7 @@ export function FileInspector({
                   label: definition.label,
                 }))}
               />
-              <Button type="submit" size="sm" variant="secondary" disabled={busy || !newTag.trim()}>
+              <Button type="submit" size="md" variant="secondary" disabled={busy || !newTag.trim()}>
                 添加
               </Button>
             </form>
@@ -356,7 +356,7 @@ export function FileInspector({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             className="mt-3 w-full justify-center"
             onClick={() => setPermissionsOpen(true)}
           >

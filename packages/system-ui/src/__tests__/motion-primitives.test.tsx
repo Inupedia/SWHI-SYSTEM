@@ -236,7 +236,7 @@ describe('Root-exported @swhi/system-ui motion & surface primitives', () => {
     expect(container.querySelector('[data-testid="inspector-left"]')?.getAttribute('data-side')).toBe('left');
   });
 
-  it('renders FloatingActionBar in floating/docked variants and propagates sm control size', async () => {
+  it('renders FloatingActionBar in floating/docked variants and propagates md control size', async () => {
     installMatchMedia(false);
 
     await act(async () => {
@@ -253,7 +253,7 @@ describe('Root-exported @swhi/system-ui motion & surface primitives', () => {
     expect(bar).not.toBeNull();
     expect(bar?.getAttribute('data-slot')).toBe('floating-action-bar');
     expect(bar?.getAttribute('data-variant')).toBe('floating');
-    expect(bar?.innerHTML).toContain('h-(--control-height-sm)');
+    expect(bar?.innerHTML).toContain('h-(--control-height)');
 
     await act(async () => {
       root.render(

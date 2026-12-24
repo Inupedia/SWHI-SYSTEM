@@ -14,6 +14,7 @@ import {
   AppIcon,
   ContextMenuContent,
   ContextMenuItem,
+  LiquidGlassPaneLayer,
   SortableItem,
   SortableList,
   TooltipProvider,
@@ -193,16 +194,18 @@ export const Dock: React.FC = () => {
               willChange: 'transform, opacity',
             }}
           >
-            {/* GPU-composited Liquid Glass capsule backdrop (O(n) prefix-sum driven, 100% Theme Engine tokenized) */}
+            {/* GPU-composited Liquid Glass capsule backdrop (bilalgursen/liquid-glass WebGL2 + Theme Engine tokenized) */}
             <motion.div
               aria-hidden="true"
-              className="swhi-dock-glass pointer-events-none absolute inset-0 rounded-[var(--swhi-radius-dock,22px)]"
+              data-glass-host=""
+              className="swhi-dock-glass pointer-events-none absolute inset-0 overflow-hidden rounded-[var(--swhi-radius-dock,22px)]"
               style={{
                 scaleX: isVertical ? 1 : smoothCapsuleScale,
                 scaleY: isVertical ? smoothCapsuleScale : 1,
                 transformOrigin: '50% 50%',
               }}
             >
+              <LiquidGlassPaneLayer kind="pane" />
               <ThemeDockChrome
                 themeId={themeId}
                 enabled={frameMascotEnabled}

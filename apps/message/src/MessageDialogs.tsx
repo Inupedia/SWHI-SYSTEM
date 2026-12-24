@@ -137,7 +137,7 @@ function ProjectAssociationCombobox({
             </div>
             <Button
               type="button"
-              size="xs"
+              size="md"
               variant="outline"
               onClick={() => setRetryNonce((n) => n + 1)}
             >
@@ -333,11 +333,11 @@ export function NewConversationDialog({
             {footerStatus}
           </span>
           <div className="flex shrink-0 items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button size="md" variant="outline" onClick={() => onOpenChange(false)}>
               取消
             </Button>
             <Button
-              size="sm"
+              size="md"
               onClick={() => void handleConfirm()}
               disabled={!canSubmit || submitting}
             >

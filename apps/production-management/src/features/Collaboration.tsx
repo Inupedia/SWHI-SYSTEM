@@ -538,7 +538,7 @@ export function Collaboration() {
                           <div className="flex justify-end">
                             <Button
                               variant="outline"
-                              size="sm"
+                              size="md"
                               type="button"
                               onClick={() => withError(() => { actions.escalateCoordination(selectedRequest.id, actorId, confirmNote); setConfirmNote('') }, '升级协调记录已保存。')}
                             >
@@ -602,7 +602,7 @@ export function Collaboration() {
             <div className="flex h-full min-h-0 flex-col gap-3">
               <PageToolbar
                 variant="standalone"
-                density="compact"
+                density="md"
                 aria-label="收资与提资视角"
                 start={
                   <SegmentedControl
@@ -731,7 +731,7 @@ export function Collaboration() {
                         actions={
                           <Button
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             type="button"
                             onClick={() => setRecipientRows((current) => [...current, { disciplineId: '', personId: '' }])}
                           >
@@ -804,7 +804,7 @@ export function Collaboration() {
                               key={sample.filename}
                               type="button"
                               variant="outline"
-                              size="xs"
+                              size="md"
                               onClick={() => setHandoffFile({ filename: sample.filename, size: sample.size, changeNote: '预置样例附件' })}
                             >
                               + {sample.filename}
@@ -987,10 +987,10 @@ function ReceiptActions({ onDecide }: { onDecide: (decision: '已接收' | '已�
         />
       </FormField>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
-        <Button variant="outline" size="sm" type="button" onClick={() => onDecide('已退回', note)}>
+        <Button variant="outline" size="md" type="button" onClick={() => onDecide('已退回', note)}>
           退回补充
         </Button>
-        <Button size="sm" type="button" onClick={() => onDecide('已接收', note)}>
+        <Button size="md" type="button" onClick={() => onDecide('已接收', note)}>
           <Check size={13} aria-hidden="true" />
           签收
         </Button>

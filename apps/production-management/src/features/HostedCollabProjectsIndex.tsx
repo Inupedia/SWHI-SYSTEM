@@ -76,11 +76,11 @@ export function HostedCollabProjectsIndex() {
           description="连接生产管理、统一文件中心与即时通讯的真实全链路闭环（立项 → 空间与群 → 派工 → 三审校审 → 跨专业提资 → 归档）。"
           actions={
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => void loadProjects()}>
+              <Button variant="outline" size="md" onClick={() => void loadProjects()}>
                 <RefreshCw size={14} />
                 刷新
               </Button>
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Button size="md" onClick={() => setCreateOpen(true)}>
                 <Plus size={14} />
                 新建协同项目
               </Button>
@@ -96,7 +96,7 @@ export function HostedCollabProjectsIndex() {
             title="加载协同项目失败"
             detail={error}
             action={
-              <Button size="sm" variant="outline" onClick={() => void loadProjects()}>
+              <Button size="md" variant="outline" onClick={() => void loadProjects()}>
                 重试
               </Button>
             }
@@ -107,7 +107,7 @@ export function HostedCollabProjectsIndex() {
             title="暂无协同设计项目"
             detail="点击「新建协同项目」即可一键创建真实项目，并自动初始化文件中心工程目录与即时通讯项目群。"
             action={
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Button size="md" onClick={() => setCreateOpen(true)}>
                 <Plus size={14} />
                 新建第一个协同项目
               </Button>
@@ -145,14 +145,14 @@ export function HostedCollabProjectsIndex() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/70">
-                      <Button asChild size="xs">
+                      <Button asChild size="md">
                         <Link to={`/collab/${encodeURIComponent(project.id)}/${encodeURIComponent(project.currentStageId)}`}>
                           进入 6 步协同流程
                           <ArrowRight size={13} />
                         </Link>
                       </Button>
                       <Button
-                        size="xs"
+                        size="md"
                         variant="outline"
                         disabled={busyId === project.id}
                         onClick={() => void handleOpenProjectGroup(project.id)}
@@ -161,7 +161,7 @@ export function HostedCollabProjectsIndex() {
                         项目群
                       </Button>
                       <Button
-                        size="xs"
+                        size="md"
                         variant="ghost"
                         onClick={() => {
                           void openSystemApp('files.workspace', '/location/space.project')

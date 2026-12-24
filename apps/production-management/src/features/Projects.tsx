@@ -403,7 +403,7 @@ export function Projects() {
             }
             action={
               isFiltered ? (
-                <Button variant="outline" size="sm" type="button" onClick={clearFilters}>
+                <Button variant="outline" size="md" type="button" onClick={clearFilters}>
                   清除筛选
                 </Button>
               ) : undefined
@@ -635,7 +635,7 @@ export function Projects() {
                     )}
                   </Button>
                 </DialogTrigger>
-                <ControlSizeProvider value="default">
+                <ControlSizeProvider value="md">
                   <DialogContent
                     className="sm:max-w-xl"
                     footer={
@@ -787,7 +787,7 @@ export function Projects() {
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-muted/40 px-3 py-2" aria-live="polite">
             <strong className="text-control font-semibold text-foreground">{selectedIds.length} 个项目已选</strong>
             <Button
-              size="xs"
+              size="md"
               type="button"
               onClick={() => void downloadProjectCsv(true)}
               disabled={exporting}
@@ -795,7 +795,7 @@ export function Projects() {
               <FileDown size={13} />
               导出已选项目
             </Button>
-            <Button variant="ghost" size="xs" className="text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
+            <Button variant="ghost" size="md" className="text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
               清除选择
             </Button>
           </div>
@@ -886,7 +886,7 @@ export function Projects() {
                               </dl>
 
                               <div className="mt-auto flex justify-end pt-3">
-                                <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
+                                <Button asChild variant="ghost" size="md" className="text-muted-foreground">
                                   <Link
                                     to={`/projects/${project.id}/stages/${stage.id}/map`}
                                     state={{ from: `/projects?${params}` }}
@@ -1040,7 +1040,7 @@ export function Projects() {
                               <Button
                                 type="button"
                                 variant="ghost"
-                                size="xs"
+                                size="md"
                                 className="text-muted-foreground"
                                 aria-haspopup="dialog"
                                 aria-label={`快览项目：${project.name}`}

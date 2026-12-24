@@ -84,7 +84,7 @@ export function applyThemeBundle(prefs: UserPreferences, pkg: ThemePackage): Use
     theme: nextThemeMode,
     themeId: pkg.manifest.id,
     material: defaults.material,
-    density: defaults.density,
+    density: 'regular',
     accentColor: defaults.accentColor,
     customAccentHex: null,
     immersion: defaultImmersionForTheme(pkg),
@@ -109,7 +109,6 @@ export function isThemeCustomized(prefs: UserPreferences, pkg: ThemePackage): bo
   return (
     prefs.themeId === pkg.manifest.id &&
     (effectiveMaterial(prefs) !== defaults.material ||
-      prefs.density !== defaults.density ||
       prefs.accentColor !== defaults.accentColor ||
       immersionChanged)
   );

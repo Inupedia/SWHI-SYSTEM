@@ -357,7 +357,7 @@ export function EditorPopovers({
           editingToken.resource.id !== MENTION_ALL_USER_ID ? (
             <Button
               type="button"
-              size="xs"
+              size="md"
               variant="ghost"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -373,7 +373,7 @@ export function EditorPopovers({
           ) : null}
           <Button
             type="button"
-            size="xs"
+            size="md"
             variant="ghost"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onRemoveToken(editingToken.el)}

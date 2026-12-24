@@ -162,7 +162,7 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
         }
       />
 
-      <PageToolbar density="compact">
+      <PageToolbar density="md">
         <ToolbarGroup>
           <SearchInput
             value={search}
@@ -282,7 +282,7 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
                   <Button
                     type="button"
                     variant="outline"
-                    size="xs"
+                    size="md"
                     onClick={() => setSelectedTrace(trace)}
                     data-testid={`trace-detail-btn-${trace.id}`}
                   >
@@ -317,7 +317,7 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
             <>
               <Button
                 variant="outline"
-                size="sm"
+                size="md"
                 onClick={() => void handleCopy(selectedTrace.requestId, '已复制 Request ID')}
               >
                 <Copy size={13} aria-hidden="true" />
@@ -326,7 +326,7 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
               {onJumpToProbe && (selectedTrace.method === 'GET' || selectedTrace.method === 'POST') ? (
                 <Button
                   variant="secondary"
-                  size="sm"
+                  size="md"
                   onClick={() => {
                     const target = selectedTrace;
                     setSelectedTrace(null);

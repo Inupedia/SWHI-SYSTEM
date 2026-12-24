@@ -347,19 +347,19 @@ export function TimeAdjustmentSuggestionsPanel({
               {item.status === '待处理' && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Input
-                    size="xs"
+                    size="md"
                     value={decisionNotes[item.id] ?? ''}
                     onChange={(e) => setDecisionNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
                     placeholder="填写处理意见或退回原因"
                     className="min-w-[200px] flex-1"
                   />
-                  <Button type="button" size="xs" onClick={() => handleDecide(item.id, '采纳')}>
+                  <Button type="button" size="md" onClick={() => handleDecide(item.id, '采纳')}>
                     采纳
                   </Button>
-                  <Button type="button" size="xs" variant="outline" onClick={() => handleDecide(item.id, '转计划变更')}>
+                  <Button type="button" size="md" variant="outline" onClick={() => handleDecide(item.id, '转计划变更')}>
                     转设总计划变更
                   </Button>
-                  <Button type="button" size="xs" variant="ghost" onClick={() => handleDecide(item.id, '退回')}>
+                  <Button type="button" size="md" variant="ghost" onClick={() => handleDecide(item.id, '退回')}>
                     退回
                   </Button>
                 </div>
@@ -372,7 +372,7 @@ export function TimeAdjustmentSuggestionsPanel({
                   </span>
                   <Button
                     type="button"
-                    size="xs"
+                    size="md"
                     variant="outline"
                     onClick={() => {
                       confirmAffectedTimeAdjustment(item.id, actorId)

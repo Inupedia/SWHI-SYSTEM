@@ -80,10 +80,9 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-shadow-float': 'ui',
   '--swhi-shadow-modal': 'ui',
 
-  // Theme v3 Control & Surface Density Tokens
-  '--swhi-control-height-xs': 'ui',
-  '--swhi-control-height-sm': 'ui',
+  // Unified Liquid Glass Control & Surface Geometry Tokens (40px / 48px)
   '--swhi-control-height': 'ui',
+  '--swhi-control-height-lg': 'ui',
   '--swhi-table-row-height': 'ui',
   '--swhi-table-head-height': 'ui',
   '--swhi-space-card-pad': 'ui',

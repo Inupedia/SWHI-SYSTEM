@@ -281,7 +281,7 @@ export function PeoplePicker({
                 avatar={parseUserAvatarSpec(u.metadata?.avatar)}
                 displayName={u.title}
                 seed={u.ref.id || u.title}
-                size="xs"
+                size="md"
                 className="size-4.5"
                 decorative
               />
@@ -358,7 +358,7 @@ export function PeoplePicker({
                 </div>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="outline"
                   onClick={() => setRetryNonce((n) => n + 1)}
                 >
@@ -406,7 +406,7 @@ export function PeoplePicker({
                             avatar={parseUserAvatarSpec(user.metadata?.avatar)}
                             displayName={user.title}
                             seed={user.ref.id || user.title}
-                            size="sm"
+                            size="md"
                             toneClassName="bg-muted text-foreground/80"
                             decorative
                           />
@@ -450,7 +450,7 @@ export function PeoplePicker({
                           avatar={parseUserAvatarSpec(user.metadata?.avatar)}
                           displayName={user.title}
                           seed={user.ref.id || user.title}
-                          size="sm"
+                          size="md"
                           toneClassName="bg-muted text-foreground/80"
                           decorative
                         />

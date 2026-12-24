@@ -268,7 +268,7 @@ export function ConversationSettingsDialog({
               label="消息提醒"
               control={
                 <SegmentedControl<ConversationNotifyLevel>
-                  size="xs"
+                  size="md"
                   ariaLabel="消息提醒方式"
                   value={conversation.notifyLevel ?? 'all'}
                   onValueChange={(val) =>
@@ -297,7 +297,7 @@ export function ConversationSettingsDialog({
                   </div>
                   <Input
                     id="conv-settings-group-title"
-                    size="sm"
+                    size="md"
                     value={titleDraft}
                     disabled={!canEditGroupInfo}
                     maxLength={160}
@@ -340,7 +340,7 @@ export function ConversationSettingsDialog({
             <>
               {conversation.announcement ? (
                 <Button
-                  size="sm"
+                  size="md"
                   variant="outline"
                   disabled={saving}
                   onClick={() => void handleClearAnnouncement()}
@@ -349,11 +349,11 @@ export function ConversationSettingsDialog({
                   清空公告
                 </Button>
               ) : null}
-              <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button size="md" variant="outline" onClick={() => onOpenChange(false)}>
                 关闭
               </Button>
               <Button
-                size="sm"
+                size="md"
                 disabled={saving || !infoDirty || !titleDraft.trim()}
                 onClick={() => void handleSaveInfo()}
               >
@@ -361,7 +361,7 @@ export function ConversationSettingsDialog({
               </Button>
             </>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button size="md" variant="outline" onClick={() => onOpenChange(false)}>
               完成
             </Button>
           )}

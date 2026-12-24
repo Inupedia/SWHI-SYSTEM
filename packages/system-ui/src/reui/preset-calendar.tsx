@@ -44,7 +44,7 @@ export function PresetCalendar({
               <Button
                 key={label}
                 type="button"
-                size="sm"
+                size="md"
                 variant={active ? 'secondary' : 'ghost'}
                 aria-pressed={active}
                 className="justify-start whitespace-nowrap"

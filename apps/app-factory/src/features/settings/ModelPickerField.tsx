@@ -62,7 +62,7 @@ export function ModelPickerField({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="md"
             disabled={disabled}
             className="text-caption text-muted-foreground"
             onClick={() => setManual((prev) => !prev)}
@@ -87,7 +87,7 @@ export function ModelPickerField({
         <div className="space-y-1.5">
           {models.length > 14 && (
             <SearchInput
-              size="xs"
+              size="md"
               value={query}
               disabled={disabled}
               placeholder={`筛选 ${models.length} 个已拉取模型…`}

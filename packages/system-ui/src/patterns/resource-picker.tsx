@@ -288,7 +288,7 @@ export function ResourcePickerDialog({
 
           {!singleType ? (
             <SegmentedControl<BusinessResourceType | 'all'>
-              size="xs"
+              size="md"
               fullWidth
               ariaLabel="资源类型筛选"
               value={activeType}
@@ -318,7 +318,7 @@ export function ResourcePickerDialog({
                 <p className="text-supporting text-destructive">{error}</p>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="outline"
                   onClick={() => setRetryNonce((n) => n + 1)}
                 >

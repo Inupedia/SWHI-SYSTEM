@@ -53,7 +53,7 @@ export function CommercialImprovementTab({
                 type="submit"
                 form="improvement-action-form"
                 variant="outline"
-                size="sm"
+                size="md"
                 disabled={!isProjectLead}
                 tooltip={isProjectLead ? '记录改进措施' : '仅项目设总可记录改进措施'}
               >

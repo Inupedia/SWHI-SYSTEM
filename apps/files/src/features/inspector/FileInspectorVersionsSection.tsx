@@ -74,7 +74,7 @@ export function FileInspectorVersionsSection({
           <Button
             type="button"
             variant="outline"
-            size="xs"
+            size="md"
             disabled={busy}
             onClick={() => versionPicker.current?.click()}
           >
@@ -107,7 +107,7 @@ export function FileInspectorVersionsSection({
         ) : versionsError ? (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2.5 text-caption text-muted-foreground">
             <span>历史版本暂不可用</span>
-            <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+            <Button type="button" variant="outline" size="md" onClick={onRetry}>
               <RefreshCwAnimatedIcon className="size-3" />
               重试
             </Button>
@@ -171,7 +171,7 @@ export function FileInspectorVersionsSection({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             data-testid={`version-preview-${revision.version}`}
                             onClick={() => onVersionPreview(revision)}
                           >
@@ -183,7 +183,7 @@ export function FileInspectorVersionsSection({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             data-testid={`version-download-${revision.version}`}
                             onClick={() => onVersionDownload(revision)}
                           >
@@ -195,7 +195,7 @@ export function FileInspectorVersionsSection({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             disabled={busy}
                             onClick={() => void onCommit(() => restoreFileVersion(node.id, revision.version))}
                           >

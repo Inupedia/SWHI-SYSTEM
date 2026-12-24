@@ -234,7 +234,7 @@ export function BimViewer({ target, compact = false, onFrame }: {
   return (
     <section className="flex min-h-0 w-full flex-1 flex-col bg-[#172331] text-white" data-testid="bim-viewer">
       {!compact && state && <div className="flex flex-wrap items-center gap-3 bg-background px-4 py-2 text-foreground">
-        <Button type="button" variant="outline" size="sm" onClick={() => zoomToModel.current?.()}>适应模型</Button>
+        <Button type="button" variant="outline" size="md" onClick={() => zoomToModel.current?.()}>适应模型</Button>
         <span className="text-caption text-muted-foreground">{state.schema} · {state.count.toLocaleString()} 个构件</span>
         {state.truncated && <span role="status" className="text-caption text-muted-foreground">模型超出渲染容量，当前显示部分构件</span>}
       </div>}

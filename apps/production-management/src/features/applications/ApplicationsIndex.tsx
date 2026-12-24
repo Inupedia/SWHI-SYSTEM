@@ -105,7 +105,7 @@ export function Applications() {
   if (error && !appData)
     return (
       <AppPage layout="viewport">
-        <Empty fill title="立项申请加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Empty fill title="立项申请加载失败" detail={error.message} action={<Button size="md" variant="outline" onClick={() => void load()}>重试</Button>} />
         <Failure error={error} retry={() => void load()} />
       </AppPage>
     )
@@ -233,7 +233,7 @@ export function Applications() {
               title={hasFilters ? '没有符合条件的申请' : '暂无立项申请'}
               detail={hasFilters ? '可以清除搜索、状态或建设阶段筛选后再试。' : '点击右上角“新建申请”发起立项流程。'}
               action={hasFilters ? (
-                <Button variant="outline" size="sm" onClick={clearFilters}>
+                <Button variant="outline" size="md" onClick={clearFilters}>
                   清除筛选
                 </Button>
               ) : undefined}

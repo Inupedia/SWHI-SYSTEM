@@ -49,10 +49,10 @@ export function FilesBreadcrumb({
   return (
     <div className="flex min-w-0 items-center gap-2">
       <div className="flex shrink-0 items-center gap-1">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="后退" disabled={!canGoBack} onClick={() => onStepNavigation(-1)}>
+        <Button type="button" variant="ghost" size="icon" aria-label="后退" disabled={!canGoBack} onClick={() => onStepNavigation(-1)}>
           <ChevronLeft className="size-4" />
         </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="前进" disabled={!canGoForward} onClick={() => onStepNavigation(1)}>
+        <Button type="button" variant="ghost" size="icon" aria-label="前进" disabled={!canGoForward} onClick={() => onStepNavigation(1)}>
           <ChevronRight className="size-4" />
         </Button>
       </div>
@@ -63,7 +63,7 @@ export function FilesBreadcrumb({
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 onClick={() => onNavigate(personalRoot)}
                 className="h-auto px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
               >
@@ -84,7 +84,7 @@ export function FilesBreadcrumb({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="xs"
+                      size="md"
                       onClick={() => onNavigateLocal()}
                       className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                     >
@@ -121,7 +121,7 @@ export function FilesBreadcrumb({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="xs"
+                              size="md"
                               onClick={() => onNavigateLocal(targetPath)}
                               className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground transition-[background-color,color,box-shadow] duration-(--motion-feedback) hover:text-foreground data-[drop-target=true]:bg-accent data-[drop-target=true]:text-accent-foreground data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
                             >
@@ -155,7 +155,7 @@ export function FilesBreadcrumb({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="xs"
+                          size="md"
                           {...(droppable ? dropHandlers({ locationId: section.locationId, parentId: crumb.id }) : {})}
                           onClick={() => {
                             if (section.kind === 'location') {

@@ -128,7 +128,7 @@ export function FileSourcesDialog({
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="md"
               onClick={() => load(new AbortController().signal)}
             >
               <RefreshCw className="size-3" />
@@ -167,7 +167,7 @@ export function FileSourcesDialog({
                           <Button
                             type="button"
                             variant="outline"
-                            size="xs"
+                            size="md"
                             data-testid={`source-open-location-${loc.nodeId}`}
                             onClick={() => {
                               onOpenLocation({
@@ -260,7 +260,7 @@ export function FileSourcesDialog({
                             <Button
                               type="button"
                               variant="outline"
-                              size="xs"
+                              size="md"
                               data-testid={`source-jump-message-${share.grantId}`}
                               onClick={() => {
                                 onJumpToMessage(share.conversationId!, share.sourceId);

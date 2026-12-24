@@ -296,7 +296,7 @@ export function NodePermissionsDialog({
                     />
                     禁止外发（立即阻断项目/部门外部会话与非成员授权）
                   </label>
-                  <Button type="button" size="sm" disabled={saving} onClick={() => void handleSavePolicy()}>
+                  <Button type="button" size="md" disabled={saving} onClick={() => void handleSavePolicy()}>
                     保存安全策略
                   </Button>
                 </div>
@@ -364,7 +364,7 @@ export function NodePermissionsDialog({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-xs"
+                          size="icon"
                           aria-label="移除规则"
                           onClick={() => setEntries((prev) => prev.filter((_, i) => i !== idx))}
                         >
@@ -378,7 +378,7 @@ export function NodePermissionsDialog({
                 )}
 
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" disabled={saving} onClick={() => void handleSaveAcl()}>
+                  <Button type="button" size="md" disabled={saving} onClick={() => void handleSaveAcl()}>
                     保存节点权限规则
                   </Button>
                 </div>

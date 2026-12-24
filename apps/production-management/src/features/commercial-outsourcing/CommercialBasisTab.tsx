@@ -384,7 +384,7 @@ export function CommercialBasisTab({
                           <Button
                             type="button"
                             variant="link"
-                            size="sm"
+                            size="md"
                             className="h-auto p-0 text-control"
                             onClick={() => {
                               setCorrectionBasisId(basis.id)
@@ -406,7 +406,7 @@ export function CommercialBasisTab({
                         <Button
                           type="button"
                           variant="link"
-                          size="sm"
+                          size="md"
                           className="h-auto p-0 text-control"
                           onClick={() => startBasisEdit(basis)}
                         >
@@ -415,7 +415,7 @@ export function CommercialBasisTab({
                         <Button
                           type="button"
                           variant="link"
-                          size="sm"
+                          size="md"
                           className="h-auto p-0 text-control"
                           disabled={!basis.evidence.length}
                           onClick={() =>

@@ -396,7 +396,7 @@ export function WorkbenchCalendarPanel({
       {/* Row 2: Single-Row Calendar Control Strip (View Mode + Progressive Filters + Primary CTA) */}
       <PageToolbar
         variant="attached"
-        density="compact"
+        density="md"
         collapseBelow={860}
         aria-label="日历筛选与操作"
         className="bg-surface-secondary/35 py-2"

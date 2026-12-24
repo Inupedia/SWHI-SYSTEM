@@ -169,7 +169,7 @@ export function TaskDetailPane({
             <>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 disabled={updatingStatus !== null}
                 onClick={() => void handleSetStatus('done')}
                 data-testid="task-action-done"
@@ -180,7 +180,7 @@ export function TaskDetailPane({
               </Button>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 disabled={updatingStatus !== null}
                 onClick={() => void handleSetStatus('in_progress')}
@@ -194,7 +194,7 @@ export function TaskDetailPane({
             <>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 disabled={updatingStatus !== null}
                 onClick={() => void handleSetStatus('done')}
                 data-testid="task-action-done"
@@ -205,7 +205,7 @@ export function TaskDetailPane({
               </Button>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 disabled={updatingStatus !== null}
                 onClick={() => void handleSetStatus('open')}
@@ -218,7 +218,7 @@ export function TaskDetailPane({
           ) : (
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="outline"
               disabled={updatingStatus !== null}
               onClick={() => void handleSetStatus('open')}
@@ -270,7 +270,7 @@ export function TaskDetailPane({
           {jumpMsgId ? (
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="outline"
               onClick={() => onJumpToMessage(jumpMsgId, sourceConversationId ?? undefined)}
               className="justify-start"
@@ -282,7 +282,7 @@ export function TaskDetailPane({
           {task.status === 'open' || task.status === 'in_progress' ? (
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="ghost"
               disabled={updatingStatus !== null}
               onClick={() => void handleSetStatus('cancelled')}

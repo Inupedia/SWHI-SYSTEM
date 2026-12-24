@@ -130,7 +130,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
             <Button
               type="button"
               variant="default"
-              size="sm"
+              size="md"
               data-testid="picker-refresh-conflict-btn"
               disabled={submitting}
               onClick={onRefreshConflict}
@@ -176,7 +176,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size="icon"
                 aria-label={`移除已选文件 ${node.name}`}
                 disabled={submitting}
                 onClick={() => onRemovePicked(node.id)}
@@ -195,7 +195,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
             <Button
               type="button"
               variant="ghost"
-              size="xs"
+              size="md"
               disabled={submitting}
               onClick={onClearPicked}
             >
@@ -208,7 +208,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             data-testid="picker-cancel-btn"
             disabled={submitting}
             onClick={onCancel}
@@ -217,7 +217,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
           </Button>
           <Button
             type="button"
-            size="sm"
+            size="md"
             data-testid="picker-confirm-btn"
             disabled={submitting || count === 0 || Boolean(versionConflict)}
             onClick={onConfirm}

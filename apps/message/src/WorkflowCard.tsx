@@ -100,7 +100,7 @@ export function WorkflowCard({
               <Button
                 key={action.id}
                 type="button"
-                size="xs"
+                size="md"
                 variant={action.primary ? 'default' : 'outline'}
                 disabled={isReservedCallback}
                 tooltip={isReservedCallback ? '智能体回调通道即将开放' : undefined}

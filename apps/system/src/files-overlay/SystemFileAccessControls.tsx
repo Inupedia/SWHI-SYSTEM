@@ -62,7 +62,7 @@ export function SaveToPersonalButton({
 
   return (
     <Button
-      size="xs"
+      size="md"
       variant="outline"
       disabled={saving || Boolean(savedName)}
       onClick={() => void handleSave()}
@@ -197,7 +197,7 @@ export function ForbiddenFileAccessPanel({
           ) : (
             <>
               <Input
-                size="sm"
+                size="md"
                 maxLength={200}
                 value={reasonNote}
                 disabled={submitting}
@@ -205,7 +205,7 @@ export function ForbiddenFileAccessPanel({
                 placeholder="补充申请说明（选填，例如：校核参考）"
               />
               <Button
-                size="sm"
+                size="md"
                 disabled={submitting}
                 onClick={() => void handleRequestAccess()}
               >

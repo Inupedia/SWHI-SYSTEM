@@ -62,7 +62,7 @@ export function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep:
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           aria-label="重置缩放为 100%"
           tooltip="点击重置缩放与旋转"
           onClick={() => { setZoom(1); setRotation(0); }}

@@ -1,6 +1,6 @@
 # 平台组件接口
 
-第一方应用只从 `@swhi/system-ui` 取这些组件。业务数据留在应用里，组件只接收展示所需的文字和状态。
+第一方应用只从 `@swhi/system-ui` 取这些组件。交互控件、浮层与系统铬条采用原样 vendored 的 `bilalgursen/liquid-glass`（WebGL2 光学引擎，由 `SystemUIProvider` 内置的 `LiquidGlassSurfaceBridge` 自动按材质与无障碍降级）；数据容器恒保持实色。业务数据留在应用里，组件只接收展示所需的文字和状态。
 
 ## 页面骨架
 
@@ -10,28 +10,31 @@
 |---|---|---|
 | `AppShell` | `@swhi/system-ui` | 全部第一方应用唯一主壳（侧栏 + 右缘居中折叠胶囊 `app-shell-sidebar-toggle` + `56px` 顶栏 + 实色画布舞台 + 左下角 `AppShellIdentityFooter`）；支持 `sidebarWidth`（`'default'` `240px` / `'wide'` `288px`，统一折叠至 `64px` 且图标锁定 `x = 32px` 轴线零跳动）、`brandAction`、`renderSidebarTop`（配合 `AppShellCollapsibleSection`）与 `headerMode`（默认 `'docked'`） |
 | `AppPage` | `@swhi/system-ui` | 统一业务页容器：`layout`（`'scroll'` / `'viewport'`）、`width`（`'full'` / `'contained'` `max-w-6xl` / `'narrow'` `max-w-4xl`），锁定 `px-5 py-4 lg:px-6 lg:py-5` 与 `gap-4` |
-| `PageHeader` | `@swhi/system-ui` | 页面主标题（始终位于卡片外顶部）、`description`、`meta`、`leading`、`size`（`'default'` `26px` / `'compact'` `18px`）与 `actions`（自动包裹 `ControlSizeProvider value="sm"` = `36px`） |
-| `PageToolbar` | `@swhi/system-ui` | 容器宽度感知工具栏（内置 `ResizeObserver` 与 `PageToolbarContext`）：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'toolbar'` -> `36px`；`'comfortable'` -> `40px`；`'compact'` -> `32px`）、`collapseBelow`（默认 `820`）、`narrowBelow`（默认 `540`）、语义插槽 `start` / `search`（锁定最小可用宽 `min-w-[10.5rem]`）/ `filters` / `end`（支持渲染函数按 `{ width, isCompact, isNarrow }` 折叠次要控件），配套 `ToolbarGroup`（默认 `flex-nowrap`）、`ToolbarButtonGroup`、`ToolbarSeparator`、`ToolbarFilterPopover`、`ToolbarOverflowMenu` |
-| `ContentSurface` / `PageBody` | `@swhi/system-ui` | 主内容表面：`variant="card"`（`rounded-lg border-border/85 bg-card shadow-soft`，遵循窗口外大内小同心递减）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
-| `PageLayout` / `Panel` | `@swhi/system-ui` | 兼容工作空间滚动容器与卡片面板 |
-| `WorkspaceToolbar` / `WorkspaceSearch` | `@swhi/system-ui` | 响应式筛选对话框工作区工具栏（内置 `ControlSizeProvider`，默认 `density="toolbar"` = `36px`，筛选弹窗内部自动恢复 `40px`） |
+| `PageHeader` | `@swhi/system-ui` | 页面主标题（始终位于卡片外顶部）、`description`、`meta`、`leading`、`size`（`'default'` `26px` / `'compact'` `18px`）与 `actions`（自动包裹 `ControlSizeProvider value="md"` = `40px`） |
+| `PageToolbar` | `@swhi/system-ui` | 容器宽度感知工具栏（内置 `ResizeObserver` 与 `PageToolbarContext`）：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'md'` -> `40px`；`'lg'` -> `48px`）、`collapseBelow`（默认 `820`）、`narrowBelow`（默认 `540`）、语义插槽 `start` / `search`（锁定最小可用宽 `min-w-[10.5rem]`）/ `filters` / `end`（支持渲染函数按 `{ width, isCompact, isNarrow }` 折叠次要控件），配套 `ToolbarGroup`（默认 `flex-nowrap`）、`ToolbarButtonGroup`、`ToolbarSeparator`、`ToolbarFilterPopover`、`ToolbarOverflowMenu` |
+| `ContentSurface` / `PageBody` | `@swhi/system-ui` | 实色主内容表面：`variant="card"`（`rounded-lg border-border/85 bg-card shadow-soft`，遵循窗口外大内小同心递减）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
+| `PageLayout` / `Panel` | `@swhi/system-ui` | 兼容工作空间滚动容器与实色卡片面板 |
+| `WorkspaceToolbar` / `WorkspaceSearch` | `@swhi/system-ui` | 响应式筛选对话框工作区工具栏（内置 `ControlSizeProvider`，默认 `density="md"` = `40px`） |
 | `FilterPanel` | `@swhi/system-ui/patterns` | 筛选字段网格，由工具栏的筛选对话框使用 |
-| `DataTable` | `@swhi/system-ui/patterns` | 与 `RecordTable` 同一实现。聚焦表格区域后，左右方向键横向滚动，Home / End / PageUp / PageDown 纵向滚动 |
+| `DataTable` | `@swhi/system-ui/patterns` | 与 `RecordTable` 同一实现（实色容器，行高 `48px` / 表头 `44px`）。聚焦表格区域后，左右方向键横向滚动，Home / End / PageUp / PageDown 纵向滚动 |
 | `TableViewport` | `@swhi/system-ui/patterns` | 另一张数据表的滚动区域，键盘与 `DataTable` 相同。工作台队列、空间对象、专题图层、立项申请、工时明细、工时批次详情、项目结果、任务看板、任务甘特、标准表单目录、专业任务树和选择列表在区域本身获得焦点时也使用这组键 |
 
-## 控件高度契约与密度继承
+## Liquid Glass 控件与 40/48px 尺度契约
 
-所有交互控件均通过 `ControlSizeProvider` / `useControlSize()` 对齐 `xs`（`32px` / `--control-height-xs` / `rounded-sm`）、`sm`（`36px` / `--control-height-sm` / `rounded-md`，工具栏与页头默认）、`default`（`40px` / `--control-height` / `rounded-md`，表单与主 CTA）三档严格外盒定高：
+全平台废除旧 28/32/36px 紧凑档位，所有交互控件通过 `ControlSizeProvider` / `useControlSize()` 对齐 **`md`**（`40px` / `--control-height`，默认）与 **`lg`**（`48px` / `--control-height-lg`，主 CTA）两档严格外盒定高：
 
 | 组件 | 来源 | 说明 |
 |---|---|---|
-| `ControlSizeProvider` / `useControlSize` | `@swhi/system-ui` | 上下文尺寸继承（显式 `size` > 最近 Provider > `'default'`） |
-| `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `outline` 统一 `border-input`；`IconButton` 自动映射 `icon-xs` / `icon-sm` / `icon`；内置 `tooltip` / `tooltipSide` 属性（直连统一 `Tooltip`，替代原生 `title=`）；`SplitButton` 提供主操作 + 下拉菜单无缝组合 |
-| `Input` / `InputGroup` / `SearchInput` | `@swhi/system-ui` | `SearchInput` 为所有业务应用唯一标准搜索框（支持 `value` / `onChange` / `onValueChange` / `onSubmit` / `clearable` / `shortcut`）；`GlassSearchField` 仅限 `apps/system` 深色壁纸覆盖层 |
-| `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
-| `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
-| `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | 外盒精确 `32/36/40px`（`SegmentedControl` 内部选项恒 `h-full`，无 `min-h-` 溢出）；全部自动继承 `ControlSizeContext` |
-| `Combobox` / `PeoplePicker` | `@swhi/system-ui` | 基于 `@base-ui/react/combobox` 的标准异步检索组合框（含多选芯片 `ComboboxChips` 与毛玻璃弹层）；`PeoplePicker` 为跨应用统一选人组件（芯片输入 + 骨架加载 + 错误重试 + 降级提示 + 键盘导航） |
+| `ControlSizeProvider` / `useControlSize` | `@swhi/system-ui` | 上下文尺寸继承（显式 `size` > 最近 Provider > `'md'`） |
+| `LiquidGlassSurfaceBridge` / `LiquidGlassPaneLayer` / `useLiquidGlassTheme` | `@swhi/system-ui` | 将 Theme Engine 的 `material`、`reduce-transparency`、`high-contrast`、`.dark` 与主题主色桥接至 WebGL2 `GlassSurfaceProvider`；实色/无障碍态自动退回不透明表面 |
+| `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `Button`（`default`/`destructive`/`outline`/`secondary`/`glass` 由 `GlassButton` 驱动，`ghost`/`link` 为轻胶囊，`size="md" \| "lg" \| "icon" \| "icon-lg"`）；`IconButton` 自动映射 `icon` / `icon-lg`；内置 `tooltip` / `tooltipSide` 属性（替代原生 `title=`）；`SplitButton` 由上游 `GlassButtonGroup` 提供一体化玻璃体 |
+| `Input` / `InputGroup` / `SearchInput` / `Textarea` | `@swhi/system-ui` | `GlassLayer kind="field"` 玻璃输入域（`InputGroup` 内自动防双层玻璃，`aria-invalid` 触发 `INPUT_SHAKE`）；`SearchInput` 为业务应用唯一标准搜索框；`GlassSearchField` 仅限 `apps/system` 深色壁纸覆盖层 |
+| `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制 `md`/`lg` 高度，弹层挂 `LiquidGlassPaneLayer` |
+| `Switch` / `Slider` / `Checkbox` / `RadioGroup` | `@swhi/system-ui` | 分别由上游 `controls/Switch`、`controls/RangeSlider` 与 `useGlassCap` 物理水滴帽驱动，自动同步主题主色与暗亮模式（`Checkbox` 完整支持 `indeterminate`） |
+| `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供玻璃筛选浮层、激活数徽标与一键重置；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
+| `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | `SegmentedControl` 与 `TabsList` 使用 `GlassLayer` + `GlassLens` 滑动光学透镜（外盒精确 `40/48px`，自动继承 `ControlSizeContext`） |
+| `Combobox` / `PeoplePicker` | `@swhi/system-ui` | 基于 `@base-ui/react/combobox` 的标准异步检索组合框（含多选芯片 `ComboboxChips` 与 `LiquidGlassPaneLayer` 弹层）；`PeoplePicker` 为跨应用统一选人组件 |
+| `GlassButton` / `GlassCard` / `GlassActionButton` / `GlassSlideToConfirm` / `GlassCounter` / `GlassDateReel` / `GlassToaster` / `useGlassCap` 等 | `@swhi/system-ui` · `@swhi/system-ui/liquid-glass` | 上游 `bilalgursen/liquid-glass` 完整原语家族与物理转场（`sweepPage`）按需直出 |
 
 ## 领域组件
 
@@ -73,16 +76,16 @@
 
 ## 提示与统一弹窗反馈
 
-- **错误、告警、确认与日志统一弹窗化**：所有业务应用与系统壳禁止向页面文档流插入告警 `<div>` 挤压或形变布局。异常加载、权限受限、连接/操作失败、危险确认与执行/诊断/审计日志统一通过 `@swhi/system-ui` 提供的模态弹窗能力在 Portal 层呈现：
+- **错误、告警、确认与日志统一弹窗化**：所有业务应用与系统壳禁止向页面文档流插入告警 `<div>` 挤压或形变布局。瞬时操作反馈由 `SystemUIProvider` 挂载的 Liquid Glass `<Toaster>`（`GlassToaster`）+ `notify.*` 呈现；异常加载、权限受限、连接/操作失败、危险确认与执行/诊断/审计日志统一通过 `@swhi/system-ui` 提供的模态弹窗能力在 Portal 层呈现：
   - `FeedbackDialogProvider`（由 `SystemUIProvider` 自动挂载）+ `useFeedbackDialog()` / `FeedbackModal` / `Failure`：零布局占位，自动按语义合并重复错误并在点击「重试」时合并触发全部重试回调；
   - `ConfirmProvider`（由 `SystemUIProvider` 自动挂载）+ `useConfirm()`：统一危险操作与不可逆操作模态确认；
   - `LogDialog`：三段式 `<Dialog>` 日志与诊断详情弹窗（固定头部 + 独立 `<ScrollArea>` + 一键复制与关闭底部栏）。
-- **Tooltip、HoverCard 与 MiddleTruncate**：`Tooltip` 使用弹出层的不透明表面、边框和 `text-caption`，不使用强调色填充；按钮优先通过 `tooltip` 属性挂载，禁止交互按钮使用原生 `title=`。`HoverCard`（`openDelay=250`）用于成员名片等富信息悬停预览。`<MiddleTruncate>` 用于文件名中间省略（保留末尾版本号与扩展名，仅在溢出时显示 `Tooltip`）。
+- **Tooltip、HoverCard 与 MiddleTruncate**：`Tooltip` 使用弹出层表面、边框、`LiquidGlassPaneLayer` 与 `text-caption`，不使用强调色填充；按钮优先通过 `tooltip` 属性挂载，禁止交互按钮使用原生 `title=`。`HoverCard`（`openDelay=250`）用于成员名片等富信息悬停预览。`<MiddleTruncate>` 用于文件名中间省略（保留末尾版本号与扩展名，仅在溢出时显示 `Tooltip`）。
 - **快捷键弹层感知**：`isOverlayOpen()`（`@swhi/system-ui`）统一检测当前文档是否存在打开的 `Dialog` / `AlertDialog` / 菜单浮层，供全局快捷键与路由焦点管理调用。
 
 ## 程序坞
 
-应用图标的右键菜单使用 `@swhi/system-ui` 的 `ContextMenu`。固定、挂起和关闭都从同一菜单触发。挂起项使用预警色，关闭项使用危险色。关闭未保存窗口时仍走窗口的确认对话框。自动隐藏在菜单打开期间保持程序坞可见。
+程序坞采用 `data-glass-host=""` + `LiquidGlassPaneLayer` 光学折射胶囊。应用图标的右键菜单使用 `@swhi/system-ui` 的 `ContextMenu`。固定、挂起和关闭都从同一菜单触发。挂起项使用预警色，关闭项使用危险色。关闭未保存窗口时仍走窗口的确认对话框。自动隐藏在菜单打开期间保持程序坞可见。
 
 ## 键盘
 

@@ -328,7 +328,7 @@ export function ReleasesPanel({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="xs"
+                  size="md"
                   className="text-muted-foreground hover:text-destructive"
                   disabled={disabled}
                   onClick={() => openConfirm({ kind: 'uninstall' })}
@@ -497,7 +497,7 @@ export function ReleasesPanel({
                           <Button
                             type="button"
                             variant={isSelected ? 'secondary' : 'ghost'}
-                            size="xs"
+                            size="md"
                             onClick={() => setSelectedInspectVersionId(version.id)}
                           >
                             <Eye className="size-3.5" aria-hidden="true" />
@@ -507,7 +507,7 @@ export function ReleasesPanel({
                         {canInstall && (
                           <Button
                             type="button"
-                            size="xs"
+                            size="md"
                             disabled={disabled}
                             onClick={() => void runInstall(version)}
                           >
@@ -519,7 +519,7 @@ export function ReleasesPanel({
                           <Button
                             type="button"
                             variant="outline"
-                            size="xs"
+                            size="md"
                             disabled={disabled}
                             onClick={() => openConfirm({ kind: 'rollback', version })}
                           >

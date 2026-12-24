@@ -97,7 +97,7 @@ export function RestrictedMaterial({
               {request.status === '待审批' && (
                 <Button
                   variant="ghost"
-                  size="xs"
+                  size="md"
                   className="text-muted-foreground"
                   type="button"
                   disabled={busy}
@@ -170,7 +170,7 @@ export function AccessRecords({
               {isOwner && request.status === '待审批' && request.applicantId !== actorId && (
                 <div className="flex flex-wrap items-end gap-2">
                   <Input
-                    size="sm"
+                    size="md"
                     className="w-[180px]"
                     aria-label="权限审批意见"
                     value={note}
@@ -181,7 +181,7 @@ export function AccessRecords({
                   />
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="md"
                     type="button"
                     disabled={busy || !note.trim()}
                     onClick={() =>
@@ -193,7 +193,7 @@ export function AccessRecords({
                     驳回
                   </Button>
                   <Button
-                    size="sm"
+                    size="md"
                     type="button"
                     disabled={busy}
                     onClick={() =>
@@ -209,7 +209,7 @@ export function AccessRecords({
               {!isOwner && request.applicantId === actorId && request.status === '待审批' && (
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   className="text-muted-foreground"
                   type="button"
                   disabled={busy}
@@ -245,7 +245,7 @@ export function AccessRecords({
             {isOwner && !grant.revokedAt && (
               <div className="flex flex-wrap items-end gap-2">
                 <Input
-                  size="sm"
+                  size="md"
                   className="w-[160px]"
                   aria-label={`${people.find((person) => person.id === grant.personId)?.name ?? '人员'}授权撤销原因`}
                   value={reason}
@@ -256,7 +256,7 @@ export function AccessRecords({
                 />
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   className="text-danger hover:bg-danger-soft hover:text-danger"
                   type="button"
                   disabled={busy || !reason.trim()}

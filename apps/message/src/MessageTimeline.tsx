@@ -302,7 +302,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
           {hasMore ? (
             <div className="mb-3 flex justify-center">
               <Button
-                size="xs"
+                size="md"
                 variant="ghost"
                 onClick={handleLoadOlderClick}
                 className="text-muted-foreground"

@@ -50,7 +50,7 @@ export function MessageBootScreen({
         </div>
         <p className="text-control font-medium">{statusLabel}</p>
         {bootState !== 'loading' ? (
-          <Button size="sm" onClick={onReconnect}>
+          <Button size="md" onClick={onReconnect}>
             重新连接
           </Button>
         ) : null}
@@ -66,7 +66,7 @@ export function MessageEmptyStage({ onCreateNew }: { onCreateNew: () => void }) 
       title="开始即时协作"
       detail="从左侧选择已有会话，发起新聊天，或按 ⌘K 快速检索"
       action={
-        <Button size="sm" onClick={onCreateNew}>
+        <Button size="md" onClick={onCreateNew}>
           <SquarePen className="mr-1.5 size-4" />
           发起聊天
         </Button>

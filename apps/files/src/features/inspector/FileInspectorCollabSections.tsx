@@ -113,7 +113,7 @@ export function FileInspectorCollabSections({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               data-testid="inspector-links-toggle"
               aria-expanded={linksOpen}
               onClick={() => setLinksOpen((open) => !open)}
@@ -140,7 +140,7 @@ export function FileInspectorCollabSections({
                 <Button
                   type="button"
                   variant="outline"
-                  size="xs"
+                  size="md"
                   onClick={() => loadLinks(new AbortController().signal)}
                 >
                   <RefreshCw className="size-3" />
@@ -189,7 +189,7 @@ export function FileInspectorCollabSections({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="xs"
+                              size="md"
                               onClick={() => onOpenBusinessLink(link)}
                             >
                               <ArrowUpRight className="size-3" />
@@ -215,7 +215,7 @@ export function FileInspectorCollabSections({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               data-testid="inspector-impact-toggle"
               aria-expanded={impactOpen}
               onClick={() => setImpactOpen((open) => !open)}
@@ -247,7 +247,7 @@ export function FileInspectorCollabSections({
                 <Button
                   type="button"
                   variant="outline"
-                  size="xs"
+                  size="md"
                   onClick={() => loadImpact(new AbortController().signal)}
                 >
                   <RefreshCw className="size-3" />

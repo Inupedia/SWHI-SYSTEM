@@ -122,7 +122,7 @@ export function CommercialAllocationTab({
                 type="submit"
                 form="allocation-editor-form"
                 variant="outline"
-                size="sm"
+                size="md"
                 disabled={!isProjectLead || !selectedResult}
                 tooltip={isProjectLead ? '保存人工分配' : '仅项目设总可保存分配'}
               >
@@ -240,7 +240,7 @@ export function CommercialAllocationTab({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() =>
                     setAllocationRows((current) => [
                       ...current,
@@ -338,7 +338,7 @@ export function CommercialAllocationTab({
                       <Button
                         type="button"
                         variant="link"
-                        size="sm"
+                        size="md"
                         className="h-auto p-0 text-control"
                         onClick={() => {
                           setAllocationResultId(allocation.revenueResultId)

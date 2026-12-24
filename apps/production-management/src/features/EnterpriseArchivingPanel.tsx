@@ -396,7 +396,7 @@ export function EnterpriseArchivingPanel() {
                   </ToneBadge>
                   <Button
                     type="button"
-                    size="sm"
+                    size="md"
                     disabled={!canWriteEnterprise}
                     onClick={openCreateEngineering}
                   >
@@ -426,7 +426,7 @@ export function EnterpriseArchivingPanel() {
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => void loadEngineerings({ page: engineeringPage, search: engSearchDraft })}
                   disabled={engineeringLoading}
                 >
@@ -486,7 +486,7 @@ export function EnterpriseArchivingPanel() {
                               <Button
                                 type="button"
                                 variant={active ? 'default' : 'outline'}
-                                size="sm"
+                                size="md"
                                 onClick={() =>
                                   void selectEngineering(active ? null : eng.id)
                                 }
@@ -496,7 +496,7 @@ export function EnterpriseArchivingPanel() {
                               <Button
                                 type="button"
                                 variant="ghost"
-                                size="sm"
+                                size="md"
                                 aria-label={`查看工程 ${eng.engineeringName} 详情`}
                                 onClick={() => void handleInspectEngineering(eng)}
                               >
@@ -506,7 +506,7 @@ export function EnterpriseArchivingPanel() {
                                 <Button
                                   type="button"
                                   variant="ghost"
-                                  size="sm"
+                                  size="md"
                                   aria-label={`编辑工程 ${eng.engineeringName}`}
                                   onClick={() => openEditEngineering(eng)}
                                 >
@@ -548,7 +548,7 @@ export function EnterpriseArchivingPanel() {
                   </ToneBadge>
                   <Button
                     type="button"
-                    size="sm"
+                    size="md"
                     disabled={!canWriteEnterprise || !selectedEngineeringId}
                     tooltip={selectedEngineeringId ? '在所选工程下新建项目' : '请先在左侧工程建档中选择工程'}
                     onClick={() => openCreateProject(selectedEngineeringId ?? undefined)}
@@ -580,7 +580,7 @@ export function EnterpriseArchivingPanel() {
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="md"
                     onClick={() => void selectEngineering(null)}
                   >
                     清除工程筛选
@@ -589,7 +589,7 @@ export function EnterpriseArchivingPanel() {
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => void loadProjects({ page: projectPage, search: projSearchDraft })}
                   disabled={projectLoading}
                 >
@@ -640,7 +640,7 @@ export function EnterpriseArchivingPanel() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center gap-1">
-                            <Button type="button" variant="ghost" size="sm" aria-label={`查看项目 ${proj.projectName} 详情`} onClick={() => void handleInspectProject(proj)}>
+                            <Button type="button" variant="ghost" size="md" aria-label={`查看项目 ${proj.projectName} 详情`} onClick={() => void handleInspectProject(proj)}>
                               <Eye size={14} aria-hidden="true" />
                             </Button>
                             <ArchiveProjectEnterLink projectId={proj.id} projectName={proj.projectName} />
@@ -649,7 +649,7 @@ export function EnterpriseArchivingPanel() {
                                 <Button
                                   type="button"
                                   variant="ghost"
-                                  size="sm"
+                                  size="md"
                                   aria-label={`编辑项目 ${proj.projectName}`}
                                   onClick={() => void openEditProject(proj)}
                                 >
@@ -658,7 +658,7 @@ export function EnterpriseArchivingPanel() {
                                 <Button
                                   type="button"
                                   variant="ghost"
-                                  size="sm"
+                                  size="md"
                                   aria-label={`删除项目 ${proj.projectName}`}
                                   disabled
                                   tooltip="企业接口标注本期不支持项目删除"

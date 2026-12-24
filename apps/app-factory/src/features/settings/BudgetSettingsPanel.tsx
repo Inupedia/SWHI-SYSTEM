@@ -135,7 +135,7 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
       <div className="px-6 py-8 text-center">
         <p className="text-body font-medium text-foreground">无法读取预算策略</p>
         <p className="mt-1 text-supporting text-muted-foreground">请稍后点击重试加载预算配置。</p>
-        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => setReloadTick((v) => v + 1)}>
+        <Button type="button" variant="outline" size="md" className="mt-4" onClick={() => setReloadTick((v) => v + 1)}>
           重试
         </Button>
         <ErrorNotice

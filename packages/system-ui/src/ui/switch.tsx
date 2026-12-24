@@ -1,31 +1,107 @@
-"use client"
+'use client';
 
-import * as React from "react"
-import * as SwitchPrimitives from "@animate-ui/react/primitives/radix-ui/switch"
+import * as React from 'react';
 
-import { cn } from "../lib/cn"
+import { cn } from '../lib/cn';
+import { useLiquidGlassTheme } from '../lib/liquid-glass-surface';
+import { Switch as LiquidGlassSwitch } from '#liquid-glass/controls/Switch';
 
-const Switch = React.forwardRef<
-  React.ElementRef<typeof SwitchPrimitives.Root>,
-  React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
->(({ className, ...props }, ref) => (
-  <SwitchPrimitives.Root
-    data-slot="switch"
-    className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-[background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.12)] data-[state=unchecked]:bg-foreground/[0.15] data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-inset data-[state=unchecked]:ring-foreground/[0.08] data-[state=unchecked]:shadow-[inset_0_0.5px_1.5px_rgb(0_0_0/0.12)] dark:data-[state=unchecked]:bg-white/[0.20] dark:data-[state=unchecked]:ring-white/[0.10]",
-      className
-    )}
-    {...props}
-    ref={ref}
-  >
-    <SwitchPrimitives.Thumb
-      data-slot="switch-thumb"
-      className={cn(
-        "pointer-events-none block h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.22),0_0.5px_1px_rgb(0_0_0/0.12)] ring-0 data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0"
-      )}
-    />
-  </SwitchPrimitives.Root>
-))
-Switch.displayName = SwitchPrimitives.Root.displayName
+export interface SwitchProps
+  extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'onChange' | 'defaultChecked'> {
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+  disabled?: boolean;
+  name?: string;
+  required?: boolean;
+  value?: string;
+  size?: 'sm' | 'md' | 'lg';
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+}
 
-export { Switch }
+/**
+ * Liquid Glass on/off switch powered by `bilalgursen/liquid-glass` WebGL2 engine.
+ * Preserves Radix/SWHI `checked` / `defaultChecked` / `onCheckedChange` API.
+ */
+const Switch = React.forwardRef<HTMLSpanElement, SwitchProps>(
+  (
+    {
+      checked,
+      defaultChecked = false,
+      onCheckedChange,
+      disabled = false,
+      name,
+      size = 'md',
+      className,
+      id,
+      'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      ...rest
+    },
+    ref
+  ) => {
+    const glass = useLiquidGlassTheme();
+    const [uncontrolled, setUncontrolled] = React.useState(defaultChecked);
+    const isControlled = checked !== undefined;
+    const value = isControlled ? checked : uncontrolled;
+    const hostRef = React.useRef<HTMLSpanElement | null>(null);
+
+    const setRefs = React.useCallback(
+      (node: HTMLSpanElement | null) => {
+        hostRef.current = node;
+        if (typeof ref === 'function') ref(node);
+        else if (ref) ref.current = node;
+      },
+      [ref]
+    );
+
+    const handleChange = React.useCallback(
+      (next: boolean) => {
+        if (!isControlled) setUncontrolled(next);
+        onCheckedChange?.(next);
+      },
+      [isControlled, onCheckedChange]
+    );
+
+    // Sync accessible attributes onto the underlying UI SDK switch button element.
+    React.useEffect(() => {
+      const btn = hostRef.current?.querySelector<HTMLButtonElement>('[role="switch"]');
+      if (!btn) return;
+      if (id) btn.id = id;
+      if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+      else btn.removeAttribute('aria-label');
+      if (ariaLabelledBy) btn.setAttribute('aria-labelledby', ariaLabelledBy);
+      else btn.removeAttribute('aria-labelledby');
+      if (ariaDescribedBy) btn.setAttribute('aria-describedby', ariaDescribedBy);
+      else btn.removeAttribute('aria-describedby');
+    }, [id, ariaLabel, ariaLabelledBy, ariaDescribedBy]);
+
+    return (
+      <span
+        ref={setRefs}
+        data-slot="switch"
+        data-state={value ? 'checked' : 'unchecked'}
+        data-disabled={disabled ? '' : undefined}
+        className={cn('inline-flex shrink-0 items-center', className)}
+        {...rest}
+      >
+        <LiquidGlassSwitch
+          checked={value}
+          onChange={handleChange}
+          label=""
+          size={size}
+          theme={glass.theme}
+          color={glass.accentColor}
+          disabled={disabled}
+          name={name}
+        />
+      </span>
+    );
+  }
+);
+Switch.displayName = 'Switch';
+
+export { Switch };

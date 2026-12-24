@@ -64,6 +64,8 @@ Npm dependencies retain their upstream licenses. The workspace dependency versio
 
 ### UI & Animation Primitives
 
+- **`bilalgursen/liquid-glass`** (`packages/system-ui/src/vendor/liquid-glass/`, pinned in `UPSTREAM.json`) — MIT License, Copyright (c) Bilal Abdullah Gürşen (with frosted material constants credited to Glass HQ / unzoid / ktiays, MIT). Copied verbatim as the single WebGL2 Liquid Glass engine and component kit for `@swhi/system-ui`.
+- **`@ui-sdk/core` & `@ui-sdk/react`** (`0.1.0-beta.13`, pinned strictly to `UPSTREAM.json`, consumed exclusively by `@swhi/system-ui`) — Apache License 2.0, Vercel Labs (`vercel-labs/ui`).
 - **`@animate-ui/react`** (`2.4.6`, consumed by `@swhi/system-ui`) — MIT + Commons Clause License Condition, Copyright (c) 2025 Elliot Sutton. Used as part of the SWHI System application UI library; components are not sold or redistributed standalone.
 
 ```text

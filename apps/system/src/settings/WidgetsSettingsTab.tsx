@@ -90,7 +90,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {allowedOrdered.length > 1 && (
                       <SegmentedControl
-                        size="xs"
+                        size="md"
                         ariaLabel={`${def.title} 尺寸`}
                         value={currentSize}
                         onValueChange={(next) => handleResize(item.instanceId, def.title, next)}
@@ -104,7 +104,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                     <div className="flex items-center gap-1">
                       <Button
                         type="button"
-                        size="xs"
+                        size="md"
                         variant="outline"
                         disabled={idx === 0}
                         aria-label={`上移 ${def.title}`}
@@ -116,7 +116,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                       </Button>
                       <Button
                         type="button"
-                        size="xs"
+                        size="md"
                         variant="outline"
                         disabled={idx === orderedActive.length - 1}
                         aria-label={`下移 ${def.title}`}

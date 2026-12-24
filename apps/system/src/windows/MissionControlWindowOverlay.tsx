@@ -52,7 +52,7 @@ export const MissionControlWindowOverlay: React.FC<MissionControlWindowOverlayPr
       <Button
         type="button"
         variant="secondary"
-        size="icon-sm"
+        size="icon"
         aria-label={`关闭窗口 ${title}`}
         tooltip={`关闭 ${title}`}
         data-testid={`mission-control-close-${testIdSuffix}`}

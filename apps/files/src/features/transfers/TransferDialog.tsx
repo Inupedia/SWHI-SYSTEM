@@ -86,7 +86,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               data-testid={`transfer-pause-${item.id}`}
               onClick={item.onPause}
             >
@@ -97,7 +97,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               data-testid={`transfer-resume-${item.id}`}
               onClick={item.onResume}
             >
@@ -108,7 +108,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               data-testid={`transfer-restart-${item.id}`}
               onClick={item.onRestart}
             >
@@ -124,7 +124,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               data-testid={`transfer-cancel-${item.id}`}
               onClick={item.onCancel}
             >
@@ -135,7 +135,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               data-testid={`transfer-retry-${item.id}`}
               onClick={() => item.onRetry()}
             >
@@ -146,7 +146,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               data-testid={`transfer-keep-both-${item.id}`}
               onClick={() => item.onRetry(true)}
             >
@@ -160,7 +160,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               data-testid={`transfer-remove-${item.id}`}
               onClick={item.onRemove}
             >

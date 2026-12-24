@@ -481,7 +481,7 @@ export const LaunchpadOverlay: React.FC = () => {
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
+                        size="md"
                         data-testid="launchpad-refresh-catalog"
                         disabled={refreshingCatalog}
                         onClick={() => void handleRefreshCatalog()}

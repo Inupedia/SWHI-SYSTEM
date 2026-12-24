@@ -217,7 +217,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
         {!error && item?.actions?.includes('preview') && (isImage || isPdf || isOfficePdf) ? (
           <div className="flex items-center gap-1 rounded-lg border border-border px-1 py-0.5">
             <IconButton
-              size="xs"
+              size="md"
               variant="ghost"
               aria-label="缩小"
               tooltip="缩小"
@@ -229,7 +229,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
               {Math.round(zoom * 100)}%
             </span>
             <IconButton
-              size="xs"
+              size="md"
               variant="ghost"
               aria-label="放大"
               tooltip="放大"
@@ -251,7 +251,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
 
         {item?.status === 'available' && item.actions?.includes('download') ? (
           <Button
-            size="xs"
+            size="md"
             variant="outline"
             onClick={() => {
               const a = document.createElement('a');
@@ -266,14 +266,14 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
         ) : null}
 
         {canOpenFilesApp ? (
-          <Button size="xs" variant="ghost" onClick={handleOpenInFiles}>
+          <Button size="md" variant="ghost" onClick={handleOpenInFiles}>
             <ExternalLink className="mr-1.5 size-3.5" />
             在「文件」中打开
           </Button>
         ) : null}
 
         <IconButton
-          size="xs"
+          size="md"
           variant="ghost"
           aria-label="关闭预览"
           tooltip="关闭预览"
@@ -308,7 +308,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <AlertCircle className="size-8 text-destructive" />
             <p className="text-control font-medium text-foreground">{error}</p>
-            <Button size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>
+            <Button size="md" variant="outline" onClick={() => setRetry(n => n + 1)}>
               重试
             </Button>
           </div>
@@ -429,7 +429,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
             </p>
             <div className="mt-2 flex items-center gap-2">
               {canOpenFilesApp ? (
-                <Button size="sm" onClick={handleOpenInFiles}>
+                <Button size="md" onClick={handleOpenInFiles}>
                   <ExternalLink className="mr-1.5 size-4" />
                   在「文件」查看器中打开
                 </Button>
@@ -445,7 +445,7 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
 
         {item?.status === 'available' && item.actions?.includes('download') ? (
                 <Button
-                  size="sm"
+                  size="md"
                   variant="outline"
                   onClick={() => {
                     const a = document.createElement('a');

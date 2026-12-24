@@ -426,7 +426,7 @@ export const App: React.FC = () => {
                       }
                       action={
                         ws.searchQuery.trim() ? (
-                          <Button type="button" variant="outline" size="sm" onClick={() => ws.setSearchInput('')}>
+                          <Button type="button" variant="outline" size="md" onClick={() => ws.setSearchInput('')}>
                             清除搜索
                           </Button>
                         ) : undefined
@@ -520,7 +520,7 @@ export const App: React.FC = () => {
               {(ws.loadPrevious || ws.loadNext) && (
                 <div className="flex shrink-0 items-center justify-center gap-2 border-t border-border/80 px-3.5 py-1.5">
                   {ws.loadPrevious && (
-                    <Button type="button" variant="outline" size="xs" disabled={ws.loading} onClick={() => void ws.loadPrevious!()}>
+                    <Button type="button" variant="outline" size="md" disabled={ws.loading} onClick={() => void ws.loadPrevious!()}>
                       上一页
                     </Button>
                   )}
@@ -528,7 +528,7 @@ export const App: React.FC = () => {
                     已加载 {ws.nodes.length} / {ws.total} 项
                   </span>
                   {ws.loadNext && (
-                    <Button type="button" variant="outline" size="xs" disabled={ws.loading} onClick={() => void ws.loadNext!()}>
+                    <Button type="button" variant="outline" size="md" disabled={ws.loading} onClick={() => void ws.loadNext!()}>
                       {ws.loading ? '正在加载…' : '加载更多'}
                     </Button>
                   )}

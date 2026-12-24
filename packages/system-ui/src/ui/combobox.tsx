@@ -5,6 +5,7 @@ import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox';
 import { Check, ChevronDown, X } from 'lucide-react';
 
 import { cn } from '../lib/cn';
+import { LiquidGlassPaneLayer } from '../lib/liquid-glass-surface';
 import { useControlSize, type ControlSize } from './control-size';
 import { ScrollArea } from './scroll-area';
 
@@ -17,15 +18,13 @@ function useComboboxAnchor<T extends HTMLElement = HTMLDivElement>() {
 }
 
 const INPUT_HEIGHT_BY_SIZE: Record<ControlSize, string> = {
-  xs: 'h-(--control-height-xs) rounded-sm text-control',
-  sm: 'h-(--control-height-sm) rounded-md text-control',
-  default: 'h-(--control-height) rounded-md text-control',
+  md: 'h-(--control-height) rounded-full text-control',
+  lg: 'h-(--control-height-lg) rounded-full text-control',
 };
 
 const CHIPS_MIN_HEIGHT_BY_SIZE: Record<ControlSize, string> = {
-  xs: 'min-h-(--control-height-xs) rounded-sm py-0.5',
-  sm: 'min-h-(--control-height-sm) rounded-md py-1',
-  default: 'min-h-(--control-height) rounded-md py-1.5',
+  md: 'min-h-(--control-height) rounded-2xl py-1.5',
+  lg: 'min-h-(--control-height-lg) rounded-2xl py-2',
 };
 
 export interface ComboboxInputProps
@@ -53,22 +52,24 @@ const ComboboxInput = React.forwardRef<HTMLInputElement, ComboboxInputProps>(
     const resolvedSize = useControlSize(size);
     return (
       <div
+        data-glass-host=""
         data-slot="combobox-input-group"
         data-control-size={resolvedSize}
         data-disabled={disabled ? 'true' : undefined}
         className={cn(
-          'relative flex w-full min-w-0 items-center border border-input bg-card px-2.5 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15',
+          'relative isolate flex w-full min-w-0 items-center border border-input bg-card/80 px-3.5 shadow-soft transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20',
           INPUT_HEIGHT_BY_SIZE[resolvedSize],
           disabled && 'cursor-not-allowed opacity-50',
           className
         )}
       >
+        <LiquidGlassPaneLayer kind="field" />
         <ComboboxPrimitive.Input
           ref={ref}
           disabled={disabled}
           data-slot="combobox-input"
           className={cn(
-            'h-full min-w-0 flex-1 bg-transparent text-control text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
+            'relative z-10 h-full min-w-0 flex-1 bg-transparent text-control text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
             inputClassName
           )}
           {...props}
@@ -77,7 +78,7 @@ const ComboboxInput = React.forwardRef<HTMLInputElement, ComboboxInputProps>(
           <ComboboxPrimitive.Clear
             aria-label="清空选择"
             data-slot="combobox-clear"
-            className="ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative z-10 ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3.5" aria-hidden="true" />
           </ComboboxPrimitive.Clear>
@@ -86,7 +87,7 @@ const ComboboxInput = React.forwardRef<HTMLInputElement, ComboboxInputProps>(
           <ComboboxPrimitive.Trigger
             aria-label="展开选项"
             data-slot="combobox-trigger"
-            className="ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative z-10 ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronDown className="size-4 opacity-60" aria-hidden="true" />
           </ComboboxPrimitive.Trigger>
@@ -132,14 +133,16 @@ const ComboboxContent = React.forwardRef<HTMLDivElement, ComboboxContentProps>(
       >
         <ComboboxPrimitive.Popup
           ref={ref}
+          data-glass-host=""
           data-slot="combobox-content"
           className={cn(
-            'macos-popover-glass relative flex max-h-72 w-[var(--anchor-width)] min-w-[12rem] flex-col overflow-hidden rounded-xl border border-border/80 text-popover-foreground shadow-float outline-none',
+            'macos-popover-glass relative isolate flex max-h-72 w-[var(--anchor-width)] min-w-[12rem] flex-col overflow-hidden rounded-3xl border border-border/80 text-popover-foreground shadow-float outline-none',
             className
           )}
           {...props}
         >
-          {children}
+          <LiquidGlassPaneLayer kind="pane" />
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col">{children}</div>
         </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
@@ -157,7 +160,7 @@ function ComboboxList({ className, ...props }: ComboboxListProps) {
     <ScrollArea className="max-h-64 flex-1">
       <ComboboxPrimitive.List
         data-slot="combobox-list"
-        className={cn('space-y-0.5 p-1 outline-none', className)}
+        className={cn('space-y-0.5 p-1.5 outline-none', className)}
         {...props}
       />
     </ScrollArea>
@@ -175,7 +178,7 @@ const ComboboxItem = React.forwardRef<HTMLDivElement, ComboboxItemProps>(
       ref={ref}
       data-slot="combobox-item"
       className={cn(
-        'relative flex w-full cursor-default select-none items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-8 text-control outline-none transition-colors data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex min-h-10 w-full cursor-pointer select-none items-center gap-2 rounded-2xl py-2 pl-3 pr-9 text-control outline-none transition-colors data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground dark:data-[highlighted]:bg-white/12 data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         className
       )}
       {...props}
@@ -183,7 +186,7 @@ const ComboboxItem = React.forwardRef<HTMLDivElement, ComboboxItemProps>(
       {children}
       <ComboboxPrimitive.ItemIndicator
         data-slot="combobox-item-indicator"
-        className="pointer-events-none absolute right-2.5 flex size-4 items-center justify-center text-primary"
+        className="pointer-events-none absolute right-3 flex size-4 items-center justify-center text-primary"
       >
         <Check className="size-4" aria-hidden="true" />
       </ComboboxPrimitive.ItemIndicator>
@@ -210,7 +213,7 @@ function ComboboxGroupLabel({
   return (
     <ComboboxPrimitive.GroupLabel
       data-slot="combobox-group-label"
-      className={cn('px-2.5 py-1 text-caption font-medium text-muted-foreground', className)}
+      className={cn('px-3 py-1 text-caption font-medium text-muted-foreground', className)}
       {...props}
     />
   );
@@ -240,7 +243,7 @@ function ComboboxStatus({
   return (
     <ComboboxPrimitive.Status
       data-slot="combobox-status"
-      className={cn('px-2.5 py-1.5 text-caption text-muted-foreground empty:hidden', className)}
+      className={cn('px-3 py-1.5 text-caption text-muted-foreground empty:hidden', className)}
       {...props}
     />
   );
@@ -255,7 +258,7 @@ function ComboboxSeparator({
   return (
     <ComboboxPrimitive.Separator
       data-slot="combobox-separator"
-      className={cn('-mx-1 my-1 h-px bg-border/80', className)}
+      className={cn('mx-2 my-1 h-px bg-border/70', className)}
       {...props}
     />
   );
@@ -268,20 +271,24 @@ export interface ComboboxChipsProps
 }
 
 const ComboboxChips = React.forwardRef<HTMLDivElement, ComboboxChipsProps>(
-  ({ className, size, ...props }, ref) => {
+  ({ className, size, children, ...props }, ref) => {
     const resolvedSize = useControlSize(size);
     return (
       <ComboboxPrimitive.Chips
         ref={ref}
+        data-glass-host=""
         data-slot="combobox-chips"
         data-control-size={resolvedSize}
         className={cn(
-          'flex flex-wrap items-center gap-1.5 border border-input bg-card px-2.5 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15',
+          'relative isolate flex flex-wrap items-center gap-1.5 border border-input bg-card/80 px-3 shadow-soft transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20',
           CHIPS_MIN_HEIGHT_BY_SIZE[resolvedSize],
           className
         )}
         {...props}
-      />
+      >
+        <LiquidGlassPaneLayer kind="field" />
+        <div className="relative z-10 flex flex-1 flex-wrap items-center gap-1.5">{children}</div>
+      </ComboboxPrimitive.Chips>
     );
   }
 );
@@ -305,8 +312,8 @@ function ComboboxChip({
     <ComboboxPrimitive.Chip
       data-slot="combobox-chip"
       className={cn(
-        'inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-secondary pl-2 pr-1 text-caption font-medium text-secondary-foreground outline-none focus-within:ring-2 focus-within:ring-ring',
-        !showRemove && 'pr-2',
+        'inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-secondary pl-2.5 pr-1.5 text-caption font-medium text-secondary-foreground outline-none focus-within:ring-2 focus-within:ring-ring',
+        !showRemove && 'pr-2.5',
         className
       )}
       {...props}

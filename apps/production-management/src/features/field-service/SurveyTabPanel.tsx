@@ -174,7 +174,7 @@ export function SurveyTabPanel({
           <Compass size={14} className="text-primary" aria-hidden="true" />
           踏勘记录与工程设代日志分开管理；专业负责人配置人员发第一次通知，设总「一键踏勘」发第二次通知（同一事项不重复建包）。
         </span>
-        <Button type="button" variant="outline" size="xs" className="gap-1" onClick={() => setCreating((v) => !v)}>
+        <Button type="button" variant="outline" size="md" className="gap-1" onClick={() => setCreating((v) => !v)}>
           <Plus size={13} />
           {creating ? '取消新增' : '新增踏勘事项'}
         </Button>
@@ -306,7 +306,7 @@ export function SurveyTabPanel({
                     />
                   </FormField>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" size="sm" onClick={handleSaveMembers} className="gap-1.5">
+                    <Button type="button" size="md" onClick={handleSaveMembers} className="gap-1.5">
                       <BellRing size={14} />
                       保存人员并记录第一次通知
                     </Button>
@@ -472,7 +472,7 @@ export function SurveyTabPanel({
                               key={sample.filename}
                               type="button"
                               variant="outline"
-                              size="xs"
+                              size="md"
                               onClick={() =>
                                 setRecordFiles((prev) =>
                                   prev.some((f) => f.filename === sample.filename)

@@ -361,7 +361,14 @@ export { Sidebar, SidebarContent } from './ui/sidebar';
 export { ProgressiveBlur, type ProgressiveBlurProps } from './magicui/progressive-blur';
 export { Skeleton } from './ui/skeleton';
 export { Slider } from './ui/slider';
-export { Toaster } from './ui/sonner';
+export {
+  useLiquidGlassTheme,
+  LiquidGlassSurfaceBridge,
+  LiquidGlassPaneLayer,
+  type LiquidGlassThemeState,
+} from './lib/liquid-glass-surface';
+export * from './liquid-glass';
+export { Toaster, type ToasterProps } from './ui/toaster';
 export { Spinner } from './ui/spinner';
 export { Switch } from './ui/switch';
 export {

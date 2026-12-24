@@ -96,9 +96,9 @@ export function PdfQuickView({ url, zoom, onError }: {
       </div>
       {pdf && pdf.numPages > 1 && (
         <div className="flex items-center justify-center gap-4 border-t bg-card py-2 text-control tabular">
-          <Button size="xs" variant="ghost" disabled={page <= 1} onClick={() => { setPage(page - 1); scroll.current?.scrollTo(0, 0); }}>上一页</Button>
+          <Button size="md" variant="ghost" disabled={page <= 1} onClick={() => { setPage(page - 1); scroll.current?.scrollTo(0, 0); }}>上一页</Button>
           <span aria-live="polite">{page} / {pdf.numPages}</span>
-          <Button size="xs" variant="ghost" disabled={page >= pdf.numPages} onClick={() => { setPage(page + 1); scroll.current?.scrollTo(0, 0); }}>下一页</Button>
+          <Button size="md" variant="ghost" disabled={page >= pdf.numPages} onClick={() => { setPage(page + 1); scroll.current?.scrollTo(0, 0); }}>下一页</Button>
         </div>
       )}
     </>

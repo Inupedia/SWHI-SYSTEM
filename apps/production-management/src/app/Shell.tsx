@@ -430,7 +430,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
             {authorizedStages.length > 1 ? (
               <SelectControl
                 label="切换建设阶段"
-                size="xs"
+                size="md"
                 width="full"
                 value={currentStage.id}
                 options={authorizedStages.map((stage) => ({ value: stage.id, label: stage.name }))}
@@ -604,7 +604,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   className="text-muted-foreground"
                   asChild
                 >
@@ -621,7 +621,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
                   <Button
                     asChild
                     variant={location.pathname === '/settings' ? 'secondary' : 'ghost'}
-                    size="icon-sm"
+                    size="icon"
                     className="text-muted-foreground"
                   >
                     <Link

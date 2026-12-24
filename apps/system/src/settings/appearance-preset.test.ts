@@ -39,7 +39,7 @@ describe('Theme System v3 appearance bundles', () => {
 
     expect(applied.themeId).toBe('tianyuan');
     expect(applied.material).toBe('liquid-glass');
-    expect(applied.density).toBe('comfortable');
+    expect(applied.density).toBe('regular');
     expect(applied.accentColor).toBe('theme');
     expect(applied.immersion).toEqual({
       frameMascotEnabled: true,
@@ -48,8 +48,12 @@ describe('Theme System v3 appearance bundles', () => {
     });
     expect(isThemeCustomized(applied, tianyuan)).toBe(false);
 
-    const customDensity = { ...applied, density: 'compact' as const };
-    expect(isThemeCustomized(customDensity, tianyuan)).toBe(true);
+    // Unified 40/48px scale retires density overrides; legacy density drift does not mark customized.
+    const legacyDensity = { ...applied, density: 'compact' as const };
+    expect(isThemeCustomized(legacyDensity, tianyuan)).toBe(false);
+
+    const customAccent = { ...applied, accentColor: 'crimson' as const };
+    expect(isThemeCustomized(customAccent, tianyuan)).toBe(true);
 
     const cursorPaused = {
       ...applied,
@@ -58,7 +62,7 @@ describe('Theme System v3 appearance bundles', () => {
     expect(isThemeCustomized(cursorPaused, tianyuan)).toBe(true);
   });
 
-  it('defaults Cyber-Cat to dark mode and frosted/compact while preserving accessibility', () => {
+  it('defaults Cyber-Cat to dark mode and frosted while keeping unified regular density and preserving accessibility', () => {
     const base = UserPreferencesSchema.parse({
       theme: 'light',
       accentColor: 'crimson',
@@ -69,7 +73,7 @@ describe('Theme System v3 appearance bundles', () => {
     expect(appliedCyber.theme).toBe('dark');
     expect(appliedCyber.themeId).toBe('cyber-cat');
     expect(appliedCyber.material).toBe('frosted');
-    expect(appliedCyber.density).toBe('compact');
+    expect(appliedCyber.density).toBe('regular');
     expect(appliedCyber.accessibility.reduceMotion).toBe(true);
     expect(appliedCyber.accessibility.highContrast).toBe(true);
     expect(isThemeCustomized(appliedCyber, cyberCat)).toBe(false);

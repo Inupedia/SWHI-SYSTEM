@@ -1,7 +1,7 @@
-import { toast } from 'sonner'
+import { toast } from '#liquid-glass/glass-toast';
 
 /**
- * 全站统一的瞬时操作反馈入口。
+ * 全站统一的瞬时操作反馈入口（由 Liquid Glass `GlassToaster` / `@ui-sdk/react` 驱动）。
  *
  * 语义约定：
  * - success / info / warning：保存、复制、提交等轻量瞬时操作结果；
@@ -14,23 +14,23 @@ import { toast } from 'sonner'
  */
 
 type FeedbackAction = {
-  label: string
-  onClick: () => void
-}
+  label: string;
+  onClick: () => void;
+};
 
 export type FeedbackOptions = {
-  description?: string
+  description?: string;
   /** 毫秒；不传时按语义使用默认时长。 */
-  duration?: number
-  action?: FeedbackAction
-}
+  duration?: number;
+  action?: FeedbackAction;
+};
 
 const defaults = {
   success: 3200,
   info: 4000,
   warning: 5600,
   error: 7000,
-} as const
+} as const;
 
 function present(
   kind: keyof typeof defaults,
@@ -40,50 +40,58 @@ function present(
   return toast[kind](message, {
     description: options.description,
     duration: options.duration ?? defaults[kind],
-    action: options.action,
-  })
+    action: options.action
+      ? {
+          label: options.action.label,
+          onAction: options.action.onClick,
+        }
+      : undefined,
+  });
 }
 
 export const notify = {
   success(message: string, options?: FeedbackOptions) {
-    return present('success', message, options)
+    return present('success', message, options);
   },
   error(message: string, options?: FeedbackOptions) {
-    return present('error', message, options)
+    return present('error', message, options);
   },
   info(message: string, options?: FeedbackOptions) {
-    return present('info', message, options)
+    return present('info', message, options);
   },
   warning(message: string, options?: FeedbackOptions) {
-    return present('warning', message, options)
+    return present('warning', message, options);
   },
   /** 异步操作统一反馈：进行中 → 成功 / 失败。 */
   promise<T>(
     promise: Promise<T> | (() => Promise<T>),
     messages: {
-      loading: string
-      success: string | ((value: T) => string)
-      error: string | ((error: unknown) => string)
-      description?: string
+      loading: string;
+      success: string | ((value: T) => string);
+      error: string | ((error: unknown) => string);
+      description?: string;
     },
   ): Promise<T> {
-    return toast
-      .promise(promise, {
+    const pending = typeof promise === 'function' ? promise() : promise;
+    toast.promise(
+      pending,
+      {
         loading: messages.loading,
         success: messages.success,
         error: messages.error,
-        description: messages.description,
-      })
-      .unwrap()
+      },
+      messages.description ? { description: messages.description } : undefined,
+    );
+    return pending;
   },
   dismiss(id?: string | number) {
-    toast.dismiss(id)
+    toast.dismiss(id !== undefined ? String(id) : undefined);
   },
-}
+};
 
 /** 把未知异常转换为可展示的中文提示。 */
 export function messageOf(error: unknown, fallback = '操作失败，请稍后重试。') {
-  if (error instanceof Error && error.message.trim()) return error.message
-  if (typeof error === 'string' && error.trim()) return error
-  return fallback
+  if (error instanceof Error && error.message.trim()) return error.message;
+  if (typeof error === 'string' && error.trim()) return error;
+  return fallback;
 }

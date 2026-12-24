@@ -63,7 +63,7 @@ export function ResourceInsertMenu({
       <PopoverTrigger asChild>
         <IconButton
           type="button"
-          size="sm"
+          size="md"
           variant={open ? 'secondary' : 'ghost'}
           aria-label="引用任务、项目或应用"
           tooltip="引用任务、项目或应用 (/)"

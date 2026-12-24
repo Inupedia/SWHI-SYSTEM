@@ -14,7 +14,14 @@ export function isTestFile(fullPath, entryName) {
 
 export function walkNonTestSources(directory, visit) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '__tests__') continue;
+    if (
+      entry.name === 'node_modules' ||
+      entry.name === 'dist' ||
+      entry.name === '__tests__' ||
+      entry.name === 'vendor'
+    ) {
+      continue;
+    }
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       walkNonTestSources(fullPath, visit);
@@ -28,7 +35,7 @@ export function walkNonTestSources(directory, visit) {
 
 export function walk(directory, visit) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'vendor') continue;
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       walk(fullPath, visit);

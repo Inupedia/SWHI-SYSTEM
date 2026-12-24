@@ -100,7 +100,7 @@ export function elementPlusAdapter(options: ElementPlusAdapterOptions = {}): The
         '--el-border-radius-small': t['--swhi-radius-sm'],
         '--el-font-family': t['--swhi-font-sans'],
         '--el-component-size': t['--swhi-control-height'],
-        '--el-component-size-small': t['--swhi-control-height-sm'],
+        '--el-component-size-small': t['--swhi-control-height'],
       };
 
       for (const [key, val] of Object.entries(mapping)) {

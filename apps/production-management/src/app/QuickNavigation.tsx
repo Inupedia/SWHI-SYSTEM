@@ -90,7 +90,7 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" tooltip="快速导航">
+        <Button type="button" variant="ghost" size="md" className="gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" tooltip="快速导航">
           <Search aria-hidden="true" />
           <span className="hidden md:inline">快速导航</span>
           <kbd className="hidden rounded border border-border bg-muted px-1.5 text-caption lg:inline">{shortcut}</kbd>
@@ -172,7 +172,7 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   className="mt-1"
                   onClick={() => {
                     setQuery('')

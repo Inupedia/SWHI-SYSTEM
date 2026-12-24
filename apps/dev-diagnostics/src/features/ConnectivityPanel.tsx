@@ -107,7 +107,7 @@ export function ConnectivityPanel({
         }
       />
 
-      <PageToolbar density="compact">
+      <PageToolbar density="md">
         <ToolbarGroup>
           {result ? (
             <span className="inline-flex items-center gap-1.5 text-supporting text-muted-foreground">
@@ -125,11 +125,11 @@ export function ConnectivityPanel({
             <div className="flex flex-wrap items-center gap-2">
               <ToneBadge tone="success">通过 {passCount}</ToneBadge>
               {failCount > 0 ? <ToneBadge tone="danger">失败 {failCount}</ToneBadge> : null}
-              <Button variant="outline" size="sm" onClick={() => setLogOpen(true)}>
+              <Button variant="outline" size="md" onClick={() => setLogOpen(true)}>
                 <FileText size={14} aria-hidden="true" />
                 自检日志弹窗
               </Button>
-              <Button variant="outline" size="sm" onClick={onOpenTraces}>
+              <Button variant="outline" size="md" onClick={onOpenTraces}>
                 查看转发追踪
               </Button>
             </div>
@@ -238,7 +238,7 @@ export function ConnectivityPanel({
                       {stage.requestId ? (
                         <Button
                           variant="outline"
-                          size="xs"
+                          size="md"
                           onClick={() => void handleCopyRequestId(stage.requestId!)}
                         >
                           <Copy size={13} aria-hidden="true" />

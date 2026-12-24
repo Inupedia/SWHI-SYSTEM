@@ -770,7 +770,7 @@ export function PlanWorkflowPanel({
             <Button
               type="button"
               variant="ghost"
-              size="xs"
+              size="md"
               className="px-1.5 text-primary"
               disabled={!baseVersion}
               onClick={() => setShowDiff(!showDiff)}

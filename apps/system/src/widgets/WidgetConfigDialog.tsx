@@ -159,7 +159,7 @@ export const WidgetConfigDialog: React.FC<WidgetConfigDialogProps> = ({
                     onChange={(next) => setDraft((prev) => ({ ...prev, [field.key]: next }))}
                     options={field.options.map((opt) => ({ value: opt.value, label: opt.label }))}
                     width="full"
-                    controlSize="sm"
+                    controlSize="md"
                   />
                   {field.description && (
                     <p className="text-caption text-muted-foreground">{field.description}</p>
@@ -175,7 +175,7 @@ export const WidgetConfigDialog: React.FC<WidgetConfigDialogProps> = ({
                 </Label>
                 <Input
                   id={inputId}
-                  size="sm"
+                  size="md"
                   type={field.type === 'number' ? 'number' : 'text'}
                   value={value === undefined ? '' : String(value)}
                   placeholder={field.placeholder}
@@ -198,7 +198,7 @@ export const WidgetConfigDialog: React.FC<WidgetConfigDialogProps> = ({
           <DialogFooter className="gap-2 pt-2">
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
@@ -206,7 +206,7 @@ export const WidgetConfigDialog: React.FC<WidgetConfigDialogProps> = ({
             </Button>
             <Button
               type="submit"
-              size="sm"
+              size="md"
               data-testid="widget-config-save"
             >
               保存配置

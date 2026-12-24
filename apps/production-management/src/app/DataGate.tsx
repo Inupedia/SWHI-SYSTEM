@@ -53,7 +53,7 @@ function GateFailure({
   const forbidden = error.code === 'FORBIDDEN'
   const extraAction =
     !hosted && forbidden ? (
-      <Button type="button" size="sm" variant="outline" onClick={() => setScenario('normal')}>
+      <Button type="button" size="md" variant="outline" onClick={() => setScenario('normal')}>
         切换到正常场景
       </Button>
     ) : undefined
@@ -67,7 +67,7 @@ function GateFailure({
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
             {extraAction}
-            <Button type="button" size="sm" variant="outline" onClick={retry}>
+            <Button type="button" size="md" variant="outline" onClick={retry}>
               重试
             </Button>
           </div>

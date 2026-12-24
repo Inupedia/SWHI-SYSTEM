@@ -479,7 +479,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                 aria-hidden="true"
               />
               <Input
-                size="sm"
+                size="md"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -563,7 +563,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                   未找到匹配条件的小组件
                 </p>
                 <Button
-                  size="xs"
+                  size="md"
                   variant="outline"
                   className="mt-3"
                   onClick={() => {
@@ -643,7 +643,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
 
                         <Button
                           type="button"
-                          size="xs"
+                          size="md"
                           variant="secondary"
                           data-testid={`widget-add-option-${def.id}`}
                           onClick={() => onAddWidget(def.id, currentSize)}
@@ -661,7 +661,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                             预览与添加尺寸
                           </span>
                           <SegmentedControl
-                            size="xs"
+                            size="md"
                             ariaLabel={`选择 ${def.title} 尺寸`}
                             value={currentSize}
                             onValueChange={(nextSize) =>

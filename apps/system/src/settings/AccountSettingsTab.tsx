@@ -144,7 +144,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
             {onUpdateAvatar && (
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 data-testid="account-edit-avatar-btn"
                 onClick={() => {
@@ -193,11 +193,11 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           label="会话操作"
           control={
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={onLock}>
+              <Button size="md" variant="outline" onClick={onLock}>
                 <Lock size={15} />
                 锁定屏幕
               </Button>
-              <Button size="sm" variant="destructive" onClick={onLogout}>
+              <Button size="md" variant="destructive" onClick={onLogout}>
                 <LogOut size={15} />
                 退出登录
               </Button>
@@ -259,7 +259,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
               </p>
             )}
             <div className="flex justify-end">
-              <Button type="submit" size="sm" disabled={busy} className="gap-1.5">
+              <Button type="submit" size="md" disabled={busy} className="gap-1.5">
                 <KeyRound size={14} />
                 {busy ? '正在保存…' : '更新密码'}
               </Button>

@@ -508,7 +508,7 @@ export function App() {
             ref={settingsButton}
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             aria-label="工厂设置"
             aria-haspopup="dialog"
             tooltip="模型引擎与工厂设置"
@@ -585,7 +585,7 @@ export function App() {
               <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center">
                 <p className="text-body font-medium text-foreground">无法加载应用详情</p>
                 <p className="mt-1 text-supporting text-muted-foreground">点击下方按钮重新加载详情数据。</p>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={refreshDetailAndList}>
+                <Button type="button" variant="outline" size="md" className="mt-4" onClick={refreshDetailAndList}>
                   重试
                 </Button>
               </div>
@@ -699,7 +699,7 @@ export function App() {
                 <section className="space-y-3 border-t border-border/70 pt-6" aria-label="最近创建的应用">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-section-title font-semibold text-foreground">最近项目</h2>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => changeView('apps')}>
+                    <Button type="button" variant="ghost" size="md" onClick={() => changeView('apps')}>
                       查看全部 {list.creations.length} 个应用
                       <ArrowRight className="size-3.5" aria-hidden="true" />
                     </Button>

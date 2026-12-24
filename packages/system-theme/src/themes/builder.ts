@@ -91,31 +91,18 @@ export const PROTECTED_BASE_TOKENS: Readonly<Record<'light' | 'dark', Readonly<R
   },
 };
 
+const UNIFIED_LIQUID_GLASS_DENSITY: Readonly<Record<string, string>> = {
+  '--swhi-control-height': '2.5rem',
+  '--swhi-control-height-lg': '3rem',
+  '--swhi-table-row-height': '3rem',
+  '--swhi-table-head-height': '2.75rem',
+  '--swhi-space-card-pad': '1.5rem',
+};
+
 export const DENSITY_TOKENS: Readonly<Record<ControlDensity, Readonly<Record<string, string>>>> = {
-  compact: {
-    '--swhi-control-height-xs': '1.75rem',
-    '--swhi-control-height-sm': '2rem',
-    '--swhi-control-height': '2.25rem',
-    '--swhi-table-row-height': '2.25rem',
-    '--swhi-table-head-height': '2rem',
-    '--swhi-space-card-pad': '1rem',
-  },
-  regular: {
-    '--swhi-control-height-xs': '2rem',
-    '--swhi-control-height-sm': '2.25rem',
-    '--swhi-control-height': '2.5rem',
-    '--swhi-table-row-height': '2.75rem',
-    '--swhi-table-head-height': '2.5rem',
-    '--swhi-space-card-pad': '1.5rem',
-  },
-  comfortable: {
-    '--swhi-control-height-xs': '2.25rem',
-    '--swhi-control-height-sm': '2.5rem',
-    '--swhi-control-height': '2.75rem',
-    '--swhi-table-row-height': '3.125rem',
-    '--swhi-table-head-height': '2.75rem',
-    '--swhi-space-card-pad': '1.75rem',
-  },
+  compact: UNIFIED_LIQUID_GLASS_DENSITY,
+  regular: UNIFIED_LIQUID_GLASS_DENSITY,
+  comfortable: UNIFIED_LIQUID_GLASS_DENSITY,
 };
 
 export interface ThemePaletteSpec {
@@ -369,7 +356,5 @@ export interface DensityOption {
 }
 
 export const CONTROL_DENSITY_OPTIONS: readonly DensityOption[] = [
-  { id: 'compact', name: '紧凑', spec: '28 / 32 / 36px' },
-  { id: 'regular', name: '标准', spec: '32 / 36 / 40px' },
-  { id: 'comfortable', name: '宽松', spec: '36 / 40 / 44px' },
+  { id: 'regular', name: '标准', spec: '40 / 48px' },
 ];

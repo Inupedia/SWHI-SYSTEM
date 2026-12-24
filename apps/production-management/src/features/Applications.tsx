@@ -113,7 +113,7 @@ export function ApplicationDetail() {
   if (error && !data)
     return (
       <AppPage layout="viewport">
-        <Empty fill title="申请详情加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Empty fill title="申请详情加载失败" detail={error.message} action={<Button size="md" variant="outline" onClick={() => void load()}>重试</Button>} />
         <Failure error={error} retry={() => void load()} />
       </AppPage>
     )
@@ -789,7 +789,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                 </Button>
               )}
               {application?.projectId && (
-                <Button asChild variant="link" size="sm" className="h-auto justify-start p-0 text-control">
+                <Button asChild variant="link" size="md" className="h-auto justify-start p-0 text-control">
                   <Link to={`/projects/${application.projectId}/stages/${globalData?.projects.find((project) => project.id === application.projectId)?.currentStageId}/overview`}>
                     查看已建档项目
                     <ArrowRight size={14} />

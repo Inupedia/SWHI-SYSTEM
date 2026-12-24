@@ -246,7 +246,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             onClick={openCreate}
             data-testid="btn-add-nas-location"
           >
@@ -287,7 +287,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                       <IconButton
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         onClick={() => openEdit(loc)}
                         aria-label={`编辑 ${loc.name}`}
                       >
@@ -296,7 +296,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                       <IconButton
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         onClick={() => void handleDelete(loc)}
                         aria-label={`移除 ${loc.name}`}
                       >
@@ -458,7 +458,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               disabled={testing || saving}
               onClick={() => void handleTest()}
             >
@@ -469,7 +469,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="md"
                 disabled={saving}
                 onClick={() => setDialogOpen(false)}
               >
@@ -478,7 +478,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
               <Button
                 type="button"
                 variant="default"
-                size="sm"
+                size="md"
                 disabled={saving || testing}
                 onClick={() => void handleSave()}
               >

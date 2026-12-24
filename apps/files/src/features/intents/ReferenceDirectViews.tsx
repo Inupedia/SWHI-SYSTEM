@@ -124,7 +124,7 @@ export const ReferenceUnavailableView: React.FC<ReferenceUnavailableViewProps> =
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             data-testid="reference-unavailable-retry"
             onClick={onRetry}
           >
@@ -134,7 +134,7 @@ export const ReferenceUnavailableView: React.FC<ReferenceUnavailableViewProps> =
         )}
         <Button
           type="button"
-          size="sm"
+          size="md"
           data-testid="reference-unavailable-back"
           onClick={onBackToBrowse}
         >
@@ -191,7 +191,7 @@ export const ReferenceRevealRestrictedView: React.FC<ReferenceRevealRestrictedVi
         {canPreview && (
           <Button
             type="button"
-            size="sm"
+            size="md"
             data-testid="reference-restricted-preview"
             onClick={onPreview}
           >
@@ -203,7 +203,7 @@ export const ReferenceRevealRestrictedView: React.FC<ReferenceRevealRestrictedVi
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             data-testid="reference-restricted-download"
             onClick={onDownload}
           >
@@ -214,7 +214,7 @@ export const ReferenceRevealRestrictedView: React.FC<ReferenceRevealRestrictedVi
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           data-testid="reference-restricted-back"
           onClick={onBackToBrowse}
         >

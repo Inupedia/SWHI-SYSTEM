@@ -258,7 +258,7 @@ export function App() {
         brandAction={
           <IconButton
             variant="ghost"
-            size="xs"
+            size="md"
             aria-label="发起聊天"
             tooltip="发起聊天"
             onClick={() => ui.openNewConversation('default')}

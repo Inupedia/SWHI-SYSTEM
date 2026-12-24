@@ -8,6 +8,12 @@
   ],
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "imports": {
+    "#liquid-glass/*": {
+      "types": "./dist/vendor/liquid-glass/*.d.ts",
+      "default": "./src/vendor/liquid-glass/*"
+    }
+  },
   "exports": {
     ".": "./src/index.ts",
     "./ui/*": "./src/ui/*.tsx",
@@ -25,7 +31,7 @@
     "./motion": "./src/motion.ts",
     "./motion/m": "./src/motion-m.ts",
     "./dnd": "./src/dnd/index.ts",
-    "./sonner": "./src/sonner.ts",
+    "./liquid-glass": "./src/liquid-glass.ts",
     "./date-fns": "./src/date-fns.ts",
     "./date-fns/locale": "./src/date-fns-locale.ts",
     "./date-fns/tz": "./src/date-fns-tz.ts",
@@ -36,8 +42,8 @@
     "./desktop-glass.css": "./src/styles/desktop-glass.css"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node scripts/build-vendor-types.mjs && tsc -p tsconfig.json --noEmit",
+    "typecheck": "node scripts/build-vendor-types.mjs && tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "clean": "rm -rf dist"
   },
@@ -57,6 +63,8 @@
     "@radix-ui/react-slot": "^1.5.0",
     "@swhi/system-contracts": "workspace:*",
     "@swhi/system-theme": "workspace:*",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -64,7 +72,6 @@
     "motion": "^14.12.0",
     "radix-ui": "^1.8.1",
     "react-day-picker": "^10.0.2",
-    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
     "tw-animate-css": "^1.4.0"
   },

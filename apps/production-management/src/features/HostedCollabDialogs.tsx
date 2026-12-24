@@ -119,11 +119,11 @@ export function CreateCollabProjectDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" size="md" onClick={() => onOpenChange(false)}>
             取消
           </Button>
           <Button
-            size="sm"
+            size="md"
             disabled={!code.trim() || !name.trim() || saving}
             onClick={() => void handleSubmit()}
           >

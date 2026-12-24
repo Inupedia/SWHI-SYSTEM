@@ -123,7 +123,7 @@ export function FileAttachmentRow({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`预览 ${item.name}`}
               onClick={() => void controller?.previewItem?.(item)}
             >
@@ -135,7 +135,7 @@ export function FileAttachmentRow({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`在 Files 中定位 ${item.name}`}
               onClick={() => void controller?.revealItem?.(item)}
             >
@@ -147,7 +147,7 @@ export function FileAttachmentRow({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`切换 ${item.name} 版本`}
               onClick={() => onToggleVersions(item)}
             >
@@ -159,7 +159,7 @@ export function FileAttachmentRow({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               disabled={importing}
               onClick={() => onImportLegacyOss(item)}
             >
@@ -171,14 +171,14 @@ export function FileAttachmentRow({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               onClick={() => void controller.downloadItem?.(item)}
             >
               <Download size={13} aria-hidden="true" />
               下载
             </Button>
           ) : item.downloadUrl ? (
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="md">
               <a
                 href={item.downloadUrl}
                 target="_blank"
@@ -194,7 +194,7 @@ export function FileAttachmentRow({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`移除附件 ${item.name}`}
               onClick={() => onDetach(item)}
             >
@@ -209,7 +209,7 @@ export function FileAttachmentRow({
           <span className="text-caption text-muted-foreground">版本引用模式：</span>
           <Button
             type="button"
-            size="sm"
+            size="md"
             variant={item.ref?.revision.mode === 'latest' ? 'secondary' : 'outline'}
             onClick={() => onSelectRevision(item, 'latest')}
           >
@@ -219,7 +219,7 @@ export function FileAttachmentRow({
             <Button
               key={ver.versionId}
               type="button"
-              size="sm"
+              size="md"
               variant={
                 item.ref?.revision.mode === 'pinned' &&
                 item.ref.revision.versionId === ver.versionId

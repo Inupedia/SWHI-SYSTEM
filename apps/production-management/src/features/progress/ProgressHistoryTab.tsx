@@ -52,7 +52,7 @@ export function ProgressHistoryTab({
               { value: 'all', label: '全部状态' },
               ...planChangeStatuses.map((status) => ({ value: status, label: status })),
             ]}
-            size="sm"
+            size="md"
             width="standard"
           />
           <ToneBadge>{visibleChanges.length} 项</ToneBadge>
@@ -110,7 +110,7 @@ export function ProgressHistoryTab({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="xs"
+                      size="md"
                       className="gap-1 text-primary"
                       onClick={() => onSelectChange(change)}
                     >

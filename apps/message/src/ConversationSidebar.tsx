@@ -116,7 +116,7 @@ export function ConversationSidebarControls({
       <AppShellCollapsibleSection collapsed={collapsed}>
         <div className="space-y-2 px-3 pb-2 pt-2.5">
           <SearchInput
-            size="sm"
+            size="md"
             value={search}
             onChange={onSearchChange}
             onClear={() => onSearchChange('')}
@@ -124,7 +124,7 @@ export function ConversationSidebarControls({
             aria-label="搜索会话或成员"
           />
           <SegmentedControl<ConversationFilterTab>
-            size="xs"
+            size="md"
             fullWidth
             ariaLabel="会话筛选"
             value={filterTab}
@@ -232,7 +232,7 @@ export function ConversationSidebarList({
           detail="发起私聊或群聊，按 ⌘K 可快速检索"
           action={
             onCreateNew ? (
-              <Button size="xs" onClick={onCreateNew}>
+              <Button size="md" onClick={onCreateNew}>
                 <SquarePen className="mr-1.5 size-3.5" />
                 发起聊天
               </Button>

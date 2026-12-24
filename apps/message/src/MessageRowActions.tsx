@@ -82,7 +82,7 @@ export function MessageRowActions({
       )}
     >
       <IconButton
-        size="xs"
+        size="md"
         variant="ghost"
         aria-label="点赞"
         tooltip="点赞 👍"
@@ -91,7 +91,7 @@ export function MessageRowActions({
         <ThumbsUpAnimatedIcon className="size-3.5" />
       </IconButton>
       <IconButton
-        size="xs"
+        size="md"
         variant="ghost"
         aria-label="回复"
         tooltip="回复"
@@ -101,7 +101,7 @@ export function MessageRowActions({
       </IconButton>
       {onForwardMessage ? (
         <IconButton
-          size="xs"
+          size="md"
           variant="ghost"
           aria-label="转发"
           tooltip="转发"
@@ -114,7 +114,7 @@ export function MessageRowActions({
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <IconButton
-            size="xs"
+            size="md"
             variant={menuOpen ? 'secondary' : 'ghost'}
             aria-label="更多消息操作"
             tooltip="更多消息操作"
@@ -133,7 +133,7 @@ export function MessageRowActions({
               <Button
                 key={em}
                 type="button"
-                size="sm"
+                size="md"
                 variant="ghost"
                 aria-label={`回应 ${em}`}
                 onClick={() => {

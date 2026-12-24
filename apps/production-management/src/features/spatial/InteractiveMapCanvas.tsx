@@ -336,7 +336,7 @@ export function InteractiveMapCanvas({
               key={mode}
               aria-pressed={basemap.serviceType === mode}
               type="button"
-              size="xs"
+              size="md"
               variant={basemap.serviceType === mode ? 'secondary' : 'ghost'}
               className="px-2 text-caption"
               onClick={() => {
@@ -356,7 +356,7 @@ export function InteractiveMapCanvas({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           aria-label="放大地图"
           tooltip="放大"
           onClick={() => setZoom((z) => Math.min(18, z + 1))}
@@ -366,7 +366,7 @@ export function InteractiveMapCanvas({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           aria-label="缩小地图"
           tooltip="缩小"
           onClick={() => setZoom((z) => Math.max(4, z - 1))}
@@ -376,7 +376,7 @@ export function InteractiveMapCanvas({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           aria-label="回到全图"
           tooltip="回到全图"
           onClick={fitAll}
@@ -386,7 +386,7 @@ export function InteractiveMapCanvas({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           aria-label="定位当前选中对象"
           tooltip="定位对象"
           onClick={locateSelected}
@@ -396,7 +396,7 @@ export function InteractiveMapCanvas({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           aria-label="图层图例开关"
           tooltip="图例"
           onClick={() => setShowLegend((v) => !v)}
@@ -406,7 +406,7 @@ export function InteractiveMapCanvas({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           aria-label="底图服务配置"
           tooltip="底图设置（天地图授权）"
           onClick={onOpenBasemapConfig}
@@ -443,7 +443,7 @@ export function InteractiveMapCanvas({
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
+              size="icon"
               aria-label="关闭信息卡"
               onClick={() => setInfoDismissed(true)}
             >
@@ -452,7 +452,7 @@ export function InteractiveMapCanvas({
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
             {activeProject && activeStageId ? (
-              <Button asChild variant="ghost" size="xs" className="gap-1 px-2 text-primary">
+              <Button asChild variant="ghost" size="md" className="gap-1 px-2 text-primary">
                 <Link to={`/projects/${activeProject.id}/stages/${activeStageId}/overview`}>
                   项目概况
                   <ArrowRight size={12} />
@@ -460,7 +460,7 @@ export function InteractiveMapCanvas({
               </Button>
             ) : null}
             {selectedRoute ? (
-              <Button asChild variant="outline" size="xs" className="gap-1">
+              <Button asChild variant="outline" size="md" className="gap-1">
                 <Link to={selectedRoute.to}>
                   {selectedRoute.label}
                   <ArrowRight size={12} />

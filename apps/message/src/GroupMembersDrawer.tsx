@@ -142,7 +142,7 @@ export function GroupMembersContent({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-2 border-b border-border p-3.5">
         <SearchInput
-          size="xs"
+          size="md"
           value={memberFilter}
           onChange={setMemberFilter}
           onClear={() => setMemberFilter('')}
@@ -160,7 +160,7 @@ export function GroupMembersContent({
           listClassName="mt-1.5 max-h-44 rounded-lg border border-border/80 bg-card"
           renderItemAction={(u) => (
             <Button
-              size="xs"
+              size="md"
               variant="outline"
               disabled={busyId === u.ref.id}
               onClick={() => void handleInvite(u.ref.id)}
@@ -253,7 +253,7 @@ export function GroupMembersContent({
                     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       {!isOwner ? (
                         <IconButton
-                          size="xs"
+                          size="md"
                           variant="ghost"
                           aria-label="发起私聊"
                           tooltip="发起私聊"
@@ -264,7 +264,7 @@ export function GroupMembersContent({
                       ) : (
                         <>
                           <Button
-                            size="xs"
+                            size="md"
                             variant="ghost"
                             disabled={busyId === m.userId}
                             onClick={() => void handleTransferOwner(m)}
@@ -272,7 +272,7 @@ export function GroupMembersContent({
                             设群主
                           </Button>
                           <Button
-                            size="xs"
+                            size="md"
                             variant="ghost"
                             className="text-destructive hover:text-destructive"
                             disabled={busyId === m.userId}
@@ -294,7 +294,7 @@ export function GroupMembersContent({
       {currentUserId ? (
         <div className="border-t border-border p-3">
           <Button
-            size="sm"
+            size="md"
             variant="outline"
             className="w-full text-destructive hover:text-destructive"
             disabled={busyId === currentUserId}

@@ -103,7 +103,7 @@ export function PlanInspector({
           actions={<ToneBadge tone="neutral">{depth} 级</ToneBadge>}
         />
       </div>
-      <ControlSizeProvider value="sm">
+      <ControlSizeProvider value="md">
       <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-3.5 p-3.5">
         <FormField label="目录名称" htmlFor={fieldId('name')}>
           <Input
@@ -287,7 +287,7 @@ export function PlanInspector({
             <div className="flex items-center gap-2">
               <Input
                 id={fieldId('progress')}
-                size="xs"
+                size="md"
                 type="number"
                 min={0}
                 max={100}

@@ -50,7 +50,7 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="md"
           disabled={loading}
           onClick={() => void loadOverview()}
         >

@@ -145,7 +145,7 @@ export function BasemapConfigDialog({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="md"
                 disabled={testing}
                 onClick={() => void handleTest()}
                 className="gap-1.5"
@@ -156,13 +156,13 @@ export function BasemapConfigDialog({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="md"
                 onClick={() => setDraft(withDefaultToken(DEFAULT_BASEMAP))}
               >
                 恢复默认
               </Button>
             </div>
-            <Button type="submit" form="basemap-config-form" size="sm" className="gap-1">
+            <Button type="submit" form="basemap-config-form" size="md" className="gap-1">
               <Check size={14} />
               保存配置
             </Button>

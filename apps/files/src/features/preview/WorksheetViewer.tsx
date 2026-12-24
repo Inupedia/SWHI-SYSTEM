@@ -138,9 +138,9 @@ export function WorksheetViewer({ url }: { url: string }) {
         </label>
         <span className="text-muted-foreground">{sheet.rowCount} 行 · {sheet.columnCount} 列</span>
         {pages > 1 && <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>前一组行</Button>
+          <Button type="button" variant="outline" size="md" disabled={page === 0} onClick={() => setPage(page - 1)}>前一组行</Button>
           <span aria-live="polite">{page + 1} / {pages}</span>
-          <Button type="button" variant="outline" size="sm" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>后一组行</Button>
+          <Button type="button" variant="outline" size="md" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>后一组行</Button>
         </div>}
       </div>
       {workbook.truncated && <p role="status" className="border-b px-4 py-2 text-caption text-muted-foreground">工作簿超出在线预览容量，部分单元格已省略。完整数据请查看原文件。</p>}

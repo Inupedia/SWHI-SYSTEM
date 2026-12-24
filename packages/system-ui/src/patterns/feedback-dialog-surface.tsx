@@ -161,7 +161,7 @@ export function FeedbackDialogSurface({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               className="sm:mr-auto"
               onClick={() => {
                 if (settlingRef.current) return;

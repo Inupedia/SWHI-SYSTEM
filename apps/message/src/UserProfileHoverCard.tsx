@@ -119,7 +119,7 @@ export function UserProfileHoverCard({
             {onDirectMessage ? (
               <Button
                 type="button"
-                size="xs"
+                size="md"
                 variant="secondary"
                 className="flex-1"
                 onClick={(e) => {
@@ -134,7 +134,7 @@ export function UserProfileHoverCard({
             {onMention ? (
               <Button
                 type="button"
-                size="xs"
+                size="md"
                 variant="outline"
                 className="flex-1"
                 onClick={(e) => {

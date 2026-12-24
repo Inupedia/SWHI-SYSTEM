@@ -227,7 +227,7 @@ export function SystemAdministration() {
                 </p>
               </div>
             </div>
-            <Button asChild variant="outline" size="sm" className="self-start">
+            <Button asChild variant="outline" size="md" className="self-start">
               <Link to="/workbench">返回我的工作台</Link>
             </Button>
           </div>
@@ -252,7 +252,7 @@ export function SystemAdministration() {
                 <div>
                   {activeVersion?.status === '草稿' ? (
                     <Button
-                      size="sm"
+                      size="md"
                       className="gap-1.5"
                       type="button"
                       onClick={() => void publishActiveConfig()}
@@ -261,7 +261,7 @@ export function SystemAdministration() {
                       校验并发布配置
                     </Button>
                   ) : (
-                    <Button variant="outline" size="sm" className="gap-1.5" type="button" onClick={openDraft}>
+                    <Button variant="outline" size="md" className="gap-1.5" type="button" onClick={openDraft}>
                       <Plus size={14} />
                       新建配置草稿
                     </Button>
@@ -346,7 +346,7 @@ export function SystemAdministration() {
                     <div className="flex flex-wrap items-center gap-3 border-t border-border p-4">
                       <FileButton
                         accept=".csv,text/csv"
-                        size="sm"
+                        size="md"
                         disabled={peopleImporting}
                         onSelect={(files) => void importPeople(files[0])}
                       >
@@ -560,7 +560,7 @@ export function SystemAdministration() {
                                 添加
                               </Button>
                             </div>
-                            <Button variant="outline" size="sm" type="button" onClick={() => saveDictionary()}>
+                            <Button variant="outline" size="md" type="button" onClick={() => saveDictionary()}>
                               保存字典草稿
                             </Button>
                           </>
@@ -590,7 +590,7 @@ export function SystemAdministration() {
                     {isAdmin && activeVersion?.status === '草稿' ? (
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="md"
                         type="button"
                         onClick={() => run(() => {
                           actions.setTemplateVersion(actorId, activeVersion.id, (templateValue ?? activeVersion.templateVersion).trim())
@@ -657,7 +657,7 @@ export function SystemAdministration() {
                         {isAdmin && activeVersion.status === '草稿' ? (
                           <Button
                             variant="outline"
-                            size="sm"
+                            size="md"
                             type="button"
                             onClick={() => changeInterface(item.id, item.mode)}
                           >
@@ -741,7 +741,7 @@ export function SystemAdministration() {
                                     <>
                                       <Button
                                         variant="outline"
-                                        size="xs"
+                                        size="md"
                                         type="button"
                                         className="gap-1.5"
                                         onClick={() => run(() => actions.simulateDuplicateNotificationSubmission(actorId, job.id), '同一幂等键已复用原业务记录；没有新增业务记录或待办。')}
@@ -751,7 +751,7 @@ export function SystemAdministration() {
                                       </Button>
                                       <Button
                                         variant="outline"
-                                        size="xs"
+                                        size="md"
                                         type="button"
                                         className="gap-1.5"
                                         onClick={() => run(() => actions.retryInterfaceJob(actorId, job.id), 'Mock 通知补发演练完成；业务记录和待办数量保持 1。')}
@@ -764,7 +764,7 @@ export function SystemAdministration() {
                                   {isAdmin && job.kind !== '通知补发' && job.status === '待重试' ? (
                                     <Button
                                       variant="outline"
-                                      size="xs"
+                                      size="md"
                                       type="button"
                                       className="gap-1.5"
                                       onClick={() => run(() => actions.retryInterfaceJob(actorId, job.id), 'Mock 重试已提交，待归口确认。')}
@@ -984,7 +984,7 @@ export function SystemAdministration() {
                               {isAdmin ? (
                                 <Button
                                   variant="outline"
-                                  size="sm"
+                                  size="md"
                                   type="button"
                                   className="gap-1.5"
                                   onClick={() => run(() => actions.restoreMockBackup(actorId, snapshot.id), 'Mock 隔离恢复演练已完成；结果只表示清单数量一致。')}

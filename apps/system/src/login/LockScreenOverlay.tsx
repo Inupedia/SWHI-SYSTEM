@@ -222,7 +222,7 @@ export const LockScreenOverlay: React.FC = () => {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               onClick={() => void workspace.logout()}
               className="text-supporting text-white/75 hover:bg-white/10 hover:text-white"
             >

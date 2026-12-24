@@ -114,7 +114,7 @@ export function StorageLocationsDialog({
                         <Button
                           type="button"
                           variant={bound && location.connectionStatus === 'connected' ? 'outline' : 'default'}
-                          size="sm"
+                          size="md"
                           onClick={() => onConnectRemote(location)}
                         >
                           {bound ? '切换 / 更新账号' : '绑定个人账号'}
@@ -124,7 +124,7 @@ export function StorageLocationsDialog({
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="md"
                           disabled={syncing}
                           onClick={() => onTestRemote(location)}
                         >
@@ -135,7 +135,7 @@ export function StorageLocationsDialog({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          size="md"
                           disabled={syncing}
                           onClick={() => onDisconnectRemote(location)}
                         >
@@ -150,7 +150,7 @@ export function StorageLocationsDialog({
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
+                      size="md"
                       disabled={syncing || scanInProgress(location)}
                       onClick={() => onSync(location.id)}
                     >

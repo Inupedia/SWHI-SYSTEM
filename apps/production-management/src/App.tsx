@@ -69,7 +69,7 @@ function ProjectScopeGate() {
             variant={error.code === 'FORBIDDEN' ? 'locked' : 'empty'}
             title="无法读取项目目录"
             detail={error.message}
-            action={<Button size="sm" variant="outline" onClick={() => void ensureDirectory()}>重试</Button>}
+            action={<Button size="md" variant="outline" onClick={() => void ensureDirectory()}>重试</Button>}
           />
           <Failure testId="project-scope-error" error={error} retry={() => void ensureDirectory()} />
         </AppPage>
@@ -118,7 +118,7 @@ function HostedSessionGate({ children }: { children: React.ReactNode }) {
           variant="locked"
           title="企业业务会话不可用"
           detail="请重新打开生产管理或刷新当前窗口。"
-          action={<Button size="sm" variant="outline" onClick={() => window.location.reload()}>重新加载</Button>}
+          action={<Button size="md" variant="outline" onClick={() => window.location.reload()}>重新加载</Button>}
         />
         <Failure
           testId="hosted-session-error"

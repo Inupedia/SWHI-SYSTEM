@@ -119,7 +119,7 @@ export function ProgressFeedbackTab({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="xs"
+                      size="md"
                       className="text-muted-foreground"
                       onClick={onClearLinkedReport}
                     >
@@ -167,7 +167,7 @@ export function ProgressFeedbackTab({
             title="专业进度"
             description="报告记录必须有成果或办理事实依据，100% 仅限质量通过后填写。"
             actions={
-              <ControlSizeProvider value="sm">
+              <ControlSizeProvider value="md">
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
@@ -294,7 +294,7 @@ export function ProgressFeedbackTab({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="md"
                     onClick={() => {
                       setDisciplineFilter('all')
                       setShowDelayedOnly(false)
@@ -378,7 +378,7 @@ export function ProgressFeedbackTab({
                           <Button
                             type="button"
                             variant="outline"
-                            size="xs"
+                            size="md"
                             disabled={busy || !(reviewNotes[report.id] ?? '').trim()}
                             onClick={() => {
                               const note = (reviewNotes[report.id] ?? '').trim()
@@ -400,7 +400,7 @@ export function ProgressFeedbackTab({
                           </Button>
                           <Button
                             type="button"
-                            size="xs"
+                            size="md"
                             disabled={busy || !(reviewNotes[report.id] ?? '').trim()}
                             onClick={() => {
                               const note = (reviewNotes[report.id] ?? '').trim()

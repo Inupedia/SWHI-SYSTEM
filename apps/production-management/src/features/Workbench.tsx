@@ -142,7 +142,7 @@ export function Workbench() {
             variant={error.code === 'FORBIDDEN' ? 'locked' : 'empty'}
             title={error.code === 'FORBIDDEN' ? '没有访问权限' : '工作台暂时不可用'}
             detail="点击重试以重新加载工作台数据。"
-            action={<Button size="sm" variant="outline" onClick={() => void reload()}>重试</Button>}
+            action={<Button size="md" variant="outline" onClick={() => void reload()}>重试</Button>}
           />
           <Failure testId="workbench-root-error" error={error} retry={() => void reload()} />
         </AppPage>
@@ -438,7 +438,7 @@ function WorkbenchContent({ data }: { data: Database }) {
             <Button
               type="button"
               variant="ghost"
-              size="xs"
+              size="md"
               className="bg-danger-soft text-supporting font-medium text-danger hover:bg-danger/15 hover:text-danger"
               aria-label={`筛选逾期待办，共 ${overdueCount} 项`}
               aria-pressed={period === 'overdue'}
@@ -667,7 +667,7 @@ function WorkbenchContent({ data }: { data: Database }) {
                     }
                     action={
                       hasActiveFilters ? (
-                        <Button variant="outline" size="sm" onClick={() => setParams(view === 'handled' ? { view } : {}, { replace: true })}>
+                        <Button variant="outline" size="md" onClick={() => setParams(view === 'handled' ? { view } : {}, { replace: true })}>
                           重置筛选
                         </Button>
                       ) : undefined
@@ -688,7 +688,7 @@ function WorkbenchContent({ data }: { data: Database }) {
               className="flex min-h-0 flex-1 flex-col gap-0"
             >
               <div className="shrink-0 border-b border-border/80 px-4 py-2.5">
-                <TabsList size="sm" className="grid w-full grid-cols-2">
+                <TabsList size="md" className="grid w-full grid-cols-2">
                   <TabsTrigger value="milestones">
                     计划节点
                   </TabsTrigger>

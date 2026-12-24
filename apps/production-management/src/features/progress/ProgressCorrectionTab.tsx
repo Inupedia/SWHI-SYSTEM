@@ -255,7 +255,7 @@ export function ProgressCorrectionTab({
                               </Label>
                               <Input
                                 id={`correction-result-${item.id}`}
-                                size="sm"
+                                size="md"
                                 value={correctionResults[item.id] ?? ''}
                                 onChange={(event) =>
                                   setCorrectionResults((results) => ({ ...results, [item.id]: event.target.value }))
@@ -267,7 +267,7 @@ export function ProgressCorrectionTab({
                                   <Button
                                     type="button"
                                     variant="outline"
-                                    size="xs"
+                                    size="md"
                                     disabled={busy}
                                     onClick={() =>
                                       runAction(
@@ -287,7 +287,7 @@ export function ProgressCorrectionTab({
                                 ) : null}
                                 <Button
                                   type="button"
-                                  size="xs"
+                                  size="md"
                                   disabled={busy || !(correctionResults[item.id] ?? '').trim()}
                                   onClick={() =>
                                     runAction(

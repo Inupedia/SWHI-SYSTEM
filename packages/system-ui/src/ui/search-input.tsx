@@ -1,3 +1,5 @@
+'use client';
+
 import * as React from 'react';
 import { Search, X } from 'lucide-react';
 
@@ -29,17 +31,14 @@ export interface SearchInputProps
   clearLabel?: string;
   /** Optional keyboard shortcut hint badge shown when empty (e.g. `'/'`). */
   shortcut?: string;
-  /** Explicit control height; inherits `ControlSizeContext` when omitted. */
+  /** Explicit control height (`md` = 40px, `lg` = 48px); inherits `ControlSizeContext` when omitted. */
   size?: ControlSize;
   /** Extra classes applied to the inner `<input>` element. */
   inputClassName?: string;
 }
 
 /**
- * Standard business search input built on `InputGroup`.
- *
- * Automatically inherits toolbar density via `ControlSizeContext` (`32px / 36px / 40px`)
- * and maintains WCAG AA contrast across light and dark themes.
+ * Standard business Liquid Glass search input built on `InputGroup` (`40px` / `48px` pill).
  * Always use this (not `GlassSearchField`) inside business apps.
  */
 export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
@@ -109,7 +108,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         size={resolvedSize}
         data-search-input=""
         data-disabled={disabled ? 'true' : undefined}
-        className={cn('min-w-0 bg-card shadow-none', className)}
+        className={cn('min-w-0', className)}
       >
         <InputGroupAddon>
           <Search aria-hidden="true" className="text-muted-foreground" />
@@ -160,7 +159,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         />
         {clearable && draftValue && !disabled ? (
           <InputGroupAddon align="inline-end">
-            <InputGroupButton size="icon-xs" aria-label={clearLabel} onClick={handleClear}>
+            <InputGroupButton size="icon-md" aria-label={clearLabel} onClick={handleClear}>
               <X aria-hidden="true" />
             </InputGroupButton>
           </InputGroupAddon>

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { AnimatePresence, LayoutGroup, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
 import {
-  AppIcon, Button, FeedbackModal, MOTION_DURATIONS, MOTION_SPRINGS, REDUCED_OPACITY_TRANSITION, SPRING_POPOVER,
+  AppIcon, Button, FeedbackModal, LiquidGlassPaneLayer, MOTION_DURATIONS, MOTION_SPRINGS, REDUCED_OPACITY_TRANSITION, SPRING_POPOVER,
   ScrollArea, motionTransitions, pickTransition, resolveSurfaceOpener, useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { ThemeSpotlightChrome } from '@swhi/system-ui/desktop-themes';
@@ -193,12 +193,12 @@ export const SpotlightDraftComposer: React.FC<SpotlightDraftComposerProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" size="xs" onClick={onCancel}>
+            <Button type="button" variant="secondary" size="md" onClick={onCancel}>
               返回
             </Button>
             <Button
               type="button"
-              size="xs"
+              size="md"
               data-testid="spotlight-command-submit"
               disabled={submitting || trimmedEmpty || overLimit}
               onClick={onSubmit}
@@ -1012,7 +1012,9 @@ export const SpotlightOverlay: React.FC = () => {
               reduceMotion={reduceMotion}
               highContrast={highContrast}
             />
-            <div className="swhi-glass-clear relative z-10 overflow-hidden rounded-2xl text-foreground">
+            <div data-glass-host="" className="swhi-glass-clear relative isolate z-10 overflow-hidden rounded-3xl text-foreground">
+              <LiquidGlassPaneLayer kind="pane" surface="liquid" />
+              <div className="relative z-10">
             {activeInputSession ? (
               <SpotlightDraftComposer
                 session={activeInputSession}
@@ -1093,7 +1095,7 @@ export const SpotlightOverlay: React.FC = () => {
                         {recoveryAction.kind === 'dirty_reload' && (
                           <Button
                             type="button"
-                            size="sm"
+                            size="md"
                             variant="destructive"
                             data-testid="spotlight-confirm-dirty-reload"
                             onClick={() => {
@@ -1107,7 +1109,7 @@ export const SpotlightOverlay: React.FC = () => {
                           <>
                             <Button
                               type="button"
-                              size="sm"
+                              size="md"
                               variant={recoveryAction.dirty ? 'destructive' : 'default'}
                               data-testid="spotlight-legacy-reload"
                               onClick={() => {
@@ -1118,7 +1120,7 @@ export const SpotlightOverlay: React.FC = () => {
                             </Button>
                             <Button
                               type="button"
-                              size="sm"
+                              size="md"
                               variant="secondary"
                               data-testid="spotlight-legacy-continue"
                               onClick={() => {
@@ -1146,7 +1148,7 @@ export const SpotlightOverlay: React.FC = () => {
                                 key={item}
                                 type="button"
                                 variant="secondary"
-                                size="xs"
+                                size="md"
                                 onClick={() => {
                                   setQuery(item);
                                   inputRef.current?.focus();
@@ -1331,11 +1333,7 @@ export const SpotlightOverlay: React.FC = () => {
                       </AnimatePresence>
                       <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-caption text-muted-foreground">
                         <span>{activeItem.actionHint ?? '按 Enter 执行'}</span>
-                        <Button
-                          type="button"
-                          size="xs"
-                          onClick={() => executeItem(activeItem)}
-                        >
+                        <Button type="button" size="md" onClick={() => executeItem(activeItem)}>
                           {activeItem.actionLabel ?? '立即打开'}
                         </Button>
                       </div>
@@ -1344,6 +1342,7 @@ export const SpotlightOverlay: React.FC = () => {
                 </div>
               </>
             )}
+              </div>
             </div>
           </motion.div>
         </motion.div>

@@ -212,7 +212,7 @@ export function HostedTeam() {
   if (error) {
     return (
       <AppPage layout="viewport">
-        <Empty fill title="项目团队加载失败" detail={error} action={<Button size="sm" variant="outline" onClick={() => void reload()}>重试</Button>} />
+        <Empty fill title="项目团队加载失败" detail={error} action={<Button size="md" variant="outline" onClick={() => void reload()}>重试</Button>} />
       </AppPage>
     )
   }
@@ -272,7 +272,7 @@ export function HostedTeam() {
                 title={`${specialtyLabelOf(selectedValue, specialties, selectedSpecialty?.specialtyLabel)}团队配置`}
                 actions={
                   canManage ? (
-                    <Button type="button" size="sm" onClick={() => setCandidateOpen(true)}>
+                    <Button type="button" size="md" onClick={() => setCandidateOpen(true)}>
                       <Plus size={14} />
                       添加候选人
                     </Button>
@@ -299,7 +299,7 @@ export function HostedTeam() {
                         <TableCell>{row.dutyDesc || '—'}</TableCell>
                         <TableCell className="text-right">
                           {canManage ? (
-                            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void removeCandidate(row)}>
+                            <Button type="button" size="md" variant="ghost" disabled={busy} onClick={() => void removeCandidate(row)}>
                               <UserMinus size={14} />
                               移除
                             </Button>

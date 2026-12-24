@@ -13,7 +13,7 @@ export function ArchiveProjectEnterLink({
   const spaceProjects = useProduction((state) => state.data?.projects)
   const stageId = spaceProjects?.find((item) => item.id === projectId)?.currentStageId ?? `${projectId}-stage-current`
   return (
-    <Button asChild variant="ghost" size="sm">
+    <Button asChild variant="ghost" size="md">
       <Link to={stagePath(projectId, stageId)} aria-label={`进入项目 ${projectName}`}>
         进入
       </Link>

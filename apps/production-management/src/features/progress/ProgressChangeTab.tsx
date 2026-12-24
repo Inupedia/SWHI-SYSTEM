@@ -282,7 +282,7 @@ export function ProgressChangeTab({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             className="justify-self-start text-danger hover:text-danger"
                             onClick={() => setChangeItems(changeItemsValue.filter((_, row) => row !== index))}
                           >
@@ -404,7 +404,7 @@ export function ProgressChangeTab({
                       />
                       <Button
                         type="button"
-                        size="xs"
+                        size="md"
                         className="self-start"
                         disabled={busy}
                         onClick={() =>
@@ -473,7 +473,7 @@ export function ProgressChangeTab({
                     <Button
                       type="button"
                       variant="outline"
-                      size="xs"
+                      size="md"
                       disabled={busy}
                       onClick={() =>
                         runAction(
@@ -486,7 +486,7 @@ export function ProgressChangeTab({
                     </Button>
                     <Button
                       type="button"
-                      size="xs"
+                      size="md"
                       disabled={busy}
                       onClick={() =>
                         runAction(

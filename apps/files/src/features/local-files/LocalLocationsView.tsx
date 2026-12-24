@@ -271,7 +271,7 @@ export function LocalLocationsView({
                   仅读取已授权目录，原件保留在本地。
                 </p>
               </div>
-              <Button type="button" size="sm" data-testid="btn-authorize-local-dir" onClick={onConnectDirectory}>
+              <Button type="button" size="md" data-testid="btn-authorize-local-dir" onClick={onConnectDirectory}>
                 <FolderOpen className="size-4" />
                 {directoryMode === 'native' ? '添加本地文件夹' : '选择本地目录（兼容模式）'}
               </Button>
@@ -291,11 +291,11 @@ export function LocalLocationsView({
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {needsReauth ? (
-                        <Button type="button" size="sm" onClick={() => reauthorize(item)}>重新授权</Button>
+                        <Button type="button" size="md" onClick={() => reauthorize(item)}>重新授权</Button>
                       ) : (
-                        <Button type="button" size="sm" variant="outline" onClick={() => onSelectMount(item.id)}>打开目录</Button>
+                        <Button type="button" size="md" variant="outline" onClick={() => onSelectMount(item.id)}>打开目录</Button>
                       )}
-                      <Button type="button" size="sm" variant="ghost" onClick={() => onRemoveMount(item)}>移除</Button>
+                      <Button type="button" size="md" variant="ghost" onClick={() => onRemoveMount(item)}>移除</Button>
                     </div>
                   </li>
                 );
@@ -349,7 +349,7 @@ export function LocalLocationsView({
             <Button
               type="button"
               variant="link"
-              size="xs"
+              size="md"
               onClick={onConnectDirectory}
             >
               更换目录

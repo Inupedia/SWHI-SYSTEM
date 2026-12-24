@@ -191,7 +191,7 @@ export function GlobalSearchDialog({
         <div className="space-y-2.5 px-5 pb-3.5">
           <SearchInput
             autoFocus
-            size="default"
+            size="md"
             value={query}
             onChange={setQuery}
             onClear={() => setQuery('')}
@@ -201,7 +201,7 @@ export function GlobalSearchDialog({
           <div className="flex flex-wrap items-center justify-between gap-2">
             {activeConversation ? (
               <SegmentedControl<'all' | 'current'>
-                size="xs"
+                size="md"
                 ariaLabel="搜索范围"
                 value={scope}
                 onValueChange={setScope}
@@ -222,7 +222,7 @@ export function GlobalSearchDialog({
 
             <Button
               type="button"
-              size="xs"
+              size="md"
               variant={onlyWithAttachments ? 'secondary' : 'outline'}
               aria-pressed={onlyWithAttachments}
               onClick={() => setOnlyWithAttachments((v) => !v)}
@@ -254,7 +254,7 @@ export function GlobalSearchDialog({
                 <p className="text-supporting text-destructive">{error}</p>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="outline"
                   onClick={() => setRetryNonce((n) => n + 1)}
                 >

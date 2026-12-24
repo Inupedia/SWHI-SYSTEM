@@ -53,7 +53,7 @@ export function PermissionsPanel({
         }
       />
 
-      <PageToolbar density="compact">
+      <PageToolbar density="md">
         <ToolbarGroup>
           {overview ? (
             <span className="text-supporting text-muted-foreground">

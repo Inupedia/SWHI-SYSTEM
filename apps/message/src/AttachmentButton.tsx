@@ -71,7 +71,7 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
       {canShowReveal ? (
         <IconButton
           type="button"
-          size="xs"
+          size="md"
           variant="ghost"
           aria-label={`在文件中心定位 ${name}`}
           tooltip="在文件中心定位"

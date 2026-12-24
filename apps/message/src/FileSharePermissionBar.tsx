@@ -109,7 +109,7 @@ export function FileSharePermissionBar({
       </span>
       <SelectControl
         label="共享文件权限档位"
-        controlSize="xs"
+        controlSize="md"
         value={accessTier}
         disabled={disabled}
         className="w-48"
@@ -119,7 +119,7 @@ export function FileSharePermissionBar({
       {accessTier === 'preview_only_timed' ? (
         <SelectControl
           label="限时预览有效期"
-          controlSize="xs"
+          controlSize="md"
           value={expiryHours}
           disabled={disabled}
           className="w-32"

@@ -2,8 +2,9 @@ import * as React from 'react';
 import { domMax, LazyMotion, MotionConfig } from 'motion/react';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { motionTransitions } from './lib/motion';
+import { LiquidGlassSurfaceBridge } from './lib/liquid-glass-surface';
 import { TooltipProvider } from './ui/tooltip';
-import { Toaster } from './ui/sonner';
+import { Toaster } from './ui/toaster';
 import { ConfirmProvider } from './patterns/confirm-dialog';
 import { FeedbackDialogProvider } from './patterns/feedback-dialog';
 
@@ -71,23 +72,25 @@ export function useEffectiveReduceMotion(override?: boolean): boolean {
 
 export interface SystemUIProviderProps {
   children: React.ReactNode;
-  /** Render the shared Sonner toaster (default: true). */
+  /** Render the shared Liquid Glass toaster (default: true). */
   toaster?: boolean;
-  /** Vertical top offset for the toaster (default: 68px, matches Production Management header). */
+  /** Vertical top offset for the toaster (default: 68px, matches app header). */
   toasterTopOffset?: number;
   /** Tooltip hover delay in ms (default: 240). */
   tooltipDelayDuration?: number;
-  /** AnimateUI animation tempo multiplier (default: 0.8, matches Production Management DESIGN.md). */
+  /** AnimateUI animation tempo multiplier (default: 0.8). */
   tempo?: number;
+  /** Liquid Glass engine tempo ('quick' = snappy 200-250ms, 'default' = upstream spring cadence). */
+  glassTempo?: 'default' | 'quick';
   /** Optional explicit reduced-motion override; omits to inherit OS + InupediaOS DOM flags. */
   reducedMotion?: boolean;
 }
 
 /**
  * Shared root provider for all InupediaOS apps (Production Management, Files, System, and future apps).
- * Provides dual-source reduced-motion synchronization into MotionConfig and AnimateUIProvider,
+ * Provides LiquidGlassSurfaceBridge (`GlassSurfaceProvider`), dual-source reduced-motion synchronization,
  * LazyMotion, TooltipProvider, ConfirmProvider, pointer-vs-keyboard focus ring tracking,
- * and Sonner Toaster in one consistent wrapper.
+ * and GlassToaster in one consistent wrapper.
  */
 export function SystemUIProvider({
   children,
@@ -95,6 +98,7 @@ export function SystemUIProvider({
   toasterTopOffset = 68,
   tooltipDelayDuration = 240,
   tempo = 0.8,
+  glassTempo = 'quick',
   reducedMotion,
 }: SystemUIProviderProps) {
   const effectiveReduce = useEffectiveReduceMotion(reducedMotion);
@@ -118,25 +122,26 @@ export function SystemUIProvider({
   }, []);
 
   return (
-    <MotionConfig reducedMotion={reducedMotionMode} transition={motionTransitions.feedback}>
-      <AnimateUIProvider reducedMotion={reducedMotionMode} tempo={tempo}>
-        <LazyMotion features={domMax}>
-          <TooltipProvider delayDuration={tooltipDelayDuration}>
-            <FeedbackDialogProvider>
-              <ConfirmProvider>
-                {children}
-                {toaster && (
-                  <Toaster
-                    position="top-center"
-                    offset={{ top: toasterTopOffset }}
-                    mobileOffset={{ top: Math.max(48, toasterTopOffset - 4), left: 12, right: 12 }}
-                  />
-                )}
-              </ConfirmProvider>
-            </FeedbackDialogProvider>
-          </TooltipProvider>
-        </LazyMotion>
-      </AnimateUIProvider>
-    </MotionConfig>
+    <LiquidGlassSurfaceBridge tempo={glassTempo}>
+      <MotionConfig reducedMotion={reducedMotionMode} transition={motionTransitions.feedback}>
+        <AnimateUIProvider reducedMotion={reducedMotionMode} tempo={tempo}>
+          <LazyMotion features={domMax}>
+            <TooltipProvider delayDuration={tooltipDelayDuration}>
+              <FeedbackDialogProvider>
+                <ConfirmProvider>
+                  {children}
+                  {toaster && (
+                    <Toaster
+                      position="top-center"
+                      offset={{ top: toasterTopOffset }}
+                    />
+                  )}
+                </ConfirmProvider>
+              </FeedbackDialogProvider>
+            </TooltipProvider>
+          </LazyMotion>
+        </AnimateUIProvider>
+      </MotionConfig>
+    </LiquidGlassSurfaceBridge>
   );
 }

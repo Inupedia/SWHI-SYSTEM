@@ -127,7 +127,7 @@ export function ConversationHeaderActions({
         </>
       ) : null}
       <IconButton
-        size="sm"
+        size="md"
         variant={rightPane?.kind === 'history' ? 'secondary' : 'ghost'}
         aria-label="搜索聊天记录"
         tooltip="搜索聊天记录"
@@ -136,7 +136,7 @@ export function ConversationHeaderActions({
         <Search className="size-[19px]" />
       </IconButton>
       <IconButton
-        size="sm"
+        size="md"
         variant={rightPane?.kind === 'files' ? 'secondary' : 'ghost'}
         aria-label="会话文件"
         tooltip="会话文件"
@@ -145,7 +145,7 @@ export function ConversationHeaderActions({
         <FolderOpen className="size-[19px]" />
       </IconButton>
       <IconButton
-        size="sm"
+        size="md"
         variant={rightPane?.kind === 'agents' ? 'secondary' : 'ghost'}
         aria-label="智能体面板"
         tooltip="智能体（即将开放）"
@@ -194,7 +194,7 @@ export function ConversationAnnouncementBanner({
           </div>
         </button>
         {isOwner ? (
-          <Button size="xs" variant="ghost" onClick={onEditAnnouncement} className="shrink-0">
+          <Button size="md" variant="ghost" onClick={onEditAnnouncement} className="shrink-0">
             管理
           </Button>
         ) : null}

@@ -135,7 +135,7 @@ export const RequirementComposer = forwardRef<HTMLTextAreaElement, RequirementCo
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   className="text-muted-foreground"
                   onClick={() => {
                     onChange('');

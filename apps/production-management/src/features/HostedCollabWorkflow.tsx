@@ -262,7 +262,7 @@ export function HostedCollabWorkflow({
             title="无法加载项目协同工作台"
             detail={error ?? '项目或阶段不存在'}
             action={
-              <Button size="sm" variant="outline" onClick={() => void loadWorkflow()}>
+              <Button size="md" variant="outline" onClick={() => void loadWorkflow()}>
                 重试
               </Button>
             }
@@ -295,19 +295,19 @@ export function HostedCollabWorkflow({
           description={`${snapshot.project.code} · 设总 ${snapshot.project.leadName} · 阶段周期 ${snapshot.stage.startDate} ~ ${snapshot.stage.endDate}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void handleEnsureAndOpenGroup()}>
+              <Button size="md" variant="outline" disabled={busy} onClick={() => void handleEnsureAndOpenGroup()}>
                 <MessageSquare size={14} />
                 进入项目协同群
               </Button>
               <Button
-                size="sm"
+                size="md"
                 variant="outline"
                 onClick={() => void openSystemApp('files.workspace', '/location/space.project')}
               >
                 <FolderOpen size={14} />
                 打开项目文件空间
               </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void loadWorkflow()}>
+              <Button size="md" variant="ghost" disabled={busy} onClick={() => void loadWorkflow()}>
                 <RefreshCw size={14} />
                 刷新
               </Button>
@@ -360,7 +360,7 @@ export function HostedCollabWorkflow({
                     />
                   </FormField>
                 </div>
-                <Button size="sm" disabled={busy || !taskTitle.trim()} onClick={() => void handleCreateTask()}>
+                <Button size="md" disabled={busy || !taskTitle.trim()} onClick={() => void handleCreateTask()}>
                   <Plus size={14} />
                   正式派工并推送项目群卡片
                 </Button>
@@ -382,7 +382,7 @@ export function HostedCollabWorkflow({
                           {task.discipline}专业 · 设计人：{task.assigneeName} · 校核：{task.checkerName ?? '—'} · 审查：{task.reviewerName ?? '—'}
                         </p>
                       </div>
-                      <Button size="xs" variant="ghost" onClick={() => setActiveTaskId(selected ? null : task.id)}>
+                      <Button size="md" variant="ghost" onClick={() => setActiveTaskId(selected ? null : task.id)}>
                         {selected ? '收起办理区' : '展开办理'}
                       </Button>
                     </div>
@@ -395,10 +395,10 @@ export function HostedCollabWorkflow({
                             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-caption"
                           >
                             <span className="font-medium text-foreground">{att.name ?? att.ref.resourceId.slice(0, 8)}</span>
-                            <Button size="xs" variant="ghost" onClick={() => void fileCtrl.previewItem?.(toAttachmentItem(att))}>
+                            <Button size="md" variant="ghost" onClick={() => void fileCtrl.previewItem?.(toAttachmentItem(att))}>
                               <Eye size={12} /> 预览
                             </Button>
-                            <Button size="xs" variant="ghost" onClick={() => void fileCtrl.revealItem?.(toAttachmentItem(att))}>
+                            <Button size="md" variant="ghost" onClick={() => void fileCtrl.revealItem?.(toAttachmentItem(att))}>
                               <FolderOpen size={12} /> 定位
                             </Button>
                           </div>
@@ -409,7 +409,7 @@ export function HostedCollabWorkflow({
                     {selected && (task.state === '设计中' || task.state === '整改中') ? (
                       <div className="space-y-2.5 rounded-xl border border-border/80 bg-muted/25 p-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Button size="xs" variant="outline" disabled={busy} onClick={() => void pickOrUploadFile('task', 'pick')}>
+                          <Button size="md" variant="outline" disabled={busy} onClick={() => void pickOrUploadFile('task', 'pick')}>
                             <FolderOpen size={13} /> 从文件中心选图（锁定提资版）
                           </Button>
                           <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-caption font-medium hover:bg-accent">
@@ -435,7 +435,7 @@ export function HostedCollabWorkflow({
                           onChange={(e) => setSubmitComment(e.target.value)}
                           placeholder="填写本次提交说明或整改答复"
                         />
-                        <Button size="sm" disabled={busy || submitFiles.length === 0} onClick={() => void handleSubmitReview(task.id)}>
+                        <Button size="md" disabled={busy || submitFiles.length === 0} onClick={() => void handleSubmitReview(task.id)}>
                           <Send size={13} /> 锁版并提交校核
                         </Button>
                       </div>
@@ -450,7 +450,7 @@ export function HostedCollabWorkflow({
                         />
                         <div className="flex flex-wrap gap-2">
                           <Button
-                            size="sm"
+                            size="md"
                             disabled={busy}
                             onClick={() => void handleReviewDecision(task.id, task.state === '校核中' ? 'check' : 'review', 'pass')}
                           >
@@ -458,7 +458,7 @@ export function HostedCollabWorkflow({
                             {task.state === '校核中' ? '校核通过 → 送审查' : '审查通过 → 办结任务'}
                           </Button>
                           <Button
-                            size="sm"
+                            size="md"
                             variant="outline"
                             disabled={busy}
                             onClick={() => void handleReviewDecision(task.id, task.state === '校核中' ? 'check' : 'review', 'reject')}

@@ -68,7 +68,7 @@ export const StatePanel: React.FC<StatePanelProps> = ({
         </p>
       </div>
       {actionLabel && onAction && (
-        <Button type="button" size="sm" variant="outline" onClick={onAction} className="mt-1">
+        <Button type="button" size="md" variant="outline" onClick={onAction} className="mt-1">
           {actionLabel}
         </Button>
       )}

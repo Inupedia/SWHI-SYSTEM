@@ -500,13 +500,13 @@ export function DeliveryCloseout() {
                                     >
                                       <Input
                                         aria-label={`${role}签署证据文件名`}
-                                        size="xs"
+                                        size="md"
                                         value={fileByKey[key] ?? ''}
                                         onChange={(event) => setFileByKey((current) => ({ ...current, [key]: event.target.value }))}
                                         placeholder="证据文件名 / 受控引用"
                                         className="sm:w-[180px]"
                                       />
-                                      <Button variant="outline" size="xs" type="submit">
+                                      <Button variant="outline" size="md" type="submit">
                                         登记证据
                                       </Button>
                                     </form>
@@ -834,7 +834,7 @@ export function DeliveryCloseout() {
               <div className="space-y-3 p-4">
                 <SegmentedControl
                   ariaLabel="关闭范围"
-                  size="sm"
+                  size="md"
                   value={scope}
                   onValueChange={(value) => {
                     if (value === '阶段' || value === '工程') setScope(value)
@@ -876,7 +876,7 @@ export function DeliveryCloseout() {
                           尾款和保证金默认不阻断关闭；仅按合同明确要求由配置列为阻断。
                         </p>
                       </div>
-                      <Button variant="outline" size="xs" type="submit">
+                      <Button variant="outline" size="md" type="submit">
                         <Plus size={13} aria-hidden="true" />
                         添加遗留事项
                       </Button>
@@ -970,17 +970,17 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="关闭审批意见"
-                          size="sm"
+                          size="md"
                           value={fileByKey[`close:${record.id}`] ?? ''}
                           onChange={(event) => setFileByKey((current) => ({ ...current, [`close:${record.id}`]: event.target.value }))}
                           placeholder="关闭审批意见"
                           className="min-w-[160px] flex-1"
                         />
-                        <Button variant="outline" size="sm" type="button" onClick={() => run(() => actions.decideClose(record.id, actorId, '退回', fileByKey[`close:${record.id}`] ?? ''), '关闭申请已退回补充。')}>
+                        <Button variant="outline" size="md" type="button" onClick={() => run(() => actions.decideClose(record.id, actorId, '退回', fileByKey[`close:${record.id}`] ?? ''), '关闭申请已退回补充。')}>
                           退回
                         </Button>
                         <Button
-                          size="sm"
+                          size="md"
                           type="button"
                           onClick={() => {
                             void confirm({
@@ -1005,16 +1005,16 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="重开审批意见"
-                          size="sm"
+                          size="md"
                           value={fileByKey[`reopen:${record.id}`] ?? ''}
                           onChange={(event) => setFileByKey((current) => ({ ...current, [`reopen:${record.id}`]: event.target.value }))}
                           placeholder="重开审批意见"
                           className="min-w-[160px] flex-1"
                         />
-                        <Button variant="outline" size="sm" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '退回', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请已驳回；范围继续保持关闭。')}>
+                        <Button variant="outline" size="md" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '退回', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请已驳回；范围继续保持关闭。')}>
                           驳回
                         </Button>
-                        <Button size="sm" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '同意', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请获批；指定范围已恢复办理。')}>
+                        <Button size="md" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '同意', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请获批；指定范围已恢复办理。')}>
                           批准重开
                         </Button>
                       </div>
@@ -1024,7 +1024,7 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="重开原因"
-                          size="sm"
+                          size="md"
                           value={reopen.reason}
                           onChange={(event) => setReopen((current) => ({ ...current, reason: event.target.value }))}
                           placeholder="申请重开的原因"
@@ -1032,7 +1032,7 @@ export function DeliveryCloseout() {
                         />
                         <Input
                           aria-label="重开范围"
-                          size="sm"
+                          size="md"
                           value={reopen.scope}
                           onChange={(event) => setReopen((current) => ({ ...current, scope: event.target.value }))}
                           placeholder="明确恢复的业务范围"
@@ -1040,7 +1040,7 @@ export function DeliveryCloseout() {
                         />
                         <Button
                           variant="outline"
-                          size="sm"
+                          size="md"
                           type="button"
                           onClick={() => {
                             if (run(() => actions.requestReopen(record.id, actorId, reopen.reason, reopen.scope), '重开申请已提交配置审批人。')) {
@@ -1194,7 +1194,7 @@ export function DeliveryCloseout() {
                           <div className="flex justify-end sm:col-span-2">
                             <Button
                               variant="outline"
-                              size="sm"
+                              size="md"
                               type="button"
                               onClick={() => run(() => actions.registerVisitFeedback(visit.id, actorId, { feedback: value.feedback, disciplineId: value.disciplineId, assigneeId: value.assigneeId }), '顾客意见已分派到责任专业。')}
                             >
@@ -1217,7 +1217,7 @@ export function DeliveryCloseout() {
                         <div className="flex justify-end">
                           <Button
                             variant="outline"
-                            size="sm"
+                            size="md"
                             type="button"
                             onClick={() => run(() => actions.respondVisit(visit.id, actorId, value.response), '处理方案已提交设总确认。')}
                           >
@@ -1231,7 +1231,7 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="反馈确认意见"
-                          size="sm"
+                          size="md"
                           value={value.confirmation}
                           onChange={(event) => setVisitAction((current) => ({ ...current, [visit.id]: { ...value, confirmation: event.target.value } }))}
                           placeholder="记录反馈确认意见"
@@ -1239,14 +1239,14 @@ export function DeliveryCloseout() {
                         />
                         <Button
                           variant="outline"
-                          size="sm"
+                          size="md"
                           type="button"
                           onClick={() => run(() => actions.confirmVisit(visit.id, actorId, '退回处理中', value.confirmation), '顾客意见已退回责任专业继续处理。')}
                         >
                           退回
                         </Button>
                         <Button
-                          size="sm"
+                          size="md"
                           type="button"
                           onClick={() => run(() => actions.confirmVisit(visit.id, actorId, '已销项', value.confirmation), '回访意见已确认销项。')}
                         >
@@ -1369,16 +1369,16 @@ export function DeliveryCloseout() {
                     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                       <Input
                         aria-label="后评价审议意见"
-                        size="sm"
+                        size="md"
                         value={fileByKey[`evaluation:${report.id}`] ?? ''}
                         onChange={(event) => setFileByKey((current) => ({ ...current, [`evaluation:${report.id}`]: event.target.value }))}
                         placeholder="审议意见"
                         className="min-w-[160px] flex-1"
                       />
-                      <Button variant="outline" size="sm" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '退回', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价报告已退回修订。')}>
+                      <Button variant="outline" size="md" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '退回', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价报告已退回修订。')}>
                         退回
                       </Button>
-                      <Button size="sm" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '通过', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价审议完成。')}>
+                      <Button size="md" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '通过', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价审议完成。')}>
                         确认报告
                       </Button>
                     </div>
@@ -1412,7 +1412,7 @@ function FollowupItem({ check, recordId, actorId, isLead, people, onUpdate }: { 
           </small>
         </div>
         {check.ownerId === actorId || isLead ? (
-          <Button variant="ghost" size="xs" className="px-2" type="button" onClick={() => setShow((value) => !value)}>
+          <Button variant="ghost" size="md" className="px-2" type="button" onClick={() => setShow((value) => !value)}>
             更新跟踪
           </Button>
         ) : null}

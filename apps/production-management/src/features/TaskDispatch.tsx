@@ -451,7 +451,7 @@ export function TaskDispatch() {
           toolbar={
             <SearchInput
               id="dispatch-search"
-              size="sm"
+              size="md"
               aria-label="搜索工作包"
               shortcut="/"
               placeholder="搜索工作包名称或专业"
@@ -535,7 +535,7 @@ export function TaskDispatch() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="md"
                       type="button"
                       disabled={!canManage || busy}
                       onClick={() => startNew()}
@@ -545,7 +545,7 @@ export function TaskDispatch() {
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="md"
                       type="button"
                       disabled={!canManage || busy || !submittableLeafCount || !canSubmitReview}
                       onClick={sendToReview}
@@ -555,7 +555,7 @@ export function TaskDispatch() {
                     </Button>
                     {canDispatch && (
                       <Button
-                        size="sm"
+                        size="md"
                         type="button"
                         disabled={busy}
                         onClick={dispatch}
@@ -631,7 +631,7 @@ export function TaskDispatch() {
                     <Button
                       asChild
                       variant="link"
-                      size="sm"
+                      size="md"
                       className="h-auto p-0 text-supporting font-medium text-primary"
                     >
                       <Link to={`/resources?reviewId=${encodeURIComponent(review.id)}`}>查看负荷核对</Link>
@@ -772,7 +772,7 @@ export function TaskDispatch() {
                       detail="从批准工作包开始，先拆分可交付的专业任务；一个成果组只建立一条任务主记录。"
                       action={
                         <Button
-                          size="sm"
+                          size="md"
                           type="button"
                           disabled={!canManage}
                           onClick={() => startNew()}
@@ -800,7 +800,7 @@ export function TaskDispatch() {
                     </h3>
                     <IconButton
                       variant="ghost"
-                      size="xs"
+                      size="md"
                       className="text-muted-foreground"
                       type="button"
                       aria-label="取消编辑"
@@ -931,7 +931,7 @@ export function TaskDispatch() {
                           </div>
                           <Button
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             className="shrink-0 text-primary hover:bg-accent hover:text-accent-foreground"
                             type="button"
                             onClick={addCollaborator}
@@ -986,7 +986,7 @@ export function TaskDispatch() {
                                   {!assignment.isPrimary && (
                                     <IconButton
                                       variant="ghost"
-                                      size="xs"
+                                      size="md"
                                       className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
                                       type="button"
                                       aria-label="移除协作人"
@@ -1056,7 +1056,7 @@ export function TaskDispatch() {
                       </strong>{' '}
                       工日
                     </span>
-                    <Button size="sm" type="submit" disabled={busy || !canManage}>
+                    <Button size="md" type="submit" disabled={busy || !canManage}>
                       <Save size={14} />
                       保存草稿
                     </Button>
@@ -1163,7 +1163,7 @@ export function TaskDispatch() {
                       {editableTask && canManage && (
                         <Button
                           variant="outline"
-                          size="sm"
+                          size="md"
                           type="button"
                           onClick={editSelected}
                         >
@@ -1173,7 +1173,7 @@ export function TaskDispatch() {
                       )}
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="md"
                         type="button"
                         onClick={() => {
                           setSelectedTaskId('')
@@ -1188,7 +1188,7 @@ export function TaskDispatch() {
                     {editableTask && canManage && !selectedIsParent && (
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="md"
                         className="border-danger/30 text-danger hover:bg-danger-soft hover:text-danger"
                         type="button"
                         onClick={() => void removeTask()}
@@ -1212,7 +1212,7 @@ export function TaskDispatch() {
                   </span>
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="md"
                     type="button"
                     disabled={!canManage}
                     onClick={() => startNew()}

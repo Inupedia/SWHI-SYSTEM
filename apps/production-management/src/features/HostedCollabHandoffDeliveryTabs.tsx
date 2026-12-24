@@ -167,7 +167,7 @@ export function HostedCollabHandoffDeliveryTabs({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="xs" variant="outline" disabled={busy} onClick={() => void onPickOrUploadHandoff('pick')}>
+              <Button size="md" variant="outline" disabled={busy} onClick={() => void onPickOrUploadHandoff('pick')}>
                 <FolderOpen size={13} /> 从文件中心选取提资图
               </Button>
               <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-caption font-medium hover:bg-accent">
@@ -187,7 +187,7 @@ export function HostedCollabHandoffDeliveryTabs({
               ) : null}
             </div>
             <Button
-              size="sm"
+              size="md"
               disabled={busy || !handoffTitle.trim() || handoffFiles.length === 0}
               onClick={() => void handleCreateHandoff()}
             >
@@ -211,7 +211,7 @@ export function HostedCollabHandoffDeliveryTabs({
                     {h.fromDiscipline} → {h.toDiscipline} · 提资人：{h.senderName} · 接收人：{h.receiverName}
                   </p>
                 </div>
-                <Button size="xs" variant="outline" onClick={() => void onOpenGroupMessage(h.messageId)}>
+                <Button size="md" variant="outline" onClick={() => void onOpenGroupMessage(h.messageId)}>
                   <MessageSquare size={13} /> 在项目群定位讨论
                 </Button>
               </div>
@@ -229,10 +229,10 @@ export function HostedCollabHandoffDeliveryTabs({
                     onChange={(e) => setHandoffNote(e.target.value)}
                     placeholder="填写接收或退回说明"
                   />
-                  <Button size="xs" disabled={busy} onClick={() => void handleDecideHandoff(h.id, 'accepted')}>
+                  <Button size="md" disabled={busy} onClick={() => void handleDecideHandoff(h.id, 'accepted')}>
                     <Check size={13} /> 确认接收
                   </Button>
-                  <Button size="xs" variant="outline" disabled={busy} onClick={() => void handleDecideHandoff(h.id, 'rejected')}>
+                  <Button size="md" variant="outline" disabled={busy} onClick={() => void handleDecideHandoff(h.id, 'rejected')}>
                     <X size={13} /> 退回修改
                   </Button>
                 </div>
@@ -266,7 +266,7 @@ export function HostedCollabHandoffDeliveryTabs({
                 />
               </FormField>
             </div>
-            <Button size="sm" disabled={busy || !deliveryTitle.trim()} onClick={() => void handleCreateDelivery()}>
+            <Button size="md" disabled={busy || !deliveryTitle.trim()} onClick={() => void handleCreateDelivery()}>
               <PackageCheck size={14} /> 确认归档并通知项目群
             </Button>
           </PanelBody>
@@ -286,7 +286,7 @@ export function HostedCollabHandoffDeliveryTabs({
                   经办：{d.createdByName} · 关联任务 {d.taskIds.length} 项 · 成果文件 {d.attachments.length} 份
                 </p>
               </div>
-              <Button size="xs" variant="outline" onClick={() => void onOpenGroupMessage(d.messageId)}>
+              <Button size="md" variant="outline" onClick={() => void onOpenGroupMessage(d.messageId)}>
                 <MessageSquare size={13} /> 查看群归档卡片
               </Button>
             </PanelBody>

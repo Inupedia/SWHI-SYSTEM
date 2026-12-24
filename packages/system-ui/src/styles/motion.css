@@ -71,17 +71,6 @@
   .app-scroll-progress::after { forced-color-adjust: none; background: Highlight; }
 }
 
-/* The demo scenario bar is part of the fixed shell. Keep transient feedback
-   below it instead of letting Sonner overlap demo controls. */
-body [data-sonner-toaster][data-y-position="top"] {
-  top: calc(var(--offset-top) + var(--app-top-inset));
-}
-@media (max-width: 600px) {
-  body [data-sonner-toaster][data-y-position="top"] {
-    top: calc(var(--mobile-offset-top) + var(--app-top-inset));
-  }
-}
-
 .app-press {
   transition: background-color var(--motion-feedback), color var(--motion-feedback),
     border-color var(--motion-feedback), box-shadow var(--motion-feedback), scale var(--motion-press) var(--motion-ease);

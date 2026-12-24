@@ -77,7 +77,7 @@ export const AccessibilitySettingsTab: React.FC<AccessibilitySettingsTabProps> =
       <SettingsRow
         label="恢复默认偏好"
         control={
-          <Button type="button" size="sm" variant="outline" onClick={onRequestReset}>
+          <Button type="button" size="md" variant="outline" onClick={onRequestReset}>
             <RotateCcw size={15} />
             恢复默认
           </Button>

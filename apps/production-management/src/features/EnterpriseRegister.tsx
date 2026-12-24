@@ -108,7 +108,7 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={refresh}>
+        <Button variant="outline" size="md" onClick={refresh}>
           刷新
         </Button>
       </div>
@@ -143,7 +143,7 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
                 <strong>{nameOf(row)}</strong>
                 {kind !== 'surveyRecord' && row.id && (
                   <Button
-                    size="sm"
+                    size="md"
                     variant="outline"
                     disabled={busy}
                     onClick={() =>

@@ -279,7 +279,7 @@ export function CreationDetail({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="md"
                     onClick={() => onRecreate(latestTask.requirement)}
                   >
                     <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -345,7 +345,7 @@ export function CreationDetail({
                       onValueChange={onRefineBaseVersionChange}
                       disabled={active || refining}
                     >
-                      <SelectTrigger id="refine-base-version" size="sm" aria-label="修改基于版本" className="w-56">
+                      <SelectTrigger id="refine-base-version" size="md" aria-label="修改基于版本" className="w-56">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -368,7 +368,7 @@ export function CreationDetail({
                         key={index}
                         type="button"
                         variant="outline"
-                        size="xs"
+                        size="md"
                         disabled={refining}
                         className="rounded-full text-caption font-normal text-muted-foreground hover:text-foreground"
                         onClick={() => {

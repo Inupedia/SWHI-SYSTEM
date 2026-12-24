@@ -15,11 +15,7 @@ const FONT_SIZE_BY_SCALE = {
   large: 16,
 } as const;
 
-const CONTROL_HEIGHT_BY_DENSITY = {
-  compact: { default: 36, sm: 32 },
-  regular: { default: 40, sm: 36 },
-  comfortable: { default: 44, sm: 40 },
-} as const;
+const UNIFIED_CONTROL_HEIGHT = { default: 40, sm: 40 } as const;
 
 function parsePx(raw: string | undefined, fallback: number): number {
   if (!raw) return fallback;
@@ -30,7 +26,7 @@ function parsePx(raw: string | undefined, fallback: number): number {
 export function toAntDesignThemeConfig(snapshot: ResolvedThemeSnapshot): AntDesignThemeConfig {
   const t = snapshot.tokens;
   const isDark = snapshot.resolvedTheme === 'dark';
-  const heights = CONTROL_HEIGHT_BY_DENSITY[snapshot.density] ?? CONTROL_HEIGHT_BY_DENSITY.regular;
+  const heights = UNIFIED_CONTROL_HEIGHT;
 
   return {
     algorithm: isDark ? 'dark' : 'default',

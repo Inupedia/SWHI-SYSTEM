@@ -67,7 +67,7 @@ export const QuickLook: React.FC<QuickLookProps> = ({
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/75 px-5 py-3.5">
           <span className="text-caption text-muted-foreground">按 Space 或 Esc 关闭快览</span>
           {onPrimaryAction && (
-            <Button type="button" size="sm" data-testid="quicklook-open-btn" onClick={onPrimaryAction}>
+            <Button type="button" size="md" data-testid="quicklook-open-btn" onClick={onPrimaryAction}>
               {primaryActionLabel}
             </Button>
           )}

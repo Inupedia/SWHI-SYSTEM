@@ -30,7 +30,8 @@ export function normalizeThemeResolutionInput(
     accentColor: input.accentColor,
     customAccentHex: input.customAccentHex,
     material: input.material,
-    density: input.density,
+    // Legacy compact/comfortable preferences normalize to the unified 40/48px scale.
+    density: 'regular',
     fontScale: input.fontScale,
     immersion: input.immersion,
     reducedMotion: input.reducedMotion,

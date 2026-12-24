@@ -31,8 +31,8 @@ function WorkbookViewer({ url, pdf }: { url: string; pdf: PreviewTarget }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
-        <Button type="button" size="sm" variant="outline" aria-pressed={!printLayout} onClick={() => setPrintLayout(false)}>工作表</Button>
-        <Button type="button" size="sm" variant="outline" aria-pressed={printLayout} onClick={() => setPrintLayout(true)}>打印版</Button>
+        <Button type="button" size="md" variant="outline" aria-pressed={!printLayout} onClick={() => setPrintLayout(false)}>工作表</Button>
+        <Button type="button" size="md" variant="outline" aria-pressed={printLayout} onClick={() => setPrintLayout(true)}>打印版</Button>
       </div>
       <Suspense fallback={<p role="status" className="flex flex-1 items-center justify-center p-5 text-control text-muted-foreground">正在加载工作簿查看器…</p>}>
         {printLayout ? <PdfViewer target={pdf} /> : <WorksheetViewer url={url} />}
@@ -109,10 +109,10 @@ function TextViewer({ target, renderer }: { target: PreviewTarget; renderer: 'cs
     <div className="flex min-h-0 flex-1 flex-col">
       {(renderer === 'csv' || renderer === 'json') && (
         <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
-          <Button type="button" size="sm" variant="outline" aria-pressed={!rawMode} onClick={() => setRawMode(false)}>
+          <Button type="button" size="md" variant="outline" aria-pressed={!rawMode} onClick={() => setRawMode(false)}>
             {renderer === 'csv' ? '表格视图' : '格式化视图'}
           </Button>
-          <Button type="button" size="sm" variant="outline" aria-pressed={rawMode} onClick={() => setRawMode(true)}>
+          <Button type="button" size="md" variant="outline" aria-pressed={rawMode} onClick={() => setRawMode(true)}>
             原始文本
           </Button>
         </div>
@@ -210,7 +210,7 @@ export function DocumentViewer({ target, onClose, onImageStep, onDownload, onFra
               </DialogDescription>
             </div>
             {target.allowDownload && (
-              <Button type="button" variant="outline" size="sm" onClick={onDownload}>下载原文件</Button>
+              <Button type="button" variant="outline" size="md" onClick={onDownload}>下载原文件</Button>
             )}
           </div>
         </DialogHeader>

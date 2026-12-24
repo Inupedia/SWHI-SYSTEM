@@ -2793,7 +2793,7 @@ function GanttView({
                   <TooltipTrigger asChild>
                     <Button
                       variant="ghost"
-                      size="icon-xs"
+                      size="icon"
                       aria-label={settings.i18n.labels.zoomIn}
                       aria-disabled={!canZoomIn || undefined}
                       className="text-muted-foreground hover:text-foreground size-5! rounded-b-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
@@ -2827,7 +2827,7 @@ function GanttView({
                   <TooltipTrigger asChild>
                     <Button
                       variant="ghost"
-                      size="icon-xs"
+                      size="icon"
                       aria-label={settings.i18n.labels.zoomOut}
                       aria-disabled={!canZoomOut || undefined}
                       className="text-muted-foreground hover:text-foreground size-5! rounded-t-none border-t aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
@@ -3327,7 +3327,7 @@ const GanttTreeRow = memo(function GanttTreeRow({
               {row.isGroup ? (
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon"
                   aria-expanded={!row.collapsed}
                   aria-label={row.resource.title}
                   className={cn(

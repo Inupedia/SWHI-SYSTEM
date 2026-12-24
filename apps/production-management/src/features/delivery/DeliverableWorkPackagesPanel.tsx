@@ -152,7 +152,7 @@ export function DeliverableWorkPackagesPanel({
                 key={sample.filename}
                 type="button"
                 variant="outline"
-                size="xs"
+                size="md"
                 onClick={() =>
                   setPickedFiles((prev) =>
                     prev.some((f) => f.filename === sample.filename) ? prev : [...prev, sample],
@@ -175,7 +175,7 @@ export function DeliverableWorkPackagesPanel({
           )}
         </div>
         <div className="sm:col-span-2 flex justify-end">
-          <Button type="submit" size="sm" className="gap-1.5">
+          <Button type="submit" size="md" className="gap-1.5">
             <Upload size={14} />
             {targetItemId ? '提交修订新版本' : '模拟提交成果'}
           </Button>
@@ -209,7 +209,7 @@ export function DeliverableWorkPackagesPanel({
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="outline"
                   disabled={item.status === '待提交'}
                   onClick={() => handleOperate(item.id, '交付')}
@@ -220,7 +220,7 @@ export function DeliverableWorkPackagesPanel({
                 </Button>
                 <Button
                   type="button"
-                  size="xs"
+                  size="md"
                   variant="outline"
                   disabled={item.status === '待提交'}
                   onClick={() => handleOperate(item.id, '归档')}
@@ -229,7 +229,7 @@ export function DeliverableWorkPackagesPanel({
                   <Archive size={13} />
                   办理归档（锁定 {item.versionNo}）
                 </Button>
-                <Button asChild size="xs" variant="ghost" className="gap-1">
+                <Button asChild size="md" variant="ghost" className="gap-1">
                   <Link to={`/projects/${projectId}/stages/${stageId}/forms/025${item.linkedDeliveryBatchId ? `?source=${item.linkedDeliveryBatchId}` : ''}`}>
                     <Printer size={13} />
                     打印成果清单（表025）

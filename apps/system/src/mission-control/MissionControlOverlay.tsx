@@ -201,7 +201,7 @@ export const MissionControlOverlay: React.FC = () => {
               {totalCount > 0 && (
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="secondary"
                   data-testid="mission-control-show-desktop"
                   onClick={() => {
@@ -241,12 +241,12 @@ export const MissionControlOverlay: React.FC = () => {
                 可以从启动台打开业务应用，或进入系统设置调整工作空间偏好。
               </p>
               <div className="mt-5 flex items-center gap-2">
-                <Button type="button" size="sm" onClick={() => core.setOverlay('launchpad')}>
+                <Button type="button" size="md" onClick={() => core.setOverlay('launchpad')}>
                   打开启动台
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="secondary"
                   onClick={() => {
                     core.setOverlay('none');
@@ -303,7 +303,7 @@ export const MissionControlOverlay: React.FC = () => {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon"
                     aria-label={`关闭窗口 ${item.title}`}
                     tooltip={`关闭 ${item.title}`}
                     data-testid={`mission-control-close-${item.appId}`}

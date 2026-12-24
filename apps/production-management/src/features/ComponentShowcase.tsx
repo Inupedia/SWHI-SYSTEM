@@ -123,7 +123,7 @@ export function ComponentShowcase() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => notify.info('这是一条 MagicUI / Sonner 提示')}>
+            <Button variant="outline" onClick={() => notify.info('这是一条 Liquid Glass 提示')}>
               <Bell size={15} />
               显示提示
             </Button>
@@ -348,7 +348,7 @@ export function ComponentShowcase() {
               title="数据表格"
               description="密集信息使用表格；列名、键盘滚动与横向提示保留。"
               actions={
-                <Button variant="outline" size="xs">
+                <Button variant="outline" size="md">
                   导出
                 </Button>
               }
@@ -481,7 +481,7 @@ export function ComponentShowcase() {
                 <RippleButton className="rounded-md border border-border bg-card px-3 py-1.5 text-control font-medium text-foreground hover:bg-muted">
                   次要操作
                 </RippleButton>
-                <Button size="sm">
+                <Button size="md">
                   主要操作
                 </Button>
               </div>
@@ -518,7 +518,7 @@ export function ComponentShowcase() {
             <Empty
               title="还没有成果批次"
               detail="提交校审后会生成成果批次并显示在这里。"
-              action={<Button size="sm" variant="outline">新建批次</Button>}
+              action={<Button size="md" variant="outline">新建批次</Button>}
             />
           </div>
         </Panel>

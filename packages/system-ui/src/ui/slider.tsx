@@ -1,66 +1,107 @@
-"use client"
+'use client';
 
-import * as React from "react"
-import { cn } from "../lib/cn"
-import { Slider as SliderPrimitive } from "radix-ui"
+import * as React from 'react';
 
+import { cn } from '../lib/cn';
+import { useLiquidGlassTheme } from '../lib/liquid-glass-surface';
+import { RangeSlider } from '#liquid-glass/controls/RangeSlider';
+
+export interface SliderProps
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'defaultValue' | 'onChange'> {
+  value?: number[];
+  defaultValue?: number[];
+  onValueChange?: (value: number[]) => void;
+  onValueCommit?: (value: number[]) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  disabled?: boolean;
+  name?: string;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  'aria-label'?: string;
+  'aria-valuetext'?: string;
+}
+
+/**
+ * Liquid Glass range slider powered by `bilalgursen/liquid-glass` WebGL2 engine.
+ * Preserves Radix/SWHI `value: number[]` / `onValueChange: (values: number[]) => void` API.
+ */
 function Slider({
   className,
   defaultValue,
   value,
-  "aria-label": label,
-  "aria-valuetext": valueText,
+  onValueChange,
+  onValueCommit,
   min = 0,
   max = 100,
+  step = 1,
+  disabled = false,
+  name,
+  size = 'md',
+  'aria-label': ariaLabel,
+  'aria-valuetext': ariaValueText,
   ...props
-}: React.ComponentProps<typeof SliderPrimitive.Root>) {
-  const _values = React.useMemo(
-    () =>
-      Array.isArray(value)
-        ? value
-        : Array.isArray(defaultValue)
-          ? defaultValue
-          : [min, max],
-    [value, defaultValue, min, max]
-  )
+}: SliderProps) {
+  const glass = useLiquidGlassTheme();
+  const hostRef = React.useRef<HTMLDivElement | null>(null);
+  const initialVal =
+    Array.isArray(defaultValue) && defaultValue[0] !== undefined ? defaultValue[0] : min;
+  const [uncontrolled, setUncontrolled] = React.useState(initialVal);
+  const isControlled = Array.isArray(value) && value[0] !== undefined;
+  const current = isControlled ? value[0]! : uncontrolled;
+
+  const handleChange = React.useCallback(
+    (next: number) => {
+      if (!isControlled) setUncontrolled(next);
+      onValueChange?.([next]);
+      onValueCommit?.([next]);
+    },
+    [isControlled, onValueChange, onValueCommit]
+  );
+
+  // Sync accessible attributes onto the underlying UI SDK range input without rendering a duplicate visible label.
+  React.useEffect(() => {
+    const input = hostRef.current?.querySelector<HTMLElement>(
+      'input[type="range"], [role="slider"]'
+    );
+    if (!input) return;
+    if (ariaLabel) input.setAttribute('aria-label', ariaLabel);
+    else input.removeAttribute('aria-label');
+    if (ariaValueText) input.setAttribute('aria-valuetext', ariaValueText);
+    else input.removeAttribute('aria-valuetext');
+  }, [ariaLabel, ariaValueText]);
 
   return (
-    <SliderPrimitive.Root
+    <div
+      ref={hostRef}
       data-slot="slider"
-      defaultValue={defaultValue}
-      value={value}
-      min={min}
-      max={max}
+      data-disabled={disabled ? '' : undefined}
       className={cn(
-        "relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
+        'relative flex w-full min-w-0 items-center select-none',
+        disabled && 'pointer-events-none opacity-50',
         className
       )}
       {...props}
     >
-      <SliderPrimitive.Track
-        data-slot="slider-track"
-        className={cn(
-          "relative grow overflow-hidden rounded-full bg-foreground/[0.14] dark:bg-white/[0.18] data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1"
-        )}
-      >
-        <SliderPrimitive.Range
-          data-slot="slider-range"
-          className={cn(
-            "absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
-          )}
+      <div className="w-full min-w-0">
+        <RangeSlider
+          value={current}
+          onChange={handleChange}
+          min={min}
+          max={max}
+          step={step}
+          name={name}
+          label=""
+          theme={glass.theme}
+          color={glass.accentColor}
+          size={size}
+          startIcon="none"
+          endIcon="none"
+          showValue={false}
         />
-      </SliderPrimitive.Track>
-      {Array.from({ length: _values.length }, (_, index) => (
-        <SliderPrimitive.Thumb
-          data-slot="slider-thumb"
-          key={index}
-          aria-label={label}
-          aria-valuetext={valueText}
-          className="block size-4 shrink-0 cursor-grab rounded-full border border-black/[0.08] bg-white shadow-[0_1px_3px_rgb(0_0_0/0.24),0_0.5px_1px_rgb(0_0_0/0.12)] transition-[transform,box-shadow] active:scale-95 active:cursor-grabbing focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
-        />
-      ))}
-    </SliderPrimitive.Root>
-  )
+      </div>
+    </div>
+  );
 }
 
-export { Slider }
+export { Slider };

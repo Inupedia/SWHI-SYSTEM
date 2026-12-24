@@ -103,7 +103,7 @@ function InvalidContext({ forbidden = false }: { forbidden?: boolean }) {
               : '请从项目列表重新选择项目及阶段。'
           }
           action={
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="md">
               <Link to="/projects">返回全部项目</Link>
             </Button>
           }
@@ -478,7 +478,7 @@ export function ProjectOverview() {
               title="项目概况"
               actions={
                 canEditProject ? (
-                  <Button variant="outline" size="sm" type="button" onClick={beginEditBasics}>
+                  <Button variant="outline" size="md" type="button" onClick={beginEditBasics}>
                     <Pencil size={14} />
                     编辑基础属性
                   </Button>

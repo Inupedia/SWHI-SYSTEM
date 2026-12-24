@@ -352,7 +352,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
   if (setupError && !setupData) {
     return (
       <AppPage layout="viewport">
-        <Empty fill title="来源材料暂不可用" detail={setupError.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Empty fill title="来源材料暂不可用" detail={setupError.message} action={<Button size="md" variant="outline" onClick={() => void load()}>重试</Button>} />
         <Failure error={setupError} retry={() => void load()} />
       </AppPage>
     )
@@ -367,7 +367,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
   if (directoryError && !directoryState) {
     return (
       <AppPage layout="viewport">
-        <Empty fill title="材料目录加载失败" detail={directoryError} action={<Button size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>重试</Button>} />
+        <Empty fill title="材料目录加载失败" detail={directoryError} action={<Button size="md" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>重试</Button>} />
         <Failure error={new ServiceError('SERVICE_ERROR', directoryError)} retry={() => setReloadKey((key) => key + 1)} />
       </AppPage>
     )
@@ -513,7 +513,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                       新建子目录
                     </Button>
                   </DialogTrigger>
-                  <ControlSizeProvider value="default">
+                  <ControlSizeProvider value="md">
                     <DialogContent
                       className="sm:max-w-md"
                       footer={
@@ -723,7 +723,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                         {item.disciplineId ? ` · 专业：${disciplines.find((d) => d.id === item.disciplineId)?.name ?? item.disciplineId}` : ''}
                       </p>
                     </div>
-                    <Button asChild variant="outline" size="xs" className="shrink-0 gap-1">
+                    <Button asChild variant="outline" size="md" className="shrink-0 gap-1">
                       <Link to={item.routeTo}>
                         前往原业务
                         <ArrowRight size={13} />
@@ -743,7 +743,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
           <Button
             type="button"
             variant={!selectedCategory && !selectedFolderId ? 'secondary' : 'ghost'}
-            size="xs"
+            size="md"
             onClick={() => {
               setSelectedCategory('')
               setSelectedFolderId('')
@@ -760,7 +760,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                 <Button
                   type="button"
                   variant={catActive ? 'secondary' : 'ghost'}
-                  size="xs"
+                  size="md"
                   className="gap-1 font-medium"
                   onClick={() => {
                     setSelectedCategory(category)
@@ -777,7 +777,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                       key={folder.id}
                       type="button"
                       variant={selectedFolderId === folder.id ? 'secondary' : 'ghost'}
-                      size="xs"
+                      size="md"
                       className="text-muted-foreground data-[active=true]:text-foreground"
                       data-active={selectedFolderId === folder.id}
                       onClick={() => {
@@ -857,7 +857,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                       )}
                     </Button>
                   </DialogTrigger>
-                  <ControlSizeProvider value="default">
+                  <ControlSizeProvider value="md">
                     <DialogContent
                       className="sm:max-w-xl"
                       footer={
@@ -976,7 +976,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                   detail={filtersActive ? '调整搜索或筛选条件后再试。' : '登记材料后会显示在这里。'}
                   action={
                     filtersActive ? (
-                      <Button variant="outline" size="sm" onClick={clearFilters}>
+                      <Button variant="outline" size="md" onClick={clearFilters}>
                         清除筛选
                       </Button>
                     ) : undefined

@@ -206,7 +206,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
             <IconButton
               type="button"
               variant="ghost"
-              size="xs"
+              size="md"
               aria-label="上一个文件"
               disabled={!canStepPrev}
               onClick={() => onStepItem(-1)}
@@ -216,7 +216,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
             <IconButton
               type="button"
               variant="ghost"
-              size="xs"
+              size="md"
               aria-label="下一个文件"
               disabled={!canStepNext}
               onClick={() => onStepItem(1)}
@@ -234,7 +234,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
         )}
       </div>
 
-      <ControlSizeProvider value="sm">
+      <ControlSizeProvider value="md">
         <ToolbarGroup aria-label="预览操作" className="justify-end gap-1.5">
           {renderer === 'pdf' && (
             <ToolbarGroup
@@ -244,7 +244,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               <IconButton
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 aria-label="上一页"
                 disabled={pdfPage <= 1}
                 onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
@@ -257,7 +257,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               <IconButton
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 aria-label="下一页"
                 disabled={pdfPage >= pdfNumPages}
                 onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
@@ -275,7 +275,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               <IconButton
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 aria-label="缩小"
                 onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
               >
@@ -284,7 +284,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 aria-label="重置缩放为 100%"
                 tooltip="点击重置为 100%"
                 onClick={() => setZoom(1)}
@@ -295,7 +295,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               <IconButton
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="md"
                 aria-label="放大"
                 onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
               >
@@ -346,7 +346,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
         <Button
           type="button"
           variant="ghost"
-          size="xs"
+          size="md"
           onClick={() => void handleCopyRef()}
           className="text-primary hover:bg-accent hover:text-accent-foreground"
         >
@@ -508,7 +508,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
                   '当前文件格式暂不支持网页内直接预览，您可以下载到本地使用专业软件打开。'}
               </p>
               {activeTarget.allowDownload && (
-                <Button type="button" size="sm" onClick={onDownload}>
+                <Button type="button" size="md" onClick={onDownload}>
                   <Download className="size-4" />
                   下载到本地
                 </Button>

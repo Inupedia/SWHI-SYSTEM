@@ -86,7 +86,7 @@ function resolveInternalImport(srcDir, fromFile, rawSpec) {
 }
 
 function packageNameFromSpecifier(spec) {
-  if (!spec || spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('@/') || spec.startsWith('node:')) {
+  if (!spec || spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('@/') || spec.startsWith('#') || spec.startsWith('node:')) {
     return null;
   }
   const parts = spec.split('/');
@@ -229,6 +229,7 @@ export function runUnusedChecks(rootDir = DEFAULT_ROOT) {
           /\.(?:ts|tsx)$/.test(relPosix) &&
           !relPosix.endsWith('.d.ts') &&
           !relPosix.includes('/generated/') &&
+          !relPosix.includes('/vendor/') &&
           !isTestOrConfigFile(relPosix)
       )
       .map(({ fullPath }) => fullPath);

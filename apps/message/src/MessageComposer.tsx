@@ -147,11 +147,11 @@ export function MessageComposer({
             已选择 {selectedCount} 条消息
           </span>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={onExitSelectionMode}>
+            <Button size="md" variant="outline" onClick={onExitSelectionMode}>
               取消
             </Button>
             <Button
-              size="sm"
+              size="md"
               disabled={selectedCount === 0}
               onClick={onForwardSelected}
             >
@@ -169,7 +169,7 @@ export function MessageComposer({
       {showScrollToLatest || unseenBelowCount > 0 ? (
         <Button
           type="button"
-          size="xs"
+          size="md"
           variant="outline"
           onClick={onScrollToLatest}
           className="msg-anim-rise absolute -top-10 left-1/2 z-20 -translate-x-1/2 rounded-full bg-popover/95 px-3.5 text-primary shadow-float backdrop-blur-md"
@@ -231,7 +231,7 @@ export function MessageComposer({
               })}
             </span>
             <IconButton
-              size="xs"
+              size="md"
               variant="ghost"
               aria-label="取消编辑"
               tooltip="取消编辑"
@@ -253,7 +253,7 @@ export function MessageComposer({
               })}
             </span>
             <IconButton
-              size="xs"
+              size="md"
               variant="ghost"
               aria-label="取消回复"
               tooltip="取消回复"
@@ -272,7 +272,7 @@ export function MessageComposer({
                 <div key={key} className="flex w-64 shrink-0 items-center gap-1 rounded-lg bg-muted/70 pr-2">
                   <AttachmentButton draft file={att} meta={fileMetaByKey[key]} onPreview={onPreviewAttachment} />
                   <IconButton
-                    size="xs"
+                    size="md"
                     variant="ghost"
                     aria-label="移除附件"
                     tooltip="移除附件"
@@ -341,7 +341,7 @@ export function MessageComposer({
               <IconButton
                 ref={emojiTriggerRef}
                 type="button"
-                size="sm"
+                size="md"
                 variant={emojiOpen ? 'secondary' : 'ghost'}
                 aria-label="表情"
                 tooltip="表情"
@@ -380,7 +380,7 @@ export function MessageComposer({
 
           <IconButton
             type="button"
-            size="sm"
+            size="md"
             variant="ghost"
             aria-label="提及成员"
             tooltip="提及成员 (@)"
@@ -395,7 +395,7 @@ export function MessageComposer({
           </IconButton>
           <IconButton
             type="button"
-            size="sm"
+            size="md"
             variant="ghost"
             aria-label="插入代码块"
             tooltip="插入代码块 (/code)"
@@ -411,7 +411,7 @@ export function MessageComposer({
           {!editingTarget ? (
             <IconButton
               type="button"
-              size="sm"
+              size="md"
               variant="ghost"
               aria-label="添加附件"
               tooltip="添加附件"
@@ -435,7 +435,7 @@ export function MessageComposer({
           {!editingTarget && onOpenTodoDialog ? (
             <IconButton
               type="button"
-              size="sm"
+              size="md"
               variant="ghost"
               aria-label="新建待办任务"
               tooltip="新建待办任务 (/todo)"
@@ -450,7 +450,7 @@ export function MessageComposer({
           ) : null}
           <IconButton
             type="button"
-            size="sm"
+            size="md"
             variant="ghost"
             aria-label="提及智能体（即将开放）"
             tooltip="@智能体（即将开放）"
@@ -466,7 +466,7 @@ export function MessageComposer({
           </span>
           <Button
             type="button"
-            size="sm"
+            size="md"
             onClick={onSend}
             disabled={!canSend}
             className="px-4"

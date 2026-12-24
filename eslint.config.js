@@ -28,7 +28,7 @@ const BUSINESS_APP_RESTRICTED_PATTERNS = [
     message: 'Cross-package deep src imports are forbidden; use package public exports.',
   },
   {
-    group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
+    group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@ui-sdk/*', '@dnd-kit/*'],
     message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
   },
   {
@@ -49,6 +49,8 @@ export default tseslint.config(
       'infra/app-factory/ms-playwright/**',
       // Auto-generated OpenAPI TypeScript definitions
       'packages/api-client/src/generated/**',
+      // Verbatim upstream vendor liquid-glass engine & components (validated by scripts/check-liquid-glass.mjs)
+      'packages/system-ui/src/vendor/liquid-glass/**',
       // Repo-external App Factory runtime state, tool caches and generated apps
       '.factory-dev/**',
       '.factory-runtime/**',
@@ -289,7 +291,7 @@ export default tseslint.config(
               message: 'Cross-package deep src imports are forbidden; use package public exports.',
             },
             {
-              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
+              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@ui-sdk/*', '@dnd-kit/*'],
               message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
             },
           ],

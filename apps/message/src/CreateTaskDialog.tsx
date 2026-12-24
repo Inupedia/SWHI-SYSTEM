@@ -188,14 +188,14 @@ export function CreateTaskDialog({
           <DialogFooter className="pt-1">
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={submitting}
             >
               取消
             </Button>
-            <Button type="submit" size="sm" disabled={!title.trim() || submitting}>
+            <Button type="submit" size="md" disabled={!title.trim() || submitting}>
               {submitting ? '创建中...' : isSlash ? '发送并创建待办' : '创建任务'}
             </Button>
           </DialogFooter>

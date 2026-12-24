@@ -261,7 +261,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               className="grow @[21rem]/settings:grow-0"
               disabled={testing || saving}
               onClick={() => void handleTest()}
@@ -272,7 +272,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
             <Button
               type="button"
               variant="default"
-              size="sm"
+              size="md"
               className="grow @[21rem]/settings:grow-0"
               disabled={saving || testing}
               onClick={() => void handleSave()}

@@ -129,7 +129,7 @@ export function LogDialog({
           <DialogFooter>
             <div className="flex flex-wrap items-center gap-2 sm:mr-auto">
               {canCopy ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => void handleCopy()}>
+                <Button type="button" variant="outline" size="md" onClick={() => void handleCopy()}>
                   <Copy size={14} aria-hidden="true" />
                   {copyLabel}
                 </Button>
@@ -138,7 +138,7 @@ export function LogDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   disabled={refreshing}
                   onClick={onRefresh}
                 >
@@ -148,7 +148,7 @@ export function LogDialog({
               ) : null}
               {footerActions}
             </div>
-            <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="secondary" size="md" onClick={() => onOpenChange(false)}>
               关闭
             </Button>
           </DialogFooter>

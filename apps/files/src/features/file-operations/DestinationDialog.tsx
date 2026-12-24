@@ -119,7 +119,7 @@ export function DestinationDialog({
             />
             <nav aria-label="目标目录" className="flex flex-wrap gap-1">
               {listing?.breadcrumbs.map((crumb) => (
-                <Button key={crumb.id ?? locationId} type="button" variant="ghost" size="sm" disabled={busy}
+                <Button key={crumb.id ?? locationId} type="button" variant="ghost" size="md" disabled={busy}
                   onClick={() => { setParentId(crumb.id); setSubmitError(''); }}>{crumb.name}</Button>
               ))}
             </nav>
@@ -144,7 +144,7 @@ export function DestinationDialog({
               {!loading && writableFolders.length === 0 && !error && (
                 <p className="px-2 py-3 text-caption text-muted-foreground">当前目录下暂无可进入的子文件夹</p>
               )}
-              {loadNext && <Button type="button" variant="ghost" size="sm" disabled={loading || busy} onClick={() => void loadNext()}>加载更多目录</Button>}
+              {loadNext && <Button type="button" variant="ghost" size="md" disabled={loading || busy} onClick={() => void loadNext()}>加载更多目录</Button>}
               {error && <p role="alert" className="text-control text-danger">{error}</p>}
             </ScrollArea>
             {alreadyInDestination && (

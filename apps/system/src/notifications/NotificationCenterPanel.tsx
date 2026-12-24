@@ -8,6 +8,7 @@ import {
   CloseButton,
   FeedbackModal,
   Input,
+  LiquidGlassPaneLayer,
   REDUCED_OPACITY_TRANSITION,
   SPRING_DRAWER,
   ScrollArea,
@@ -124,6 +125,7 @@ export const NotificationCenterPanel: React.FC = () => {
           aria-modal="false"
           aria-label="通知中心"
           tabIndex={-1}
+          data-glass-host=""
           data-testid="notification-center-panel"
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 28, scale: 0.98 }}
           animate={{
@@ -137,17 +139,18 @@ export const NotificationCenterPanel: React.FC = () => {
               ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
               : { opacity: 0, x: 24, scale: 0.98, transition: motionTransitions.dismiss }
           }
-          className="swhi-glass-regular fixed right-3 top-9 z-[var(--z-panel)] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl text-foreground outline-none"
+          className="swhi-glass-regular fixed right-3 top-9 z-[var(--z-panel)] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
+          <LiquidGlassPaneLayer kind="pane" />
           {/* Clock Header */}
-          <div className="border-b border-foreground/10 px-5 pb-3 pt-4 text-center">
+          <div className="relative z-10 border-b border-foreground/10 px-5 pb-3 pt-4 text-center">
             <div className="text-supporting text-muted-foreground">{dateText}</div>
             <div className="tabular mt-0.5 text-display font-light">{clock}</div>
           </div>
 
           {/* Action Toolbar */}
-          <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-2 text-control">
+          <div className="relative z-10 flex items-center justify-between border-b border-foreground/10 px-4 py-2 text-control">
             <span className="inline-flex items-center gap-1.5 font-semibold">
               <ThemeMenubarEmblemBadge
                 themeId={themeId}
@@ -160,7 +163,7 @@ export const NotificationCenterPanel: React.FC = () => {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size="icon"
                 tooltip="新建提醒"
                 aria-label="新建提醒"
                 onClick={() => setComposeOpen((o) => !o)}
@@ -171,7 +174,7 @@ export const NotificationCenterPanel: React.FC = () => {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size="icon"
                 tooltip="刷新通知"
                 aria-label="刷新通知"
                 onClick={() => void workspace.refreshNotifications()}
@@ -183,7 +186,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="xs"
+                  size="md"
                   data-testid="notifications-read-all"
                   onClick={() => void workspace.markAllNotificationsRead()}
                   className="text-primary"
@@ -205,7 +208,7 @@ export const NotificationCenterPanel: React.FC = () => {
             <form
               aria-label="新建提醒表单"
               onSubmit={handleCreateSelfNote}
-              className="space-y-2 border-b border-border bg-foreground/[0.04] p-3 dark:bg-white/[0.04]"
+              className="relative z-10 space-y-2 border-b border-border bg-foreground/[0.04] p-3 dark:bg-white/[0.04]"
             >
               <div className="space-y-1">
                 <label
@@ -216,7 +219,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 </label>
                 <Input
                   id="notification-reminder-title"
-                  size="xs"
+                  size="md"
                   aria-label="提醒标题"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -233,7 +236,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 </label>
                 <Input
                   id="notification-reminder-body"
-                  size="xs"
+                  size="md"
                   aria-label="提醒内容"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
@@ -250,9 +253,9 @@ export const NotificationCenterPanel: React.FC = () => {
                 onDismiss={() => setComposeError(null)}
                 testId="notifications-compose-error"
               />
-              <div className="flex justify-end gap-1.5">
+              <div className="flex justify-end gap-2">
                 <Button
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   type="button"
                   onClick={() => {
@@ -262,7 +265,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 >
                   取消
                 </Button>
-                <Button size="xs" type="submit" disabled={submitting || !title.trim() || !body.trim()}>
+                <Button size="md" type="submit" disabled={submitting || !title.trim() || !body.trim()}>
                   {submitting ? '发送中…' : '发送'}
                 </Button>
               </div>
@@ -270,7 +273,7 @@ export const NotificationCenterPanel: React.FC = () => {
           </AnimatedDisclosure>
 
           {/* Notifications List */}
-          <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
+          <ScrollArea className="relative z-10 min-h-0 flex-1" contentClassName="p-3">
             <FeedbackModal
               open={Boolean(error)}
               resetKey={error}
@@ -319,12 +322,12 @@ export const NotificationCenterPanel: React.FC = () => {
                             <Button
                               type="button"
                               variant="ghost"
-                              size="icon-xs"
+                              size="icon"
                               tooltip="移除通知"
                               aria-label={`移除通知：${n.title}`}
                               data-testid={`notification-dismiss-${n.id}`}
                               onClick={() => void workspace.dismissNotification(n.id)}
-                              className="size-6 text-muted-foreground opacity-75 hover:bg-danger-soft hover:text-danger hover:opacity-100"
+                              className="text-muted-foreground opacity-75 hover:bg-danger-soft hover:text-danger hover:opacity-100"
                             >
                               <Trash2 size={13} aria-hidden="true" />
                             </Button>
@@ -339,14 +342,14 @@ export const NotificationCenterPanel: React.FC = () => {
                             <Button
                               type="button"
                               variant="link"
-                              size="xs"
+                              size="md"
                               data-testid={`notification-action-${n.id}`}
                               onClick={() => {
                                 if (unread) void workspace.markNotificationRead(n.id, true);
                                 workspace.openDeepLink(n.action!.appId, n.action!.route);
                                 core.setOverlay('none');
                               }}
-                              className="min-h-7 gap-1 px-0 text-supporting font-medium"
+                              className="gap-1 px-0 text-supporting font-medium"
                             >
                               <ExternalLink className="size-3.5" />
                               {n.action.label}
@@ -357,9 +360,9 @@ export const NotificationCenterPanel: React.FC = () => {
                           <Button
                             type="button"
                             variant="ghost"
-                            size="xs"
+                            size="md"
                             onClick={() => void workspace.markNotificationRead(n.id, unread)}
-                            className="min-h-7 px-2 text-supporting text-muted-foreground hover:text-foreground"
+                            className="px-2.5 text-supporting text-muted-foreground hover:text-foreground"
                           >
                             {unread ? '标为已读' : '标为未读'}
                           </Button>

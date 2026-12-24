@@ -13,7 +13,7 @@ export function MapEmptyNotice({ project }: { project?: Project }) {
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           className="pointer-events-auto absolute right-1.5 top-1.5"
           aria-label="关闭待定位提示"
           onClick={() => setClosed(true)}

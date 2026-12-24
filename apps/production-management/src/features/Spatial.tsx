@@ -454,7 +454,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                   options={[{ value: '', label: '全部设总' }, ...peopleOptions(production.people)]}
                 />
                 <div className="flex items-center justify-end border-t border-border pt-2">
-                  <Button type="button" size="sm" onClick={applySearch}>
+                  <Button type="button" size="md" onClick={applySearch}>
                     应用筛选
                   </Button>
                 </div>
@@ -480,7 +480,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
               <SelectionListEmpty
                 title="没有符合条件的项目"
                 detail="调整筛选条件，或切换回全部项目清单。"
-                action={<Button type="button" variant="outline" size="sm" onClick={resetAllFilters}>清除条件</Button>}
+                action={<Button type="button" variant="outline" size="md" onClick={resetAllFilters}>清除条件</Button>}
               />
             )
           }
@@ -522,7 +522,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
               actions={activeProjectName && (
                 <SegmentedControl
                   ariaLabel={`${activeProjectName}的空间视图`}
-                  size="sm"
+                  size="md"
                   value={indexView}
                   onValueChange={setIndexView}
                   options={[
@@ -571,7 +571,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                   <span className="text-supporting font-medium text-muted-foreground">对象类型</span>
                   <SelectControl
                     label="空间对象类型"
-                    size="sm"
+                    size="md"
                     width="compact"
                     value={typeFilter}
                     onChange={setTypeFilter}
@@ -581,7 +581,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                     ]}
                   />
                 </div>
-                <Button asChild variant="outline" size="sm">
+                <Button asChild variant="outline" size="md">
                   <Link
                     to={
                       activeProjectId
@@ -646,7 +646,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                           </span>
                         </WorkspaceChoice>
                         {path ? (
-                          <Button asChild variant="ghost" size="xs" className="shrink-0 px-2 text-supporting text-muted-foreground hover:bg-primary/10 hover:text-primary">
+                          <Button asChild variant="ghost" size="md" className="shrink-0 px-2 text-supporting text-muted-foreground hover:bg-primary/10 hover:text-primary">
                             <Link to={path} aria-label={`打开来源：${item.name}`}>
                               打开来源
                               <ArrowRight aria-hidden="true" className="size-3.5" />
@@ -839,7 +839,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
           title={previewObject.name}
           description={previewObject.type}
           action={previewSource && (
-            <Button asChild size="sm">
+            <Button asChild size="md">
               <Link to={previewSource}>打开来源<ArrowRight aria-hidden="true" /></Link>
             </Button>
           )}

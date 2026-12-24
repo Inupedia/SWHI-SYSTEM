@@ -79,7 +79,7 @@ export function ConnectionForm({
                 <Button
                   type="button"
                   variant="secondary"
-                  size="sm"
+                  size="md"
                   disabled={saving || form.primaryDiscovering}
                   onClick={() => void form.fetchModels('primary')}
                 >

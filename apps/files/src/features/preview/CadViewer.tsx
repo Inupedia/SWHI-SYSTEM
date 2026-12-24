@@ -128,13 +128,13 @@ export function CadViewer({ target, compact = false, onFrame }: {
   return (
     <section className="flex min-h-0 w-full flex-1 flex-col bg-[#14202e] text-white" data-testid="cad-viewer">
       {!compact && loaded && <div className="flex flex-wrap items-center gap-2 bg-background px-4 py-2 text-foreground">
-        <Button type="button" size="sm" variant="outline" onClick={() => {
+        <Button type="button" size="md" variant="outline" onClick={() => {
           const instance = viewer.current;
           const bounds = instance?.GetBounds();
           if (instance && bounds) fitDrawing(instance, bounds);
         }}>适应图纸</Button>
-        <Button type="button" size="sm" variant="outline" aria-expanded={showLayers} onClick={() => setShowLayers(!showLayers)}>图层</Button>
-        <Button type="button" size="sm" variant="outline" aria-pressed={measure} onClick={() => { setMeasure(!measure); setPoints([]); }}>测量距离</Button>
+        <Button type="button" size="md" variant="outline" aria-expanded={showLayers} onClick={() => setShowLayers(!showLayers)}>图层</Button>
+        <Button type="button" size="md" variant="outline" aria-pressed={measure} onClick={() => { setMeasure(!measure); setPoints([]); }}>测量距离</Button>
         {measure && <span aria-live="polite" className="text-caption text-muted-foreground">
           {distance === undefined ? `选择${points.length ? '第二个' : '第一个'}测量点` : `${distance.toLocaleString(undefined, { maximumFractionDigits: 3 })} 图纸单位`}
         </span>}

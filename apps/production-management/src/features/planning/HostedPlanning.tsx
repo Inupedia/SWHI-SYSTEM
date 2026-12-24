@@ -248,7 +248,7 @@ export function HostedPlanning() {
   if (error) {
     return (
       <AppPage layout="viewport">
-        <Empty fill title="项目策划加载失败" detail={error} action={<Button size="sm" variant="outline" onClick={() => void reload()}>重试</Button>} />
+        <Empty fill title="项目策划加载失败" detail={error} action={<Button size="md" variant="outline" onClick={() => void reload()}>重试</Button>} />
       </AppPage>
     )
   }
@@ -320,14 +320,14 @@ export function HostedPlanning() {
                     .join(' · ') || '分组节点'}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => openEditor('edit')} disabled={!selected || !isPlanGroup(selected)}>修改节点</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => openEditor('package')} disabled={!selected || !isPlanGroup(selected)}>
+                  <Button type="button" size="md" variant="outline" onClick={() => openEditor('edit')} disabled={!selected || !isPlanGroup(selected)}>修改节点</Button>
+                  <Button type="button" size="md" variant="outline" onClick={() => openEditor('package')} disabled={!selected || !isPlanGroup(selected)}>
                     保存工作包
                   </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => openEditor('task')} disabled={!selected || !isPlanPackage(selected)}>
+                  <Button type="button" size="md" variant="outline" onClick={() => openEditor('task')} disabled={!selected || !isPlanPackage(selected)}>
                     保存子任务
                   </Button>
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void removeSelected()}>删除节点</Button>
+                  <Button type="button" size="md" variant="outline" disabled={busy} onClick={() => void removeSelected()}>删除节点</Button>
                 </div>
               </Panel>
             </div>

@@ -12,7 +12,6 @@ import {
 import { ThemeMenubarEmblemBadge, WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import type {
   AccentColorId,
-  ControlDensity,
   FontScale,
   SurfaceMaterial,
   ThemeMode,
@@ -21,7 +20,6 @@ import type {
 import {
   ACCENT_COLOR_PRESETS,
   BUILTIN_THEME_PACKAGES,
-  CONTROL_DENSITY_OPTIONS,
   SURFACE_MATERIAL_OPTIONS,
   defaultThemeRegistry,
 } from '@swhi/system-theme';
@@ -59,7 +57,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
           </div>
           <Button
             type="button"
-            size="sm"
+            size="md"
             variant="outline"
             data-testid="appearance-restore-preset"
             onClick={() =>
@@ -232,21 +230,6 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                 { value: 'dark', label: '深色', testId: 'settings-theme-dark' },
                 { value: 'system', label: '系统', testId: 'settings-theme-system' },
               ]}
-            />
-          }
-        />
-        <SettingsRow
-          label="控件密度"
-          control={
-            <SegmentedControl<ControlDensity>
-              ariaLabel="控件密度"
-              value={prefs.density}
-              onValueChange={(density) => onUpdatePreferences((p) => ({ ...p, density }))}
-              options={CONTROL_DENSITY_OPTIONS.map((d) => ({
-                value: d.id,
-                label: d.name,
-                testId: `settings-density-${d.id}`,
-              }))}
             />
           }
         />

@@ -455,7 +455,7 @@ describe('Stage 4: decomposed ModelSettings logic and views', () => {
     );
     expect(html).toContain('data-slot="page-toolbar"');
     expect(html).toContain('data-variant="standalone"');
-    expect(html).toContain('data-control-size="sm"');
+    expect(html).toContain('data-control-size="md"');
     expect(html).toContain('data-search-input=""');
     expect(html).not.toContain('data-slot="glass-search-field"');
     expect(html).toContain('aria-label="筛选我的应用"');

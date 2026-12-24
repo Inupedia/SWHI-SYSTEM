@@ -60,7 +60,7 @@ export function ApiKeyField({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           className="absolute right-1 text-muted-foreground"
           aria-label={visible ? hideLabel : showLabel}
           aria-pressed={visible}

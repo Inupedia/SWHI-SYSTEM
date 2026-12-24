@@ -117,7 +117,7 @@ export function MaterialDocumentsSection({
                           <ItemActions className="max-sm:w-full max-sm:justify-end max-sm:pt-2 sm:ml-auto">
                             <Button
                               variant="ghost"
-                              size="xs"
+                              size="md"
                               type="button"
                               disabled={!version.hasContent}
                               onClick={() =>
@@ -129,7 +129,7 @@ export function MaterialDocumentsSection({
                             {visibleEntry.rights.includes('下载') && (
                               <Button
                                 variant="ghost"
-                                size="xs"
+                                size="md"
                                 type="button"
                                 disabled={!version.hasContent}
                                 onClick={() => onDownloadVersion(document.id, version.id, version.filename)}
@@ -160,7 +160,7 @@ export function MaterialDocumentsSection({
             <h3 className="text-control font-semibold text-foreground">预览：{preview.filename}</h3>
             <Button
               variant="ghost"
-              size="xs"
+              size="md"
               className="text-muted-foreground"
               type="button"
               onClick={onClosePreview}

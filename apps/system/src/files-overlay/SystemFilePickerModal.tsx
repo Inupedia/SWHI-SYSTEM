@@ -219,7 +219,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
         <div className="flex items-center gap-2">
           <div className="flex-1">
             <SearchInput
-              size="sm"
+              size="md"
               value={query}
               onChange={setQuery}
               onClear={() => setQuery('')}
@@ -229,7 +229,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
           </div>
           <Button
             type="button"
-            size="sm"
+            size="md"
             variant="outline"
             disabled={uploading || selected.length > 0}
             onClick={() => uploadInputRef.current?.click()}
@@ -327,7 +327,7 @@ function Picker({ request }: { request: QuickFilePickRequest }) {
           </label>
           <Button
             type="button"
-            size="xs"
+            size="md"
             variant="ghost"
             disabled={uploading}
             onClick={() =>

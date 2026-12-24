@@ -196,7 +196,7 @@ export interface PageHeaderProps {
   leading?: ReactNode
   eyebrow?: ReactNode
   meta?: ReactNode
-  /** Page-level action controls; automatically wrapped in `ControlSizeProvider value="sm"` (`36px`). */
+  /** Page-level action controls; automatically wrapped in `ControlSizeProvider value="md"` (`40px`). */
   actions?: ReactNode
   /** `'default'` (`text-page-title` 26px) or `'compact'` (`text-detail-title` 18px). Always rendered outside card frames. */
   size?: 'default' | 'compact'
@@ -250,10 +250,10 @@ export function PageHeader({
         ) : null}
       </div>
       {actionSlot ? (
-        <ControlSizeProvider value="sm">
+        <ControlSizeProvider value="md">
           <div
             data-slot="page-header-actions"
-            data-control-size="sm"
+            data-control-size="md"
             className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
           >
             {actions}
@@ -546,7 +546,7 @@ const selectWidth = {
 export type SelectWidth = keyof typeof selectWidth
 export type SelectSize = SelectWidth
 
-const CONTROL_SIZES = new Set<string>(['xs', 'sm', 'default'])
+const CONTROL_SIZES = new Set<string>(['md', 'lg'])
 
 function isControlSize(value: unknown): value is ControlSize {
   return typeof value === 'string' && CONTROL_SIZES.has(value)
@@ -571,11 +571,11 @@ export function SelectControl({
   disabled?: boolean
   /** Horizontal width preset (`'compact' | 'standard' | 'wide' | 'full' | 'fluid' | ...`). */
   width?: SelectWidth
-  /** Explicit control height (`'xs' | 'sm' | 'default'`); inherits `ControlSizeContext` when omitted. */
+  /** Explicit control height (`'md' | 'lg'`); inherits `ControlSizeContext` when omitted. */
   controlSize?: ControlSize
   /**
-   * Accepts `ControlSize` (`'xs' | 'sm' | 'default'`) for height, or legacy `SelectWidth`
-   * strings (`'compact' | 'standard' | 'wide' | 'fluid' | ...`) for backwards compatibility.
+   * Accepts `ControlSize` (`'md' | 'lg'`) for height, or `SelectWidth`
+   * strings (`'compact' | 'standard' | 'wide' | 'fluid' | ...`).
    * Prefer explicit `width` + `size?: ControlSize` (or `controlSize`).
    */
   size?: ControlSize | SelectWidth
@@ -611,13 +611,12 @@ export function SelectControl({
       <SelectContent
         position="popper"
         sideOffset={6}
-        className="max-h-[min(320px,var(--radix-select-content-available-height))] rounded-xl border-border bg-popover p-1 shadow-float"
+        className="max-h-[min(320px,var(--radix-select-content-available-height))]"
       >
         {options.map((option) => (
           <SelectItem
             key={option.value === '' ? EMPTY : option.value}
             value={toRadix(option.value)}
-            className="min-h-9 rounded-lg text-control"
           >
             {option.label}
           </SelectItem>
@@ -669,7 +668,7 @@ export function Select({
 
 export function BackLink({ to, label = '返回' }: { to: string; label?: string }) {
   return (
-    <Button asChild variant="ghost" size="sm" className="-ml-2 h-8 gap-1.5 text-muted-foreground">
+    <Button asChild variant="ghost" size="md" className="-ml-2 gap-1.5 text-muted-foreground">
       <Link to={to}>
         <ArrowLeft size={15} />
         {label}
@@ -765,7 +764,7 @@ export function SegmentedControl<K extends string>({
   value: K
   onChange: (value: K) => void
   options: readonly [K, string, ComponentType<{ size?: number; 'aria-hidden'?: boolean }>][]
-  size?: ControlSize | 'md'
+  size?: ControlSize
   className?: string
   layoutId?: string
 }) {

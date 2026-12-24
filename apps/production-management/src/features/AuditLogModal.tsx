@@ -35,7 +35,7 @@ export function AuditLogDetailTrigger({
       <Button
         type="button"
         variant="ghost"
-        size="xs"
+        size="md"
         onClick={() => setOpen(true)}
         aria-label={`查看审计日志详情：${event.action}`}
       >

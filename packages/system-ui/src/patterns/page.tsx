@@ -70,14 +70,13 @@ AppPage.displayName = 'AppPage';
 /* -------------------------------------------------------------------------- */
 
 export type PageToolbarVariant = 'attached' | 'standalone';
-export type PageToolbarDensity = 'toolbar' | 'comfortable' | 'compact';
+export type PageToolbarDensity = 'md' | 'lg';
 
 export const PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE: Readonly<
   Record<PageToolbarDensity, ControlSize>
 > = {
-  toolbar: 'sm',
-  comfortable: 'default',
-  compact: 'xs',
+  md: 'md',
+  lg: 'lg',
 };
 
 export interface PageToolbarContextValue {
@@ -132,9 +131,8 @@ export interface PageToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: PageToolbarVariant;
   /**
    * Control height density propagated via `ControlSizeProvider`:
-   * - `'toolbar'` (default) -> `'sm'` (`36px`)
-   * - `'comfortable'` -> `'default'` (`40px`)
-   * - `'compact'` -> `'xs'` (`32px`)
+   * - `'md'` (default) -> `'md'` (`40px`)
+   * - `'lg'` -> `'lg'` (`48px`)
    */
   density?: PageToolbarDensity;
   /**
@@ -172,7 +170,7 @@ export const PageToolbar = React.forwardRef<HTMLDivElement, PageToolbarProps>(
   (
     {
       variant = 'attached',
-      density = 'toolbar',
+      density = 'md',
       collapseBelow = 820,
       narrowBelow = 540,
       start,
@@ -348,9 +346,7 @@ export function ToolbarButtonGroup({
       role="group"
       data-slot="toolbar-button-group"
       className={cn(
-        'inline-flex shrink-0 items-center',
-        '[&>*]:shadow-none [&>*:not(:first-child)]:-ml-px [&>*:not(:first-child)]:rounded-l-none [&>*:not(:last-child)]:rounded-r-none',
-        '[&>*:focus-visible]:relative [&>*:focus-visible]:z-10',
+        'inline-flex shrink-0 items-center gap-2',
         className
       )}
       {...props}
@@ -483,8 +479,8 @@ export function ToolbarFilterPopover({
             <Button
               type="button"
               variant="ghost"
-              size="xs"
-              className="gap-1 px-2 text-supporting text-muted-foreground hover:text-foreground"
+              size="md"
+              className="gap-1 px-2.5 text-supporting text-muted-foreground hover:text-foreground"
               onClick={onReset}
             >
               <RotateCcw size={12} aria-hidden="true" />
@@ -492,7 +488,7 @@ export function ToolbarFilterPopover({
             </Button>
           ) : null}
         </div>
-        <ControlSizeProvider value="default">
+        <ControlSizeProvider value="md">
           <div className="space-y-3 [&_[role=combobox]]:w-full">{children}</div>
         </ControlSizeProvider>
       </PopoverContent>

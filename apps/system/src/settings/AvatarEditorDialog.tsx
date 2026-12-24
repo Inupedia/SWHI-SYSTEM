@@ -202,7 +202,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
             </DialogDescription>
           </div>
           <SegmentedControl<UserAvatarSpec['kind']>
-            size="sm"
+            size="md"
             ariaLabel="头像模式"
             value={draft.kind}
             onValueChange={(mode) => !saving && setHistory((prev) => switchAvatarMode(prev, mode))}
@@ -297,7 +297,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
             <div className="flex w-full items-center justify-between gap-1.5">
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 disabled={draft.kind === 'monogram' || saving}
                 onClick={handleRandomize}
@@ -309,7 +309,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
               </Button>
               <IconButton
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 aria-label="撤销（⌘Z）"
                 tooltip="撤销（⌘Z）"
@@ -320,7 +320,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
               </IconButton>
               <IconButton
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 aria-label="重做（⇧⌘Z）"
                 tooltip="重做（⇧⌘Z）"
@@ -331,7 +331,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
               </IconButton>
               <IconButton
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 aria-label="还原当前保存"
                 tooltip="还原当前保存"
@@ -375,7 +375,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
               <>
                 <div className="shrink-0 border-b border-border/75 px-4 py-3">
                   <SegmentedControl<AvatarStudioTab>
-                    size="sm"
+                    size="md"
                     fullWidth
                     ariaLabel="2.5D 形象部位分类"
                     value={studioTab}
@@ -417,7 +417,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                 </div>
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="outline"
                   onClick={() => setHistory((prev) => switchAvatarMode(prev, 'bot'))}
                 >
@@ -443,7 +443,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
           <div className="flex shrink-0 items-center gap-2">
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="outline"
               disabled={saving}
               onClick={() => onOpenChange(false)}
@@ -452,7 +452,7 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
             </Button>
             <Button
               type="button"
-              size="sm"
+              size="md"
               disabled={saving || !dirty}
               data-testid="avatar-save-btn"
               onClick={() => void handleSubmit()}

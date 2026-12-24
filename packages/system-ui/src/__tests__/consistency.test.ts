@@ -149,29 +149,20 @@ describe('@swhi/system-ui cn() token consistency', () => {
   });
 });
 
-describe('@swhi/system-ui control height parity', () => {
+describe('@swhi/system-ui Liquid Glass control height parity (40 / 48px)', () => {
   const EXPECTED_HEIGHT: Record<ControlSize, string> = {
-    xs: 'h-(--control-height-xs)',
-    sm: 'h-(--control-height-sm)',
-    default: 'h-(--control-height)',
+    md: 'h-(--control-height)',
+    lg: 'h-(--control-height-lg)',
   };
 
   const EXPECTED_SQUARE: Record<ControlSize, string> = {
-    xs: 'size-(--control-height-xs)',
-    sm: 'size-(--control-height-sm)',
-    default: 'size-(--control-height)',
+    md: 'size-(--control-height)',
+    lg: 'size-(--control-height-lg)',
   };
 
-  const EXPECTED_RADIUS: Record<ControlSize, string> = {
-    xs: 'rounded-sm',
-    sm: 'rounded-md',
-    default: 'rounded-md',
-  };
-
-  it('keeps every control variant builder aligned on exact 32/36/40px height tokens and radius parity', () => {
-    for (const size of ['xs', 'sm', 'default'] as const) {
+  it('keeps every control variant builder aligned on unified 40/48px Liquid Glass capsule geometry', () => {
+    for (const size of ['md', 'lg'] as const) {
       const expectedHeight = EXPECTED_HEIGHT[size];
-      const expectedRadius = EXPECTED_RADIUS[size];
 
       const outputs = [
         ['buttonVariants', buttonVariants({ size })],
@@ -186,52 +177,47 @@ describe('@swhi/system-ui control height parity', () => {
       for (const [name, classStr] of outputs) {
         const tokens = cn(classStr).split(/\s+/);
         expect(tokens, `${name}(${size}) height`).toContain(expectedHeight);
-        expect(tokens, `${name}(${size}) radius`).toContain(expectedRadius);
+        expect(tokens, `${name}(${size}) radius`).toContain('rounded-full');
         expect(classStr, `${name}(${size}) must not use min-h-`).not.toContain('min-h-');
       }
 
-      const iconVariant = size === 'default' ? 'icon' : (`icon-${size}` as const);
+      const iconVariant = size === 'lg' ? 'icon-lg' : 'icon';
       const iconTokens = cn(buttonVariants({ size: iconVariant })).split(/\s+/);
       expect(iconTokens, `buttonVariants(${iconVariant}) square size`).toContain(EXPECTED_SQUARE[size]);
-      expect(iconTokens, `buttonVariants(${iconVariant}) radius`).toContain(expectedRadius);
+      expect(iconTokens, `buttonVariants(${iconVariant}) radius`).toContain('rounded-full');
     }
   });
 
   it('merges InputGroupInput h-full cleanly over Input control-height tokens via cn()', () => {
-    for (const size of ['xs', 'sm', 'default'] as const) {
+    for (const size of ['md', 'lg'] as const) {
       const merged = cn(inputVariants({ size }), 'h-full').split(/\s+/);
       expect(merged).toContain('h-full');
       expect(merged).not.toContain(EXPECTED_HEIGHT[size]);
     }
   });
 
-  it('keeps SegmentedControl outer-box fixed (no min-h-, no inner h-8) with h-full radio buttons across all sizes', () => {
+  it('keeps SegmentedControl outer-box fixed (40/48px) with h-full radio buttons and Liquid Glass lens markers', () => {
     const options = [
       { value: 'list', label: '列表' },
       { value: 'grid', label: '网格' },
     ] as const;
 
-    for (const [propSize, expectedSize] of [
-      ['xs', 'xs'],
-      ['sm', 'sm'],
-      ['default', 'default'],
-      ['md', 'default'],
-    ] as const) {
+    for (const size of ['md', 'lg'] as const) {
       const html = renderToStaticMarkup(
         React.createElement(SegmentedControl, {
           ariaLabel: '视图切换',
           value: 'list',
           onValueChange: () => {},
           options,
-          size: propSize,
+          size,
         })
       );
-      expect(html).toContain(`data-control-size="${expectedSize}"`);
-      expect(html).toContain(EXPECTED_HEIGHT[expectedSize]);
-      expect(html).toContain(EXPECTED_RADIUS[expectedSize]);
+      expect(html).toContain(`data-control-size="${size}"`);
+      expect(html).toContain('data-glass-host=""');
+      expect(html).toContain('data-glass-highlight=""');
+      expect(html).toContain(EXPECTED_HEIGHT[size]);
+      expect(html).toContain('rounded-full');
       expect(html).not.toContain('min-h-');
-      expect(html).not.toMatch(/\bh-8\b/);
-      // Every radio button uses h-full so outer height never overflows
       const radioButtons = html.match(/<button[^>]*role="radio"[^>]*>/g) ?? [];
       expect(radioButtons.length).toBe(2);
       for (const btn of radioButtons) {
@@ -240,25 +226,24 @@ describe('@swhi/system-ui control height parity', () => {
     }
   });
 
-  it('renders every rendered control component with matching height and radius across xs / sm / default', () => {
-    for (const size of ['xs', 'sm', 'default'] as const) {
+  it('renders every rendered control component with matching 40/48px Liquid Glass height and capsule radius', () => {
+    for (const size of ['md', 'lg'] as const) {
       const expectedHeight = EXPECTED_HEIGHT[size];
       const expectedSquare = EXPECTED_SQUARE[size];
-      const expectedRadius = EXPECTED_RADIUS[size];
 
       const buttonHtml = renderToStaticMarkup(React.createElement(Button, { size }, '操作'));
       expect(buttonHtml).toContain(expectedHeight);
-      expect(buttonHtml).toContain(expectedRadius);
+      expect(buttonHtml).toContain('rounded-full');
 
       const iconBtnHtml = renderToStaticMarkup(
         React.createElement(IconButton, { size, 'aria-label': '刷新' }, 'R')
       );
       expect(iconBtnHtml).toContain(expectedSquare);
-      expect(iconBtnHtml).toContain(expectedRadius);
+      expect(iconBtnHtml).toContain('rounded-full');
 
       const inputHtml = renderToStaticMarkup(React.createElement(Input, { size, 'aria-label': '名称' }));
       expect(inputHtml).toContain(expectedHeight);
-      expect(inputHtml).toContain(expectedRadius);
+      expect(inputHtml).toContain('rounded-full');
 
       const groupHtml = renderToStaticMarkup(
         React.createElement(
@@ -268,13 +253,13 @@ describe('@swhi/system-ui control height parity', () => {
         )
       );
       expect(groupHtml).toContain(expectedHeight);
-      expect(groupHtml).toContain(expectedRadius);
+      expect(groupHtml).toContain('rounded-full');
 
       const searchHtml = renderToStaticMarkup(
         React.createElement(SearchInput, { size, value: '', onChange: () => {}, placeholder: '搜索文件' })
       );
       expect(searchHtml).toContain(expectedHeight);
-      expect(searchHtml).toContain(expectedRadius);
+      expect(searchHtml).toContain('rounded-full');
 
       const selectHtml = renderToStaticMarkup(
         React.createElement(
@@ -284,7 +269,7 @@ describe('@swhi/system-ui control height parity', () => {
         )
       );
       expect(selectHtml).toContain(expectedHeight);
-      expect(selectHtml).toContain(expectedRadius);
+      expect(selectHtml).toContain('rounded-full');
 
       const tabsHtml = renderToStaticMarkup(
         React.createElement(
@@ -298,13 +283,14 @@ describe('@swhi/system-ui control height parity', () => {
         )
       );
       expect(tabsHtml).toContain(expectedHeight);
-      expect(tabsHtml).toContain(expectedRadius);
+      expect(tabsHtml).toContain('rounded-full');
+      expect(tabsHtml).toContain('data-glass-host=""');
 
       const dateHtml = renderToStaticMarkup(
         React.createElement(DatePicker, { size, 'aria-label': '截止日期' })
       );
       expect(dateHtml).toContain(expectedHeight);
-      expect(dateHtml).toContain(expectedRadius);
+      expect(dateHtml).toContain('rounded-full');
 
       const splitHtml = renderToStaticMarkup(
         React.createElement(SplitButton, {
@@ -314,11 +300,11 @@ describe('@swhi/system-ui control height parity', () => {
         })
       );
       expect(splitHtml).toContain(expectedHeight);
-      expect(splitHtml).toContain(expectedRadius);
+      expect(splitHtml).toContain('rounded-full');
     }
   });
 
-  it('propagates ControlSize automatically through ControlSizeProvider, PageToolbar, and PageHeader', () => {
+  it('propagates ControlSize (md=40px / lg=48px) through ControlSizeProvider, PageToolbar, and PageHeader', () => {
     const DummyIcon = () => React.createElement('span', { 'aria-hidden': true }, 'I');
 
     const toolbarHtml = renderToStaticMarkup(
@@ -366,25 +352,23 @@ describe('@swhi/system-ui control height parity', () => {
     );
 
     expect(toolbarHtml).toContain('data-slot="page-toolbar"');
-    expect(toolbarHtml).toContain('data-control-size="sm"');
-    // Every nested control inherited sm (36px) without manual size props
-    expect(toolbarHtml).not.toContain('data-control-size="default"');
-    expect(toolbarHtml).not.toContain('data-control-size="xs"');
-    expect(toolbarHtml).toContain('h-(--control-height-sm)');
-    expect(toolbarHtml).toContain('size-(--control-height-sm)');
+    expect(toolbarHtml).toContain('data-control-size="md"');
+    expect(toolbarHtml).not.toContain('data-control-size="lg"');
+    expect(toolbarHtml).toContain('h-(--control-height)');
+    expect(toolbarHtml).toContain('size-(--control-height)');
 
-    // Compact & comfortable density propagation
-    const compactToolbarHtml = renderToStaticMarkup(
+    // Large (48px) toolbar density propagation
+    const largeToolbarHtml = renderToStaticMarkup(
       React.createElement(
         PageToolbar,
-        { density: 'compact', variant: 'standalone' },
-        React.createElement(Button, { variant: 'outline' }, '紧凑操作')
+        { density: 'lg', variant: 'standalone' },
+        React.createElement(Button, { variant: 'outline' }, '大号操作')
       )
     );
-    expect(compactToolbarHtml).toContain('data-control-size="xs"');
-    expect(compactToolbarHtml).toContain('h-(--control-height-xs)');
+    expect(largeToolbarHtml).toContain('data-control-size="lg"');
+    expect(largeToolbarHtml).toContain('h-(--control-height-lg)');
 
-    // PageHeader wraps actions in ControlSizeProvider value="sm"
+    // PageHeader wraps actions in ControlSizeProvider value="md" (40px)
     const headerHtml = renderToStaticMarkup(
       React.createElement(PageHeader, {
         title: '全部项目',
@@ -394,14 +378,14 @@ describe('@swhi/system-ui control height parity', () => {
     );
     expect(headerHtml).toContain('data-slot="page-header"');
     expect(headerHtml).toContain('data-slot="page-header-actions"');
-    expect(headerHtml).toContain('data-control-size="sm"');
-    expect(headerHtml).toContain('h-(--control-height-sm)');
+    expect(headerHtml).toContain('data-control-size="md"');
+    expect(headerHtml).toContain('h-(--control-height)');
 
     // Direct ControlSizeProvider overrides default for nested Input + TabsList
     const providerHtml = renderToStaticMarkup(
       React.createElement(
         ControlSizeProvider,
-        { value: 'xs' },
+        { value: 'lg' },
         React.createElement(Input, { 'aria-label': '行内编辑' }),
         React.createElement(
           Tabs,
@@ -410,8 +394,8 @@ describe('@swhi/system-ui control height parity', () => {
         )
       )
     );
-    expect(providerHtml).toContain('h-(--control-height-xs)');
-    expect(providerHtml).toContain('rounded-sm');
+    expect(providerHtml).toContain('h-(--control-height-lg)');
+    expect(providerHtml).toContain('rounded-full');
   });
 
   it('renders unified AppPage, ContentSurface, PageBody, and GlassSearchField cleanly', () => {
@@ -440,9 +424,8 @@ describe('@swhi/system-ui control height parity', () => {
     );
     expect(glassSearchHtml).toContain('data-slot="glass-search-field"');
     const themeCss = fs.readFileSync(path.resolve(__dirname, '../styles/theme.css'), 'utf8');
-    expect(themeCss).toContain('--control-height-xs: var(--swhi-control-height-xs, 2rem);');
-    expect(themeCss).toContain('--control-height-sm: var(--swhi-control-height-sm, 2.25rem);');
     expect(themeCss).toContain('--control-height: var(--swhi-control-height, 2.5rem);');
+    expect(themeCss).toContain('--control-height-lg: var(--swhi-control-height-lg, 3rem);');
     expect(themeCss).toContain('--canvas: var(--swhi-color-surface-canvas, #ffffff);');
     expect(themeCss).toContain('--sidebar: var(--swhi-color-sidebar-bg, #232325);');
   });
@@ -506,10 +489,10 @@ describe('@swhi/system-ui control height parity', () => {
     expect(html).toContain('筛选，已启用 2 项');
     expect(html).toContain('data-toolbar-overflow-trigger=""');
     expect(html).toContain('w-[124px]');
-    // All nested toolbar buttons inherit sm (36px)
-    expect(html).toContain('h-(--control-height-sm)');
-    expect(html).toContain('size-(--control-height-sm)');
-    expect(html).not.toContain('data-control-size="default"');
+    // All nested toolbar buttons inherit md (40px)
+    expect(html).toContain('h-(--control-height)');
+    expect(html).toContain('size-(--control-height)');
+    expect(html).not.toContain('data-control-size="lg"');
   });
 
   it('pins DialogHeader + close button strictly above DialogContent ScrollArea so scrollbar never collides with X', () => {
@@ -525,17 +508,15 @@ describe('@swhi/system-ui control height parity', () => {
     expect(headerCloseIdx).toBeGreaterThan(headerBarIdx);
     expect(scrollAreaIdx).toBeGreaterThan(headerCloseIdx);
     expect(footerBarIdx).toBeGreaterThan(scrollAreaIdx);
-    // Fallback offset when no DialogHeader is provided keeps scrollbar strictly below the close button
-    expect(dialogSource).toContain('[--scroll-header-height:48px]');
-    // Exports remain valid React components
+    expect(dialogSource).toContain('[--scroll-header-height:52px]');
+    expect(dialogSource).toContain('LiquidGlassPaneLayer');
+    expect(dialogSource).toContain('rounded-3xl');
     expect(Dialog).toBeDefined();
     expect(DialogContent).toBeDefined();
     expect(DialogHeader).toBeDefined();
     expect(DialogTitle).toBeDefined();
     expect(DialogDescription).toBeDefined();
     expect(DialogFooter).toBeDefined();
-    expect(dialogSource).toContain('rounded-xl');
-    expect(dialogSource).not.toContain('rounded-3xl');
   });
 
   it('supports Button/IconButton tooltip forwarding inside DropdownMenuTrigger, MiddleTruncate extension preservation, HoverCard, and isOverlayOpen', () => {
