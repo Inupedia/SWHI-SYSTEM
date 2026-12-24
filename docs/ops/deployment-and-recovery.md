@@ -125,7 +125,7 @@ BOOTSTRAP_ADMIN_PASSWORD="<strong-secret>" \
 
 ## 4. 日常运维操作
 
-- **账号、应用分阶段开放与授权管理**：管理员通过 `POST /api/v1/admin/users`、`PATCH /api/v1/admin/users/:id`、`PUT /api/v1/admin/apps/:appId`（生产环境自动拒绝 `category: "testing"`）及 `POST/DELETE /api/v1/admin/grants` 管理账号、应用目录与能力授权；分阶段上线（例如仅开放 `files.workspace`）可在远端 `.env.local-server` 设置 `SWHI_ENABLED_APP_IDS=files.workspace`（由部署迁移收尾强制收敛 `apps.enabled` 白名单，同时桌面 Spotlight 协同检索自动裁剪至已启用应用）；停用账号或重置密码自动在事务内撤销全部活跃会话。
+- **账号、应用分阶段开放与授权管理**：管理员通过 `POST /api/v1/admin/users`、`PATCH /api/v1/admin/users/:id`、`PUT /api/v1/admin/apps/:appId`（生产环境自动拒绝 `category: "testing"`）及 `POST/DELETE /api/v1/admin/grants`（企业认证模式下通过企业权限中心菜单 `swhi:app:<appId>` 按角色分发）管理账号、应用可见范围与能力授权；桌面图标、小组件、待办与 Spotlight 协同检索均自动按当前用户已授权且启用的应用范围隔离；停用账号或重置密码自动在事务内撤销全部活跃会话。
 - **健康检查与请求追踪**：
   - 存活检查：`GET /health/live`
   - 就绪检查（含 DB / 依赖探测）：`GET /health/ready`

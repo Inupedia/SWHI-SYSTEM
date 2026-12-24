@@ -342,7 +342,6 @@ sync_core_config_without_rebuild() {
     SWHI_IMAGE_TAG="\$platform_tag" "\${DC[@]}" up -d --no-deps platform-api </dev/null
     SWHI_IMAGE_TAG="\$web_tag" "\${DC[@]}" up -d --no-deps swhi-web </dev/null
   fi
-  enforce_enabled_apps_allowlist
 }
 
 if [[ "\$MODE" == "web-config" ]]; then
@@ -412,7 +411,6 @@ elif [[ "\$MODE" == "api" ]]; then
     migrate_message_api
     register_message_app
   fi
-  enforce_enabled_apps_allowlist
   "\${DC[@]}" up -d --no-deps --force-recreate "\${API_SERVICES[@]}" </dev/null
 elif [[ "\$MODE" == "factory" ]]; then
   # Factory module update: sync assets + update platform-api (Origin/CSP) + factory stack + validated swhi-web refresh.
@@ -430,7 +428,6 @@ elif [[ "\$MODE" == "factory" ]]; then
   migrate_platform_api
   migrate_factory_api
   register_factory_app
-  enforce_enabled_apps_allowlist
   "\${DC[@]}" up -d "\${FACTORY_BACKEND_SERVICES[@]}" </dev/null
   apply_swhi_web 1
 else
@@ -478,7 +475,6 @@ else
     migrate_factory_api
     register_factory_app
   fi
-  enforce_enabled_apps_allowlist
 
   retire_legacy_frontend_containers
 
