@@ -31,7 +31,7 @@ const legendItems: Array<{ id: string; label: string; swatch: DomainSwatch }> = 
 ]
 
 export function InteractiveMapCanvas({
-  objects, onVertex, renderSketches,
+  objects, onVertex, renderSketches, drawingTools, drawingStatus, onEndDrawing,
   selectedObject,
   onSelectObject,
   activeProject,
@@ -44,6 +44,9 @@ export function InteractiveMapCanvas({
   heightClass = 'h-[360px] lg:h-[420px]',
 }: {
   objects: SpatialObject[]
+  drawingTools?: ReactNode
+  drawingStatus?: ReactNode
+  onEndDrawing?: () => void
   onVertex?: (point: Vertex) => void
   renderSketches?: (project: (x: number, y: number) => Vertex) => ReactNode
   selectedObject?: SpatialObject
@@ -142,6 +145,11 @@ export function InteractiveMapCanvas({
     <div
       ref={containerRef}
       {...handlers}
+      onContextMenu={onEndDrawing ? event => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!(event.target as Element).closest('button, a')) onEndDrawing()
+      } : undefined}
       role="application"
       aria-label="项目一张图交互地图工作区"
       className={cn(
@@ -344,6 +352,7 @@ export function InteractiveMapCanvas({
 
       {/* Top-Right Map Zoom & Locate Toolbar */}
       <div className="absolute right-3 top-3 z-10 flex flex-col gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-soft backdrop-blur-sm">
+        {drawingTools}
         <Button
           type="button"
           variant="ghost"
@@ -408,14 +417,14 @@ export function InteractiveMapCanvas({
 
       {/* Bottom-Left Coordinates & Legend */}
       <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-2">
-        {showLegend && (
+        {!drawingStatus && showLegend && (
           <div className="rounded-xl border border-border bg-card/95 p-2 shadow-soft backdrop-blur-sm">
             <GisLegend items={legendItems} />
           </div>
         )}
-        <div className="rounded-lg border border-border bg-card/90 px-2.5 py-1 font-mono text-caption tabular text-muted-foreground backdrop-blur-sm">
+        {drawingStatus ?? <div className="rounded-lg border border-border bg-card/90 px-2.5 py-1 font-mono text-caption tabular text-muted-foreground backdrop-blur-sm">
           {basemap.crs} · Z{zoom} · {center[0].toFixed(4)}°E, {center[1].toFixed(4)}°N · 演示坐标待测绘复核
-        </div>
+        </div>}
       </div>
 
       {/* Bottom-Right Feature Info Card */}

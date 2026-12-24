@@ -39,7 +39,7 @@ export function useMapPointer(
   function onPointerUp(e: MapPointer) {
     const origin = start.current
     reset(e)
-    if (!onVertex || !origin || origin.id !== e.pointerId || origin.moved ||
+    if (e.button !== 0 || !onVertex || !origin || origin.id !== e.pointerId || origin.moved ||
         Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >= 4) return
     const rect = e.currentTarget.getBoundingClientRect()
     onVertex([
