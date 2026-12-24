@@ -37,7 +37,20 @@ export function usePdfDocument(target: PreviewTarget) {
     };
 
     void open().catch((error: unknown) => {
-      if (!canceled) setState({ id, error: error instanceof Error ? error.message : '无法读取 PDF' });
+      if (canceled) return;
+      const status =
+        error && typeof error === 'object' && 'status' in error && typeof error.status === 'number'
+          ? error.status
+          : undefined;
+      const msg =
+        status === 410
+          ? '该文件已按合规要求销毁或历史版本已失效，不再提供预览'
+          : status === 403
+            ? '您当前无权预览该 PDF 文档'
+            : error instanceof Error
+              ? error.message
+              : '无法读取 PDF';
+      setState({ id, error: msg });
     });
     return () => {
       canceled = true;

@@ -383,15 +383,26 @@ BEGIN
   END IF;
 
   IF NEW.blob_id IS NOT NULL THEN
+    -- Hot path: lock ONLY already-active blobs with FOR SHARE so concurrent pointer copies,
+    -- IM forwards, and instant uploads never serialize AND never perform a FOR SHARE -> FOR UPDATE
+    -- lock upgrade (avoiding PostgreSQL 40P01 deadlocks on concurrent orphan resurrection).
     SELECT id, storage_key, state
     INTO v_blob_id, v_storage_key, v_state
     FROM fs_blobs
-    WHERE id = NEW.blob_id
-    FOR UPDATE;
+    WHERE id = NEW.blob_id AND state = 'active'
+    FOR SHARE;
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Referenced blob % does not exist', NEW.blob_id
-        USING ERRCODE = '23503';
+      SELECT id, storage_key, state
+      INTO v_blob_id, v_storage_key, v_state
+      FROM fs_blobs
+      WHERE id = NEW.blob_id
+      FOR UPDATE;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Referenced blob % does not exist', NEW.blob_id
+          USING ERRCODE = '23503';
+      END IF;
     END IF;
   ELSE
     IF NOT EXISTS (
@@ -427,13 +438,27 @@ BEGIN
     INTO v_blob_id, v_storage_key, v_state
     FROM fs_blobs
     WHERE storage_key = NEW.storage_key
-      AND state IN ('active', 'orphaned')
+      AND state = 'active'
     ORDER BY
       (backend_id IS NOT DISTINCT FROM v_target_backend_id) DESC,
       (backend_id IS NOT NULL) DESC,
       created_at DESC
     LIMIT 1
-    FOR UPDATE;
+    FOR SHARE;
+
+    IF NOT FOUND THEN
+      SELECT id, storage_key, state
+      INTO v_blob_id, v_storage_key, v_state
+      FROM fs_blobs
+      WHERE storage_key = NEW.storage_key
+        AND state = 'orphaned'
+      ORDER BY
+        (backend_id IS NOT DISTINCT FROM v_target_backend_id) DESC,
+        (backend_id IS NOT NULL) DESC,
+        created_at DESC
+      LIMIT 1
+      FOR UPDATE;
+    END IF;
 
     IF NOT FOUND THEN
       SELECT id, storage_key, state
@@ -468,6 +493,7 @@ BEGIN
   END IF;
 
   IF v_state = 'orphaned' THEN
+    -- Cold path already acquired FOR UPDATE directly above (no lock upgrade deadlock).
     UPDATE fs_blobs
     SET state = 'active',
         orphaned_at = NULL,
@@ -515,14 +541,35 @@ DECLARE
   v_state TEXT;
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    SELECT state INTO v_state FROM fs_blobs WHERE id = NEW.blob_id FOR UPDATE;
-    IF v_state = 'orphaned' THEN
-      UPDATE fs_blobs
-      SET state = 'active',
-          orphaned_at = NULL,
-          next_retry_at = NULL,
-          updated_at = now()
-      WHERE id = NEW.blob_id;
+    SELECT state INTO v_state
+    FROM fs_blobs
+    WHERE id = NEW.blob_id AND state = 'active'
+    FOR SHARE;
+
+    IF NOT FOUND THEN
+      SELECT state INTO v_state
+      FROM fs_blobs
+      WHERE id = NEW.blob_id
+      FOR UPDATE;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Referenced blob % does not exist', NEW.blob_id
+          USING ERRCODE = '23503';
+      END IF;
+
+      IF v_state NOT IN ('active', 'orphaned') THEN
+        RAISE EXCEPTION 'Cannot bind external ref to blob % in non-live state %', NEW.blob_id, v_state
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF v_state = 'orphaned' THEN
+        UPDATE fs_blobs
+        SET state = 'active',
+            orphaned_at = NULL,
+            next_retry_at = NULL,
+            updated_at = now()
+        WHERE id = NEW.blob_id;
+      END IF;
     END IF;
     RETURN NEW;
   END IF;

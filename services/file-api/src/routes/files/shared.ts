@@ -161,7 +161,7 @@ export async function resolveListingPage(
     } = await pool.query<{ id: string; position: string }>(
       `WITH ranked AS (
          ${ranked},
-         n.kind = 'file' AND n.status = 'active' AND
+         n.kind = 'file' AND n.status IN ('active', 'detached') AND
            (n.extension || ':' || lower(trim(split_part(n.mime_type, ';', 1)))) = ANY($${params.length + 2}::text[])
            AS inline_image
          ${filtered}

@@ -1,8 +1,4 @@
 import {
-  AdminBlobLookupQuerySchema,
-  AdminBlobLookupResponseSchema,
-  AdminDestroyBlobInputSchema,
-  AdminDestroyBlobResultSchema,
   AdminNasLocationMutationResponseSchema,
   DeleteAdminNasLocationResponseSchema,
   StorageAdminOverviewSchema,
@@ -24,13 +20,10 @@ import {
   buildUnavailableStorageOverview,
   forwardFileAdminJson,
 } from './storage-admin-proxy.js';
+import { registerStorageBlobAdminRoutes } from './storage-blob-admin-routes.js';
 
 const LocationIdParamsSchema = z.object({
   locationId: z.string().trim().min(1).max(80),
-});
-
-const BlobIdParamsSchema = z.object({
-  blobId: z.string().uuid(),
 });
 
 export function registerStorageAdminRoutes(
@@ -342,89 +335,5 @@ export function registerStorageAdminRoutes(
     }
   );
 
-  typedApp.get(
-    '/api/v1/admin/storage/blobs/lookup',
-    {
-      schema: {
-        tags: ['Admin'],
-        summary:
-          'Search managed physical blobs by file node UUID, file name, SHA-256 prefix, or blob UUID for compliance destruction (platform_admin only)',
-        operationId: 'lookupAdminStorageBlobs',
-        security: [{ sessionCookie: [] }],
-        querystring: AdminBlobLookupQuerySchema,
-        response: {
-          200: AdminBlobLookupResponseSchema,
-          400: ApiErrorEnvelopeSchema,
-          401: ApiErrorEnvelopeSchema,
-          403: ApiErrorEnvelopeSchema,
-          423: ApiErrorEnvelopeSchema,
-          503: ApiErrorEnvelopeSchema,
-        },
-      },
-      preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, false)) return reply;
-      },
-    },
-    async (request, reply) => {
-      const data = await forwardFileAdminJson({
-        config,
-        reply,
-        requestId: request.id,
-        method: 'GET',
-        path: `/api/v1/internal/storage/blobs/lookup?query=${encodeURIComponent(request.query.query)}`,
-        schema: AdminBlobLookupResponseSchema,
-      });
-      if (!data) return;
-      return reply.code(200).send(data);
-    }
-  );
-
-  typedApp.post(
-    '/api/v1/admin/storage/blobs/:blobId/destroy',
-    {
-      schema: {
-        tags: ['Admin'],
-        summary: 'Permanently destroy a content-addressed physical blob across all versions (platform_admin only)',
-        operationId: 'destroyAdminStorageBlob',
-        security: [{ sessionCookie: [], csrfToken: [] }],
-        params: BlobIdParamsSchema,
-        body: AdminDestroyBlobInputSchema,
-        response: { 200: AdminDestroyBlobResultSchema, ...adminMutationResponses },
-      },
-      preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
-      },
-    },
-    async (request, reply) => {
-      const actorId = request.activeSession?.userId ?? null;
-      const actorLogin = request.activeSession?.user.login ?? null;
-      const { blobId } = request.params;
-      const data = await forwardFileAdminJson({
-        config,
-        reply,
-        requestId: request.id,
-        method: 'POST',
-        path: `/api/v1/internal/storage/blobs/${encodeURIComponent(blobId)}/destroy`,
-        body: { ...request.body, actorUserId: actorId, actorLogin },
-        schema: AdminDestroyBlobResultSchema,
-        timeoutMs: 20_000,
-      });
-      if (!data) return;
-      await recordAuditEvent(pool, {
-        actorId,
-        action: 'admin.storage.blob.destroy',
-        targetType: 'file_blob',
-        targetId: blobId,
-        outcome: 'success',
-        requestId: request.id,
-        metadata: {
-          reason: request.body.reason,
-          overrideRetention: request.body.overrideRetention,
-          physicalDeleted: data.physicalDeleted,
-          affectedVersions: data.affectedVersions,
-        },
-      });
-      return reply.code(200).send(data);
-    }
-  );
+  registerStorageBlobAdminRoutes(app, pool, config);
 }

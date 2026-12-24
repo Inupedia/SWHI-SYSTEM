@@ -79,7 +79,11 @@ export function registerZipExtraction(
 
       const access = await checkNodeAccess(pool, session.user, id, 'read');
       const node = access.node;
-      if (node?.status !== 'active' || node.kind !== 'file' || !node.storage_key) {
+      if (
+        (node?.status !== 'active' && node?.status !== 'detached') ||
+        node.kind !== 'file' ||
+        !node.storage_key
+      ) {
         return sendError(
           reply,
           access.reason === 'FORBIDDEN' ? 403 : 404,
@@ -159,7 +163,7 @@ export function registerZipExtraction(
         if (!(await requireFileSession(request, reply, pool, config, platform))) return;
         const current = await checkNodeAccess(pool, session.user, id, 'read');
         if (
-          current.node?.status !== 'active' ||
+          (current.node?.status !== 'active' && current.node?.status !== 'detached') ||
           current.node.storage_key !== node.storage_key ||
           current.node.external_fingerprint !== node.external_fingerprint ||
           current.node.etag !== node.etag

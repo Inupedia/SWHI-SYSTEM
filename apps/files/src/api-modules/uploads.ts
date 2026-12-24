@@ -171,17 +171,22 @@ export interface MultipartUploadOptions {
   uploadId?: string;
   createIdempotencyKey?: string;
   retryBaseDelayMs?: number;
-  /** Byte threshold above which client hashes file and attempts `/api/v1/uploads/instant` first (default 8 MiB). */
+  /** Byte threshold above which client hashes file and attempts `/api/v1/uploads/instant` first (default 1 B in browser). */
   instantMinBytes?: number;
+  onHashing?: (hashedBytes: number, totalBytes: number) => void;
   onSession?: (session: MultipartUploadSessionInfo) => void;
   onProgress?: (confirmedBytes: number, uploadedPartCount: number, totalPartCount: number) => void;
   onVerifying?: () => void;
 }
 
+export type MultipartUploadCompletion = CompleteResumableUploadResponse & {
+  instant?: boolean;
+};
+
 export async function uploadFileMultipart(
   input: UploadInput,
   options: MultipartUploadOptions
-): Promise<CompleteResumableUploadResponse> {
+): Promise<MultipartUploadCompletion> {
   const { file, locationId, parentId, replaceId, conflict = 'fail', ifMatch } = input;
   const {
     signal,
@@ -189,14 +194,15 @@ export async function uploadFileMultipart(
     createIdempotencyKey,
     retryBaseDelayMs = 300,
     instantMinBytes = INSTANT_UPLOAD_MIN_BYTES,
+    onHashing,
     onSession,
     onProgress,
     onVerifying,
   } = options;
 
-  if (!uploadId && file.size >= instantMinBytes) {
+  if (!uploadId && file.size > 0 && file.size >= instantMinBytes) {
     try {
-      const sha256 = await computeFileSha256(file, signal);
+      const sha256 = await computeFileSha256(file, signal, onHashing);
       const instant = await tryInstantFileUpload({
         locationId,
         parentId: parentId ?? null,
@@ -213,7 +219,7 @@ export async function uploadFileMultipart(
       if (instant.instant) {
         onProgress?.(file.size, 1, 1);
         onVerifying?.();
-        return { nodeId: instant.nodeId };
+        return { nodeId: instant.nodeId, instant: true };
       }
     } catch (err) {
       if (isAbortError(err)) throw err;

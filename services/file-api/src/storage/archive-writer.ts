@@ -6,7 +6,7 @@ import { checkNodeAccess } from '../auth/scope.js';
 import type { AuthenticatedFileSession } from '../auth/session.js';
 import { sanitizeNodeName } from './mime.js';
 import type { FileRouteAdapters } from './registry.js';
-import { resolveReadableTarget } from './resolve-readable.js';
+import { assertBlobLiveForMutation, resolveReadableTarget } from './resolve-readable.js';
 
 export const archiveEntryLimit = ARCHIVE_ENTRY_LIMIT;
 type ArchiveUser = AuthenticatedFileSession['user'];
@@ -43,6 +43,11 @@ async function requireArchiveRoots(pool: Pool, user: ArchiveUser, ids: string[])
         403
       );
     }
+    if (access.node.location_adapter_kind === 'managed_posix') {
+      await assertBlobLiveForMutation(pool, {
+        ...(access.node.kind === 'file' ? { nodeId: id } : { subtreeRootId: id }),
+      });
+    }
   }
 }
 
@@ -51,8 +56,10 @@ export async function checkArchiveRoots(pool: Pool, user: ArchiveUser, ids: stri
     await requireArchiveRoots(pool, user, ids);
     return true;
   } catch (error) {
-    if (!(error instanceof ArchiveError)) throw error;
-    return false;
+    if (error instanceof ArchiveError || (error && typeof error === 'object' && 'statusCode' in error)) {
+      return false;
+    }
+    throw error;
   }
 }
 

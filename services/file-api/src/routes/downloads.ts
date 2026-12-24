@@ -16,7 +16,9 @@ import {
   DownloadTargetBodySchema,
   DownloadTaskStatusResponseSchema,
 } from '../schemas.js';
+import { StorageError } from '../storage/adapter.js';
 import type { RemoteStorageService } from '../storage/remote/remote-service.js';
+import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
 
 type Target = z.infer<typeof DownloadTargetBodySchema>;
 type State = 'waiting' | 'downloading' | 'complete' | 'canceled' | 'failed';
@@ -100,6 +102,7 @@ export function registerDownloads(
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           429: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
@@ -134,6 +137,23 @@ export function registerDownloads(
             'Download permission denied or source is unavailable',
             request.id
           );
+        }
+        if (access.node.location_adapter_kind === 'managed_posix') {
+          try {
+            await assertBlobLiveForMutation(
+              pool,
+              target.kind === 'file'
+                ? { nodeId: id, ...(target.version !== undefined ? { versionNumber: target.version } : {}) }
+                : access.node.kind === 'file'
+                  ? { nodeId: id }
+                  : { subtreeRootId: id }
+            );
+          } catch (err) {
+            if (err instanceof StorageError) {
+              return sendError(reply, err.statusCode, err.code, err.message, request.id);
+            }
+            throw err;
+          }
         }
       }
       prune();
@@ -213,6 +233,7 @@ export function registerDownloads(
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },

@@ -203,6 +203,7 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
         const { node, version: ver, accessibleViaRetention, canBrowse, canShare, canDownload, canPreview } =
           versionAccess;
         let statExists = false;
+        let pinnedDestroyed = false;
         try {
           const readable = await resolveReadableTarget({
             db: pool,
@@ -215,18 +216,22 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
           });
           statExists = (await readable.adapter.stat(readable.storageKey)).exists;
         } catch (err) {
-          if (err instanceof StorageError && (err.code === 'BLOB_DESTROYED' || err.code === 'NOT_FOUND')) {
+          if (err instanceof StorageError && err.code === 'BLOB_DESTROYED') {
+            pinnedDestroyed = true;
+          } else if (err instanceof StorageError && err.code === 'NOT_FOUND') {
             statExists = false;
           } else {
             throw err;
           }
         }
-        if (!statExists) {
+        if (pinnedDestroyed || !statExists) {
           return reply.code(200).send({
             status: 'unavailable' as const,
             ref,
-            reason: 'VERSION_GONE' as const,
-            message: 'Pinned file version object is missing or destroyed',
+            reason: pinnedDestroyed ? ('BLOB_DESTROYED' as const) : ('VERSION_GONE' as const),
+            message: pinnedDestroyed
+              ? 'Pinned file version has been destroyed by compliance policy'
+              : 'Pinned file version object is missing from storage',
             actions: [],
           });
         }
@@ -333,7 +338,7 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
       if (canDownloadLatest) actions.push('download');
       if (canBrowse) actions.push('reveal');
       if (node.location_adapter_kind === 'managed_posix') {
-        if (node.status !== 'detached') actions.push('versions');
+        actions.push('versions');
         if (canDownloadLatest) actions.push('copy');
       }
       if (canShare) actions.push('share');
@@ -364,7 +369,7 @@ export function registerHoldAndResolveRoutes(ctx: ReferenceRouteContext): void {
         return reply.code(200).send({
           status: 'unavailable' as const,
           ref,
-          reason: latestDestroyed ? ('VERSION_GONE' as const) : ('NOT_FOUND' as const),
+          reason: latestDestroyed ? ('BLOB_DESTROYED' as const) : ('NOT_FOUND' as const),
           message: latestDestroyed
             ? 'Referenced file has been destroyed by compliance policy'
             : 'Underlying file content is missing from storage',

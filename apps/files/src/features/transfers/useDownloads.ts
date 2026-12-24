@@ -33,6 +33,7 @@ function pollDelay(signal: AbortSignal): Promise<void> {
 
 function toDownloadError(result: DownloadStatus): string | undefined {
   if (result.status !== 'failed') return;
+  if (result.failure === 410) return '该文件已按合规要求永久销毁或版本已失效，不再提供下载';
   if (result.failure === 413) return '归档包含的文件过多，请分批下载';
   if (result.failure === 403 || result.failure === 404) return '文件已变更或当前无法访问';
   return '下载连接中断或浏览器未开始下载，可重试';

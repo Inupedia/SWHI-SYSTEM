@@ -104,7 +104,9 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/admin/grants',
         '/api/v1/admin/storage/backend',
         '/api/v1/admin/storage/backend/test',
+        '/api/v1/admin/storage/blobs/locate',
         '/api/v1/admin/storage/blobs/lookup',
+        '/api/v1/admin/storage/blobs/reconcile',
         '/api/v1/admin/storage/blobs/{blobId}/destroy',
         '/api/v1/admin/storage/overview',
         '/api/v1/admin/storage/remote-locations',
@@ -152,7 +154,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(55);
+      expect(operations).toHaveLength(57);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -191,6 +193,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'listMyNotifications',
         'listMyTodos',
         'listMyWidgetsCatalog',
+        'locateAdminStorageBlobs',
         'lockAuthSession',
         'loginAuthSession',
         'logoutAuthSession',
@@ -199,6 +202,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'lookupLoginAvatar',
         'markAllMyNotificationsRead',
         'patchMyNotification',
+        'reconcileAdminStorageOrphans',
         'redeemDiagnosticsLaunchTicket',
         'resolveAppFactoryPreview',
         'resolveCollaborationResources',

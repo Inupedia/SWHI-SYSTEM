@@ -150,11 +150,38 @@ async function readBlobSliceBuffer(slice: Blob): Promise<ArrayBuffer> {
   return new Response(slice).arrayBuffer();
 }
 
+const SUBTLE_FAST_PATH_MAX_BYTES = 16 * 1024 * 1024;
+
 export async function hashBlobIncremental(
   blob: Blob,
   signal?: AbortSignal,
-  chunkBytes = 4 * 1024 * 1024
+  chunkBytes = 4 * 1024 * 1024,
+  onProgress?: (hashedBytes: number, totalBytes: number) => void
 ): Promise<string> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('上传已取消', 'AbortError');
+  }
+
+  if (
+    blob.size > 0 &&
+    blob.size <= SUBTLE_FAST_PATH_MAX_BYTES &&
+    typeof blob.arrayBuffer === 'function' &&
+    typeof globalThis.crypto?.subtle?.digest === 'function'
+  ) {
+    try {
+      const raw = await blob.arrayBuffer();
+      if (signal?.aborted) {
+        throw signal.reason ?? new DOMException('上传已取消', 'AbortError');
+      }
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', raw);
+      onProgress?.(blob.size, blob.size);
+      return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // Fall back to pure RFC 6234 incremental hashing when WebCrypto is restricted
+    }
+  }
+
   const hasher = new IncrementalSha256();
   let offset = 0;
   while (offset < blob.size) {
@@ -165,6 +192,7 @@ export async function hashBlobIncremental(
     const buf = await readBlobSliceBuffer(blob.slice(offset, end));
     hasher.update(new Uint8Array(buf));
     offset = end;
+    onProgress?.(offset, blob.size);
   }
   return hasher.digestHex();
 }

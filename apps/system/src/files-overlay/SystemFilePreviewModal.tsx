@@ -112,9 +112,10 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
             signal: ac.signal,
           });
           if (!textRes.ok) {
+            const errJson = (await textRes.json().catch(() => null)) as { error?: { message?: string } } | null;
             if (textRes.status === 403) throw new Error('您当前无权预览该文件');
-            if (textRes.status === 410) throw new Error('该固定版本已失效或被清理');
-            throw new Error('无法读取文件内容，请检查文件权限或重试');
+            if (textRes.status === 410) throw new Error(errJson?.error?.message || '该文件已销毁或固定版本已失效');
+            throw new Error(errJson?.error?.message || '无法读取文件内容，请检查文件权限或重试');
           }
           const text = await textRes.text();
           if (!ac.signal.aborted) setTextContent(text);
@@ -134,7 +135,8 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
           } else if (wsRes.status === 403) {
             throw new Error('您当前无权预览该文件');
           } else if (wsRes.status === 410) {
-            throw new Error('该固定版本已失效或被清理');
+            const errJson = (await wsRes.json().catch(() => null)) as { error?: { message?: string } } | null;
+            throw new Error(errJson?.error?.message || '该文件已销毁或固定版本已失效');
           } else if (wsRes.status === 413) {
             throw new Error('文件超过在线预览大小限制（32 MB），请下载原文件查看');
           } else {
@@ -325,9 +327,11 @@ function Preview({ previewRef }: { previewRef: FileRef }) {
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <AlertCircle className="size-8 text-destructive" />
               <p className="text-control font-medium text-foreground">
-                {item.unavailableReason === 'VERSION_GONE'
-                  ? '该固定版本已失效或被清理'
-                  : '目标文件不可用或已被删除'}
+                {item.unavailableReason === 'BLOB_DESTROYED'
+                  ? '该文件已按合规要求永久销毁，不再提供访问'
+                  : item.unavailableReason === 'VERSION_GONE'
+                    ? '该固定版本已失效或被清理'
+                    : '目标文件不可用或已被删除'}
               </p>
               <p className="text-supporting text-muted-foreground">
                 {item.name} · {versionTag}

@@ -82,7 +82,7 @@ export function registerAttributeRoutes(
       if (
         access.node.kind !== 'file' ||
         access.node.location_adapter_kind !== 'managed_posix' ||
-        access.node.status !== 'active'
+        (access.node.status !== 'active' && access.node.status !== 'detached')
       ) {
         return sendError(
           reply,

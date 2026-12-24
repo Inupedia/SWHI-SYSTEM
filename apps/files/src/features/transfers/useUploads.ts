@@ -40,6 +40,8 @@ export interface UploadTask {
   maxConcurrency?: number;
   uploadedPartCount?: number;
   totalPartCount?: number;
+  hashingBytes?: number;
+  instant?: boolean;
 }
 
 export interface UseUploadsOptions {
@@ -183,7 +185,7 @@ export function useUploads(
         sessionIds.current.set(task.id, task.uploadId);
       }
       const { signal } = controller;
-      update(task.id, { status: 'uploading', error: undefined });
+      update(task.id, { status: 'uploading', hashingBytes: undefined, error: undefined });
 
       let preparingFolders = true;
       const transfer = async () => {
@@ -224,7 +226,7 @@ export function useUploads(
           });
         };
 
-        await uploadFileMultipart(
+        return uploadFileMultipart(
           {
             locationId,
             parentId,
@@ -237,6 +239,9 @@ export function useUploads(
             signal,
             uploadId: task.uploadId,
             retryBaseDelayMs,
+            onHashing: (hashedBytes) => {
+              update(task.id, { hashingBytes: hashedBytes });
+            },
             onSession: (session) => {
               sessionIds.current.set(task.id, session.id);
               update(task.id, {
@@ -244,6 +249,7 @@ export function useUploads(
                 partSize: session.partSize,
                 maxConcurrency: session.maxConcurrency,
                 totalPartCount: session.totalParts,
+                hashingBytes: undefined,
               });
             },
             onProgress,
@@ -252,6 +258,7 @@ export function useUploads(
                 status: 'verifying',
                 uploadedBytes: file.size,
                 bytesPerSecond: 0,
+                hashingBytes: undefined,
               });
             },
           }
@@ -260,12 +267,14 @@ export function useUploads(
 
       void transfer()
         .then<Partial<UploadTask> | null, Partial<UploadTask> | null>(
-          () => {
+          (completion) => {
             sessionIds.current.delete(task.id);
             return {
               status: 'complete',
               uploadedBytes: task.sizeBytes,
               bytesPerSecond: 0,
+              hashingBytes: undefined,
+              instant: Boolean(completion?.instant),
               source: undefined,
               error: undefined,
             };
@@ -277,6 +286,7 @@ export function useUploads(
               return {
                 status: 'paused',
                 bytesPerSecond: 0,
+                hashingBytes: undefined,
                 error: undefined,
               };
             }
@@ -284,6 +294,7 @@ export function useUploads(
               return {
                 status: 'canceled',
                 bytesPerSecond: 0,
+                hashingBytes: undefined,
                 error: undefined,
               };
             }
@@ -292,6 +303,7 @@ export function useUploads(
               return {
                 status: 'restartRequired',
                 bytesPerSecond: 0,
+                hashingBytes: undefined,
                 error: error.message,
               };
             }
@@ -299,12 +311,14 @@ export function useUploads(
               return {
                 status: 'conflict',
                 bytesPerSecond: 0,
+                hashingBytes: undefined,
                 error: error.message,
               };
             }
             return {
               status: 'failed',
               bytesPerSecond: 0,
+              hashingBytes: undefined,
               error:
                 preparingFolders && error instanceof FileApiError && error.code === 'DUPLICATE_NAME'
                   ? '目标位置已有同名文件，请处理重名后重试'
@@ -383,6 +397,7 @@ export function useUploads(
         uploadedBytes: 0,
         uploadedPartCount: 0,
         bytesPerSecond: 0,
+        hashingBytes: undefined,
         error: undefined,
       });
     },
@@ -398,7 +413,12 @@ export function useUploads(
         stopIntents.current.set(task.id, 'cancel');
         controller.abort();
       } else {
-        update(task.id, { status: 'canceled', bytesPerSecond: 0, error: undefined });
+        update(task.id, {
+          status: 'canceled',
+          bytesPerSecond: 0,
+          hashingBytes: undefined,
+          error: undefined,
+        });
       }
       if (uploadId && task.status !== 'complete') {
         void deleteResumableUpload(uploadId).catch(() => {});
@@ -417,6 +437,7 @@ export function useUploads(
           uploadId: undefined,
           uploadedBytes: 0,
           uploadedPartCount: 0,
+          hashingBytes: undefined,
           conflict: keepBoth ? 'keepBoth' : task.conflict,
           error: undefined,
         });
@@ -425,6 +446,7 @@ export function useUploads(
       update(task.id, {
         status: 'queued',
         uploadedBytes: task.uploadId ? task.uploadedBytes : 0,
+        hashingBytes: undefined,
         conflict: keepBoth ? 'keepBoth' : task.conflict,
         error: undefined,
       });

@@ -51,6 +51,12 @@ const REASON_COPY: Record<
     badge: '锁定版本失效 (VERSION_GONE)',
     tone: 'warning',
   },
+  BLOB_DESTROYED: {
+    title: '文件已按合规要求销毁，无法打开',
+    detail: '目标物理文件已由管理员按合规要求永久销毁，不再提供预览、下载或转存。',
+    badge: '合规已销毁 (BLOB_DESTROYED)',
+    tone: 'danger',
+  },
   INVALID: {
     title: '文件引用参数无效',
     detail: '传入的文件引用格式不完整或版本标识不合法，无法定位目标文件。',

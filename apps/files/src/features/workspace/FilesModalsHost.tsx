@@ -105,7 +105,7 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
     }`;
     void confirm({
       title: `彻底删除 ${targets.length} 项？`,
-      description: `彻底删除后无法从回收站恢复。将删除：${summary}。`,
+      description: `将从您的文件空间彻底移除并释放空间统计，且无法恢复：${summary}。已通过会话或共享发出的有效访问不受影响，待所有授权失效或撤销后系统自动回收物理存储。`,
       confirmLabel: '彻底删除',
       tone: 'danger',
     }).then((ok) => {

@@ -41,9 +41,15 @@ export function createPlatformSdk(
       /** List all platform user accounts (GET /api/v1/admin/users) */
       listAdminUsers: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/users"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/users", undefined, options),
+      /** Batch-locate registered storage backend ownership for historical unlocated physical blobs (platform_admin only) (POST /api/v1/admin/storage/blobs/locate) */
+      locateAdminStorageBlobs: (body: NonNullable<paths["/api/v1/admin/storage/blobs/locate"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/blobs/locate"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/blobs/locate", { body }, options),
       /** Search managed physical blobs by file node UUID, file name, SHA-256 prefix, or blob UUID for compliance destruction (platform_admin only) (GET /api/v1/admin/storage/blobs/lookup) */
       lookupAdminStorageBlobs: (query: NonNullable<paths["/api/v1/admin/storage/blobs/lookup"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/blobs/lookup"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/storage/blobs/lookup", { params: { query } }, options),
+      /** Scan or clean up untracked physical orphan objects older than grace window across POSIX/S3 backends (platform_admin only) (POST /api/v1/admin/storage/blobs/reconcile) */
+      reconcileAdminStorageOrphans: (body: NonNullable<paths["/api/v1/admin/storage/blobs/reconcile"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/blobs/reconcile"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/blobs/reconcile", { body }, options),
       /** Revoke an application grant from a user (DELETE /api/v1/admin/grants) */
       revokeAdminGrant: (body: NonNullable<paths["/api/v1/admin/grants"]["delete"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/grants"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/grants", { body }, options),

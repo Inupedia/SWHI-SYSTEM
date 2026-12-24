@@ -127,6 +127,7 @@ export async function assertBlobLiveForMutation(
     blobId?: string | null;
     versionId?: string | null;
     nodeId?: string;
+    versionNumber?: number;
     subtreeRootId?: string;
   }
 ): Promise<void> {
@@ -147,6 +148,19 @@ export async function assertBlobLiveForMutation(
        WHERE v.id = $1::uuid
        LIMIT 1`,
       [target.versionId]
+    );
+    assertLiveBlobState(res.rows[0]?.state);
+    return;
+  }
+
+  if (target.nodeId && target.versionNumber !== undefined) {
+    const res = await db.query<{ state: BlobState }>(
+      `SELECT b.state
+       FROM fs_file_versions v
+       JOIN fs_blobs b ON b.id = v.blob_id
+       WHERE v.node_id = $1::uuid AND v.version = $2
+       LIMIT 1`,
+      [target.nodeId, target.versionNumber]
     );
     assertLiveBlobState(res.rows[0]?.state);
     return;
@@ -180,6 +194,23 @@ export async function assertBlobLiveForMutation(
       [target.subtreeRootId]
     );
     assertLiveBlobState(res.rows[0]?.state);
+  }
+}
+
+/**
+ * Boolean liveness probe for `watchFileStream` periodic revalidation so active multi-GiB downloads
+ * and previews terminate within 5s of an administrative compliance blob destruction.
+ */
+export async function isTargetBlobLive(
+  db: DbQueryable,
+  target: Parameters<typeof assertBlobLiveForMutation>[1]
+): Promise<boolean> {
+  try {
+    await assertBlobLiveForMutation(db, target);
+    return true;
+  } catch (err) {
+    if (err instanceof StorageError) return false;
+    throw err;
   }
 }
 

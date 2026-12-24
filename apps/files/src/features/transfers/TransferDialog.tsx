@@ -38,6 +38,8 @@ interface TransferItem {
   transferred: number;
   total: number | null;
   bytesPerSecond?: number;
+  hashingBytes?: number;
+  instant?: boolean;
   error?: string;
   onPause?: () => void;
   onResume?: () => void;
@@ -49,8 +51,18 @@ interface TransferItem {
 
 function TransferRow({ item }: { item: TransferItem }) {
   const transferring = item.status === 'uploading' || item.status === 'downloading';
+  const hashing =
+    item.status === 'uploading' && item.hashingBytes !== undefined && item.transferred === 0;
   const showProgress = transferring || item.status === 'verifying' || item.status === 'paused';
-  const progressPercent = computeTransferProgressPercent(item.transferred, item.total, item.status);
+  const progressPercent = hashing
+    ? computeTransferProgressPercent(item.hashingBytes ?? 0, item.total, 'uploading')
+    : computeTransferProgressPercent(item.transferred, item.total, item.status);
+  const statusText =
+    item.status === 'complete' && item.instant
+      ? '秒传完成'
+      : hashing
+        ? '校验指纹中'
+        : statusLabel[item.status];
 
   return (
     <li className="space-y-1.5 py-3" data-testid={`transfer-row-${item.id}`} data-status={item.status}>
@@ -59,7 +71,7 @@ function TransferRow({ item }: { item: TransferItem }) {
           {item.label}
         </span>
         <span className="shrink-0 text-caption text-muted-foreground">
-          {item.direction} · {statusLabel[item.status]}
+          {item.direction} · {statusText}
         </span>
       </div>
       {showProgress && (
@@ -73,13 +85,17 @@ function TransferRow({ item }: { item: TransferItem }) {
         <span className="tabular text-caption text-muted-foreground">
           {item.status === 'verifying'
             ? '正在合并并校验文件完整性…'
-            : (
-              <>
-                {formatBytes(item.transferred)}
-                {item.total !== null && ` / ${formatBytes(item.total)}`}
-                {!!item.bytesPerSecond && transferring && ` · ${formatBytes(item.bytesPerSecond)}/秒`}
-              </>
-            )}
+            : hashing
+              ? `正在计算文件指纹… ${formatBytes(item.hashingBytes ?? 0)}${item.total !== null ? ` / ${formatBytes(item.total)}` : ''}`
+              : item.status === 'complete' && item.instant
+                ? `已命中相同内容指纹，免流秒传${item.total !== null ? ` · ${formatBytes(item.total)}` : ''}`
+                : (
+                  <>
+                    {formatBytes(item.transferred)}
+                    {item.total !== null && ` / ${formatBytes(item.total)}`}
+                    {!!item.bytesPerSecond && transferring && ` · ${formatBytes(item.bytesPerSecond)}/秒`}
+                  </>
+                )}
         </span>
         <div className="flex flex-wrap items-center gap-1">
           {item.onPause && (item.status === 'uploading' || item.status === 'queued') && (

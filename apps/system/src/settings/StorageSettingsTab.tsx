@@ -4,6 +4,7 @@ import { StorageAdminOverviewSchema, type StorageAdminOverview } from '@swhi/sys
 import { Button, SettingsGroup, SettingsRow, ToneBadge, messageOf } from '@swhi/system-ui';
 import { RefreshCw } from '@swhi/system-ui/icons';
 import { BlobDestroySection } from './storage/BlobDestroySection';
+import { BlobMaintenanceSection } from './storage/BlobMaintenanceSection';
 import { ExternalNasSection } from './storage/ExternalNasSection';
 import { ManagedBackendSection } from './storage/ManagedBackendSection';
 import { formatStorageBytes, renderStorageStatusBadge } from './storage/storage-format';
@@ -178,6 +179,12 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
               />
             ))}
           </SettingsGroup>
+
+          <BlobMaintenanceSection
+            sdk={sdk}
+            metrics={overview.blobMetrics}
+            onCompleted={loadOverview}
+          />
 
           <BlobDestroySection sdk={sdk} onDestroyed={loadOverview} />
         </>

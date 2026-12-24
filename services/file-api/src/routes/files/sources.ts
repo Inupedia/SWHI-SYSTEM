@@ -76,6 +76,7 @@ interface SourceGrantRow {
   conversation_title: string | null;
   conversation_kind: string | null;
   direction: 'received' | 'sent';
+  node_status: string;
   node_owner_user_id: string | null;
   node_owner_login: string;
   node_location_category: SpaceCategory;
@@ -237,6 +238,7 @@ export function registerNodeSourcesRoutes(
                 CASE WHEN g.subject_type = 'conversation' THEN ${conversationLabelSql('g', '$2')} ELSE NULL END AS conversation_title,
                 NULLIF(btrim(g.metadata->>'conversationKind'), '') AS conversation_kind,
                 CASE WHEN g.granted_by_user_id = $2::uuid THEN 'sent' ELSE 'received' END AS direction,
+                n.status AS node_status,
                 n.owner_user_id AS node_owner_user_id,
                 n.owner_login AS node_owner_login,
                 l.category AS node_location_category,
@@ -246,14 +248,14 @@ export function registerNodeSourcesRoutes(
                           CASE m.permission WHEN 'admin' THEN 3 WHEN 'write' THEN 2 ELSE 1 END DESC
                  LIMIT 1) AS node_membership
          FROM fs_grants g
-         JOIN fs_nodes n ON n.id = g.resource_id AND n.status = 'active'
+         JOIN fs_nodes n ON n.id = g.resource_id AND n.status IN ('active', 'detached')
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled
          LEFT JOIN fs_file_versions v ON v.id = g.version_id
          WHERE g.resource_id = ANY($1::uuid[])
            AND g.revoked_at IS NULL
            AND (g.expires_at IS NULL OR g.expires_at > now())
            AND (
-             g.granted_by_user_id = $2::uuid
+             (n.status = 'active' AND g.granted_by_user_id = $2::uuid)
              OR (
                ${activeGrantSubjectMatchSql({
                  alias: 'g',
@@ -315,9 +317,10 @@ export function registerNodeSourcesRoutes(
           session.user
         );
         const canRevoke =
-          row.granted_by_user_id === session.user.id ||
-          ownsRowNode ||
-          row.node_membership === 'admin';
+          row.node_status === 'active' &&
+          (row.granted_by_user_id === session.user.id ||
+            ownsRowNode ||
+            row.node_membership === 'admin');
 
         return {
           grantId: row.id,

@@ -1491,6 +1491,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             423: {
                 headers: {
                     [name: string]: unknown;
@@ -1754,6 +1773,25 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10926,7 +10964,7 @@ export interface operations {
                         actions: ("open" | "preview" | "download" | "reveal" | "versions" | "copy" | "share")[];
                         message: string;
                         /** @enum {string} */
-                        reason: "FORBIDDEN" | "NOT_FOUND" | "VERSION_GONE";
+                        reason: "FORBIDDEN" | "NOT_FOUND" | "VERSION_GONE" | "BLOB_DESTROYED";
                         ref: {
                             /** Format: uuid */
                             resourceId: string;

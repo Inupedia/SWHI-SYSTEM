@@ -11,15 +11,23 @@ export async function cleanPendingUpload(
   id: string,
   expiredOnly = false
 ): Promise<void> {
-  await withFileTransaction(pool, async (db) => {
+  const claimed = await withFileTransaction(pool, async (db) => {
     const pending = await db.query(
-      'SELECT id FROM fs_pending_uploads WHERE id = $1 AND (NOT $2 OR lease_until < now()) FOR UPDATE SKIP LOCKED',
+      `DELETE FROM fs_pending_uploads
+       WHERE id IN (
+         SELECT id
+         FROM fs_pending_uploads
+         WHERE id = $1 AND (NOT $2 OR lease_until < now())
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING id`,
       [id, expiredOnly]
     );
-    if (!pending.rowCount) return;
-    await adapter.discardUpload(id);
-    await db.query('DELETE FROM fs_pending_uploads WHERE id = $1', [id]);
+    return (pending.rowCount ?? 0) > 0;
   });
+  if (claimed) {
+    await adapter.discardUpload(id);
+  }
 }
 
 export async function stageUpload(
@@ -50,29 +58,33 @@ export async function cleanupExpiredResumableUploads(
   pool: Pool,
   adapter: ManagedStorageAdapter
 ): Promise<number> {
-  let cleaned = 0;
-  await withFileTransaction(pool, async (db) => {
-    const { rows: expired } = await db.query<{
+  const expired = await withFileTransaction(pool, async (db) => {
+    const { rows } = await db.query<{
       id: string;
       mode: string;
       storage_key: string | null;
       storage_upload_id: string | null;
     }>(
-      `SELECT id, mode, storage_key, storage_upload_id
-       FROM fs_resumable_uploads
-       WHERE expires_at < now() AND (publish_until IS NULL OR publish_until < now())
-       LIMIT 25 FOR UPDATE SKIP LOCKED`
+      `DELETE FROM fs_resumable_uploads
+       WHERE id IN (
+         SELECT id
+         FROM fs_resumable_uploads
+         WHERE expires_at < now() AND (publish_until IS NULL OR publish_until < now())
+         LIMIT 25
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING id, mode, storage_key, storage_upload_id`
     );
-    for (const row of expired) {
-      if (row.mode === 'multipart') {
-        await adapter.abortMultipartUpload(row.id, row.storage_key, row.storage_upload_id).catch(() => {});
-      }
-      await adapter.removeResumableUpload(row.id).catch(() => {});
-      await db.query('DELETE FROM fs_resumable_uploads WHERE id = $1', [row.id]);
-      cleaned += 1;
-    }
+    return rows;
   });
-  return cleaned;
+
+  for (const row of expired) {
+    if (row.mode === 'multipart') {
+      await adapter.abortMultipartUpload(row.id, row.storage_key, row.storage_upload_id).catch(() => {});
+    }
+    await adapter.removeResumableUpload(row.id).catch(() => {});
+  }
+  return expired.length;
 }
 
 export function registerAbandonedUploadCleanup(

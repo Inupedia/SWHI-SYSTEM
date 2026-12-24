@@ -78,6 +78,7 @@ describe('Files Phase 4 — Incremental SHA-256 & Restricted Instant Upload Pref
       })
     );
 
+    const onHashing = vi.fn();
     const onProgress = vi.fn();
     const onVerifying = vi.fn();
     const onSession = vi.fn();
@@ -91,14 +92,18 @@ describe('Files Phase 4 — Incremental SHA-256 & Restricted Instant Upload Pref
       },
       {
         signal: new AbortController().signal,
-        instantMinBytes: 1024,
+        instantMinBytes: 1,
+        onHashing,
         onProgress,
         onVerifying,
         onSession,
       }
     );
 
-    expect(result).toEqual({ nodeId: '77777777-7777-4777-8777-777777777777' });
+    expect(result).toEqual({
+      nodeId: '77777777-7777-4777-8777-777777777777',
+      instant: true,
+    });
     expect(seenCalls).toEqual(['POST /api/v1/uploads/instant']);
     expect(instantReqBody).toMatchObject({
       locationId: 'space.personal',
@@ -108,6 +113,7 @@ describe('Files Phase 4 — Incremental SHA-256 & Restricted Instant Upload Pref
       sha256: expectedSha,
       conflict: 'keepBoth',
     });
+    expect(onHashing).toHaveBeenCalledWith(2048, 2048);
     expect(onSession).not.toHaveBeenCalled();
     expect(onProgress).toHaveBeenCalledWith(2048, 1, 1);
     expect(onVerifying).toHaveBeenCalledOnce();

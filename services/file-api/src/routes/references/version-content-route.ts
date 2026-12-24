@@ -8,7 +8,7 @@ import {
 } from '../../schemas.js';
 import { parseHttpRangeHeader, StorageError } from '../../storage/adapter.js';
 import { safeInlineMime } from '../../storage/mime.js';
-import { resolveReadableTarget } from '../../storage/resolve-readable.js';
+import { isTargetBlobLive, resolveReadableTarget } from '../../storage/resolve-readable.js';
 import {
   recordContentAccessAudit,
   sendWatermarkedContentBuffer,
@@ -201,7 +201,13 @@ export function registerVersionContentRoute(ctx: ReferenceRouteContext): void {
 
         watchFileStream(readRes.stream, streamReply, pool, platformClient, session, async () => {
           const current = await checkVersionReadAccess(pool, session.user, id, versionId);
-          return current.allowed;
+          return (
+            current.allowed &&
+            (await isTargetBlobLive(
+              pool,
+              readable.blobId ? { blobId: readable.blobId } : { versionId }
+            ))
+          );
         });
         return streamReply.send(readRes.stream);
       } catch (err) {

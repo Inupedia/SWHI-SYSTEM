@@ -17,7 +17,7 @@ import {
 import { StorageError } from '../storage/adapter.js';
 import { inferMimeType } from '../storage/mime.js';
 import type { FileRouteAdapters } from '../storage/registry.js';
-import { resolveReadableTarget } from '../storage/resolve-readable.js';
+import { isTargetBlobLive, resolveReadableTarget } from '../storage/resolve-readable.js';
 import type { RemoteStorageService } from '../storage/remote/remote-service.js';
 import { RemoteAuthError } from '../storage/remote/types.js';
 import {
@@ -274,6 +274,7 @@ export function registerOfficePreview(
 
       try {
         let originalStream: Readable;
+        let resolvedBlobId: string | null = null;
         if (isLiveNode && node.storage_key) {
           const readable = await resolveReadableTarget({
             db: pool,
@@ -284,6 +285,7 @@ export function registerOfficePreview(
             nodeId: node.id,
             versionId: node.current_version_id ?? null,
           });
+          resolvedBlobId = readable.blobId;
           const storage = readable.adapter;
           const stat = await storage.stat(readable.storageKey);
           if (stat.sizeBytes > 32 * 1024 * 1024) {
@@ -327,7 +329,11 @@ export function registerOfficePreview(
             return (
               checked.allowed &&
               (checked.node?.status === 'active' || checked.node?.status === 'detached') &&
-              checked.node.storage_key === node.storage_key
+              checked.node.storage_key === node.storage_key &&
+              (await isTargetBlobLive(
+                pool,
+                resolvedBlobId ? { blobId: resolvedBlobId } : { nodeId: id }
+              ))
             );
           }
           return Boolean(await remoteStorage!.findNodeById(id, session));
@@ -452,7 +458,14 @@ export function registerOfficePreview(
           const stillAuthorized = await requireFileSession(request, reply, pool, config, platformClient);
           if (!stillAuthorized || stillAuthorized.id !== session.id) return false;
           const checked = await checkVersionReadAccess(pool, session.user, id, versionId);
-          return checked.allowed && checked.canPreview;
+          return (
+            checked.allowed &&
+            checked.canPreview &&
+            (await isTargetBlobLive(
+              pool,
+              readable.blobId ? { blobId: readable.blobId } : { versionId }
+            ))
+          );
         };
         return await serveDirectOrSidecarPreview({
           reply,

@@ -200,3 +200,58 @@ export const AdminDestroyBlobResultSchema = z.object({
   ),
 });
 export type AdminDestroyBlobResult = z.infer<typeof AdminDestroyBlobResultSchema>;
+
+export const AdminLocateBlobsCursorSchema = z.object({
+  afterCreatedAt: z.string(),
+  afterId: z.string().uuid(),
+});
+export type AdminLocateBlobsCursor = z.infer<typeof AdminLocateBlobsCursorSchema>;
+
+export const AdminLocateBlobsInputSchema = z.object({
+  limit: z.number().int().min(1).max(2000).default(200),
+  dryRun: z.boolean().default(false),
+  cursor: AdminLocateBlobsCursorSchema.nullable().optional(),
+});
+export type AdminLocateBlobsInput = z.infer<typeof AdminLocateBlobsInputSchema>;
+
+export const AdminLocateBlobsResultSchema = z.object({
+  dryRun: z.boolean(),
+  scannedCount: z.number().int().nonnegative(),
+  locatedCount: z.number().int().nonnegative(),
+  ambiguousCount: z.number().int().nonnegative(),
+  missingCount: z.number().int().nonnegative(),
+  ambiguousKeys: z.array(z.string()),
+  missingKeys: z.array(z.string()),
+  nextCursor: AdminLocateBlobsCursorSchema.nullable(),
+});
+export type AdminLocateBlobsResult = z.infer<typeof AdminLocateBlobsResultSchema>;
+
+export const AdminReconcileOrphansInputSchema = z.object({
+  dryRun: z.boolean().default(true),
+  minAgeMs: z.number().int().nonnegative().optional(),
+  backendIdentityKey: z.string().trim().min(1).max(320).optional(),
+  maxDeletes: z.number().int().min(1).max(5000).optional(),
+});
+export type AdminReconcileOrphansInput = z.infer<typeof AdminReconcileOrphansInputSchema>;
+
+export const AdminReconciledBackendReportSchema = z.object({
+  backendId: z.string().uuid(),
+  identityKey: z.string(),
+  kind: z.enum(['posix', 's3']),
+  totalPhysicalObjects: z.number().int().nonnegative(),
+  recentSkippedCount: z.number().int().nonnegative(),
+  inflightSkippedCount: z.number().int().nonnegative(),
+  orphanKeys: z.array(z.string()),
+  deletedCount: z.number().int().nonnegative(),
+  failedKeys: z.array(z.string()),
+});
+export type AdminReconciledBackendReport = z.infer<typeof AdminReconciledBackendReportSchema>;
+
+export const AdminReconcileOrphansResultSchema = z.object({
+  dryRun: z.boolean(),
+  minAgeMs: z.number().int().nonnegative(),
+  backends: z.array(AdminReconciledBackendReportSchema),
+  totalOrphansFound: z.number().int().nonnegative(),
+  totalDeleted: z.number().int().nonnegative(),
+});
+export type AdminReconcileOrphansResult = z.infer<typeof AdminReconcileOrphansResultSchema>;

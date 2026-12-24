@@ -1591,6 +1591,36 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       const blobNowOrphaned = await pool.query<{ state: string }>('SELECT state FROM fs_blobs WHERE id = $1', [sharedBlobId]);
       expect(blobNowOrphaned.rows[0]?.state).toBe('orphaned');
 
+      // 3b. Concurrent reactivation of the same orphaned blob across two simultaneous PG transactions MUST serialize via direct FOR UPDATE without 40P01 lock-upgrade deadlock!
+      const c1 = await pool.connect();
+      const c2 = await pool.connect();
+      try {
+        await c1.query('BEGIN');
+        await c2.query('BEGIN');
+        await Promise.all([
+          c1.query(
+            `INSERT INTO fs_blob_external_refs (blob_id, system, external_id)
+             VALUES ($1, 'concurrent_test', 'ref-1')`,
+            [sharedBlobId]
+          ),
+          c2.query(
+            `INSERT INTO fs_blob_external_refs (blob_id, system, external_id)
+             VALUES ($1, 'concurrent_test', 'ref-2')`,
+            [sharedBlobId]
+          ),
+        ]);
+        await c1.query('COMMIT');
+        await c2.query('COMMIT');
+      } finally {
+        c1.release();
+        c2.release();
+      }
+      const reactivatedState = await pool.query<{ state: string }>('SELECT state FROM fs_blobs WHERE id = $1', [sharedBlobId]);
+      expect(reactivatedState.rows[0]?.state).toBe('active');
+      await pool.query(`DELETE FROM fs_blob_external_refs WHERE blob_id = $1 AND system = 'concurrent_test'`, [sharedBlobId]);
+      const reOrphanedState = await pool.query<{ state: string }>('SELECT state FROM fs_blobs WHERE id = $1', [sharedBlobId]);
+      expect(reOrphanedState.rows[0]?.state).toBe('orphaned');
+
       const destroyRes = await app.inject({
         method: 'POST',
         url: `/api/v1/internal/storage/blobs/${sharedBlobId}/destroy`,

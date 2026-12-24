@@ -3,7 +3,11 @@ import {
   AdminBlobLookupResponseSchema,
   AdminDestroyBlobInputSchema,
   AdminDestroyBlobResultSchema,
+  AdminLocateBlobsInputSchema,
+  AdminLocateBlobsResultSchema,
   AdminNasLocationMutationResponseSchema,
+  AdminReconcileOrphansInputSchema,
+  AdminReconcileOrphansResultSchema,
   DeleteAdminNasLocationResponseSchema,
   StorageAdminOverviewSchema,
   StorageConnectionTestResultSchema,
@@ -93,12 +97,12 @@ export function registerInternalStorageAdminRoutes(
       schema: {
         hide: true,
         tags: ['Internal'],
-        body: z
-          .object({
-            limit: z.number().int().min(1).max(2000).optional(),
-            dryRun: z.boolean().optional(),
-          })
-          .optional(),
+        body: AdminLocateBlobsInputSchema.partial().optional(),
+        response: {
+          200: AdminLocateBlobsResultSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
       },
       preValidation: providerGuard,
     },
@@ -106,6 +110,7 @@ export function registerInternalStorageAdminRoutes(
       const result = await locateUnassignedBlobs(pool, adapters, {
         limit: request.body?.limit,
         dryRun: request.body?.dryRun,
+        cursor: request.body?.cursor ?? null,
       });
       return reply.code(200).send(result);
     }
@@ -117,14 +122,12 @@ export function registerInternalStorageAdminRoutes(
       schema: {
         hide: true,
         tags: ['Internal'],
-        body: z
-          .object({
-            dryRun: z.boolean().default(true),
-            minAgeMs: z.number().int().nonnegative().optional(),
-            backendIdentityKey: z.string().trim().min(1).max(320).optional(),
-            maxDeletes: z.number().int().min(1).max(5000).optional(),
-          })
-          .optional(),
+        body: AdminReconcileOrphansInputSchema.partial().optional(),
+        response: {
+          200: AdminReconcileOrphansResultSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
       },
       preValidation: providerGuard,
     },

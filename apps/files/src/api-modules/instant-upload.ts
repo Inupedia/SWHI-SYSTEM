@@ -1,8 +1,14 @@
 import type { FileApiOperations } from '@swhi/api-client/files';
 import { fileApiClient, unwrapFileResult } from './client';
 import { hashBlobIncremental } from './sha256-core';
+import type { HashWorkerMessage } from './sha256.worker';
 
-export const INSTANT_UPLOAD_MIN_BYTES = 8 * 1024 * 1024;
+/**
+ * In real browsers (`typeof Worker === 'function'`), preflight all non-empty files (`>= 1` byte)
+ * so any duplicate SHA-256 instant-uploads with zero bytes re-transmitted.
+ * In Worker-less test environments (e.g. jsdom), default to `8 MiB` unless `instantMinBytes` is explicitly passed.
+ */
+export const INSTANT_UPLOAD_MIN_BYTES = typeof Worker === 'function' ? 1 : 8 * 1024 * 1024;
 
 export type InstantUploadPreflightResult =
   FileApiOperations['tryInstantUpload']['responses'][200]['content']['application/json'];
@@ -12,7 +18,11 @@ export type InstantUploadPreflightResult =
  * (avoiding main-thread UI stalls and multi-GiB RAM spikes), falling back to chunked
  * incremental hashing when `Worker` is unavailable (e.g. jsdom test runner).
  */
-export async function computeFileSha256(file: Blob, signal?: AbortSignal): Promise<string> {
+export async function computeFileSha256(
+  file: Blob,
+  signal?: AbortSignal,
+  onProgress?: (hashedBytes: number, totalBytes: number) => void
+): Promise<string> {
   if (signal?.aborted) {
     throw signal.reason ?? new DOMException('上传已取消', 'AbortError');
   }
@@ -38,29 +48,34 @@ export async function computeFileSha256(file: Blob, signal?: AbortSignal): Promi
           signal.addEventListener('abort', onAbort, { once: true });
         }
 
-        worker.onmessage = (ev: MessageEvent<{ id: number; sha256?: string; error?: string }>) => {
+        worker.onmessage = (ev: MessageEvent<HashWorkerMessage>) => {
+          const msg = ev.data;
+          if (msg.type === 'progress') {
+            onProgress?.(msg.hashedBytes, msg.totalBytes);
+            return;
+          }
           cleanup();
-          if (ev.data.sha256) {
-            resolve(ev.data.sha256);
+          if (msg.type === 'done') {
+            resolve(msg.sha256);
           } else {
-            reject(new Error(ev.data.error || 'Worker SHA-256 computation failed'));
+            reject(new Error(msg.error || 'Worker SHA-256 computation failed'));
           }
         };
 
         worker.onerror = () => {
           cleanup();
-          hashBlobIncremental(file, signal).then(resolve, reject);
+          hashBlobIncremental(file, signal, 4 * 1024 * 1024, onProgress).then(resolve, reject);
         };
 
         worker.postMessage({ id: 1, file });
       });
     } catch (err) {
       if (signal?.aborted) throw err;
-      return hashBlobIncremental(file, signal);
+      return hashBlobIncremental(file, signal, 4 * 1024 * 1024, onProgress);
     }
   }
 
-  return hashBlobIncremental(file, signal);
+  return hashBlobIncremental(file, signal, 4 * 1024 * 1024, onProgress);
 }
 
 export async function tryInstantFileUpload(params: {

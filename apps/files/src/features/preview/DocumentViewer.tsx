@@ -75,8 +75,18 @@ function TextViewer({ target, renderer }: { target: PreviewTarget; renderer: 'cs
           return;
         }
         if (response.status !== 206) {
-          await response.body?.cancel();
-          throw new Error('文件服务未返回预览范围');
+          const errBody = (await response.json().catch(() => null)) as {
+            error?: { code?: string; message?: string };
+          } | null;
+          const fallbackMsg =
+            response.status === 410
+              ? '该文件已按合规要求销毁或版本已失效，不再提供访问'
+              : response.status === 403
+                ? '您当前无权预览该文件'
+                : response.status === 404
+                  ? '目标文件不存在或已被移除'
+                  : '文件服务未返回预览范围';
+          throw new Error(errBody?.error?.message || fallbackMsg);
         }
         chunk = await response.text();
       }

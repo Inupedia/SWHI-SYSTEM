@@ -179,6 +179,7 @@ export async function resolveSingleRefForActor(
     const { node, version: ver, accessibleViaRetention, canBrowse, canDownload, canPreview } =
       versionAccess;
     let statExists = false;
+    let pinnedDestroyed = false;
     try {
       const readable = await resolveReadableTarget({
         db: pool,
@@ -191,19 +192,21 @@ export async function resolveSingleRefForActor(
       });
       statExists = (await readable.adapter.stat(readable.storageKey)).exists;
     } catch (err) {
-      if (err instanceof StorageError && (err.code === 'BLOB_DESTROYED' || err.code === 'NOT_FOUND')) {
+      if (err instanceof StorageError && err.code === 'BLOB_DESTROYED') {
+        pinnedDestroyed = true;
+      } else if (err instanceof StorageError && err.code === 'NOT_FOUND') {
         statExists = false;
       } else {
         throw err;
       }
     }
-    if (!statExists) {
+    if (pinnedDestroyed || !statExists) {
       return {
         key,
         ref,
         name: node.name,
         status: 'unavailable',
-        unavailableReason: 'VERSION_GONE',
+        unavailableReason: pinnedDestroyed ? 'BLOB_DESTROYED' : 'VERSION_GONE',
         actions: [],
       };
     }
@@ -295,7 +298,7 @@ export async function resolveSingleRefForActor(
       ref,
       name: node.name,
       status: 'unavailable',
-      unavailableReason: latestDestroyed ? 'VERSION_GONE' : 'NOT_FOUND',
+      unavailableReason: latestDestroyed ? 'BLOB_DESTROYED' : 'NOT_FOUND',
       actions: [],
     };
   }

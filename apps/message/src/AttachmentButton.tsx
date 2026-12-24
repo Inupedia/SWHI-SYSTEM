@@ -24,7 +24,13 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
   const issue = meta?.status === 'forbidden'
     ? (meta.deniedReason || '暂无访问权限（点击可申请）')
     : meta?.status === 'not_found' ? '文件或版本已不可用'
-    : meta?.status === 'unavailable' ? '点击尝试预览' : '';
+    : meta?.status === 'unavailable'
+      ? (meta.unavailableReason === 'BLOB_DESTROYED'
+          ? '该文件已按合规要求销毁'
+          : meta.unavailableReason === 'VERSION_GONE'
+            ? '锁定历史版本已失效'
+            : '点击尝试预览')
+      : '';
   const detail = [sender, issue || formatFileSize(meta?.sizeBytes), !issue && version]
     .filter(Boolean).join(' · ');
   const tierBadge = !draft && meta?.status === 'available'

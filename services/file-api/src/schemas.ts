@@ -592,7 +592,7 @@ export const ResolveReferenceResponseSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('unavailable'),
     ref: FileRefSchema,
-    reason: z.enum(['FORBIDDEN', 'NOT_FOUND', 'VERSION_GONE']),
+    reason: z.enum(['FORBIDDEN', 'NOT_FOUND', 'VERSION_GONE', 'BLOB_DESTROYED']),
     message: z.string().min(1).max(400),
     actions: z.array(ResolvedReferenceActionSchema),
   }),

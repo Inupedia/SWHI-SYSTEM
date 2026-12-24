@@ -33,7 +33,7 @@ import { setCurrentUploadFileName } from '../../storage/actor-context.js';
 import { safeInlineMime, sanitizeNodeName } from '../../storage/mime.js';
 import { publishManagedUpload } from '../../storage/publish-upload.js';
 import type { FileRouteAdapters } from '../../storage/registry.js';
-import { resolveReadableTarget } from '../../storage/resolve-readable.js';
+import { isTargetBlobLive, resolveReadableTarget } from '../../storage/resolve-readable.js';
 import type { RemoteStorageService } from '../../storage/remote/remote-service.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
@@ -466,9 +466,19 @@ export function registerFileContentRoutes(
 
         watchFileStream(readRes.stream, streamReply, pool, platformClient, session, async () => {
           const current = await checkNodeAccess(pool, session.user, id, required);
-          return (
-            current.allowed &&
-            (current.node?.status === 'active' || current.node?.status === 'detached')
+          if (
+            !current.allowed ||
+            (current.node?.status !== 'active' && current.node?.status !== 'detached')
+          ) {
+            return false;
+          }
+          return isTargetBlobLive(
+            pool,
+            readable.blobId
+              ? { blobId: readable.blobId }
+              : revision
+                ? { versionId: revision.id }
+                : { nodeId: id }
           );
         });
         return streamReply.send(tracked.stream(readRes.stream, readRes.totalSize, readRes.start));

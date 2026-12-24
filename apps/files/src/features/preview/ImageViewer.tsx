@@ -9,7 +9,7 @@ export function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep:
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
-  const [imageError, setImageError] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const pending = useRef<AbortController | null>(null);
@@ -78,7 +78,7 @@ export function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep:
         {imageError ? (
           <div className="flex flex-col items-center gap-2 text-center text-control text-danger">
             <FileWarning className="size-8" />
-            <span>图片加载失败，请重试或下载原文件。</span>
+            <span>{imageError}</span>
           </div>
         ) : (
           <div
@@ -96,13 +96,36 @@ export function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep:
               src={target.contentUrl}
               alt={target.name}
               onLoad={(e) => {
-                setImageError(false);
+                setImageError(null);
                 setNaturalSize({
                   width: e.currentTarget.naturalWidth,
                   height: e.currentTarget.naturalHeight,
                 });
               }}
-              onError={() => setImageError(true)}
+              onError={() => {
+                if (target.localFile) {
+                  setImageError('本地图片无法解码，请检查文件格式。');
+                  return;
+                }
+                setImageError('图片加载失败，请重试或下载原文件。');
+                void fetch(target.contentUrl, {
+                  credentials: 'include',
+                  headers: { Range: 'bytes=0-0' },
+                })
+                  .then(async (res) => {
+                    if (res.status === 410) {
+                      const body = (await res.json().catch(() => null)) as {
+                        error?: { message?: string };
+                      } | null;
+                      setImageError(body?.error?.message || '该文件已按合规要求销毁，不再提供访问。');
+                    } else if (res.status === 403) {
+                      setImageError('您当前无权预览该图片。');
+                    } else {
+                      await res.body?.cancel();
+                    }
+                  })
+                  .catch(() => {});
+              }}
               className={zoom === 1 ? 'max-h-[72vh] max-w-full object-contain' : 'max-w-none object-contain'}
               style={{
                 ...(scaledW ? { width: `${scaledW}px` } : {}),
