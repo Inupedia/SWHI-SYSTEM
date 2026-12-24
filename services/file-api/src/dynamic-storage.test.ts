@@ -4,13 +4,14 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
-import type { FileApiConfig } from './config/env.js';
+import { loadFileApiConfig, type FileApiConfig } from './config/env.js';
 import {
   runWithStorageActorContext,
   UpstreamOssTokenResolver,
 } from './storage/actor-context.js';
 import { DynamicManagedStorageAdapter } from './storage/dynamic-managed-adapter.js';
 import { assertSafeStorageHost, assertSafeStorageUrl } from './storage/endpoint-guard.js';
+import { assertStorageQuotaAvailable } from './storage/quota.js';
 import { extractWgOssId, parseSafeInt64Json, WgOssStorageAdapter } from './storage/wg-oss-adapter.js';
 
 async function streamToBuffer(stream: Readable): Promise<Buffer> {
@@ -215,5 +216,176 @@ describe('Dynamic storage switching, WgOssStorageAdapter, and SSRF endpoint guar
     expect(persistedRows.length).toBe(2);
 
     await fsp.rm(tmpRoot, { recursive: true, force: true });
+  });
+
+  it('stages wg_oss multipart uploads under persistent managedStorageRoot/tmp/wg-oss, retains parts on transient 502 for retry, and maps 413 cleanly', async () => {
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'swhi-wg-persistent-stage-'));
+    const staleTmp = path.join(tmpRoot, 'tmp', 'wg-oss', 'stage-stale123.tmp');
+    await fsp.mkdir(path.dirname(staleTmp), { recursive: true });
+    await fsp.writeFile(staleTmp, 'stale');
+    const oldTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    await fsp.utimes(staleTmp, oldTime, oldTime);
+
+    let mode: '502' | '413' | '200' = '502';
+    const fakeFetch = vi.fn(async () => {
+      if (mode === '502') {
+        return new Response('bad gateway', { status: 502 });
+      }
+      if (mode === '413') {
+        return new Response('<html>413 Request Entity Too Large</html>', { status: 413 });
+      }
+      return new Response('{"code":200,"data":{"ossId":1900000000000000001}}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    const tokens = new UpstreamOssTokenResolver({
+      redeemLaunchTicket: async () => null,
+      checkBusinessSessionStatus: async () => ({
+        status: 'active',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      }),
+      getUserUpstreamToken: async () => ({
+        ok: true,
+        accessToken: 'ent-jwt-token',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        enterpriseRealm: 'wg',
+      }),
+    });
+
+    const adapter = new WgOssStorageAdapter(
+      {
+        baseUrl: 'http://10.20.124.11:30030/wg-api',
+        resourceBaseUrl: 'http://10.20.124.11:30030/wg-api',
+        timeoutMs: 5000,
+      },
+      tokens,
+      undefined,
+      { tempDir: path.join(tmpRoot, 'tmp', 'wg-oss'), fetchImpl: fakeFetch }
+    );
+
+    try {
+      await adapter.ensureReady();
+      await expect(fsp.stat(staleTmp)).rejects.toThrow();
+
+      await runWithStorageActorContext(
+        { userId: '33333333-3333-4333-8333-333333333333', uploadFileName: '大坝图纸.dwg' },
+        async () => {
+          const payload = Buffer.from('DWG-BINARY-CONTENT-123456');
+          const init = await adapter.initMultipartUpload('up-retry-1', 'obj-retry-1');
+          const part = await adapter.uploadPartStream({
+            uploadId: 'up-retry-1',
+            storageKey: init.storageKey,
+            storageUploadId: init.storageUploadId,
+            partIndex: 0,
+            source: Readable.from(payload),
+            maxBytes: 1024 * 1024,
+          });
+          expect(part.tempKey?.startsWith(path.join(tmpRoot, 'tmp', 'wg-oss'))).toBe(true);
+
+          const completeInput = {
+            uploadId: 'up-retry-1',
+            objectId: 'obj-retry-1',
+            storageKey: init.storageKey,
+            storageUploadId: init.storageUploadId,
+            parts: [
+              {
+                partIndex: 0,
+                sizeBytes: part.sizeBytes,
+                sha256: part.sha256,
+                etag: part.etag,
+                tempKey: part.tempKey,
+              },
+            ],
+            totalSize: payload.byteLength,
+          };
+
+          // 1. Transient 502 removes assembled.bin immediately, but preserves uploaded parts for retry
+          await expect(adapter.completeMultipartUpload(completeInput)).rejects.toMatchObject({
+            statusCode: 502,
+          });
+          await expect(
+            fsp.stat(path.join(tmpRoot, 'tmp', 'wg-oss', 'multipart', 'up-retry-1', 'assembled.bin'))
+          ).rejects.toThrow();
+          expect(
+            await adapter.verifyMultipartPartsPresent('up-retry-1', init.storageKey, init.storageUploadId, completeInput.parts)
+          ).toBe(true);
+
+          // 2. Upstream Nginx 413 maps cleanly to 413 PAYLOAD_TOO_LARGE
+          mode = '413';
+          await expect(adapter.completeMultipartUpload(completeInput)).rejects.toMatchObject({
+            code: 'PAYLOAD_TOO_LARGE',
+            statusCode: 413,
+          });
+
+          // 3. Subsequent retry succeeds without re-uploading parts and cleans up multipart directory
+          mode = '200';
+          const completed = await adapter.completeMultipartUpload(completeInput);
+          expect(completed.storageKey).toBe('wg-oss/1900000000000000001');
+          await expect(
+            fsp.stat(path.join(tmpRoot, 'tmp', 'wg-oss', 'multipart', 'up-retry-1'))
+          ).rejects.toThrow();
+        }
+      );
+    } finally {
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('applies 512 MiB default upload cap on wg_oss, 50 GiB default personal quota, and enforces quota limits', async () => {
+    const prevEnv = { ...process.env };
+    try {
+      process.env.SWHI_AUDIENCE_ORIGIN = 'http://127.0.0.1:3083';
+      process.env.DATABASE_URL = 'postgresql://u:p@127.0.0.1:5432/swhi_files_test';
+      process.env.PLATFORM_API_INTERNAL_URL = 'http://127.0.0.1:3001';
+      process.env.SWHI_SERVICE_SECRET = 's'.repeat(40);
+      process.env.PROVIDER_TOKEN = 'p'.repeat(32);
+      process.env.ENTERPRISE_BASE_URL = 'http://10.20.124.11:30030/wg-api';
+      delete process.env.FILE_MANAGED_BACKEND;
+      delete process.env.MAX_UPLOAD_BYTES;
+      delete process.env.PERSONAL_STORAGE_QUOTA_BYTES;
+
+      const wgCfg = loadFileApiConfig();
+      expect(wgCfg.managedBackend).toBe('wg_oss');
+      expect(wgCfg.maxUploadBytes).toBe(512 * 1024 * 1024);
+      expect(wgCfg.personalQuotaBytes).toBe(50 * 1024 * 1024 * 1024);
+    } finally {
+      process.env = prevEnv;
+    }
+
+    const fakeDb = {
+      query: vi.fn(async () => ({ rows: [{ used_bytes: String(95 * 1024 * 1024) }] })),
+    };
+
+    await expect(
+      assertStorageQuotaAvailable(
+        fakeDb,
+        { personalQuotaBytes: 100 * 1024 * 1024 },
+        {
+          locationId: 'space.personal',
+          locationCategory: 'personal',
+          ownerUserId: '33333333-3333-4333-8333-333333333333',
+          incomingBytes: 10 * 1024 * 1024,
+        }
+      )
+    ).rejects.toMatchObject({
+      code: 'QUOTA_EXCEEDED',
+      statusCode: 413,
+    });
+
+    // Within quota passes cleanly
+    await expect(
+      assertStorageQuotaAvailable(
+        fakeDb,
+        { personalQuotaBytes: 100 * 1024 * 1024 },
+        {
+          locationId: 'space.personal',
+          locationCategory: 'personal',
+          ownerUserId: '33333333-3333-4333-8333-333333333333',
+          incomingBytes: 4 * 1024 * 1024,
+        }
+      )
+    ).resolves.toBeUndefined();
   });
 });

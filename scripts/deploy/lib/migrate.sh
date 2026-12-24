@@ -9,7 +9,7 @@ MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWO
 wait_for_postgres() {
   local i
   for i in $(seq 1 30); do
-    if "${DC[@]}" exec -T postgres pg_isready -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+    if "${DC[@]}" exec -T postgres pg_isready -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" </dev/null >/dev/null 2>&1; then
       return 0
     fi
     sleep 1
@@ -115,7 +115,32 @@ register_diagnostics_app_if_enabled() {
       -e "DIAGNOSTICS_PUBLIC_ORIGIN=${DIAGNOSTICS_PUBLIC_ORIGIN:?required}" \
       -e "DIAGNOSTICS_APP_GRANT_LOGINS=${DIAGNOSTICS_APP_GRANT_LOGINS:-}" \
       platform-api node services/platform-api/dist/scripts/register-dev-diagnostics.js </dev/null
+  else
+    "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
+      -c "UPDATE apps SET enabled = false, updated_at = now() WHERE id = 'dev.diagnostics' AND enabled = true;" </dev/null >/dev/null
   fi
+}
+
+enforce_enabled_apps_allowlist() {
+  local raw="${SWHI_ENABLED_APP_IDS:-}"
+  raw="${raw#"${raw%%[![:space:]]*}"}"
+  raw="${raw%"${raw##*[![:space:]]}"}"
+  if [[ -z "$raw" ]]; then
+    return 0
+  fi
+  echo "    Enforcing SWHI_ENABLED_APP_IDS allowlist: ${raw}"
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
+    -v allow_csv="$raw" <<'EOSQL' >/dev/null
+WITH allowed AS (
+  SELECT btrim(x) AS app_id
+  FROM regexp_split_to_table(:'allow_csv', ',') AS x
+  WHERE btrim(x) <> ''
+)
+UPDATE apps
+SET enabled = (id IN (SELECT app_id FROM allowed)),
+    updated_at = now()
+WHERE enabled IS DISTINCT FROM (id IN (SELECT app_id FROM allowed));
+EOSQL
 }
 MIGRATE_HELPERS
 }

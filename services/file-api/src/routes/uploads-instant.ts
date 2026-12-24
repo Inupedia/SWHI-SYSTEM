@@ -20,6 +20,7 @@ import { StorageError } from '../storage/adapter.js';
 import { getActiveStorageBackend } from '../storage/blobs.js';
 import { sanitizeNodeName } from '../storage/mime.js';
 import { getUploadDestination, publishManagedUpload } from '../storage/publish-upload.js';
+import { assertStorageQuotaAvailable } from '../storage/quota.js';
 import { withFileTransaction } from '../storage/tree.js';
 
 export const InstantUploadBodySchema = z.object({
@@ -168,15 +169,24 @@ export function registerInstantUploadRoutes(
           // 1. Validate destination write permission BEFORE probing fs_blobs (zero oracle leakage)
           let destPermission: Awaited<ReturnType<typeof getUploadDestination>> = null;
           try {
-            destPermission = await withFileTransaction(pool, (db) =>
-              getUploadDestination(db, session, {
+            destPermission = await withFileTransaction(pool, async (db) => {
+              const dest = await getUploadDestination(db, session, {
                 locationId: body.locationId,
                 parentId: body.parentId,
                 replaceId: body.replaceId ?? null,
                 ifMatch,
                 lockToken,
-              })
-            );
+              });
+              if (!dest) return null;
+              await assertStorageQuotaAvailable(db, config, {
+                locationId: body.locationId,
+                locationCategory: dest.category,
+                ownerUserId: dest.replacementOwnerUserId ?? session.user.id,
+                incomingBytes: body.sizeBytes,
+                replaceNodeId: body.replaceId ?? null,
+              });
+              return dest;
+            });
           } catch (err) {
             if (err instanceof StorageError) {
               sendError(reply, err.statusCode, err.code, err.message, request.id);
@@ -313,6 +323,7 @@ export function registerInstantUploadRoutes(
                   conflict: body.conflict,
                   name: cleanName,
                   mime: body.mime,
+                  quota: config,
                   inheritedPolicy,
                 },
                 {

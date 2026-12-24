@@ -280,7 +280,7 @@ if [[ "$HAS_BLOBS_TABLE" == "1" ]]; then
     SELECT 'version',
            v.id::text,
            COALESCE(b.storage_key, v.storage_key),
-           COALESCE(b.sha256, v.sha256, ''),
+           COALESCE(NULLIF(b.sha256, ''), NULLIF(v.sha256, ''), '-'),
            COALESCE(b.size_bytes, v.size_bytes)::text,
            v.retention_state,
            COALESCE(sb.kind, CASE WHEN v.storage_key LIKE 'wg-oss/%' THEN 'wg_oss' ELSE 'unlocated' END),
@@ -303,6 +303,7 @@ if [[ "$HAS_BLOBS_TABLE" == "1" ]]; then
 
   while IFS=$'\t' read -r record_kind record_id storage_key expected_sha expected_size state backend_kind blob_state has_blob_row; do
     [[ -z "$record_kind" ]] && continue
+    [[ "$expected_sha" == "-" ]] && expected_sha=""
     if [[ "$blob_state" == "destroyed" ]]; then
       continue
     fi
@@ -356,17 +357,18 @@ if [[ "$HAS_BLOBS_TABLE" == "1" ]]; then
   done < "$DB_CHECKS_FILE"
 else
   run_target_psql_tsv "
-    SELECT 'node', n.id::text, n.storage_key, COALESCE(n.sha256, ''), n.size_bytes::text, n.status
+    SELECT 'node', n.id::text, n.storage_key, COALESCE(NULLIF(n.sha256, ''), '-'), n.size_bytes::text, n.status
     FROM fs_nodes n
     JOIN fs_locations l ON l.id = n.location_id
     WHERE l.adapter_kind = 'managed_posix' AND n.kind = 'file' AND n.storage_key IS NOT NULL AND n.status = 'active'
     UNION ALL
-    SELECT 'version', v.id::text, v.storage_key, COALESCE(v.sha256, ''), v.size_bytes::text, v.retention_state
+    SELECT 'version', v.id::text, v.storage_key, COALESCE(NULLIF(v.sha256, ''), '-'), v.size_bytes::text, v.retention_state
     FROM fs_file_versions v;
   " > "$DB_CHECKS_FILE"
 
   while IFS=$'\t' read -r record_kind record_id storage_key expected_sha expected_size state; do
     [[ -z "$record_kind" ]] && continue
+    [[ "$expected_sha" == "-" ]] && expected_sha=""
     if ! is_valid_managed_object_key "$storage_key"; then
       echo "ERROR: Invalid legacy storage_key on ${record_kind} ${record_id}: ${storage_key}" >&2
       DB_OBJ_MISMATCHES=$((DB_OBJ_MISMATCHES + 1))

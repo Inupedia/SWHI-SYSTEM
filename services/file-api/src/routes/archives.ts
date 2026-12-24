@@ -156,7 +156,7 @@ export function registerArchiveRoutes(
             db,
             session,
             id,
-            { ...input, name, mime: 'application/zip' },
+            { ...input, name, mime: 'application/zip', quota: config },
             object,
             request.id
           );

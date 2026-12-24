@@ -186,6 +186,7 @@ export function registerFileContentRoutes(
               conflict,
               name: cleanName,
               mime: part.mimetype,
+              quota: config,
             },
             stored,
             request.id,

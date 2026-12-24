@@ -737,9 +737,9 @@ export const SpotlightOverlay: React.FC = () => {
     handleActivateAppEntry,
   ]);
 
+  const enabledAppIds = useMemo(() => selectGrantedApps(snapshotState).map((a) => a.manifest.id), [snapshotState]);
   const collabHits = useCollaborationSpotlightHits({
-    open: effectiveOpen,
-    query,
+    open: effectiveOpen, query, enabledAppIds,
     onLaunchApp: (appId, route) => { core.launchApp(appId, route ? { route } : undefined); core.setOverlay('none'); },
     onPreviewFile: (ref) => { core.setOverlay('none'); workspace.filesIntentRouter.openReference('preview', ref); },
   });

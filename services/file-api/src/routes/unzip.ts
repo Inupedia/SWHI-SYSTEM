@@ -18,6 +18,7 @@ import { openZipDirectory, openZipFileEntry } from '../storage/archive-reader.js
 import { ArchiveError } from '../storage/archive-writer.js';
 import { extractExtension, inferMimeType, sanitizeNodeName } from '../storage/mime.js';
 import { getUploadDestination } from '../storage/publish-upload.js';
+import { assertStorageQuotaAvailable } from '../storage/quota.js';
 import type { FileRouteAdapters } from '../storage/registry.js';
 import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import { availableSiblingName, lockFileLocation, withFileTransaction } from '../storage/tree.js';
@@ -140,6 +141,23 @@ export function registerZipExtraction(
           signal
         );
         try {
+          const totalUncompressedBytes = entries.reduce(
+            (sum, entry) => sum + (entry.file?.uncompressedSize ?? 0),
+            0
+          );
+          if (totalUncompressedBytes > 0) {
+            await withFileTransaction(pool, async (db) => {
+              const dest = await getUploadDestination(db, session, destination);
+              if (dest) {
+                await assertStorageQuotaAvailable(db, config, {
+                  locationId: destination.locationId,
+                  locationCategory: dest.category,
+                  ownerUserId: session.user.id,
+                  incomingBytes: totalUncompressedBytes,
+                });
+              }
+            });
+          }
           leaseIds = entries.flatMap((entry) => (entry.file ? [entry.id] : []));
           if (leaseIds.length) {
             await pool.query('INSERT INTO fs_pending_uploads (id) SELECT unnest($1::uuid[])', [leaseIds]);
@@ -183,6 +201,13 @@ export function registerZipExtraction(
           const target = await getUploadDestination(db, session, destination);
           if (!target) return false;
           extractedCategory = target.category;
+          const publishedBytes = [...staged.values()].reduce((sum, item) => sum + item.sizeBytes, 0);
+          await assertStorageQuotaAvailable(db, config, {
+            locationId: destination.locationId,
+            locationCategory: target.category,
+            ownerUserId: session.user.id,
+            incomingBytes: publishedBytes,
+          });
           const leases = await db.query(
             'SELECT id FROM fs_pending_uploads WHERE id = ANY($1::uuid[]) FOR UPDATE',
             [leaseIds]

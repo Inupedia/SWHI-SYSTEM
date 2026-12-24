@@ -125,7 +125,7 @@ BOOTSTRAP_ADMIN_PASSWORD="<strong-secret>" \
 
 ## 4. 日常运维操作
 
-- **账号与授权管理**：管理员通过 `POST /api/v1/admin/users`、`PATCH /api/v1/admin/users/:id`、`PUT /api/v1/admin/apps/:appId`（生产环境自动拒绝 `category: "testing"`）及 `POST/DELETE /api/v1/admin/grants` 管理账号、应用目录与能力授权；停用账号或重置密码自动在事务内撤销全部活跃会话。
+- **账号、应用分阶段开放与授权管理**：管理员通过 `POST /api/v1/admin/users`、`PATCH /api/v1/admin/users/:id`、`PUT /api/v1/admin/apps/:appId`（生产环境自动拒绝 `category: "testing"`）及 `POST/DELETE /api/v1/admin/grants` 管理账号、应用目录与能力授权；分阶段上线（例如仅开放 `files.workspace`）可在远端 `.env.local-server` 设置 `SWHI_ENABLED_APP_IDS=files.workspace`（由部署迁移收尾强制收敛 `apps.enabled` 白名单，同时桌面 Spotlight 协同检索自动裁剪至已启用应用）；停用账号或重置密码自动在事务内撤销全部活跃会话。
 - **健康检查与请求追踪**：
   - 存活检查：`GET /health/live`
   - 就绪检查（含 DB / 依赖探测）：`GET /health/ready`
@@ -135,7 +135,7 @@ BOOTSTRAP_ADMIN_PASSWORD="<strong-secret>" \
 
 ## 5. PostgreSQL 备份与隔离恢复演练
 
-> Files 托管对象存储（POSIX / S3）与 `swhi_files` 一致性备份及自动 SHA-256 恢复核验，请同时遵循专项手册 [`docs/ops/files-backup-and-rollback.md`](files-backup-and-rollback.md)。
+> 生产与测试服推荐配置每日凌晨定时任务运行统一脚本 `scripts/nightly-backup.sh`（自动执行磁盘水位检查、`swhi_system` 与 `swhi_files` 一致性转储、双空白隔离库恢复核验及保留期清理）；Files 托管对象存储（`wg_oss` / POSIX / S3）专项细则见 [`docs/ops/files-backup-and-rollback.md`](files-backup-and-rollback.md)。
 
 ```bash
 # 1. 在远端服务器对 PostgreSQL 逻辑一致转储（以 swhi_system 为例，其余库同理）

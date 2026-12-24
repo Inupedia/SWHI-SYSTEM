@@ -49,15 +49,17 @@ export function resolveResourceRoute(ref: BusinessResourceRef): string | undefin
 export function useCollaborationSpotlightHits(params: {
   open: boolean;
   query: string;
+  enabledAppIds?: readonly AppId[];
   onLaunchApp: (appId: AppId, route?: string) => void;
   onPreviewFile?: (ref: FileRef) => void;
 }): SpotlightQueryHit[] {
-  const { open, query, onLaunchApp, onPreviewFile } = params;
+  const { open, query, enabledAppIds, onLaunchApp, onPreviewFile } = params;
   const [hits, setHits] = useState<SpotlightQueryHit[]>([]);
   const onLaunchAppRef = useRef(onLaunchApp);
   onLaunchAppRef.current = onLaunchApp;
   const onPreviewFileRef = useRef(onPreviewFile);
   onPreviewFileRef.current = onPreviewFile;
+  const appsKey = enabledAppIds ? enabledAppIds.join(',') : undefined;
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -70,6 +72,7 @@ export function useCollaborationSpotlightHits(params: {
       void searchCollaborationSpotlightHits({
         query: trimmed,
         limit: 8,
+        ...(appsKey !== undefined ? { enabledAppIds: appsKey ? (appsKey.split(',') as AppId[]) : [] } : {}),
         onOpenResource: (ref) => {
           if (
             (ref.type === 'file' || ref.type === 'drawing' || ref.type === 'submission') &&
@@ -100,7 +103,7 @@ export function useCollaborationSpotlightHits(params: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, query, appsKey]);
 
   return hits;
 }

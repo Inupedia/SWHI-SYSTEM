@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   mapResourceTypeToSpotlightProvider,
+  resolveAllowedSpotlightResourceTypes,
   searchCollaborationSpotlightHits,
 } from './collaboration-provider';
 
@@ -50,5 +51,72 @@ describe('Spotlight collaboration resource provider', () => {
     expect(hits[0]?.title).toBe('3号隧洞设计条件复核');
     hits[0]?.execute();
     expect(opened).toHaveLength(1);
+  });
+
+  it('scopes collaboration Spotlight queries strictly to enabled applications (Files-only launch)', async () => {
+    expect(resolveAllowedSpotlightResourceTypes(['files.workspace'])).toEqual([
+      'app',
+      'file',
+      'drawing',
+      'submission',
+    ]);
+
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              ref: {
+                v: 1,
+                type: 'file',
+                id: '11111111-1111-4111-8111-111111111111',
+                provider: 'files.workspace',
+                label: '大坝枢纽布置图.dwg',
+              },
+              title: '大坝枢纽布置图.dwg',
+              status: 'available',
+              actions: [],
+            },
+            {
+              ref: {
+                v: 1,
+                type: 'project',
+                id: 'proj-hidden',
+                provider: 'production.management',
+                label: '未开放项目',
+              },
+              title: '未开放项目',
+              status: 'available',
+              actions: [],
+            },
+            {
+              ref: {
+                v: 1,
+                type: 'app',
+                id: 'production.management',
+                provider: 'system.platform',
+                label: '生产管理',
+              },
+              title: '生产管理',
+              status: 'available',
+              actions: [],
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const hits = await searchCollaborationSpotlightHits({
+      query: '大坝',
+      enabledAppIds: ['files.workspace'],
+      onOpenResource: () => {},
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    expect(capturedBodies[0]?.types).toEqual(['app', 'file', 'drawing', 'submission']);
+    expect(hits.map((h) => h.title)).toEqual(['大坝枢纽布置图.dwg']);
   });
 });

@@ -145,7 +145,7 @@ export class StorageError extends Error {
     | 'READ_ONLY_MOUNT'
     | 'PATH_TRAVERSAL'
     | 'NOT_FOUND'
-    | 'PAYLOAD_TOO_LARGE'
+    | 'PAYLOAD_TOO_LARGE' | 'QUOTA_EXCEEDED'
     | 'INVALID_RANGE'
     | 'RESOURCE_CHANGED'
     | 'CONFLICT'

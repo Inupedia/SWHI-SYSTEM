@@ -87,7 +87,8 @@ bash scripts/files-restore-verify.sh \
 5. 启动回退版本的 `file-api`（并按需通过 `pnpm deploy:local:rollback -- files` 回退前端静态版本，统一前端网关为 `swhi-web`），抽检活跃文件、`pinned` 提资快照读取及 SHA-256 一致性；
 6. 确认业务恢复后归档并按留存策略清理 `swhi_files_pre_rollback_*` 现场库。
 
-### 4.3 切换至内网 S3 / 多存储后端时的补充说明（ADR-034）
-- 默认无企业网关时为 `FILE_MANAGED_BACKEND=posix`；若启用 `FILE_MANAGED_BACKEND=s3`，启动前必须完整配置 `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`（内网对象存储推荐 `S3_FORCE_PATH_STYLE=1`），缺失任一变量服务将 fail-closed 拒绝启动。
-- S3 模式下，`scripts/files-backup.sh` 支持 `--s3-mc-source <alias/bucket>`（自动调用 `mc mirror`）或 `--s3-mirror-dir <dir>` 一并打包 `s3-objects.tar.gz` 与 `s3-objects.sha256` 及 `blobs-manifest.tsv`；`scripts/files-restore-verify.sh` 自动按 `fs_blobs` 后端类型校验 POSIX、S3 镜像对象真实整文件 SHA-256 与 `wg-oss` 外部引用完整性。
-- 历史未定位后端的对象可通过 `pnpm --filter @swhi/file-api blobs:locate` 探测回填 `backend_id`；孤儿物理对象可通过 `pnpm --filter @swhi/file-api blobs:reconcile`（默认 dry-run，`--apply` 执行清理）与数据库对账。
+### 4.3 企业 `wg_oss`、内网 S3 与多存储后端运维补充说明（ADR-034）
+- **企业 `wg_oss` 模式**：配置 `ENTERPRISE_BASE_URL` 时默认启用 `FILE_MANAGED_BACKEND=wg_oss`（默认单文件上传上限收敛为 `512 MiB`，可通过 `MAX_UPLOAD_BYTES` 调整；单用户个人空间默认配额 `PERSONAL_STORAGE_QUOTA_BYTES=53687091200` 即 `50 GiB`，共享空间可通过 `SPACE_STORAGE_QUOTA_BYTES` 按需限额）。分片上传暂存固定落在锁定持久卷 `SWHI-Managed/tmp/wg-oss`（脱离容器内存 `/tmp`，合并失败自动保留分片供重试并在启动时清扫 >36h 陈旧暂存）。
+- **内网 S3 / POSIX 模式**：无企业网关时默认为 `FILE_MANAGED_BACKEND=posix`（默认单文件上限 `5 GiB`）；若启用 `FILE_MANAGED_BACKEND=s3`，启动前必须完整配置 `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`（内网对象存储推荐 `S3_FORCE_PATH_STYLE=1`），缺失任一变量服务将 fail-closed 拒绝启动。
+- **每日全量自动备份与空白库自检（`scripts/nightly-backup.sh`）**：生产/准生产服务器通过定时任务每日执行 `bash scripts/nightly-backup.sh --output-dir /var/backups/swhi-system`（先校验磁盘水位，随后对 `swhi_system` 与 `swhi_files` + `SWHI-Managed/objects` 执行一致性备份，自动在两个空白临时隔离库完成 `pg_restore`、`objects.sha256`、`fs_blobs` 及 `wg-oss/*` 引用完整性核验并按保留天数轮转）。
+- **S3 镜像备份与孤儿对账**：S3 模式下，`scripts/files-backup.sh` 支持 `--s3-mc-source <alias/bucket>`（自动调用 `mc mirror`）或 `--s3-mirror-dir <dir>` 一并打包 `s3-objects.tar.gz` 与 `s3-objects.sha256` 及 `blobs-manifest.tsv`；历史未定位后端的对象可通过 `pnpm --filter @swhi/file-api blobs:locate` 探测回填 `backend_id`，孤儿物理对象可通过 `pnpm --filter @swhi/file-api blobs:reconcile`（默认 dry-run，`--apply` 执行清理）与数据库对账。

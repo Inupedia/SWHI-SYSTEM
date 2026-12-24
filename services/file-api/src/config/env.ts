@@ -71,6 +71,26 @@ export interface FileApiConfig {
   remoteLocations?: RemoteLocationConfig[];
   officePreviewSocket?: string;
   maxUploadBytes: number;
+  personalQuotaBytes?: number;
+  spaceQuotaBytes?: number;
+}
+
+const DEFAULT_PERSONAL_STORAGE_QUOTA_BYTES = 50 * 1024 * 1024 * 1024; // 50 GiB
+const DEFAULT_WG_OSS_MAX_UPLOAD_BYTES = 512 * 1024 * 1024; // 512 MiB
+const DEFAULT_STANDARD_MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024; // 5 GiB
+
+function parseOptionalQuotaBytes(
+  raw: string | undefined,
+  envName: string,
+  defaultBytes: number
+): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) return defaultBytes;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+    throw new Error(`Invalid ${envName}: ${raw}`);
+  }
+  return parsed;
 }
 
 function requiredEnv(name: string): string {
@@ -156,12 +176,25 @@ export function loadFileApiConfig(): FileApiConfig {
     };
   }
 
-  const defaultMaxUploadBytes = 5 * 1024 * 1024 * 1024;
+  const defaultMaxUploadBytes =
+    managedBackend === 'wg_oss'
+      ? DEFAULT_WG_OSS_MAX_UPLOAD_BYTES
+      : DEFAULT_STANDARD_MAX_UPLOAD_BYTES;
   const maxUploadBytesRaw = process.env.MAX_UPLOAD_BYTES?.trim();
   const maxUploadBytes = maxUploadBytesRaw ? Number(maxUploadBytesRaw) : defaultMaxUploadBytes;
   if (!Number.isFinite(maxUploadBytes) || maxUploadBytes <= 0) {
     throw new Error(`Invalid MAX_UPLOAD_BYTES: ${maxUploadBytesRaw}`);
   }
+  const personalQuotaBytes = parseOptionalQuotaBytes(
+    process.env.PERSONAL_STORAGE_QUOTA_BYTES,
+    'PERSONAL_STORAGE_QUOTA_BYTES',
+    DEFAULT_PERSONAL_STORAGE_QUOTA_BYTES
+  );
+  const spaceQuotaBytes = parseOptionalQuotaBytes(
+    process.env.SPACE_STORAGE_QUOTA_BYTES,
+    'SPACE_STORAGE_QUOTA_BYTES',
+    0
+  );
 
   const databaseUrl = requiredEnv('DATABASE_URL');
   const serviceSecret = requiredEnv('SWHI_SERVICE_SECRET');
@@ -201,5 +234,7 @@ export function loadFileApiConfig(): FileApiConfig {
     remoteLocations,
     officePreviewSocket: process.env.FILE_PREVIEW_SOCKET?.trim() || undefined,
     maxUploadBytes,
+    personalQuotaBytes,
+    spaceQuotaBytes,
   };
 }

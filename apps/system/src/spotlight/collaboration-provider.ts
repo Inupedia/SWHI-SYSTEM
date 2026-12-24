@@ -1,9 +1,28 @@
 import type {
+  AppId,
   BusinessResourceRef,
+  BusinessResourceType,
   ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import { createCollaborationClient } from '@swhi/system-sdk';
 import type { SpotlightProviderId, SpotlightQueryHit } from './providers';
+
+export function resolveAllowedSpotlightResourceTypes(
+  enabledAppIds: readonly AppId[]
+): BusinessResourceType[] {
+  const appSet = new Set<string>(enabledAppIds);
+  const types: BusinessResourceType[] = ['app'];
+  if (appSet.has('files.workspace')) {
+    types.push('file', 'drawing', 'submission');
+  }
+  if (appSet.has('system.message')) {
+    types.push('user', 'message', 'conversation');
+  }
+  if (appSet.has('production.management')) {
+    types.push('project', 'task', 'department', 'engineering_object', 'discipline');
+  }
+  return types;
+}
 
 export function mapResourceTypeToSpotlightProvider(type: string): SpotlightProviderId {
   switch (type) {
@@ -46,21 +65,33 @@ export function resolvedResourceToSpotlightHit(
 export async function searchCollaborationSpotlightHits(options: {
   query: string;
   onOpenResource: (ref: BusinessResourceRef) => void;
+  types?: readonly BusinessResourceType[];
+  enabledAppIds?: readonly AppId[];
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   limit?: number;
 }): Promise<SpotlightQueryHit[]> {
   const q = options.query.trim();
   if (!q) return [];
+  const effectiveTypes =
+    options.types ??
+    (options.enabledAppIds ? resolveAllowedSpotlightResourceTypes(options.enabledAppIds) : undefined);
+  const enabledSet = options.enabledAppIds ? new Set<string>(options.enabledAppIds) : null;
   const client = createCollaborationClient({
     baseUrl: options.baseUrl,
     fetchImpl: options.fetchImpl,
   });
   const result = await client.searchResources({
     query: q,
+    ...(effectiveTypes ? { types: [...effectiveTypes] } : {}),
     limit: options.limit ?? 12,
   });
-  return result.items.map((item) =>
-    resolvedResourceToSpotlightHit(item, options.onOpenResource)
-  );
+  const allowedTypeSet = effectiveTypes ? new Set<string>(effectiveTypes) : null;
+  return result.items
+    .filter((item) => {
+      if (allowedTypeSet && !allowedTypeSet.has(item.ref.type)) return false;
+      if (enabledSet && item.ref.type === 'app' && !enabledSet.has(item.ref.id)) return false;
+      return true;
+    })
+    .map((item) => resolvedResourceToSpotlightHit(item, options.onOpenResource));
 }

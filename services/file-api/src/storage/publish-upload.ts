@@ -12,6 +12,7 @@ import {
 import { propagateUpstreamVersionChange } from './dependencies.js';
 import { assertEditLockAllowsMutation } from './edit-locks.js';
 import { extractExtension, inferMimeType } from './mime.js';
+import { assertStorageQuotaAvailable, type StorageQuotaLimits } from './quota.js';
 import { availableSiblingName, lockFileLocation } from './tree.js';
 import { appendFileRevision } from './versions.js';
 import { WG_OSS_KEY_PREFIX } from './wg-oss-adapter.js';
@@ -100,6 +101,7 @@ export async function publishManagedUpload(
     name: string;
     mime: string;
     conflict: 'fail' | 'keepBoth';
+    quota?: StorageQuotaLimits;
     inheritedPolicy?: {
       sensitivityLevel: 'public' | 'internal' | 'controlled';
       noExternalShare: boolean;
@@ -115,6 +117,14 @@ export async function publishManagedUpload(
   await lockFileLocation(db, locationId);
   const permission = await getUploadDestination(db, session, target);
   if (!permission) return null;
+
+  await assertStorageQuotaAvailable(db, target.quota, {
+    locationId,
+    locationCategory: permission.category,
+    ownerUserId: permission.replacementOwnerUserId ?? session.user.id,
+    incomingBytes: stored.sizeBytes,
+    replaceNodeId: replaceId ?? null,
+  });
 
   // Content-addressed blob registration & deduplication on the target storage backend.
   // Serialized per-(backend_id, sha256, size_bytes) via ON CONFLICT + row lock with zero network I/O.

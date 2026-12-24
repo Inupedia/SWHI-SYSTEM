@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { Readable } from 'node:stream';
 import type {
   ManagedStorageBackendConfig,
@@ -58,7 +59,9 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     );
     this.posixAdapter = new ManagedPosixStorageAdapter(config.managedStorageRoot);
     this.wgOssAdapter = config.enterprise
-      ? new WgOssStorageAdapter(config.enterprise, tokens, pool)
+      ? new WgOssStorageAdapter(config.enterprise, tokens, pool, {
+          tempDir: path.join(config.managedStorageRoot, 'tmp', 'wg-oss'),
+        })
       : null;
     this.s3Config = config.s3 ?? null;
     this.s3Adapter = this.s3Config ? new S3StorageAdapter(this.s3Config) : null;

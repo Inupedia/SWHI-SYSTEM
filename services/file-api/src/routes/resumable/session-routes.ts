@@ -16,6 +16,7 @@ import {
 import { StorageError } from '../../storage/adapter.js';
 import { sanitizeNodeName } from '../../storage/mime.js';
 import { getUploadDestination } from '../../storage/publish-upload.js';
+import { assertStorageQuotaAvailable } from '../../storage/quota.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import {
   DEFAULT_MAX_CONCURRENCY,
@@ -84,7 +85,16 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
           let initializedMultipart: { storageUploadId: string | null; storageKey: string } | null = null;
           try {
             const destOk = await withFileTransaction(pool, async (db) => {
-              return Boolean(await getUploadDestination(db, session, { ...input, ifMatch, lockToken }));
+              const dest = await getUploadDestination(db, session, { ...input, ifMatch, lockToken });
+              if (!dest) return false;
+              await assertStorageQuotaAvailable(db, config, {
+                locationId: input.locationId,
+                locationCategory: dest.category,
+                ownerUserId: dest.replacementOwnerUserId ?? session.user.id,
+                incomingBytes: input.sizeBytes,
+                replaceNodeId: input.replaceId ?? null,
+              });
+              return true;
             });
             if (!destOk) {
               sendError(reply, 403, 'FORBIDDEN', 'Invalid upload destination', request.id);

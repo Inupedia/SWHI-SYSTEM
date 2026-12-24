@@ -83,6 +83,8 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-1}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-}
+      PERSONAL_STORAGE_QUOTA_BYTES: ${PERSONAL_STORAGE_QUOTA_BYTES:-}
+      SPACE_STORAGE_QUOTA_BYTES: ${SPACE_STORAGE_QUOTA_BYTES:-}
     volumes:
       - swhi_files_data_local:/data/swhi-files
       - swhi_preview_socket:/run/swhi-preview:ro

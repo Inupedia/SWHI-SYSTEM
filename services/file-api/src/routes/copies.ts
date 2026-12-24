@@ -16,6 +16,7 @@ import {
 } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
 import { sanitizeNodeName } from '../storage/mime.js';
+import { assertStorageQuotaAvailable } from '../storage/quota.js';
 import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
 import { availableSiblingName, subtreeSql, withFileTransaction } from '../storage/tree.js';
 
@@ -49,6 +50,7 @@ export function registerCopyRoutes(
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
           410: ApiErrorEnvelopeSchema,
+          413: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -186,6 +188,24 @@ export function registerCopyRoutes(
             } else {
               await assertBlobLiveForMutation(db, { subtreeRootId: node.id });
             }
+            let incomingCopyBytes = 0;
+            if (pinnedVer) {
+              incomingCopyBytes = Number(pinnedVer.size_bytes ?? 0);
+            } else if (node.kind === 'file') {
+              incomingCopyBytes = Number(node.size_bytes ?? 0);
+            } else {
+              const sumRes = await db.query<{ total: string }>(
+                `${subtreeSql} SELECT COALESCE(SUM(size_bytes), 0)::text AS total FROM subtree WHERE kind = 'file' AND status = 'active'`,
+                [id]
+              );
+              incomingCopyBytes = Number(sumRes.rows[0]?.total ?? 0);
+            }
+            await assertStorageQuotaAvailable(db, config, {
+              locationId,
+              locationCategory: location.category,
+              ownerUserId: session.user.id,
+              incomingBytes: incomingCopyBytes,
+            });
             const { rows: [created] } = pinnedVer
               ? await db.query<{ id: string }>(
                   `INSERT INTO fs_nodes (

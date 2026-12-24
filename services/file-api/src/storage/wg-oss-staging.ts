@@ -131,6 +131,33 @@ export class WgOssLocalStaging {
     await fsp.unlink(this.resumableFilePath(id)).catch(() => {});
   }
 
+  async removeStageTempFile(id: string): Promise<void> {
+    const clean = id.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!clean) return;
+    await fsp.unlink(path.join(this.tempDir, `stage-${clean}.tmp`)).catch(() => {});
+  }
+
+  async pruneStaleStaging(maxAgeMs = 36 * 60 * 60 * 1000): Promise<number> {
+    const cutoff = Date.now() - maxAgeMs;
+    let removed = 0;
+    const sweepDir = async (dir: string, matchPrefix?: string) => {
+      const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries) {
+        if (matchPrefix && !entry.name.startsWith(matchPrefix)) continue;
+        const full = path.join(dir, entry.name);
+        const st = await fsp.stat(full).catch(() => null);
+        if (st && st.mtimeMs < cutoff) {
+          await fsp.rm(full, { recursive: true, force: true }).catch(() => {});
+          removed += 1;
+        }
+      }
+    };
+    await sweepDir(this.tempDir, 'stage-');
+    await sweepDir(path.join(this.tempDir, 'resumable'));
+    await sweepDir(path.join(this.tempDir, 'multipart'));
+    return removed;
+  }
+
   async uploadPartStream(input: UploadPartStreamInput): Promise<UploadedPartResult> {
     await this.ensureDirs();
     const dir = this.multipartDirPath(input.uploadId);

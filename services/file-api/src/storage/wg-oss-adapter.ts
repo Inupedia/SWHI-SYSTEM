@@ -86,6 +86,7 @@ export class WgOssStorageAdapter implements ManagedStorageAdapter {
 
   async ensureReady(): Promise<void> {
     await this.staging.ensureDirs();
+    await this.staging.pruneStaleStaging().catch(() => 0);
   }
 
   async health(): Promise<StorageHealth> {
@@ -164,6 +165,13 @@ export class WgOssStorageAdapter implements ManagedStorageAdapter {
             ? String(parsed.data.ossId)
             : '';
       if (!res.ok || (code !== 200 && code !== 0) || !ossId) {
+        if (res.status === 413 || code === 413) {
+          throw new StorageError(
+            'PAYLOAD_TOO_LARGE',
+            parsed?.msg || '文件体积超出企业 wg-api 对象存储网关单次上传上限',
+            413
+          );
+        }
         throw new StorageError(
           'STORAGE_ERROR',
           parsed?.msg || `企业 wg-api 对象存储上传失败（HTTP ${res.status}）`,
@@ -409,8 +417,12 @@ export class WgOssStorageAdapter implements ManagedStorageAdapter {
     return this.staging.removeResumableUpload(id);
   }
 
-  discardUpload(id: string): Promise<void> {
-    return this.staging.removeResumableUpload(id);
+  async discardUpload(id: string): Promise<void> {
+    await Promise.all([
+      this.staging.removeResumableUpload(id),
+      this.staging.removeStageTempFile(id),
+      this.staging.cleanupMultipartDir(id),
+    ]);
   }
 
   async initMultipartUpload(
@@ -436,11 +448,13 @@ export class WgOssStorageAdapter implements ManagedStorageAdapter {
   }
 
   async completeMultipartUpload(input: CompleteMultipartUploadInput): Promise<StoredObjectResult> {
+    const { assembledPath, totalWritten, sha256 } = await this.staging.assembleMultipartFile(input);
     try {
-      const { assembledPath, totalWritten, sha256 } = await this.staging.assembleMultipartFile(input);
-      return await this.uploadFileFromDisk(assembledPath, totalWritten, sha256);
-    } finally {
+      const stored = await this.uploadFileFromDisk(assembledPath, totalWritten, sha256);
       await this.staging.cleanupMultipartDir(input.uploadId);
+      return stored;
+    } finally {
+      await fsp.unlink(assembledPath).catch(() => {});
     }
   }
 
