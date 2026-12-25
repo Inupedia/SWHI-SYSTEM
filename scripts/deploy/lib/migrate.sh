@@ -101,9 +101,18 @@ register_message_app() {
 
 migrate_ai_api() {
   local ai_url="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_AI_DB}"
+  local legacy_factory_url=""
+  if [[ -n "${POSTGRES_FACTORY_DB:-}" && -n "${FACTORY_MODEL_SETTINGS_SECRET:-}" ]]; then
+    legacy_factory_url="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_FACTORY_DB}"
+  fi
   ensure_module_db "$POSTGRES_AI_DB" "$POSTGRES_AI_APP_USER" "$POSTGRES_AI_APP_PASSWORD"
   "${DC[@]}" stop ai-api || true
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${ai_url}" ai-api node services/ai-api/dist/scripts/migrate.js </dev/null
+  "${DC[@]}" run -T --rm --no-deps \
+    -e "DATABASE_URL=${ai_url}" \
+    -e "AI_MODEL_SETTINGS_SECRET=${AI_MODEL_SETTINGS_SECRET:-}" \
+    -e "LEGACY_FACTORY_DATABASE_URL=${legacy_factory_url}" \
+    -e "LEGACY_FACTORY_MODEL_SETTINGS_SECRET=${FACTORY_MODEL_SETTINGS_SECRET:-}" \
+    ai-api node services/ai-api/dist/scripts/migrate.js </dev/null
   ensure_module_db "$POSTGRES_AI_DB" "$POSTGRES_AI_APP_USER" "$POSTGRES_AI_APP_PASSWORD"
 }
 
@@ -112,6 +121,17 @@ register_ai_app() {
     -e "DATABASE_URL=${MIGRATION_URL}" \
     -e "AI_PUBLIC_ORIGIN=${AI_PUBLIC_ORIGIN:?required}" \
     platform-api node services/platform-api/dist/scripts/register-official-app.js --app ai.workspace --apply --origin "${AI_PUBLIC_ORIGIN}" </dev/null
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" <<'EOSQL' >/dev/null
+INSERT INTO app_grants (user_id, app_id, allowed_capabilities)
+SELECT DISTINCT u.id, 'ai.workspace', ARRAY['window:title','theme:read','session:summary','navigation:receive','navigation:open-app']::text[]
+FROM users u
+WHERE u.status = 'active'
+  AND (
+    EXISTS (SELECT 1 FROM app_grants g WHERE g.user_id = u.id AND g.app_id = 'factory.workspace')
+    OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role_name = 'platform_admin')
+  )
+ON CONFLICT (user_id, app_id) DO NOTHING;
+EOSQL
 }
 
 register_factory_app() {

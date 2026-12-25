@@ -354,7 +354,7 @@ elif [[ "\$MODE" == "ai" ]]; then
   "\${DC[@]}" up -d --no-deps --force-recreate ai-api </dev/null
   sync_core_config_without_rebuild
   if grep -q '^MESSAGE_SERVICE_SECRET=.\+' "\$ENV_FILE" 2>/dev/null && docker ps --format '{{.Names}}' | grep -qx 'swhi-system-message-api-1'; then
-    msg_tag="\$(active_container_tag message-api)"
+    msg_tag="\$(resolve_existing_service_image_tag message-api)"
     SWHI_IMAGE_TAG="\$msg_tag" docker compose --env-file "\$ENV_FILE" -f infra/compose.yml -f infra/compose.message.yml up -d --no-deps message-api </dev/null
   fi
 elif [[ "\$MODE" == "api" ]]; then

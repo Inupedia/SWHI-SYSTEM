@@ -109,6 +109,20 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
     expect(hasPermission(['pm:*'], 'pm:tasks:dispatch')).toBe(true);
   });
 
+  it('auto-grants companion ai.workspace when enterprise user holds factory.workspace without explicit ai.workspace menu yet', () => {
+    const routers = [
+      {
+        path: '/factory.workspace',
+        meta: { perms: 'swhi:app:factory.workspace' },
+      },
+    ];
+    const summary = extractEnterpriseAuthorization(routers, ['*:*:*']);
+    expect(summary.appGrants).toEqual([
+      { appId: 'factory.workspace', permissions: ['*'] },
+      { appId: 'ai.workspace', permissions: ['*'] },
+    ]);
+  });
+
   it('encrypts and decrypts upstream tokens with AES-256-GCM and rejects tampering or wrong secrets', () => {
     const secret = 'swhi-test-csrf-secret-at-least-32-chars';
     const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sample.signature';

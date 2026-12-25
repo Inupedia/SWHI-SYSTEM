@@ -229,6 +229,13 @@ export function extractEnterpriseAuthorization(
     }
   }
 
+  if (grantMap.has('factory.workspace') && !grantMap.has('ai.workspace')) {
+    grantMap.set(
+      'ai.workspace',
+      new Set<string>(hasWildcard ? ['*'] : [...(grantMap.get('factory.workspace') ?? [])])
+    );
+  }
+
   return {
     isPlatformAdmin,
     systemPermissions: [...systemPerms].sort(),
