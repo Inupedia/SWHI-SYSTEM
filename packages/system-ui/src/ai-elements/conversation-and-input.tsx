@@ -12,7 +12,6 @@ import React, {
 } from 'react';
 import { ArrowDown, ArrowUp, Bot, Loader2, Square } from 'lucide-react';
 import { cn } from '../lib/cn';
-import { AiBorderBeam } from '../magicui/border-beam';
 import { Button, IconButton } from '../ui/button';
 import { ScrollArea } from '../ui/scroll-area';
 
@@ -188,18 +187,15 @@ export type AiPromptStreamStatus = 'ready' | 'submitted' | 'streaming';
 
 export interface AiPromptInputProps extends Omit<React.HTMLAttributes<HTMLFormElement>, 'onSubmit'> {
   onSubmit: () => void;
-  /** Illuminates perimeter AiBorderBeam when AI generation is active and no sub-card owns the focal beam. */
-  beamActive?: boolean;
 }
 
 /**
  * Adapted from Vercel shadcn AI Elements `<PromptInput />` (Apache-2.0):
  * Rounded elevated composer card with auto-growing IME-safe textarea,
- * Enter-to-submit / Shift+Enter-newline, dynamic Send / Stop button, and focal BorderBeam.
+ * Enter-to-submit / Shift+Enter-newline, and dynamic Send / Stop button.
  */
 export const AiPromptInput = memo(function AiPromptInput({
   onSubmit,
-  beamActive = false,
   className,
   children,
   ...props
@@ -211,12 +207,11 @@ export const AiPromptInput = memo(function AiPromptInput({
         onSubmit();
       }}
       className={cn(
-        'relative flex w-full flex-col overflow-hidden rounded-xl border border-input bg-card shadow-soft transition-colors focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/15',
+        'flex w-full flex-col rounded-xl border border-input bg-card shadow-soft transition-colors focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/15',
         className
       )}
       {...props}
     >
-      <AiBorderBeam active={beamActive} preset="composer" testId="ai-prompt-beam" />
       {children}
     </form>
   );

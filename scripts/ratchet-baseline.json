@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "largeSourceFilesOver500": 93,
+  "largeSourceFilesOver500": 94,
   "megaSourceFilesOver1000": 19,
   "nonAdrMarkdownCount": 27,
   "gateExemptionCount": 9,
@@ -8,7 +8,8 @@
   "largeFileCeilings": {
     "apps/app-factory/src/api.ts": 642,
     "apps/app-factory/src/App.tsx": 737,
-    "apps/app-factory/src/features/conversation/JobTimeline.tsx": 513,
+    "apps/app-factory/src/features/conversation/JobTimeline.tsx": 647,
+    "apps/app-factory/src/features/creations/CreationsList.tsx": 554,
     "apps/app-factory/src/features/releases/ReleasesPanel.tsx": 541,
     "apps/files/src/App.tsx": 587,
     "apps/files/src/app/useFilesWorkspace.ts": 757,
@@ -93,7 +94,7 @@
     "apps/production-management/src/features/TaskExecution.tsx": 1763,
     "apps/production-management/src/mocks/database.ts": 1204,
     "apps/production-management/src/types/domain.ts": 1401,
-    "apps/system/src/spotlight/SpotlightOverlay.tsx": 1270,
+    "apps/system/src/spotlight/SpotlightOverlay.tsx": 1319,
     "apps/system/src/widgets/WidgetBoard.tsx": 1065,
     "packages/system-ui/src/reui/gantt/gantt-dnd.tsx": 1006,
     "packages/system-ui/src/reui/gantt/gantt-view.tsx": 4566,

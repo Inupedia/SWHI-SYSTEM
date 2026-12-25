@@ -9,7 +9,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { cn } from '../lib/cn';
-import { AiBorderBeam } from '../magicui/border-beam';
 import { Button, IconButton, type IconButtonProps } from '../ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { ToneBadge, type Tone } from '../ui/tone-badge';
@@ -230,12 +229,11 @@ export const AiTool = memo(function AiTool({
       defaultOpen={defaultOpen}
       data-testid="ai-tool-card"
       className={cn(
-        'group/ai-tool relative w-full overflow-hidden rounded-lg border border-border/80 bg-muted/25',
+        'group/ai-tool w-full overflow-hidden rounded-lg border border-border/80 bg-muted/25',
         className
       )}
       {...props}
     >
-      <AiBorderBeam active={state === 'running'} preset="card" testId="ai-tool-beam" />
       <CollapsibleTrigger
         type="button"
         data-ui-surface="custom-trigger"

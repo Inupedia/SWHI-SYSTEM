@@ -366,20 +366,6 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
       activeMessages.some((m) => m.senderKind === 'agent' && m.status === 'streaming'),
     [activeAgentStatus, activeMessages]
   );
-  const isComposerBeamActive = useMemo(() => {
-    if (!isActiveAgentGenerating) return false;
-    const subCardOwnsBeam = activeMessages.some((m) => {
-      if (m.senderKind !== 'agent' || m.status !== 'streaming' || m.recalledAt) return false;
-      const hasReasoningBeam = !m.body && !m.card;
-      const hasToolBeam =
-        m.card?.kind === 'tool_call' &&
-        (!m.card.actions || m.card.actions.length === 0) &&
-        m.card.statusTone !== 'danger' &&
-        m.card.statusTone !== 'warning';
-      return hasReasoningBeam || hasToolBeam;
-    });
-    return !subCardOwnsBeam;
-  }, [activeMessages, isActiveAgentGenerating]);
 
   const stopActiveAgent = useCallback(async () => {
     if (!activeConvId) return;
@@ -487,7 +473,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     conversations, activeConvId, setActiveConvId, pendingJumpMsgId, clearPendingJumpMsgId,
     activeConversation, activeConfirmed, activeMessages, activeHasMore, activeDraft, activeMembers,
     membersByConv, membersLoading, activeUnseenBelow, activeAgentStatus,
-    isActiveAgentGenerating, isComposerBeamActive, stopActiveAgent,
+    isActiveAgentGenerating, stopActiveAgent,
     activeTypingUsers: presence.activeTypingUsers, notifyTypingActivity: presence.notifyTypingActivity,
     stopComposerTyping: presence.stopComposerTyping, draftPreviewsByConv: draftSync.draftPreviewsByConv,
     canSend, editorSyncNonce, reactionsByMsg, refreshConversations, removeLocalConversation,

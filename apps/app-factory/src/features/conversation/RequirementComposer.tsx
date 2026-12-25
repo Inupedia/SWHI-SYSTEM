@@ -1,5 +1,5 @@
 import { forwardRef, useId, useImperativeHandle, useRef, useState } from 'react';
-import { AiBorderBeam, Button, Kbd, Spinner, Textarea } from '@swhi/system-ui';
+import { Button, Kbd, Spinner, Textarea } from '@swhi/system-ui';
 import { ArrowUp, RotateCcw } from '@swhi/system-ui/icons';
 import { ErrorNotice } from '../../components/ErrorNotice';
 
@@ -72,13 +72,12 @@ export const RequirementComposer = forwardRef<HTMLTextAreaElement, RequirementCo
     return (
       <div className="space-y-2.5">
         <form
-          className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/20"
+          className="overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/20"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <AiBorderBeam active={submitting} preset="composer" testId="factory-composer-beam" />
           <label htmlFor={copy.id} className="sr-only">
             {copy.label}
           </label>

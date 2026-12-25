@@ -9,7 +9,6 @@ import type {
   MessageSegment,
 } from '@swhi/system-contracts';
 import {
-  AiBorderBeam,
   Button,
   cn,
   IconButton,
@@ -98,7 +97,6 @@ export interface MessageComposerProps {
   onScrollToLatest: () => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
   isAgentGenerating?: boolean;
-  isComposerBeamActive?: boolean;
   onStopAgent?: () => void;
   onOpenAgentConversation?: (slug: string) => void;
 }
@@ -142,13 +140,11 @@ export function MessageComposer({
   onScrollToLatest,
   onInspectResource,
   isAgentGenerating = false,
-  isComposerBeamActive,
   onStopAgent,
   onOpenAgentConversation,
 }: MessageComposerProps) {
   const emojiOpen = activePopover?.kind === 'emoji';
   const emojiTriggerRef = React.useRef<HTMLButtonElement>(null);
-  const beamActive = (isComposerBeamActive ?? isAgentGenerating) && !editingTarget && !disabled;
 
   if (selectionMode) {
     return (
@@ -158,9 +154,16 @@ export function MessageComposer({
             已选择 {selectedCount} 条消息
           </span>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={onExitSelectionMode}>取消</Button>
-            <Button size="sm" disabled={selectedCount === 0} onClick={onForwardSelected}>
-              <Forward className="mr-1.5 size-3.5" />批量转发
+            <Button size="sm" variant="outline" onClick={onExitSelectionMode}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              disabled={selectedCount === 0}
+              onClick={onForwardSelected}
+            >
+              <Forward className="mr-1.5 size-3.5" />
+              批量转发
             </Button>
           </div>
         </div>
@@ -218,13 +221,12 @@ export function MessageComposer({
           }
         }}
         className={cn(
-          'relative overflow-hidden rounded-lg border border-border bg-card transition-colors',
+          'relative rounded-lg border border-border bg-card transition-colors',
           'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',
           editingTarget && 'border-primary/60',
           disabled && 'opacity-60'
         )}
       >
-        <AiBorderBeam active={beamActive} preset="composer" testId="message-composer-beam" />
         {editingTarget ? (
           <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-md bg-primary/10 px-3 py-1.5 text-supporting text-foreground">
             <Pencil className="size-3.5 shrink-0 text-primary" />

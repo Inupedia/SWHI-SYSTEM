@@ -1,80 +1,8 @@
 import React from 'react';
 import type { SpotlightAiIntentResponse, SpotlightAiResolvedAction } from '@swhi/system-contracts';
-import { AppIcon, Button, REDUCED_OPACITY_TRANSITION, motionTransitions } from '@swhi/system-ui';
-import { AnimatePresence, motion } from '@swhi/system-ui/motion';
-import { ArrowRight, Compass, Loader2, Sparkles } from '@swhi/system-ui/icons';
+import { Button } from '@swhi/system-ui';
+import { ArrowRight, Loader2, Sparkles } from '@swhi/system-ui/icons';
 import type { ActiveSpotlightContext } from './useSpotlightAiIntent';
-
-export interface SpotlightQuickLookItem {
-  id: string;
-  title: string;
-  section: string;
-  subtitle: string;
-  actionHint?: string;
-  actionLabel?: string;
-  iconToken?: string;
-  accentColor?: string;
-  Icon?: React.ComponentType<{ className?: string }>;
-}
-
-export const SpotlightQuickLookPane: React.FC<{
-  item: SpotlightQuickLookItem;
-  reduceMotion: boolean;
-  onExecute: () => void;
-}> = ({ item, reduceMotion, onExecute }) => (
-  <aside
-    aria-label="选中项预览"
-    data-testid="spotlight-preview"
-    className="hidden w-64 shrink-0 flex-col justify-between border-l border-foreground/10 bg-foreground/[0.03] p-5 md:flex"
-  >
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={item.id}
-        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-        animate={{
-          opacity: 1,
-          y: 0,
-          transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.tooltip,
-        }}
-        exit={
-          reduceMotion
-            ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
-            : { opacity: 0, y: -4, transition: motionTransitions.dismiss }
-        }
-        className="flex flex-col items-center text-center"
-      >
-        <div className="mt-2 flex size-16 items-center justify-center">
-          {item.iconToken ? (
-            <AppIcon icon={item.iconToken} name={item.title} size={60} accentColor={item.accentColor} />
-          ) : item.Icon ? (
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
-              <item.Icon className="size-7" />
-            </div>
-          ) : (
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
-              <Compass className="size-7" />
-            </div>
-          )}
-        </div>
-        <h3 className="mt-3 w-full truncate text-section-title font-semibold text-foreground">
-          {item.title}
-        </h3>
-        <span className="mt-1 rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-caption text-muted-foreground">
-          {item.section}
-        </span>
-        <p className="mt-3 break-words text-supporting leading-relaxed text-muted-foreground">
-          {item.subtitle}
-        </p>
-      </motion.div>
-    </AnimatePresence>
-    <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-caption text-muted-foreground">
-      <span>{item.actionHint ?? '按 Enter 执行'}</span>
-      <Button type="button" size="xs" onClick={onExecute}>
-        {item.actionLabel ?? '立即打开'}
-      </Button>
-    </div>
-  </aside>
-);
 
 export const SpotlightContextBar: React.FC<{
   activeContext: ActiveSpotlightContext | null;

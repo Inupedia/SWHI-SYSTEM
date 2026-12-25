@@ -1,16 +1,29 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import type { CreationSummary } from '@swhi/app-factory-contracts';
 import {
-  AiBorderBeam,
   Button,
   Card,
   CardContent,
   ContentSurface,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyState,
   EmptyTitle,
+  IconButton,
+  Input,
+  Label,
   PageToolbar,
   Progress,
   REDUCED_OPACITY_TRANSITION,
@@ -24,7 +37,6 @@ import {
   useConfirm,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
-import { CreationActionsMenu, CreationRenameDialog } from './CreationRenameDialog';
 import { AnimatePresence } from '@swhi/system-ui/motion';
 import * as m from '@swhi/system-ui/motion/m';
 import {
@@ -32,7 +44,10 @@ import {
   Blocks,
   LayoutGrid,
   List,
+  MoreHorizontal,
   PackageOpen,
+  Pencil,
+  Trash2,
 } from '@swhi/system-ui/icons';
 import { deleteCreation, describeFactoryError, renameCreation } from '../../api';
 import { ErrorNotice } from '../../components/ErrorNotice';
@@ -283,12 +298,7 @@ export function CreationsList({
                       }}
                       className="min-w-0"
                     >
-                      <Card className="app-lift relative flex h-full flex-col justify-between overflow-hidden border-border shadow-soft transition-colors hover:bg-surface-secondary/45">
-                        <AiBorderBeam
-                          active={Boolean(activeJob && activeJob.status !== 'blocked')}
-                          preset="card"
-                          testId={`factory-creation-beam-${creation.id}`}
-                        />
+                      <Card className="app-lift flex h-full flex-col justify-between border-border shadow-soft transition-colors hover:bg-surface-secondary/45">
                         <CardContent className="flex h-full flex-col justify-between gap-4 p-4">
                           <div className="space-y-3">
                             <div className="flex items-start justify-between gap-2">
@@ -306,17 +316,42 @@ export function CreationsList({
                                 </div>
                               </div>
 
-                              <CreationActionsMenu
-                                creation={creation}
-                                canDelete={canDelete}
-                                triggerClassName="shrink-0 text-muted-foreground"
-                                onRename={(target) => {
-                                  setRenameTarget(target);
-                                  setRenameDraft(target.title);
-                                  setRenameError(null);
-                                }}
-                                onDelete={(target) => void promptDeleteCreation(target)}
-                              />
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <IconButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label={`更多操作：${creation.title}`}
+                                    className="shrink-0 text-muted-foreground"
+                                  >
+                                    <MoreHorizontal className="size-4" aria-hidden="true" />
+                                  </IconButton>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onSelect={() => {
+                                      setRenameTarget(creation);
+                                      setRenameDraft(creation.title);
+                                      setRenameError(null);
+                                    }}
+                                  >
+                                    <Pencil className="size-3.5" aria-hidden="true" />
+                                    重命名
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    disabled={!canDelete}
+                                    className="text-destructive focus:text-destructive"
+                                    onSelect={() => {
+                                      if (canDelete) void promptDeleteCreation(creation);
+                                    }}
+                                  >
+                                    <Trash2 className="size-3.5" aria-hidden="true" />
+                                    {canDelete ? '删除记录' : '已安装或运行中不可删除'}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
@@ -403,14 +438,8 @@ export function CreationsList({
                           opacity: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
                           y: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
                         }}
-                        className="relative flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-3.5 transition-colors hover:bg-surface-secondary/45"
+                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 transition-colors hover:bg-surface-secondary/45"
                       >
-                        <AiBorderBeam
-                          active={Boolean(activeJob && activeJob.status !== 'blocked')}
-                          preset="card"
-                          cornerRadius={2}
-                          testId={`factory-creation-beam-${creation.id}`}
-                        />
                         <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accent/50 text-primary">
                           <Blocks className="size-4" aria-hidden="true" />
                         </div>
@@ -433,16 +462,41 @@ export function CreationsList({
                         >
                           {action}
                         </Button>
-                        <CreationActionsMenu
-                          creation={creation}
-                          canDelete={canDelete}
-                          onRename={(target) => {
-                            setRenameTarget(target);
-                            setRenameDraft(target.title);
-                            setRenameError(null);
-                          }}
-                          onDelete={(target) => void promptDeleteCreation(target)}
-                        />
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`更多操作：${creation.title}`}
+                            >
+                              <MoreHorizontal className="size-4" aria-hidden="true" />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setRenameTarget(creation);
+                                setRenameDraft(creation.title);
+                                setRenameError(null);
+                              }}
+                            >
+                              <Pencil className="size-3.5" aria-hidden="true" />
+                              重命名
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              disabled={!canDelete}
+                              className="text-destructive focus:text-destructive"
+                              onSelect={() => {
+                                if (canDelete) void promptDeleteCreation(creation);
+                              }}
+                            >
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                              {canDelete ? '删除记录' : '已安装或运行中不可删除'}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </m.li>
                     );
                   })}
@@ -463,20 +517,38 @@ export function CreationsList({
       )}
       </ContentSurface>
 
-      <CreationRenameDialog
-        open={renameTarget !== null}
-        renaming={renaming}
-        draft={renameDraft}
-        error={renameError}
-        onOpenChange={(next) => {
-          if (!next) setRenameTarget(null);
-        }}
-        onDraftChange={(val) => {
-          setRenameDraft(val);
-          setRenameError(null);
-        }}
-        onSubmit={(event) => void handleRenameSubmit(event)}
-      />
+      {/* Rename Dialog */}
+      <Dialog open={renameTarget !== null} onOpenChange={(open) => !open && !renaming && setRenameTarget(null)}>
+        <DialogContent className="max-w-md" hideCloseButton={renaming}>
+          <DialogHeader>
+            <DialogTitle>重命名应用</DialogTitle>
+            <DialogDescription>更新应用在工作台列表中的显示名称。</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={(event) => void handleRenameSubmit(event)}>
+            <div className="space-y-2">
+              <Label htmlFor="list-rename-input">应用名称</Label>
+              <Input
+                id="list-rename-input"
+                value={renameDraft}
+                maxLength={80}
+                disabled={renaming}
+                autoFocus
+                onChange={(event) => {
+                  setRenameDraft(event.target.value);
+                  setRenameError(null);
+                }}
+              />
+              {renameError && <p role="alert" className="text-supporting text-destructive">{renameError}</p>}
+            </div>
+            <DialogFooter>
+              <Button type="submit" disabled={renaming || !renameDraft.trim()}>
+                {renaming && <Spinner aria-hidden="true" />}
+                {renaming ? '保存中…' : '保存'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
