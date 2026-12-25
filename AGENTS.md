@@ -3,7 +3,7 @@
 ## 1. 核心架构原则与按需文档路由
 
 - **Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready**
-- **现役范围**：System 宿主、SDK、Platform API、第一方应用（权威清单 [`infra/apps.catalog.json`](infra/apps.catalog.json)）与 App Factory V1。DSH/模型调用仅限 `services/app-factory` 及其隔离 Node 24 `runner/`；System 内置 AI 保持占位，其余应用禁入 LLM/Agent；不引入 Tauri/Rust、RAG 或应用商城。
+- **现役范围**：System 宿主、SDK、Platform API、第一方应用（权威清单 [`infra/apps.catalog.json`](infra/apps.catalog.json)）、独立 AI 中心（`apps/ai` + `services/ai-api`）与 App Factory V1。模型连接、加密密钥库、按应用授权与配额统一收口于 `services/ai-api`（默认仅启用 `factory.workspace`）；DSH 代码生成沙箱严格隔离在 `services/app-factory/runner/` 并经 `ai-api` 短期租约代理调用模型；跨应用智能协同通过 Spotlight SDK（`⌘K`）与 Message 智能体驱动（[ADR-035](docs/adr/ADR-035-unified-ai-platform-and-ioc-actions.md)）；不引入 Tauri/Rust、RAG 或应用商城。
 - **生产纯净性**：生产构建与运行时严禁包含测试 fixture（`sdk-test-app`）、演示数据/默认账号、隐藏测试、假设备仿真或未授权第三方素材。App Factory 工作区、会话与制品仅存仓外持久卷。
 - **按任务按需读取唯一权威文档（禁止跨文档重复抄写细则）**：
   - 架构、安全与决策：[`docs/architecture/overview.md`](docs/architecture/overview.md) · [`docs/security/threat-model.md`](docs/security/threat-model.md) · [`docs/adr/`](docs/adr/) · [`docs/progress.md`](docs/progress.md)
@@ -18,8 +18,8 @@
   - 内核与协议：`@swhi/system-contracts`（纯 TS/Zod，零依赖）· `@swhi/system-core`（仅 contracts + `zustand/vanilla`，禁入 React/DOM/HTTP/存储）· `@swhi/system-sdk`（仅 contracts + `zod`，通信收口 `transport/` 含 `./http`）· `@swhi/system-runtime`（Web 适配，原生能力恒返 `false` / `NOT_SUPPORTED`）。
   - 主题与 UI：`@swhi/system-theme` · `@swhi/system-theme-adapters` · `@swhi/system-ui`（唯一第一方 UI 入口；业务应用严禁直引 Radix/lucide/motion/sonner 或重定义全局主题色）。
   - 契约、领域与后端基建：`@swhi/api-client`（OpenAPI 生成物，禁手写；内部走 `pnpm openapi:generate` + `pnpm api:types:generate`，上游走 `pnpm openapi:sync:legacy`）· `@swhi/production-domain` · `@swhi/file-service-core` · `@swhi/app-factory-contracts` · `@swhi/service-kit`（仅限 `services/*` 引入，统一 CSRF、Origin/会话校验、PG 连接池、咨询锁迁移、脱敏日志与配置解析）。
-- **官方前端（`apps/*`）**：`apps/system`（宿主）及独立 Origin 应用 `apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics`；`examples/sdk-test-app` 仅限开发/测试。
-- **后端服务（`services/*`，禁引前端包）**：`services/platform-api`、`services/production-api`、`services/file-api`、`services/file-preview`（无网预览沙箱）、`services/message-api`、`services/app-factory`（含 Node 24 `runner/` 与只读 `gateway/`）。
+- **官方前端（`apps/*`）**：`apps/system`（宿主）及独立 Origin 应用 `apps/production-management`、`apps/files`、`apps/message`、`apps/ai`、`apps/app-factory`、`apps/dev-diagnostics`；`examples/sdk-test-app` 仅限开发/测试。
+- **后端服务（`services/*`，禁引前端包）**：`services/platform-api`、`services/production-api`、`services/file-api`、`services/file-preview`（无网预览沙箱）、`services/message-api`、`services/ai-api`、`services/app-factory`（含 Node 24 `runner/` 与只读 `gateway/`）。
 
 ## 3. 持续减法与反熵增自检规程（每次任务必执行）
 
@@ -49,7 +49,7 @@ pnpm build && pnpm check:artifacts && pnpm check:openapi && pnpm check:api-types
 - 重测：`pnpm test && pnpm test:e2e`
 - 门禁：`pnpm check`
 - 验收：`pnpm deploy:local -- --status`
-- 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`packages/service-kit/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
+- 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`packages/service-kit/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/ai-api/src/{models,leases}/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
 - 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`services/app-factory/engineering/templates/app-template/`（含构建期生成的 vendor 目录）
 - 重构建：`services/file-preview/`、`services/app-factory/runner/`
 - 文件上限：`500`

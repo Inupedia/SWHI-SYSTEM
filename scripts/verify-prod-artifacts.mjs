@@ -25,6 +25,7 @@ const SERVICE_DIRS = [
   path.join(ROOT, 'services/file-api'),
   path.join(ROOT, 'services/app-factory'),
   path.join(ROOT, 'services/message-api'),
+  path.join(ROOT, 'services/ai-api'),
 ];
 const SERVICE_DISTS = SERVICE_DIRS.map((dir) => path.join(dir, 'dist'));
 const TARGETS = [...FRONTEND_DISTS, ...SERVICE_DISTS];

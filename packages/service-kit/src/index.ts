@@ -39,3 +39,9 @@ export {
   type CreatePgPoolOptions,
   type RunSqlMigrationsOptions,
 } from './db.js';
+export {
+  AiInternalClientError,
+  createAiInternalClient,
+  type AiInternalClient,
+  type AiInternalClientConfig,
+} from './ai-client.js';

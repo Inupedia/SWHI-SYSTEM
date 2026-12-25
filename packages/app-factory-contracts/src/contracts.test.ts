@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   AcceptanceCriteriaSchema,
-  BudgetSettingsResponseSchema,
+  BudgetPolicySchema,
   buildEffectiveRequirement,
   CreateCreationRequestSchema,
-  DiscoverModelsRequestSchema,
-  DiscoverModelsResponseSchema,
-  FACTORY_BUDGET_PRESETS,
-  FACTORY_MODEL_PROVIDERS,
+  FactoryAiStatusResponseSchema,
   GeneratedAppIdSchema,
   JobBudgetSchema,
-  ModelSettingsResponseSchema,
   PreviewAppIdSchema,
   RunnerJobSpecSchema,
   RunnerModelConnectionSchema,
   RunnerPrototypePreviewRequestSchema,
-  SaveBudgetSettingsSchema,
-  SaveModelSettingsSchema,
   UpdateCreationRequestSchema,
 } from './index.js';
 
@@ -48,7 +42,7 @@ describe('app factory contracts', () => {
     ).toBe(true);
   });
 
-  it('validates runner budgets', () => {
+  it('validates runner budgets, lease-proxied RunnerModelConnection, and FactoryAiStatusResponse', () => {
     expect(
       JobBudgetSchema.safeParse({
         maxModelCalls: 12,
@@ -57,105 +51,29 @@ describe('app factory contracts', () => {
         deadlineAt: new Date().toISOString(),
       }).success
     ).toBe(true);
-  });
-
-  it('validates dynamic model discovery requests, optional apiKey save, and independent visualConnection', () => {
-    expect(FACTORY_MODEL_PROVIDERS.deepseek.model).toBe('deepseek-chat');
-    expect(FACTORY_MODEL_PROVIDERS.deepseek.supportsVision).toBe(false);
-
-    // Requires apiKey or useSavedKey
-    expect(DiscoverModelsRequestSchema.safeParse({ provider: 'qwen' }).success).toBe(false);
-    expect(
-      DiscoverModelsRequestSchema.safeParse({ provider: 'qwen', useSavedKey: true }).success
-    ).toBe(true);
-    // Custom provider requires baseUrl
-    expect(
-      DiscoverModelsRequestSchema.safeParse({ provider: 'custom', apiKey: 'sk-12345678' }).success
-    ).toBe(false);
-    expect(
-      DiscoverModelsRequestSchema.safeParse({
-        provider: 'custom',
-        baseUrl: 'https://gateway.example.com/v1',
-        apiKey: 'sk-12345678',
-      }).success
-    ).toBe(true);
-
-    expect(
-      DiscoverModelsResponseSchema.safeParse({
-        provider: 'qwen',
-        baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-        source: 'remote',
-        models: [
-          { id: 'qwen-plus', supportsVisionHint: false, supportsReasoningHint: false },
-          { id: 'qwen3-vl-plus', supportsVisionHint: true, supportsReasoningHint: false },
-        ],
-      }).success
-    ).toBe(true);
-
-    // Updating models on same provider allows omitting apiKey & pairing an independent visualConnection
-    expect(
-      SaveModelSettingsSchema.safeParse({
-        provider: 'deepseek',
-        model: 'deepseek-chat',
-        reasoningModel: 'deepseek-reasoner',
-        visualModel: 'qwen3-vl-plus',
-        visualConnection: {
-          provider: 'qwen',
-          apiKey: 'sk-vision-123456',
-        },
-      }).success
-    ).toBe(true);
 
     expect(
       RunnerModelConnectionSchema.safeParse({
-        connectionId: 'settings:deepseek:api.deepseek.com',
-        baseUrl: 'https://api.deepseek.com',
+        connectionId: 'ai:deepseek:api.deepseek.com',
+        baseUrl: 'http://ai-api:3006/api/v1/internal/ai/proxy/v1',
         model: 'deepseek-chat',
         visualModel: 'qwen3-vl-plus',
         reasoningModel: 'deepseek-reasoner',
-        apiKey: 'sk-primary-123456',
-        visualConnection: {
-          connectionId: 'settings:visual:qwen:dashscope.aliyuncs.com',
-          baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-          model: 'qwen3-vl-plus',
-          apiKey: 'sk-vision-123456',
-        },
+        apiKey: 'swhi_lease_token_0123456789abcdef',
       }).success
     ).toBe(true);
 
-    // Preserves defaults for optional fields while keeping StoredModelSettingsSchema pure JSON-Schema representable
-    const normalized = ModelSettingsResponseSchema.safeParse({
-      settings: {
-        provider: 'deepseek',
-        baseUrl: 'https://api.deepseek.com',
-        model: 'deepseek-chat',
-        visualModel: 'deepseek-chat',
-        updatedAt: '2026-12-12T10:00:00.000Z',
-      },
-      runnerReady: true,
-    });
-    expect(normalized.success).toBe(true);
-    if (normalized.success) {
-      expect(normalized.data.settings?.baseUrl).toBe('https://api.deepseek.com');
-      expect(normalized.data.settings?.hasApiKey).toBe(true);
-      expect(normalized.data.settings?.reasoningModel).toBeNull();
-      expect(normalized.data.settings?.visualConnection).toBeNull();
-      expect(normalized.data.customBaseUrlAllowed).toBe(true);
-      expect(normalized.data.allowedCustomOrigins).toEqual([]);
-    }
-
-    // Rejects missing baseUrl in wire contract (default baseUrl normalization lives in service layer)
     expect(
-      ModelSettingsResponseSchema.safeParse({
-        settings: {
-          provider: 'deepseek',
-          model: 'deepseek-chat',
-          visualModel: 'deepseek-chat',
-          updatedAt: '2026-12-12T10:00:00.000Z',
-        },
+      FactoryAiStatusResponseSchema.safeParse({
+        configured: true,
+        appEnabled: true,
         runnerReady: true,
+        supportsVision: true,
+        supportsReasoning: true,
+        providerLabel: 'DeepSeek',
+        defaultModel: 'deepseek-chat',
       }).success
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('supports interactive game QA DSL steps (wait, holdKey, expectAttribute) and creation rename', () => {
@@ -204,36 +122,14 @@ describe('app factory contracts', () => {
     expect(refined).toContain('[v0.1.1] 增加优先级筛选');
     expect(refined).toContain('增加本地导出 CSV 功能');
 
-    expect(FACTORY_BUDGET_PRESETS.standard.maxModelCalls).toBe(150);
     expect(
-      SaveBudgetSettingsSchema.safeParse({
+      BudgetPolicySchema.safeParse({
         maxModelCalls: 150,
         maxTokens: 4_000_000,
         softTokens: 2_500_000,
         deadlineMinutes: 30,
         onBudgetExceeded: 'pause_for_approval',
-      }).success
-    ).toBe(true);
-    expect(
-      SaveBudgetSettingsSchema.safeParse({
-        maxModelCalls: 150,
-        maxTokens: 1_000_000,
-        softTokens: 1_000_000,
-        deadlineMinutes: 30,
-        onBudgetExceeded: 'fail',
-      }).success
-    ).toBe(false);
-    expect(
-      BudgetSettingsResponseSchema.safeParse({
-        policy: {
-          maxModelCalls: 150,
-          maxTokens: 4_000_000,
-          softTokens: 2_500_000,
-          deadlineMinutes: 30,
-          onBudgetExceeded: 'pause_for_approval',
-          updatedAt: null,
-        },
-        source: 'env',
+        updatedAt: null,
       }).success
     ).toBe(true);
 

@@ -10,6 +10,7 @@ import type { AppFactoryConfig } from '../config/env.js';
 export class RunnerUnavailableError extends Error {}
 export class RunnerBusyError extends Error {}
 export class RunnerModelNotConfiguredError extends Error {}
+export class RunnerRejectedJobError extends Error {}
 
 export interface RunnerClient {
   start(spec: RunnerJobSpec, jobToken: string, callbackBaseUrl: string, modelConnection?: RunnerModelConnection): Promise<void>;
@@ -48,6 +49,12 @@ export function createRunnerClient(config: AppFactoryConfig): RunnerClient {
           if (body?.error?.code === 'MODEL_NOT_CONFIGURED') {
             throw new RunnerModelNotConfiguredError('应用工厂尚未配置模型连接');
           }
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
+          throw new RunnerRejectedJobError(
+            body?.error?.message || `Runner 拒绝了任务参数（HTTP ${res.status}）`
+          );
         }
         throw new RunnerUnavailableError(`Runner rejected the job (${res.status})`);
       }

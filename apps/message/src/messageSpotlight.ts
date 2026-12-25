@@ -16,6 +16,7 @@ export const SPOTLIGHT_CMD_ASSETS_HUB = 'message.assets-hub';
 export const SPOTLIGHT_CMD_ARCHIVED = 'message.archived';
 export const SPOTLIGHT_CMD_CONVERSATION_SETTINGS = 'message.conversation-settings';
 export const SPOTLIGHT_CMD_SHORTCUTS = 'message.shortcuts';
+export const SPOTLIGHT_CMD_AI_ASSISTANT = 'message.ai-assistant';
 export const SPOTLIGHT_CONV_CMD_PREFIX = 'message.conv.';
 
 export type NewConversationDialogMode = 'default' | 'project';
@@ -61,6 +62,16 @@ export function buildMessageSpotlightCommands(
       keywords: ['发起聊天', '新建', '私聊', '群聊', '消息', 'message', 'IM'],
       mode: 'navigate',
       route: '/new',
+    },
+    {
+      id: SPOTLIGHT_CMD_AI_ASSISTANT,
+      title: '对话 SWHI 智能助手',
+      subtitle: '在即时通讯中打开智能体单聊会话（需 AI 中心启用授权）',
+      description: '打开或创建即时通讯内置智能体对话窗口，进行流式问答与跨应用协同',
+      group: '智能体',
+      keywords: ['智能体', '智能助手', 'AI', 'agent', '问答', '助手'],
+      mode: 'navigate',
+      route: '/agent/swhi-assistant',
     },
     {
       id: SPOTLIGHT_CMD_NEW_PROJECT_GROUP,
@@ -168,6 +179,7 @@ export interface MessageRouteDispatchHandlers {
   onOpenShortcuts?: () => void;
   onSelectUnread?: () => void;
   onOpenRouteTask?: (taskId: string) => void;
+  onOpenAgentConversation?: (slug: string) => void;
   onOpenConversation: (conversationId: string, jumpMessageId?: string) => void;
 }
 
@@ -205,6 +217,11 @@ export function dispatchMessageRoute(
     handlers.onSelectUnread?.();
     return;
   }
+  const agentMatch = /^\/agent\/([a-z][a-z0-9-]{1,63})(?:\/)?$/i.exec(pathname ?? '');
+  if (agentMatch) {
+    handlers.onOpenAgentConversation?.(agentMatch[1]!.toLowerCase());
+    return;
+  }
   const taskMatch = /^\/tasks\/([^/?#]+)/.exec(route);
   if (taskMatch) {
     handlers.onOpenRouteTask?.(decodeURIComponent(taskMatch[1]!));
@@ -233,6 +250,7 @@ export interface MessageSpotlightControllerDeps {
   onCloseCurrentSettings?: () => void;
   onOpenShortcuts: () => void;
   onCloseShortcuts?: () => void;
+  onOpenAgentConversation?: (slug: string) => void;
 }
 
 export interface MessageSpotlightController {
@@ -365,6 +383,16 @@ export function createMessageSpotlightController(
           status: okStatus,
           route: '/settings',
           message: '已打开当前会话设置',
+        };
+      }
+
+      if (invocation.commandId === SPOTLIGHT_CMD_AI_ASSISTANT) {
+        deps.onOpenAgentConversation?.('default');
+        lastStaged = { invocationId: invocation.invocationId };
+        return {
+          status: okStatus,
+          route: '/agent/default',
+          message: '已打开 SWHI 智能助手会话',
         };
       }
 

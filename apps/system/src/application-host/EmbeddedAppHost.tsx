@@ -329,13 +329,13 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             core.setOverlay('spotlight');
           },
           onOpenApp: ({ appId, route }) => {
-            if (isStale()) {
-              throw new Error('Stale window generation or session epoch');
-            }
+            if (isStale()) throw new Error('Stale window generation or session epoch');
             const res = workspace.openDeepLink(appId, route ?? '/');
-            if (!res.ok) {
-              throw new Error(res.error ?? '无法打开目标应用');
-            }
+            if (!res.ok) throw new Error(res.error ?? '无法打开目标应用');
+          },
+          onGetAiAvailability: () => {
+            if (isStale()) throw new Error('Stale window generation or session epoch');
+            return workspace.api.getAiAvailability(currentApp.manifest.id);
           },
           onConnectionStateChange: () => {
             if (isStale()) return;

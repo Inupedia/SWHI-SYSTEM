@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "id": "ai.workspace",
+  "version": "1.0.0",
+  "name": "AI 中心",
+  "description": "全平台统一模型连接、分应用准入配额治理、企业专业智能体目录与提示词调试沙盒",
+  "aliases": ["AI", "智能体", "模型", "大模型", "AI Hub"],
+  "icon": "icon:ai",
+  "accentColor": "#6366f1",
+  "category": "productivity",
+  "trustMode": "trusted_internal",
+  "entry": "http://127.0.0.1:5180/",
+  "allowedOrigins": ["http://127.0.0.1:5180"],
+  "defaultRoute": "/",
+  "window": {
+    "defaultMode": "normal",
+    "defaultWidth": 1140,
+    "defaultHeight": 760,
+    "minWidth": 720,
+    "minHeight": 520,
+    "singleton": true,
+    "resizable": true,
+    "maximizable": true
+  },
+  "sandbox": {
+    "allowSameOrigin": true,
+    "allowForms": true
+  },
+  "appearance": {
+    "support": "full"
+  },
+  "capabilities": [
+    "window:title",
+    "theme:read",
+    "session:summary",
+    "navigation:receive",
+    "navigation:open-app"
+  ],
+  "spotlightCommands": [
+    {
+      "id": "ai.agents",
+      "title": "浏览专业智能体目录",
+      "subtitle": "查看企业可用智能体并在即时通讯中发起对话",
+      "group": "AI 中心",
+      "keywords": ["智能体", "agent", "助手", "目录"],
+      "mode": "navigate",
+      "route": "/agents"
+    },
+    {
+      "id": "ai.quick-playground",
+      "title": "在 AI 调试沙盒预填提示词",
+      "subtitle": "创建独立私密调试草稿（不写入即时通讯记录）",
+      "description": "打开 AI 中心调试沙盒并预填用户提示词草稿供用户确认运行",
+      "group": "AI 中心",
+      "keywords": ["沙盒", "调试", "提示词", "playground", "ai"],
+      "mode": "draft",
+      "route": "/playground",
+      "input": {
+        "placeholder": "输入要在调试沙盒预填的提示词…",
+        "submitLabel": "预填草稿",
+        "maxLength": 2000,
+        "required": true
+      },
+      "paramsSchema": {
+        "prompt": {
+          "type": "string",
+          "description": "需要预填到调试沙盒输入框的提示词正文",
+          "required": true
+        }
+      }
+    },
+    {
+      "id": "ai.admin-models",
+      "title": "AI 模型连接设置",
+      "subtitle": "配置全局模型供应商、API Key 与多模态视觉路由",
+      "group": "AI 中心",
+      "keywords": ["模型", "API Key", "deepseek", "qwen", "配置"],
+      "mode": "navigate",
+      "route": "/admin/models"
+    },
+    {
+      "id": "ai.admin-policies",
+      "title": "应用 AI 准入与配额管理",
+      "subtitle": "管理各应用 AI 启用开关与单任务 Token 预算上限",
+      "group": "AI 中心",
+      "keywords": ["配额", "预算", "准入", "开关", "token"],
+      "mode": "navigate",
+      "route": "/admin/policies"
+    }
+  ],
+  "sdkVersion": {
+    "min": 1,
+    "max": 1
+  }
+}

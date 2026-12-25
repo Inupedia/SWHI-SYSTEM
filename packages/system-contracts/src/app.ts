@@ -32,6 +32,8 @@ export const AppCapabilitySchema = z.enum([
   'files:open',
   'files:preview',
   'files:reveal',
+  'ai:invoke',
+  'ai:assist',
 ]);
 export type AppCapability = z.infer<typeof AppCapabilitySchema>;
 
@@ -184,14 +186,44 @@ export function hasPermission(granted: readonly string[], required: string): boo
 export const SpotlightCommandIdSchema = z.string().trim().min(1).max(64);
 export type SpotlightCommandId = z.infer<typeof SpotlightCommandIdSchema>;
 
+export const SpotlightParamFieldSchema = z.object({
+  type: z.enum(['string', 'number', 'boolean', 'enum']).default('string'),
+  description: z.string().trim().max(160).optional(),
+  required: z.boolean().optional(),
+  enumValues: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+});
+export type SpotlightParamField = z.infer<typeof SpotlightParamFieldSchema>;
+
+export const SpotlightParamsSchemaSpec = z.record(
+  z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/),
+  SpotlightParamFieldSchema
+);
+export type SpotlightParamsSchema = z.infer<typeof SpotlightParamsSchemaSpec>;
+
+export const SpotlightParamValuesSchema = z.record(
+  z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/),
+  z.union([z.string().max(1000), z.number().finite(), z.boolean()])
+);
+export type SpotlightParamValues = z.infer<typeof SpotlightParamValuesSchema>;
+
+export const SpotlightStaticInputSpecSchema = z.object({
+  placeholder: z.string().trim().min(1).max(120).optional(),
+  submitLabel: z.string().trim().min(1).max(32).optional(),
+  maxLength: z.number().int().min(1).max(2000).optional(),
+  required: z.boolean().optional(),
+});
+
 export const AppSpotlightCommandDeclarationSchema = z.object({
   id: SpotlightCommandIdSchema,
   title: z.string().trim().min(1).max(80),
   subtitle: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(240).optional(),
   group: z.string().trim().min(1).max(40).optional(),
   keywords: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
-  mode: z.literal('navigate').optional(),
+  mode: z.enum(['navigate', 'draft']).optional(),
   route: SafeRelativeRouteSchema,
+  input: SpotlightStaticInputSpecSchema.optional(),
+  paramsSchema: SpotlightParamsSchemaSpec.optional(),
   requiredPermission: PermissionCodeSchema.optional(),
   requiredCapability: AppCapabilitySchema.optional(),
 });
@@ -224,7 +256,7 @@ export const AppManifestSchema = z
     window: AppWindowConfigSchema.prefault({}),
     sandbox: AppSandboxPolicySchema.prefault({}),
     appearance: AppAppearanceCapabilitySchema.prefault({}),
-    capabilities: z.array(AppCapabilitySchema).max(16).default([]),
+    capabilities: z.array(AppCapabilitySchema).max(20).default([]),
     widgets: z.array(AppWidgetDeclarationSchema).max(6).default([]),
     spotlightCommands: z.array(AppSpotlightCommandDeclarationSchema).max(16).optional(),
     sdkVersion: z

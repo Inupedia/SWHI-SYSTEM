@@ -20,7 +20,7 @@
 
 - 容器以非 root、默认无额外 capabilities、只读根文件系统启动。配置进程、CPU、内存、磁盘、单产物与总输出大小、最大执行时长。任务只挂载当前工作区、只读可信输入和独立持久 DSH home。Worktree 只用于 Git 工作版本。禁止挂载 Docker socket、宿主 home、其他任务卷、平台秘钥及生产网络。构建与测试执行生成项目代码时同样隔离。
 - 网络默认拒绝。DSH 模型通道只允许配置的 Provider，构建使用受控镜像/包源，QA 浏览器只允许指定 SWHI 测试 Host 与已授权预览。普通 Shell 和生成应用不能复用模型出站能力。明确禁用未批准的 MCP、可被模型修改的插件配置和不需要的工具。调研时识别官方 SDK 启动安装可能含 Web 包，运行验收检查实际监听器及 profile 组合。
-- 模型密钥只在可信 provider 配置或服务侧转发边界出现，通过 S1 实测选择 DSH 官方支持的配置方式。显式传 SDK 子进程环境 allowlist，工具进程环境和可读挂载均不含密钥。若 DSH 进程与 Shell 文件系统的组合无法隔开凭据，采用独立的受控 provider 代理或更强隔离，不能以环境变量删减单独判定成功。
+- 模型原始 API Key 统一加密保存在独立 `services/ai-api`（`swhi_ai`）中，永不下发至 App Factory BFF 或 Runner（[ADR-035](../adr/ADR-035-unified-ai-platform-and-ioc-actions.md)）。任务派发时，Factory BFF 向 `ai-api` 申请绑定当前任务预算上限与有效期的短期 `leaseToken` 及受控代理端点 `/api/v1/internal/ai/proxy/v1`；Runner 子进程仅持有该短期租约凭据，工具进程环境和可读挂载均不含上游密钥。
 - DSH `approval/request` 或原生权限实现执行期策略辅助。进程/文件/网络的外层隔离继续独立强制。启动时验证 profile 路由、版本、挂载、权限、出站和凭据隔离，不能满足则拒绝接单。
 - 输出先解析 schema，再按允许字段写用户事件。原始会话、模型 payload、stdout/stderr、截图、trace、测试输入和报告分别控制保留期与访问。返回稳定错误码、可说明原因和关联 Job，不返回具体 Key、内部连接地址、文件系统位置或原始授权头。管理端调阅按角色授权并审计。
 - 容器和所有后代停止前不承诺取消成功。开发环境也必须检验超时、Runner 异常退出和凭据失效后的安全回收。Runner 不能写工作流定义、状态表、上游锁、测试夹具、浏览器系统凭据、发布证据或可信应用目录。

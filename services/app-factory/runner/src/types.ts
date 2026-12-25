@@ -308,6 +308,21 @@ function isSafeRunnerModelBaseUrl(raw: string): boolean {
     return false;
   }
   if (parsed.username || parsed.password || parsed.search || parsed.hash) return false;
+  const rawAiProxy = (process.env.FACTORY_AI_PROXY_ORIGIN ?? 'http://ai-api:3006').trim();
+  if (rawAiProxy) {
+    try {
+      const proxyOrigin = new URL(rawAiProxy).origin;
+      if (
+        parsed.origin === proxyOrigin &&
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        parsed.pathname.startsWith('/api/v1/internal/ai/proxy/')
+      ) {
+        return true;
+      }
+    } catch {
+      // Ignore malformed env override and fall through to standard origin checks
+    }
+  }
   const allowlist = (process.env.FACTORY_ALLOWED_MODEL_ORIGINS ?? '')
     .split(',')
     .map((v) => v.trim())

@@ -19,6 +19,7 @@ import type {
   HostBridgeConnectionState,
   InvokeSpotlightCommandOptions,
 } from '../application-host/host-rpc-bridge';
+import { executeManifestSpotlightCommand } from './cold-start-draft-queue';
 
 export type SpotlightWindowExecutor = (
   invocation: SpotlightExecuteCommandEvent,
@@ -323,243 +324,18 @@ export async function executeSpotlightCommand(
     };
   }
 
-  // 1. Static manifest command: respect explicit lifecycle state machine & dirty protection
-  if (initialValidation.source === 'manifest') {
-    if (initialValidation.app.manifest.window.singleton) {
-      const preState = core.getState();
-      const preWin = Object.values(preState.windows).find(
-        (w) => w.appId === initialValidation.app.manifest.id
-      );
-      const preInst = preWin ? preState.instances[preWin.instanceId] : undefined;
-      if (preInst?.status === 'stopping') {
-        return {
-          ok: false,
-          code: 'INSTANCE_UNAVAILABLE',
-          message: `应用「${initialValidation.app.manifest.name}」正在关闭，请稍后再试`,
-        };
-      }
-
-      // If the singleton bridge is currently in bounded Phase-1 PROBING after an unknown `load`,
-      // await probe settlement BEFORE deciding delivery vs pause — NEVER remount during PROBING!
-      if (preWin && preInst && preWin.runtimeState !== 'unloaded') {
-        const preEntry = registry.getEntry(preWin.id, preInst.id);
-        if (preEntry && preEntry.getConnectionState() === 'PROBING') {
-          await preEntry.waitForProbeSettlement({ signal });
-        }
-      }
-    }
-
-    // Final synchronous post-wait guard & validation for static manifest command
-    if (signal?.aborted) {
-      return {
-        ok: false,
-        code: 'REJECTED',
-        message: '命令调用已取消',
-      };
-    }
-    if (startedInSpotlight && core.getState().activeOverlay !== 'spotlight') {
-      return {
-        ok: false,
-        code: 'REJECTED',
-        message: 'Spotlight 已关闭或切换，已取消本次执行',
-      };
-    }
-
-    const finalStaticValidation = validateSpotlightCommandExecution(core.getState(), {
-      ...request,
-      ...resolveSessionAuth(),
+  // 1. Static manifest command (both `navigate` and Cold-Start `draft` queue)
+  if (initialValidation.source === 'manifest' && request.source === 'manifest') {
+    return executeManifestSpotlightCommand({
+      core,
+      request,
+      registry,
+      startedInSpotlight,
+      invocationTimeoutMs,
+      createInvocationId,
+      resolveSessionAuth,
+      signal,
     });
-    if (!finalStaticValidation.ok || finalStaticValidation.source !== 'manifest') {
-      return {
-        ok: false,
-        code: finalStaticValidation.ok ? 'COMMAND_REVOKED' : finalStaticValidation.code,
-        message: finalStaticValidation.ok
-          ? '该静态命令已不可用，已阻止执行'
-          : finalStaticValidation.message,
-      };
-    }
-
-    if (finalStaticValidation.app.manifest.window.singleton) {
-      const currentState = core.getState();
-      const existingWin = Object.values(currentState.windows).find(
-        (w) => w.appId === finalStaticValidation.app.manifest.id
-      );
-      const existingInst = existingWin ? currentState.instances[existingWin.instanceId] : undefined;
-
-      if (existingInst?.status === 'stopping') {
-        return {
-          ok: false,
-          code: 'INSTANCE_UNAVAILABLE',
-          message: `应用「${finalStaticValidation.app.manifest.name}」正在关闭，请稍后再试`,
-        };
-      }
-
-      if (existingInst && existingWin && existingWin.runtimeState !== 'unloaded') {
-        const isFailed = existingInst.status === 'failed' || existingWin.status === 'failed';
-        const bridgeEntry = registry.getEntry(existingWin.id, existingInst.id);
-        const connState = bridgeEntry?.getConnectionState() ?? null;
-
-        // Confirmed dead/failed singleton -> reload ONLY with dirty protection
-        if (isFailed || connState === 'DISCONNECTED' || connState === 'DISPOSED') {
-          if (existingWin.dirty && !request.allowDirtyReload) {
-            return {
-              ok: false,
-              code: 'DIRTY_CONFIRMATION_REQUIRED',
-              message: `应用「${finalStaticValidation.app.manifest.name}」包含未保存内容，重新加载将丢失未保存更改；请确认后再重新加载。`,
-              recovery: {
-                kind: 'dirty_reload',
-                source: 'manifest',
-                appId: finalStaticValidation.app.manifest.id,
-                commandId: request.commandId,
-                instanceId: existingInst.id,
-                windowId: existingWin.id,
-                route: finalStaticValidation.route,
-                dirty: true,
-              },
-            };
-          }
-          const retried = core.retryApp(existingInst.id, {
-            route: finalStaticValidation.route,
-            force: request.allowDirtyReload,
-          });
-          if (!retried.ok) {
-            if (retried.code === 'WINDOW_DIRTY') {
-              return {
-                ok: false,
-                code: 'DIRTY_CONFIRMATION_REQUIRED',
-                message: `应用「${finalStaticValidation.app.manifest.name}」包含未保存内容，请确认后再重新加载。`,
-                recovery: {
-                  kind: 'dirty_reload',
-                  source: 'manifest',
-                  appId: finalStaticValidation.app.manifest.id,
-                  commandId: request.commandId,
-                  instanceId: existingInst.id,
-                  windowId: existingWin.id,
-                  route: finalStaticValidation.route,
-                  dirty: true,
-                },
-              };
-            }
-            return {
-              ok: false,
-              code: 'INSTANCE_UNAVAILABLE',
-              message: retried.message,
-            };
-          }
-          return {
-            ok: true,
-            status: 'retrying',
-            route: finalStaticValidation.route,
-            message: `应用「${finalStaticValidation.app.manifest.name}」正在重试恢复并打开目标页面`,
-          };
-        }
-
-        // Slow / probing singleton -> NEVER remount! Pause delivery and keep panel + unsaved content intact.
-        if (connState === 'PROBING' || connState === 'UNRESPONSIVE') {
-          return {
-            ok: false,
-            code: 'INSTANCE_UNAVAILABLE',
-            message: `应用「${finalStaticValidation.app.manifest.name}」连接正在核验或响应缓慢，已保留当前页面内容，请稍后再试`,
-          };
-        }
-
-        // Legacy SDK (`!supportsLivenessPing`) after unknown `load`: cannot auto-prove liveness.
-        // Never close Spotlight pretending success; require explicit user choice (reload or continue).
-        if (connState === 'UNVERIFIED') {
-          if (request.unverifiedLegacyAction === 'reload') {
-            if (existingWin.dirty && !request.allowDirtyReload) {
-              return {
-                ok: false,
-                code: 'DIRTY_CONFIRMATION_REQUIRED',
-                message: `应用「${finalStaticValidation.app.manifest.name}」包含未保存内容，重新加载将丢失未保存更改；请确认后再重新加载。`,
-                recovery: {
-                  kind: 'dirty_reload',
-                  source: 'manifest',
-                  appId: finalStaticValidation.app.manifest.id,
-                  commandId: request.commandId,
-                  instanceId: existingInst.id,
-                  windowId: existingWin.id,
-                  route: finalStaticValidation.route,
-                  dirty: true,
-                },
-              };
-            }
-            const retried = core.retryApp(existingInst.id, {
-              route: finalStaticValidation.route,
-              force: request.allowDirtyReload,
-            });
-            if (!retried.ok) {
-              return {
-                ok: false,
-                code: retried.code === 'WINDOW_DIRTY' ? 'DIRTY_CONFIRMATION_REQUIRED' : 'INSTANCE_UNAVAILABLE',
-                message: retried.message,
-              };
-            }
-            return {
-              ok: true,
-              status: 'retrying',
-              route: finalStaticValidation.route,
-              message: `应用「${finalStaticValidation.app.manifest.name}」正在重新加载并打开目标页面`,
-            };
-          }
-
-          if (request.unverifiedLegacyAction === 'continue') {
-            const launched = core.launchApp(finalStaticValidation.app.manifest.id, {
-              route: finalStaticValidation.route,
-            });
-            if (!launched.ok) {
-              return {
-                ok: false,
-                code: launched.code === 'APP_DISABLED' ? 'APP_DISABLED' : 'APP_UNAUTHORIZED',
-                message: launched.message,
-              };
-            }
-            if (finalStaticValidation.route) {
-              bridgeEntry?.deliverUnverifiedRoute?.(finalStaticValidation.route);
-            }
-            return {
-              ok: true,
-              status: 'accepted',
-              route: finalStaticValidation.route,
-            };
-          }
-
-          return {
-            ok: false,
-            code: 'INSTANCE_UNAVAILABLE',
-            message: `应用「${finalStaticValidation.app.manifest.name}」使用旧版 SDK 且页面刚发生加载，无法自动探测连接是否存活；可选择重新加载恢复或继续尝试直接跳转（升级新版 SDK 可自动检测）。`,
-            recovery: {
-              kind: 'unverified_legacy',
-              source: 'manifest',
-              appId: finalStaticValidation.app.manifest.id,
-              commandId: request.commandId,
-              instanceId: existingInst.id,
-              windowId: existingWin.id,
-              route: finalStaticValidation.route,
-              dirty: existingWin.dirty,
-            },
-          };
-        }
-
-        // `STARTING` or `READY`: fall through to `core.launchApp` (never remounts STARTING!)
-      }
-    }
-
-    const launched = core.launchApp(finalStaticValidation.app.manifest.id, {
-      route: finalStaticValidation.route,
-    });
-    if (!launched.ok) {
-      return {
-        ok: false,
-        code: launched.code === 'APP_DISABLED' ? 'APP_DISABLED' : 'APP_UNAUTHORIZED',
-        message: launched.message,
-      };
-    }
-    return {
-      ok: true,
-      status: 'accepted',
-      route: finalStaticValidation.route,
-    };
   }
 
   // 2 & 3. Dynamic instance commands (BOTH `navigate` AND `draft` share the exact same pre-delivery gate!)
@@ -783,6 +559,7 @@ export async function executeSpotlightCommand(
     mode: 'draft',
     ...(finalValidation.route ? { route: finalValidation.route } : {}),
     input: { text: inputText },
+    ...(finalValidation.params ? { params: finalValidation.params } : {}),
     ...(finalValidation.target ? { target: finalValidation.target } : {}),
     ...(finalValidation.liveTargetRevision
       ? { liveTargetRevision: finalValidation.liveTargetRevision }

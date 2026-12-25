@@ -9,6 +9,7 @@ import {
   type SpotlightCommandMode,
   type SpotlightCommandTarget,
   type SpotlightExecutionErrorCode,
+  type SpotlightParamValues,
   type SpotlightRegisteredCommandItem,
   type SpotlightTargetPolicy,
   type WindowId,
@@ -16,6 +17,11 @@ import {
 } from '@swhi/system-contracts';
 import type { SystemState } from '../store/system-store.js';
 import { selectGrantedApps, selectRunningAppIds } from '../store/selectors.js';
+import {
+  validateManifestCommandDeclaration,
+  validateSpotlightDraftInput,
+  validateSpotlightParams,
+} from './params-validation.js';
 
 export interface ManifestAppSpotlightCommands {
   appId: AppId;
@@ -48,6 +54,9 @@ export function selectManifestSpotlightCommands(
     if (!declared || declared.length === 0) continue;
 
     const authorizedCommands = declared.filter((cmd) => {
+      if (cmd.mode === 'draft' && !entry.grantedCapabilities.includes('navigation:receive')) {
+        return false;
+      }
       if (cmd.requiredCapability && !entry.grantedCapabilities.includes(cmd.requiredCapability)) {
         return false;
       }
@@ -81,6 +90,9 @@ export interface ManifestSpotlightExecutionRequest {
   source: 'manifest';
   appId: AppId;
   commandId: string;
+  mode?: SpotlightCommandMode;
+  inputText?: string;
+  params?: SpotlightParamValues;
   sessionLocked?: boolean;
   sessionStatus?: SpotlightSessionStatus;
   /** Explicit user confirmation allowing reload of a dirty window when recovery is required. */
@@ -111,6 +123,7 @@ export interface InstanceSpotlightExecutionRequest extends DynamicSpotlightComma
   /** Non-reusable bridge connection token verified by the Host command dispatcher. */
   bridgeToken?: string;
   inputText?: string;
+  params?: SpotlightParamValues;
   /** Explicit user confirmation allowing reload of a dirty window when recovery is required. */
   allowDirtyReload?: boolean;
   /** Explicit user decision when a legacy SDK bridge is in UNVERIFIED state after unknown load. */
@@ -176,6 +189,7 @@ export type SpotlightCommandExecutionValidation =
       target?: SpotlightCommandTarget;
       liveTargetRevision?: string;
       targetSwitched?: boolean;
+      params?: SpotlightParamValues;
     }
   | {
       ok: false;
@@ -495,45 +509,17 @@ export function validateSpotlightCommandExecution(
       };
     }
 
-    const decl = (entry.manifest.spotlightCommands ?? []).find((c) => c.id === req.commandId);
-    if (!decl) {
-      return {
-        ok: false,
-        code: 'COMMAND_REVOKED',
-        message: '该静态命令已从应用清单中移除，无法执行',
-      };
-    }
-    if (decl.requiredCapability && !entry.grantedCapabilities.includes(decl.requiredCapability)) {
-      return {
-        ok: false,
-        code: 'CAPABILITY_DENIED',
-        message: `应用「${entry.manifest.name}」缺少能力「${decl.requiredCapability}」，已阻止执行`,
-      };
-    }
-    if (
-      decl.requiredPermission &&
-      !hasPermission(entry.grantedPermissions ?? [], decl.requiredPermission)
-    ) {
-      return {
-        ok: false,
-        code: 'PERMISSION_DENIED',
-        message: `当前账号缺少权限「${decl.requiredPermission}」，已阻止执行`,
-      };
-    }
-    const routeParsed = SafeRelativeRouteSchema.safeParse(decl.route);
-    if (!routeParsed.success) {
-      return {
-        ok: false,
-        code: 'INVALID_INPUT',
-        message: '静态命令路由无效，已阻止跳转',
-      };
+    const checked = validateManifestCommandDeclaration(entry, req);
+    if (!checked.ok) {
+      return checked;
     }
     return {
       ok: true,
       source: 'manifest',
-      mode: 'navigate',
+      mode: checked.mode,
       app: entry,
-      route: routeParsed.data,
+      route: checked.route,
+      ...(checked.params ? { params: checked.params } : {}),
     };
   }
 
@@ -569,23 +555,14 @@ export function validateSpotlightCommandExecution(
     };
   }
 
-  // Draft input validation
-  const text = req.inputText ?? '';
-  const maxLength = evalResult.liveCmd.input?.maxLength ?? 500;
-  const required = evalResult.liveCmd.input?.required ?? true;
-  if (required && text.trim().length === 0) {
-    return {
-      ok: false,
-      code: 'INVALID_INPUT',
-      message: '请输入内容后再提交',
-    };
+  // Draft input & structured params validation
+  const paramErr = validateSpotlightParams(req.params, evalResult.liveCmd.paramsSchema);
+  if (paramErr) {
+    return { ok: false, code: 'INVALID_INPUT', message: paramErr };
   }
-  if (text.length > maxLength) {
-    return {
-      ok: false,
-      code: 'INVALID_INPUT',
-      message: `输入内容超出最大长度限制（${maxLength} 字）`,
-    };
+  const draftErr = validateSpotlightDraftInput(req.inputText, req.params, evalResult.liveCmd.input);
+  if (draftErr) {
+    return { ok: false, code: 'INVALID_INPUT', message: draftErr };
   }
 
   return {
@@ -599,5 +576,6 @@ export function validateSpotlightCommandExecution(
     target: evalResult.target,
     liveTargetRevision: evalResult.liveTargetRevision,
     targetSwitched: evalResult.targetSwitched,
+    ...(req.params ? { params: req.params } : {}),
   };
 }

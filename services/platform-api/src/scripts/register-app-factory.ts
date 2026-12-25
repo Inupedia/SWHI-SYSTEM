@@ -49,7 +49,13 @@ export async function registerFactoryApp(
     },
     sandbox: { allowSameOrigin: true, allowForms: true },
     appearance: { support: 'full' },
-    capabilities: ['session:summary', 'theme:read', 'window:title'],
+    capabilities: [
+      'session:summary',
+      'theme:read',
+      'window:title',
+      'navigation:open-app',
+      'ai:assist',
+    ],
     widgets: [],
     sdkVersion: { min: 1, max: 1 },
   });

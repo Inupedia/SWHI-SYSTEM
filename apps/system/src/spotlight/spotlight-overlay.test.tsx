@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { GrantedApp } from '@swhi/system-contracts';
 import { describe, expect, it } from 'vitest';
 import { withMockWorkspace } from '../test-utils/mock-workspace';
-import { SpotlightDraftComposer, SpotlightOverlay } from './SpotlightOverlay';
+import { SpotlightContextBar } from './SpotlightAiIntentPanel';
+import { SpotlightDraftComposer } from './SpotlightDraftComposer';
+import { SpotlightOverlay } from './SpotlightOverlay';
+import { buildSpotlightActionDescriptors } from './useSpotlightAiIntent';
 import {
   buildAppSpotlightCommandEntries,
   createSpotlightInputSession,
@@ -308,5 +311,58 @@ describe('SpotlightOverlay ARIA combobox, static manifest discovery & draft comp
       windowId: win2Id,
       target: { id: 'group-2', type: 'project-group', label: '群 2' },
     });
+  });
+
+  it('renders activeContext in SpotlightContextBar and supports static manifest mode: draft cold-start sessions', () => {
+    const html = renderToStaticMarkup(
+      <SpotlightContextBar
+        activeContext={{
+          appId: 'production.management',
+          context: { type: 'project', id: 'PRJ-2026-01', label: '引水隧洞工程' },
+        }}
+        appName="生产管理"
+      />
+    );
+    expect(html).toContain('data-testid="spotlight-context-preview"');
+    expect(html).toContain('生产管理');
+    expect(html).toContain('PRJ-2026-01');
+    expect(html).toContain('引水隧洞工程');
+
+    const draftManifestApp = makeStaticManifestApp();
+    draftManifestApp.manifest.spotlightCommands?.push({
+      id: 'quick-draft',
+      title: '快速起草项目通知',
+      description: '在未启动应用时直接起草通知并唤醒应用确认',
+      route: '/new',
+      mode: 'draft',
+      paramsSchema: {
+        priority: {
+          type: 'enum',
+          enumValues: ['normal', 'high'],
+          description: '优先级',
+          required: true,
+        },
+      },
+      keywords: ['起草', '通知'],
+    });
+
+    let builtStatic: ReturnType<typeof buildAppSpotlightCommandEntries>['staticEntries'] = [];
+    withMockWorkspace(<div />, {
+      configureCore: (core) => {
+        core.registerCatalog([draftManifestApp]);
+        builtStatic = buildAppSpotlightCommandEntries(core.getState()).staticEntries;
+      },
+    });
+    const draftEntry = builtStatic.find((e) => e.commandId === 'quick-draft');
+    expect(draftEntry).toBeDefined();
+    expect(draftEntry?.mode).toBe('draft');
+    const session = createSpotlightInputSession(draftEntry!, { priority: 'high' });
+    expect(session?.source).toBe('manifest');
+    expect(session?.lockedParams).toEqual({ priority: 'high' });
+
+    const descriptors = buildSpotlightActionDescriptors([], builtStatic);
+    expect(descriptors.find((d) => d.commandId === 'quick-draft')?.paramsSchema).toHaveProperty(
+      'priority'
+    );
   });
 });

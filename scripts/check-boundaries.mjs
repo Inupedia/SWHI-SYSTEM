@@ -77,6 +77,13 @@ const ALLOWED_WORKSPACE_DEPS = {
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
+  '@swhi/ai-api': ['@swhi/system-contracts', '@swhi/service-kit'],
+  '@swhi/ai': [
+    '@swhi/system-contracts',
+    '@swhi/system-sdk',
+    '@swhi/system-theme-adapters',
+    '@swhi/system-ui',
+  ],
 };
 
 const FORBIDDEN_PACKAGES = [
@@ -99,6 +106,7 @@ const FIRST_PARTY_UI_APPS = new Set([
   '@swhi/app-factory',
   '@swhi/dev-diagnostics',
   '@swhi/message',
+  '@swhi/ai',
 ]);
 const FORBIDDEN_APP_UI_PACKAGES = ['lucide-react', 'sonner', 'motion', 'framer-motion'];
 const FORBIDDEN_APP_UI_PREFIXES = ['@radix-ui/', '@animate-ui/', '@base-ui/', '@mui/', '@dnd-kit/'];
@@ -183,6 +191,7 @@ for (const [name, { json }] of packages.entries()) {
     name === '@swhi/file-service-core' ||
     name === '@swhi/service-kit' ||
     name === '@swhi/message-api' ||
+    name === '@swhi/ai-api' ||
     name === '@swhi/app-factory-service'
   ) {
     for (const forbidden of ['react', 'react-dom', 'react-router-dom']) {
@@ -292,6 +301,7 @@ for (const [name, { dir }] of packages.entries()) {
       name === '@swhi/message-api' &&
       rel.startsWith('services/message-api/src/routes/') &&
       rel !== 'services/message-api/src/routes/message-grants.ts' &&
+      rel !== 'services/message-api/src/routes/agent-runtime.ts' &&
       !/\.test\.ts$/.test(file)
     ) {
       const writesFileBearingMessage =

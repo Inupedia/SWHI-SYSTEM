@@ -1,4 +1,5 @@
 import type {
+  AiAvailability,
   AppCapability,
   FilesIntentCancelPayload,
   FilesIntentResolvePayload,
@@ -59,6 +60,7 @@ export interface HostBridgeHandlers {
   onSetSpotlightCommands?(commands: SpotlightRegisteredCommandItem[]): void;
   onOpenSpotlight?(): void;
   onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
+  onGetAiAvailability?(): Promise<AiAvailability>;
   /** Called whenever the explicit bridge connection lifecycle state changes. */
   onConnectionStateChange?(state: HostBridgeConnectionState): void;
   /** Called when a liveness probe (initial or secondary confirmation) proves the document is alive. */

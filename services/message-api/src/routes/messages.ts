@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { AiInternalClient } from '@swhi/service-kit';
 import { SendMessageInputSchema } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -13,6 +14,7 @@ import {
   incrementMemberUnreadCounters,
   insertOutboxStreamEvent,
 } from '../events/outbox.js';
+import { maybeTriggerConversationAgent } from './agent-runtime.js';
 import { registerConversationRoutes } from './conversations.js';
 import {
   bindMessageFileRefs,
@@ -33,7 +35,8 @@ export function registerMessageRoutes(
   pool: Pool,
   config: MessageApiConfig,
   platformClient: PlatformAuthClient,
-  eventBus: MessageEventBus
+  eventBus: MessageEventBus,
+  aiClient?: AiInternalClient
 ): void {
   registerConversationRoutes(app, pool, config, platformClient, eventBus);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
@@ -417,14 +420,12 @@ export function registerMessageRoutes(
       });
 
       void dispatchMessageNotifications({
-        pool,
-        platformClient,
-        conversationId: request.params.id,
-        messageId: outcome.message.id,
-        senderUserId: session.userId,
-        senderDisplayName: session.displayName,
-        previewText,
-        mentions: effectiveMentions,
+        pool, platformClient, conversationId: request.params.id, messageId: outcome.message.id,
+        senderUserId: session.userId, senderDisplayName: session.displayName, previewText, mentions: effectiveMentions,
+      }).catch(() => {});
+      void maybeTriggerConversationAgent({
+        pool, config, eventBus, aiClient, conversationId: request.params.id,
+        actorUserId: session.userId, actorLogin: session.login, triggerMessage: outcome.message,
       }).catch(() => {});
 
       return reply.code(201).send({ item: outcome.message });

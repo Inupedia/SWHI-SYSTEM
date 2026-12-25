@@ -1,13 +1,26 @@
 import { generateOpaqueToken, sha256Hex } from '../auth/crypto.js';
 import { resolveInside } from '../artifacts/store.js';
 import { appendJobEvent } from '../jobs/events.js';
-import { JobUsageSchema, type JobBudget, type JobStage, type RunnerJobSpec } from '@swhi/app-factory-contracts';
+import {
+  JobBudgetSchema,
+  JobUsageSchema,
+  type JobBudget,
+  type JobStage,
+  type RunnerJobSpec,
+  type RunnerModelConnection,
+} from '@swhi/app-factory-contracts';
+import { AiInternalClientError, type AiInternalClient } from '@swhi/service-kit';
+import { createFactoryAiClient } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
-import { RunnerBusyError, RunnerModelNotConfiguredError, type RunnerClient } from '../runner/client.js';
+import {
+  RunnerBusyError,
+  RunnerModelNotConfiguredError,
+  RunnerRejectedJobError,
+  type RunnerClient,
+} from '../runner/client.js';
 import type { Pool } from 'pg';
 import { hashTemplateDirectory } from '../domain/hashes.js';
 import { loadEffectiveRequirementForJob } from '../domain/spec.js';
-import { ModelKeyDecryptionError, readRunnerModelConnection } from '../models/settings.js';
 
 export interface JobForDispatch {
   id: string;
@@ -94,7 +107,7 @@ export async function buildRunnerSpec(
     hiddenTestRoot: config.hiddenTestRoot,
     officialOrigin,
     previewOrigin,
-    budget: job.budget,
+    budget: JobBudgetSchema.parse(job.budget),
     resume: job.lease_epoch > 0,
     leaseEpoch: job.lease_epoch + 1,
     allowProviderMigration: Boolean((job.budget as { allowProviderMigration?: boolean } | null)?.allowProviderMigration),
@@ -108,6 +121,7 @@ export interface DispatchDeps {
   pool: Pool;
   config: AppFactoryConfig;
   runner: RunnerClient;
+  aiClient?: AiInternalClient;
 }
 
 /**
@@ -206,21 +220,82 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
 
   if (!job || !origin || !owner) return null;
 
+  const ai = deps.aiClient ?? createFactoryAiClient(config);
+  let mintedLeaseId: string | null = null;
+
   try {
     const spec = await buildRunnerSpec(pool, config, job, owner, origin.official, origin.preview);
-    const modelConnection = await readRunnerModelConnection(
-      pool, config.modelSettingsSecret ?? config.internalToken
+    const prevCalls = Math.max(0, Number(spec.previousUsage?.modelCalls ?? 0) || 0);
+    const prevTokens = Math.max(0, Number(spec.previousUsage?.totalTokens ?? 0) || 0);
+    const remCalls =
+      job.budget.maxModelCalls > 0 ? Math.max(1, job.budget.maxModelCalls - prevCalls) : 0;
+    const remTokens =
+      job.budget.maxTokens > 0 ? Math.max(1, job.budget.maxTokens - prevTokens) : 0;
+    const remSoftTokens =
+      job.budget.softTokens && job.budget.softTokens > 0
+        ? Math.max(0, job.budget.softTokens - prevTokens)
+        : 0;
+    const remMinutes = job.budget.deadlineAt
+      ? Math.max(1, Math.ceil((Date.parse(job.budget.deadlineAt) - Date.now()) / 60_000))
+      : config.deadlineMinutes;
+
+    const lease = await ai.createLease({
+      externalRef: `factory:job:${job.id}:epoch:${spec.leaseEpoch}`,
+      actorUserId: owner.id,
+      actorLogin: owner.login,
+      requestedBudget: {
+        maxModelCalls: remCalls,
+        maxTokens: remTokens,
+        ...(remSoftTokens > 0 && (remTokens === 0 || remSoftTokens < remTokens)
+          ? { softTokens: remSoftTokens }
+          : {}),
+        deadlineMinutes: remMinutes,
+        onBudgetExceeded: job.budget.onBudgetExceeded ?? 'pause_for_approval',
+      },
+    });
+    mintedLeaseId = lease.leaseId;
+
+    await pool.query(
+      `UPDATE factory_jobs SET budget = jsonb_set(budget, '{aiLeaseId}', to_jsonb($2::text), true) WHERE id = $1`,
+      [job.id, lease.leaseId]
     );
+
+    const modelConnection: RunnerModelConnection = {
+      connectionId: lease.connectionId,
+      baseUrl: lease.proxyBaseUrl,
+      model: lease.model,
+      visualModel: lease.visualModel,
+      ...(lease.reasoningModel ? { reasoningModel: lease.reasoningModel } : {}),
+      apiKey: lease.leaseToken,
+    };
     await runner.start(spec, token, config.callbackBaseUrl, modelConnection);
     return job.id;
   } catch (error) {
+    if (mintedLeaseId) {
+      await ai.completeLease(mintedLeaseId, { status: 'failed' }).catch(() => {});
+    }
     const message = error instanceof Error ? error.message : 'Runner unavailable';
-    const needsModel =
-      error instanceof RunnerModelNotConfiguredError || error instanceof ModelKeyDecryptionError;
+    const isAiBlock =
+      error instanceof AiInternalClientError &&
+      [
+        'AI_NOT_CONFIGURED',
+        'AI_APP_DISABLED',
+        'AI_CAPABILITY_DENIED',
+        'AI_BUDGET_EXHAUSTED',
+        'AI_UPSTREAM_AUTH_FAILED',
+      ].includes(error.code);
+    const needsModel = error instanceof RunnerModelNotConfiguredError || isAiBlock;
+    const isRejected = error instanceof RunnerRejectedJobError;
+    const shouldBlock = needsModel || isRejected;
+    const blockedErrorCode = isRejected
+      ? 'runner_rejected'
+      : error instanceof AiInternalClientError && error.code === 'AI_BUDGET_EXHAUSTED'
+        ? 'budget_exhausted'
+        : 'provider_auth_failed';
     const isBusy = error instanceof RunnerBusyError;
     // A lost start response may leave a live Runner. Keep its lease until
     // authenticated reconciliation can confirm idleness.
-    if (!needsModel && !isBusy && (await runner.status(job.id)) !== 'idle') return null;
+    if (!shouldBlock && !isBusy && (await runner.status(job.id)) !== 'idle') return null;
     const updated = await pool.query(
       `UPDATE factory_jobs SET status = $3, lease_owner = NULL, runner_token_hash = NULL,
          lease_epoch = CASE WHEN $3 = 'queued' THEN GREATEST(0, lease_epoch - 1) ELSE lease_epoch END,
@@ -230,12 +305,14 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
       [
         job.id,
         sha256Hex(token),
-        needsModel ? 'blocked' : 'queued',
-        needsModel ? JSON.stringify({ code: 'provider_auth_failed', message, retryable: true }) : null,
+        shouldBlock ? 'blocked' : 'queued',
+        shouldBlock
+          ? JSON.stringify({ code: blockedErrorCode, message, retryable: !isRejected })
+          : null,
       ]
     );
     if (!updated.rowCount) return null;
-    if (needsModel) {
+    if (shouldBlock) {
       await appendJobEvent(pool, job.id, { type: 'job.blocked', stage: job.stage, message });
       return null;
     }

@@ -54,23 +54,19 @@ services:
       FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
       FACTORY_CALLBACK_BASE_URL: http://factory-api:${FACTORY_API_PORT:-3004}
       FACTORY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:?required}
-      FACTORY_MODEL_SETTINGS_SECRET: ${FACTORY_MODEL_SETTINGS_SECRET:-}
+      AI_API_INTERNAL_URL: ${AI_API_INTERNAL_URL:-http://ai-api:3006}
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-${FACTORY_INTERNAL_TOKEN:?required}}
       FACTORY_PUBLISHER_SERVICE_ID: factory.publisher
       FACTORY_PUBLISHER_SECRET: ${FACTORY_PUBLISHER_SECRET:?required}
       SESSION_COOKIE_NAME: swhi_factory_session
       SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
-      # Server-side budget / deadline snapshot (see docs/app-factory/engineering.md §2).
+      # Server-side budget / deadline fallback caps (central policy governed in ai.workspace).
       FACTORY_MAX_CONCURRENT_JOBS: ${FACTORY_MAX_CONCURRENT_JOBS:-2}
       FACTORY_MAX_ACTIVE_SUBAGENTS: ${FACTORY_MAX_ACTIVE_SUBAGENTS:-3}
       FACTORY_MAX_MODEL_CALLS: ${FACTORY_MAX_MODEL_CALLS:-0}
       FACTORY_MAX_TOKENS: ${FACTORY_MAX_TOKENS:-0}
       FACTORY_DEADLINE_MINUTES: ${FACTORY_DEADLINE_MINUTES:-0}
       FACTORY_REQUIREMENTS_PER_DAY: ${FACTORY_REQUIREMENTS_PER_DAY:-20}
-      FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
-      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-chat}
-      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-chat}
-      FACTORY_ALLOWED_MODEL_ORIGINS: ${FACTORY_ALLOWED_MODEL_ORIGINS:-}
-      # DEEPSEEK_API_KEY is intentionally NOT injected into the BFF.
     volumes:
       - swhi_factory_data:/data/app-factory
       - ./app-factory/template:/opt/app-factory/template:ro
@@ -139,6 +135,7 @@ services:
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
       FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-chat}
       FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-chat}
+      FACTORY_AI_PROXY_ORIGIN: ${AI_API_INTERNAL_URL:-http://ai-api:3006}
       FACTORY_ALLOWED_MODEL_ORIGINS: ${FACTORY_ALLOWED_MODEL_ORIGINS:-}
       FACTORY_ARTIFACT_ROOT: /data/app-factory/artifacts
       FACTORY_WORKSPACE_ROOT: /data/app-factory/workspaces

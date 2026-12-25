@@ -1,0 +1,436 @@
+import type { QueryableDb } from '@swhi/service-kit';
+import type { AiApiConfig } from '../config/env.js';
+
+interface MemSession {
+  id: string;
+  token_hash: string;
+  platform_business_session_id: string;
+  user_id: string;
+  user_login: string;
+  user_display_name: string;
+  user_roles: string[];
+  granted_capabilities: string[];
+  expires_at: Date;
+  last_verified_at: Date;
+  revoked_at: Date | null;
+}
+
+interface QueryResultShape<T> {
+  command: string;
+  rowCount: number;
+  oid: number;
+  fields: never[];
+  rows: T[];
+}
+
+export function createInMemoryAiDb(): QueryableDb {
+  const sessions: MemSession[] = [];
+  let modelSettings: Record<string, unknown> | null = null;
+  const policies = new Map<string, Record<string, unknown>>();
+  const agents = new Map<string, Record<string, unknown>>();
+  const leases = new Map<string, Record<string, unknown>>();
+  const ledger: Array<Record<string, unknown>> = [];
+  const audits: Array<Record<string, unknown>> = [];
+  const threads = new Map<string, Record<string, unknown>>();
+  const messages: Array<Record<string, unknown>> = [];
+
+  function result<T>(rows: T[], rowCount?: number): QueryResultShape<T> {
+    return {
+      command: 'SELECT',
+      rowCount: rowCount ?? rows.length,
+      oid: 0,
+      fields: [],
+      rows,
+    };
+  }
+
+  return {
+    async query<T extends Record<string, unknown> = Record<string, unknown>>(
+      rawSql: string,
+      values: unknown[] = []
+    ) {
+      const sql = rawSql.replace(/\s+/g, ' ').trim();
+
+      if (sql === 'SELECT 1') {
+        return result([{ '?column?': 1 } as unknown as T]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_business_sessions')) {
+        sessions.push({
+          id: String(values[0]),
+          token_hash: String(values[1]),
+          platform_business_session_id: String(values[2]),
+          user_id: String(values[3]),
+          user_login: String(values[4]),
+          user_display_name: String(values[5]),
+          user_roles: JSON.parse(String(values[6])),
+          granted_capabilities: JSON.parse(String(values[7])),
+          expires_at: values[8] as Date,
+          last_verified_at: new Date(),
+          revoked_at: null,
+        });
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_business_sessions WHERE token_hash = $1')) {
+        const hash = String(values[0]);
+        const found = sessions.find(
+          (s) => s.token_hash === hash && s.revoked_at === null && s.expires_at.getTime() > Date.now()
+        );
+        return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_business_sessions SET last_verified_at')) {
+        return result<T>([], 1) as never;
+      }
+      if (sql.startsWith('UPDATE ai_business_sessions SET revoked_at')) {
+        const s = sessions.find((x) => x.id === String(values[0]));
+        if (s) s.revoked_at = new Date();
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_model_settings WHERE singleton')) {
+        return result(modelSettings ? ([modelSettings] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_model_settings')) {
+        modelSettings = {
+          provider: values[0],
+          base_url: values[1],
+          model: values[2],
+          visual_model: values[3],
+          reasoning_model: values[4],
+          encrypted_key: values[5],
+          visual_provider: values[6],
+          visual_base_url: values[7],
+          visual_encrypted_key: values[8],
+          updated_at: new Date(),
+        };
+        return result([modelSettings] as unknown as T[], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_app_policies')) {
+        return result(Array.from(policies.values()) as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_app_policies')) {
+        const row = {
+          app_id: String(values[0]),
+          label: String(values[1]),
+          description: String(values[2]),
+          enabled: Boolean(values[3]),
+          allowed_roles: JSON.parse(String(values[4])),
+          max_model_calls_per_task: Number(values[5]),
+          max_tokens_per_task: Number(values[6]),
+          soft_tokens_per_task: Number(values[7]),
+          daily_token_limit: Number(values[8]),
+          deadline_minutes: Number(values[9]),
+          on_budget_exceeded: String(values[10]),
+          updated_at: new Date(),
+        };
+        policies.set(row.app_id, row);
+        return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_agents')) {
+        return result(Array.from(agents.values()) as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_agents')) {
+        const row = {
+          id: String(values[0]),
+          slug: String(values[1]),
+          name: String(values[2]),
+          description: String(values[3]),
+          category: String(values[4]),
+          role: String(values[5]),
+          system_prompt: String(values[6]),
+          allowed_app_ids: JSON.parse(String(values[7])),
+          enabled: Boolean(values[8]),
+          built_in: Boolean(values[9]),
+          updated_at: new Date(),
+        };
+        agents.set(row.slug, row);
+        return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_leases')) {
+        const row = {
+          id: String(values[0]),
+          token_hash: String(values[1]),
+          caller_app_id: String(values[2]),
+          external_ref: String(values[3]),
+          actor_user_id: String(values[4]),
+          actor_login: values[5] ?? null,
+          status: 'active',
+          budget: JSON.parse(String(values[6])),
+          usage: JSON.parse(String(values[7])),
+          connection_snapshot: JSON.parse(String(values[8])),
+          expires_at: values[9] as Date,
+        };
+        leases.set(row.id, row);
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_leases WHERE token_hash = $1')) {
+        const hash = String(values[0]);
+        const found = Array.from(leases.values()).find((l) => l.token_hash === hash);
+        return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.includes('FROM ai_leases WHERE id = $1')) {
+        const found = leases.get(String(values[0]));
+        return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_leases SET token_hash = $2')) {
+        const found = leases.get(String(values[0]));
+        if (found) {
+          found.token_hash = String(values[1]);
+          found.status = 'active';
+          found.budget = JSON.parse(String(values[2]));
+          found.connection_snapshot = JSON.parse(String(values[3]));
+          found.expires_at = values[4] as Date;
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_leases SET status = $2')) {
+        const found = leases.get(String(values[0]));
+        if (found) found.status = String(values[1]);
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_leases SET usage = jsonb_build_object')) {
+        const found = leases.get(String(values[0]));
+        if (sql.includes('RETURNING id')) {
+          // Atomic reserveAiLeaseModelCall
+          if (!found || found.status !== 'active' || (found.expires_at as Date).getTime() <= Date.now()) {
+            return result<T>([], 0) as never;
+          }
+          const maxCalls = Number(values[1] ?? 0);
+          const safeTokens = Number(values[2] ?? 0);
+          const prev = found.usage as {
+            modelCalls: number;
+            inputTokens: number;
+            outputTokens: number;
+            totalTokens: number;
+          };
+          if ((maxCalls > 0 && prev.modelCalls >= maxCalls) || (safeTokens > 0 && prev.totalTokens >= safeTokens)) {
+            return result<T>([], 0) as never;
+          }
+          found.usage = {
+            ...prev,
+            modelCalls: prev.modelCalls + 1,
+          };
+          return result([{ id: found.id } as unknown as T], 1) as never;
+        }
+        // addAiLeaseTokens
+        if (found) {
+          const prev = found.usage as {
+            modelCalls: number;
+            inputTokens: number;
+            outputTokens: number;
+            totalTokens: number;
+          };
+          found.usage = {
+            modelCalls: prev.modelCalls,
+            inputTokens: prev.inputTokens + Number(values[1]),
+            outputTokens: prev.outputTokens + Number(values[2]),
+            totalTokens: prev.totalTokens + Number(values[3]),
+          };
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes("FROM ai_leases WHERE status = 'active'")) {
+        const counts = new Map<string, number>();
+        for (const l of leases.values()) {
+          if (l.status === 'active') {
+            const k = String(l.caller_app_id);
+            counts.set(k, (counts.get(k) ?? 0) + 1);
+          }
+        }
+        return result(
+          Array.from(counts.entries()).map(([caller_app_id, active_leases]) => ({
+            caller_app_id,
+            active_leases,
+          })) as unknown as T[]
+        ) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_usage_ledger')) {
+        ledger.push({
+          id: String(values[0]),
+          caller_app_id: String(values[1]),
+          lease_id: values[2],
+          actor_user_id: values[3],
+          actor_login: values[4],
+          correlation_id: values[5],
+          model: String(values[6]),
+          role: String(values[7]),
+          input_tokens: Number(values[8]),
+          output_tokens: Number(values[9]),
+          total_tokens: Number(values[10]),
+          duration_ms: Number(values[11]),
+          outcome: String(values[12]),
+          error_code: values[13],
+          created_at: new Date(),
+        });
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('SUM(total_tokens)') && sql.includes('WHERE caller_app_id = $1')) {
+        const caller = String(values[0]);
+        const sum = ledger
+          .filter((x) => x.caller_app_id === caller)
+          .reduce((acc, x) => acc + Number(x.total_tokens || 0), 0);
+        return result([{ used: sum }] as unknown as T[]) as never;
+      }
+
+      if (sql.includes('FROM ai_usage_ledger GROUP BY caller_app_id')) {
+        const map = new Map<
+          string,
+          { caller_app_id: string; call_count: number; input_tokens: number; output_tokens: number; total_tokens: number }
+        >();
+        for (const row of ledger) {
+          const k = String(row.caller_app_id);
+          const cur = map.get(k) ?? {
+            caller_app_id: k,
+            call_count: 0,
+            input_tokens: 0,
+            output_tokens: 0,
+            total_tokens: 0,
+          };
+          cur.call_count += 1;
+          cur.input_tokens += Number(row.input_tokens);
+          cur.output_tokens += Number(row.output_tokens);
+          cur.total_tokens += Number(row.total_tokens);
+          map.set(k, cur);
+        }
+        return result(Array.from(map.values()) as unknown as T[]) as never;
+      }
+
+      if (sql.includes('FROM ai_usage_ledger ORDER BY created_at DESC')) {
+        return result([...ledger].reverse() as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_audit_events')) {
+        audits.push({
+          id: String(values[0]),
+          actor_user_id: values[1],
+          actor_login: values[2],
+          action: String(values[3]),
+          target_type: String(values[4]),
+          target_id: String(values[5]),
+          outcome: String(values[6]),
+          request_id: values[7],
+          metadata: JSON.parse(String(values[8])),
+          created_at: new Date(),
+        });
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_audit_events ORDER BY created_at DESC')) {
+        return result([...audits].reverse() as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_playground_threads')) {
+        const row = {
+          id: String(values[0]),
+          owner_user_id: String(values[1]),
+          title: String(values[2]),
+          agent_slug: values[3] ?? null,
+          role: String(values[4]),
+          message_count: 0,
+          total_tokens: 0,
+          updated_at: values[5] as Date,
+        };
+        threads.set(row.id, row);
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_playground_threads WHERE owner_user_id = $1')) {
+        const owner = String(values[0]);
+        return result(
+          Array.from(threads.values()).filter((t) => t.owner_user_id === owner) as unknown as T[]
+        ) as never;
+      }
+
+      if (sql.includes('FROM ai_playground_threads WHERE id = $1 AND owner_user_id = $2')) {
+        const t = threads.get(String(values[0]));
+        return result(t && t.owner_user_id === String(values[1]) ? ([t] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_playground_messages')) {
+        if (sql.includes("'user'")) {
+          messages.push({
+            id: String(values[0]),
+            thread_id: String(values[1]),
+            sender: 'user',
+            content: String(values[2]),
+            reasoning_content: null,
+            model: null,
+            total_tokens: 0,
+            created_at: values[3] as Date,
+          });
+        } else {
+          messages.push({
+            id: String(values[0]),
+            thread_id: String(values[1]),
+            sender: 'assistant',
+            content: String(values[2]),
+            reasoning_content: values[3] ?? null,
+            model: values[4] ?? null,
+            total_tokens: Number(values[5] ?? 0),
+            created_at: values[6] as Date,
+          });
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_playground_messages WHERE thread_id = $1')) {
+        const tid = String(values[0]);
+        return result(messages.filter((m) => m.thread_id === tid) as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_playground_threads')) {
+        const t = threads.get(String(values[0]));
+        if (t) {
+          t.message_count = Number(t.message_count) + 2;
+          t.total_tokens = Number(t.total_tokens) + Number(values[1]);
+          t.updated_at = values[2] as Date;
+        }
+        return result<T>([], 1) as never;
+      }
+
+      return result<T>([]) as never;
+    },
+  };
+}
+
+export const TEST_CONFIG: AiApiConfig = {
+  nodeEnv: 'test',
+  host: '127.0.0.1',
+  port: 3006,
+  logLevel: 'silent',
+  databaseUrl: 'postgresql://test:test@127.0.0.1:5432/swhi_ai_test',
+  platformApiInternalUrl: 'http://127.0.0.1:3001',
+  appId: 'ai.workspace',
+  serviceId: 'ai.workspace',
+  serviceSecret: 'test-ai-service-secret-0123456789abcdef',
+  audienceOrigin: 'http://127.0.0.1:3088',
+  trustedOrigins: ['http://127.0.0.1:3088'],
+  sessionCookieName: 'swhi_ai_session',
+  csrfSecret: 'test-ai-csrf-secret-0123456789abcdef0123456789',
+  statusRevalidateMs: 15_000,
+  internalToken: 'test-ai-internal-token-0123456789abcdef',
+  modelSettingsSecret: 'test-ai-model-vault-secret-0123456789abcdef',
+  internalPublicUrl: 'http://ai-api:3006',
+  allowedModelOrigins: [],
+  fallbackProvider: 'deepseek',
+  fallbackModel: 'deepseek-chat',
+  fallbackVisualModel: 'deepseek-chat',
+  fallbackReasoningModel: null,
+  fallbackApiKey: null,
+};

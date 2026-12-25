@@ -43,6 +43,7 @@ load_local_deploy_config() {
   FACTORY_PORT="$(web_app_port "app-factory" 2>/dev/null || printf '%s' "${FACTORY_HTTP_PORT:-3085}")"
   DIAGNOSTICS_PORT="$(web_app_port "dev-diagnostics" 2>/dev/null || printf '%s' "${DIAGNOSTICS_HTTP_PORT:-3086}")"
   MESSAGE_PORT="$(web_app_port "message" 2>/dev/null || printf '%s' "${MESSAGE_HTTP_PORT:-3087}")"
+  AI_PORT="$(web_app_port "ai" 2>/dev/null || printf '%s' "${AI_HTTP_PORT:-3088}")"
   FACTORY_API_PORT="${FACTORY_API_PORT:-3004}"
   FACTORY_RUNNER_PORT="${FACTORY_RUNNER_PORT:-3010}"
   FACTORY_OFFICIAL_PORT_BASE="${FACTORY_OFFICIAL_PORT_BASE:-3110}"
@@ -277,7 +278,7 @@ web_app_keys() {
     printf '%s\n' "$out"
     return 0
   fi
-  printf '%s\n' "system" "production-management" "files" "app-factory" "dev-diagnostics" "message"
+  printf '%s\n' "system" "production-management" "files" "app-factory" "dev-diagnostics" "message" "ai"
 }
 
 # Normalize user-facing app aliases to canonical runtime/web/<app> directory names.
@@ -305,13 +306,10 @@ normalize_web_app() {
     app-factory|factory|factory-web)
       printf 'app-factory'
       ;;
-    dev-diagnostics|diagnostics|diagnostics-web)
-      printf 'dev-diagnostics'
-      ;;
+    dev-diagnostics|diagnostics|diagnostics-web) printf 'dev-diagnostics' ;;
     message|msg|im|message-web) printf 'message' ;;
-    *)
-      return 1
-      ;;
+    ai|ai-web|ai-center) printf 'ai' ;;
+    *) return 1 ;;
   esac
 }
 
@@ -333,6 +331,7 @@ web_app_pkg() {
     app-factory) printf '@swhi/app-factory' ;;
     dev-diagnostics) printf '@swhi/dev-diagnostics' ;;
     message) printf '@swhi/message' ;;
+    ai) printf '@swhi/ai' ;;
     *) return 1 ;;
   esac
 }
@@ -355,6 +354,7 @@ web_app_dist_rel() {
     app-factory) printf 'apps/app-factory/dist' ;;
     dev-diagnostics) printf 'apps/dev-diagnostics/dist' ;;
     message) printf 'apps/message/dist' ;;
+    ai) printf 'apps/ai/dist' ;;
     *) return 1 ;;
   esac
 }
@@ -388,6 +388,7 @@ web_app_port() {
     app-factory) printf '%s' "${FACTORY_HTTP_PORT:-${FACTORY_PORT:-3085}}" ;;
     dev-diagnostics) printf '%s' "${DIAGNOSTICS_HTTP_PORT:-${DIAGNOSTICS_PORT:-3086}}" ;;
     message) printf '%s' "${MESSAGE_HTTP_PORT:-${MESSAGE_PORT:-3087}}" ;;
+    ai) printf '%s' "${AI_HTTP_PORT:-${AI_PORT:-3088}}" ;;
     *) return 1 ;;
   esac
 }
@@ -410,6 +411,7 @@ web_app_module() {
     app-factory) printf 'factory' ;;
     dev-diagnostics) printf 'core' ;;
     message) printf 'message' ;;
+    ai) printf 'ai' ;;
     *) return 1 ;;
   esac
 }
@@ -426,7 +428,7 @@ web_app_health_path() {
   fi
 
   case "$app" in
-    system|production-management|files|app-factory|dev-diagnostics|message) printf '/health/ready' ;;
+    system|production-management|files|app-factory|dev-diagnostics|message|ai) printf '/health/ready' ;;
     *) return 1 ;;
   esac
 }

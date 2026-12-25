@@ -102,6 +102,23 @@
       "healthPath": "/health/ready",
       "defaultSelected": false,
       "requiredRemote": false
+    },
+    {
+      "key": "ai",
+      "aliases": ["ai", "ai-web", "ai-center"],
+      "appId": "ai.workspace",
+      "pkg": "@swhi/ai",
+      "dir": "apps/ai",
+      "label": "AI Center",
+      "localPort": 5180,
+      "remotePortEnv": "AI_HTTP_PORT",
+      "defaultRemotePort": 3088,
+      "proxyEnvVar": "VITE_DEV_API_TARGET",
+      "role": "app",
+      "module": "ai",
+      "healthPath": "/health/ready",
+      "defaultSelected": false,
+      "requiredRemote": false
     }
   ]
 }

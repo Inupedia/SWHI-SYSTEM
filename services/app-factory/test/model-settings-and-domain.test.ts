@@ -2,80 +2,226 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import type { Pool, PoolClient } from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import { AiInternalClientError, type AiInternalClient } from '@swhi/service-kit';
+import { fetchEffectiveFactoryBudgetPolicy } from '../src/ai/policy-helper.js';
 import { isAdmin, type AuthenticatedFactorySession } from '../src/auth/session.js';
+import type { AppFactoryConfig } from '../src/config/env.js';
 import { titleFromRequirement } from '../src/domain/ids.js';
-import {
-  inferModelCapabilities,
-  parseDiscoveredModelsPayload,
-} from '../src/models/routes.js';
-import {
-  ModelEndpointPolicyError,
-  parseAllowedModelOrigins,
-  resolveModelBaseUrl,
-} from '../src/models/url-policy.js';
+import { claimAndStartJob } from '../src/jobs/dispatch.js';
+import type { RunnerClient } from '../src/runner/client.js';
 
-describe('model URL policy & SSRF protection', () => {
-  it('resolves built-in providers to their official endpoints regardless of input', () => {
-    expect(resolveModelBaseUrl('deepseek', 'https://evil.example.com')).toBe('https://api.deepseek.com');
-    expect(resolveModelBaseUrl('qwen', undefined)).toBe(
-      'https://dashscope.aliyuncs.com/compatible-mode/v1'
-    );
+function makeTestFactoryConfig(root: string): AppFactoryConfig {
+  return {
+    nodeEnv: 'test',
+    host: '127.0.0.1',
+    port: 3004,
+    logLevel: 'silent',
+    databaseUrl: 'postgresql://test:test@127.0.0.1:5432/test',
+    platformApiInternalUrl: 'http://127.0.0.1:3001',
+    appId: 'factory.workspace',
+    serviceId: 'factory.workspace',
+    serviceSecret: 'a'.repeat(40),
+    audienceOrigin: 'http://127.0.0.1:3085',
+    sessionCookieName: 'swhi_factory_session',
+    trustedOrigins: ['http://127.0.0.1:3085'],
+    csrfSecret: 'b'.repeat(40),
+    enabled: true,
+    publicOrigin: 'http://127.0.0.1:3085',
+    publicHost: '127.0.0.1',
+    systemOrigin: 'http://127.0.0.1:3080',
+    originScheme: 'http',
+    gatewayInternalHost: null,
+    officialPortBase: 3110,
+    officialPortCount: 100,
+    previewPortBase: 3210,
+    previewPortCount: 10,
+    artifactRoot: path.join(root, 'artifacts'),
+    workspaceRoot: path.join(root, 'workspaces'),
+    dshHomeRoot: path.join(root, 'dsh-home'),
+    templateRoot: path.join(root, 'template'),
+    distributionRoot: path.join(root, 'distribution'),
+    skillsRoot: path.join(root, 'skills'),
+    hiddenTestRoot: path.join(root, 'hidden-tests'),
+    gatewayRegistryPath: path.join(root, 'gateway', 'registry.json'),
+    gatewayTicketSecret: 'c'.repeat(40),
+    runnerUrl: 'http://127.0.0.1:3010',
+    runnerToken: 'd'.repeat(40),
+    callbackBaseUrl: 'http://127.0.0.1:3004',
+    internalToken: 'e'.repeat(40),
+    aiApiInternalUrl: 'http://127.0.0.1:3006',
+    aiInternalToken: 'e'.repeat(40),
+    publisherServiceId: 'factory.publisher',
+    publisherSecret: 'f'.repeat(40),
+    maxConcurrentJobs: 2,
+    maxActiveSubagents: 3,
+    maxModelCalls: 150,
+    maxTokens: 4_000_000,
+    softTokens: 2_500_000,
+    deadlineMinutes: 30,
+    previewTtlMinutes: 120,
+    requirementsPerDay: 20,
+  };
+}
+
+describe('centralized AI lease proxy dispatch & policy integration', () => {
+  it('fetches effective task budget policy from AI Center and falls back cleanly to env caps', async () => {
+    const config = makeTestFactoryConfig(os.tmpdir());
+    const aiClient = {
+      getStatus: vi.fn(async () => ({
+        callerAppId: 'factory.workspace',
+        configured: true,
+        appEnabled: true,
+        supportsVision: true,
+        supportsReasoning: true,
+        provider: 'deepseek' as const,
+        providerLabel: 'DeepSeek',
+        defaultModel: 'deepseek-chat',
+        policy: {
+          maxModelCalls: 240,
+          maxTokens: 6_000_000,
+          softTokens: 3_600_000,
+          deadlineMinutes: 45,
+          onBudgetExceeded: 'pause_for_approval' as const,
+        },
+        dailyTokensUsed: 1200,
+        dailyTokenLimit: 0,
+      })),
+    } as unknown as AiInternalClient;
+
+    const fromAi = await fetchEffectiveFactoryBudgetPolicy(aiClient, config);
+    expect(fromAi.source).toBe('ai-policy');
+    expect(fromAi.policy.maxModelCalls).toBe(240);
+    expect(fromAi.policy.maxTokens).toBe(6_000_000);
+
+    const unreachableAi = {
+      getStatus: vi.fn(async () => {
+        throw new AiInternalClientError({
+          statusCode: 503,
+          code: 'AI_UPSTREAM_UNAVAILABLE',
+          message: 'offline',
+        });
+      }),
+    } as unknown as AiInternalClient;
+    const fallback = await fetchEffectiveFactoryBudgetPolicy(unreachableAi, config);
+    expect(fallback.source).toBe('env');
+    expect(fallback.policy.maxModelCalls).toBe(150);
   });
 
-  it('allows public HTTPS custom endpoints and strips trailing slash', () => {
-    expect(resolveModelBaseUrl('custom', 'https://api.openai.com/v1/')).toBe('https://api.openai.com/v1');
-  });
+  it('mints a scoped AI lease token and passes proxyBaseUrl (never raw upstream API keys) to Runner', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'swhi-factory-lease-'));
+    try {
+      const config = makeTestFactoryConfig(root);
+      await mkdir(config.templateRoot, { recursive: true });
+      await writeFile(path.join(config.templateRoot, 'package.json'), '{"name":"tpl"}\n', 'utf8');
 
-  it('blocks HTTP, loopback, private IPs, metadata IPs, and container hostnames for custom endpoints', () => {
-    for (const unsafe of [
-      'http://api.openai.com/v1',
-      'https://localhost:8080/v1',
-      'https://127.0.0.1/v1',
-      'https://10.0.0.5/v1',
-      'https://169.254.169.254/latest/meta-data',
-      'https://192.168.1.20/v1',
-      'https://platform-api:3001/v1',
-      'https://user:pass@api.openai.com/v1',
-      'https://api.openai.com/v1?foo=bar',
-    ]) {
-      expect(() => resolveModelBaseUrl('custom', unsafe)).toThrow(ModelEndpointPolicyError);
+      const jobId = '11111111-1111-4111-8111-111111111111';
+      const creationId = '22222222-2222-4222-8222-222222222222';
+      const jobRow = {
+        id: jobId,
+        creation_id: creationId,
+        owner_user_id: '33333333-3333-4333-8333-333333333333',
+        owner_login: 'engineer',
+        kind: 'create' as const,
+        attempt: 1,
+        requirement: '创建一个施工进度看板',
+        feedback: null,
+        base_version_id: null,
+        app_id: 'gen.progress-board',
+        version: '0.1.0',
+        stage: 'design' as const,
+        lease_epoch: 0,
+        usage: { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+        budget: {
+          maxModelCalls: 150,
+          maxTokens: 4_000_000,
+          maxSubagents: 3,
+          deadlineAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+          softTokens: 2_500_000,
+          onBudgetExceeded: 'pause_for_approval' as const,
+        },
+        workspace_path: path.join(config.workspaceRoot, jobId),
+        dsh_home: path.join(config.dshHomeRoot, jobId),
+        artifact_dir: path.join(config.artifactRoot, 'jobs', jobId),
+      };
+
+      const txClient = {
+        query: vi.fn(async (sql: string) => {
+          if (sql.includes('INSERT INTO factory_job_events')) {
+            return { rows: [{ seq: 1, at: new Date() }] };
+          }
+          if (sql.includes("count(*)::int AS count FROM factory_jobs")) return { rows: [{ count: 0 }] };
+          if (sql.includes("WHERE j.status = 'queued'")) return { rows: [jobRow] };
+          if (sql.includes('FROM factory_origins')) return { rows: [{ official_origin: 'http://127.0.0.1:3110' }] };
+          if (sql.includes('FROM factory_previews')) return { rows: [] };
+          return { rows: [], rowCount: 1 };
+        }),
+        release: vi.fn(),
+      } as unknown as PoolClient;
+
+      let recordedLeaseId: string | null = null;
+      const pool = {
+        connect: vi.fn(async () => txClient),
+        query: vi.fn(async (sql: string, params?: unknown[]) => {
+          if (sql.includes("'{aiLeaseId}'")) {
+            recordedLeaseId = String(params?.[1] ?? '');
+          }
+          return { rows: [], rowCount: 1 };
+        }),
+      } as unknown as Pool;
+
+      const runnerStart = vi.fn(async () => {});
+      const runner: RunnerClient = {
+        start: runnerStart,
+        cancel: vi.fn(async () => true),
+        status: vi.fn(async () => 'idle' as const),
+        health: vi.fn(async () => ({ status: 'ok' as const, activeJobId: null })),
+      };
+
+      const leaseToken = 'swhi_lease_99887766554433221100aabbccddeeff00112233';
+      const aiClient = {
+        createLease: vi.fn(async () => ({
+          leaseId: '44444444-4444-4444-8444-444444444444',
+          callerAppId: 'factory.workspace',
+          externalRef: `factory:job:${jobId}:epoch:1`,
+          leaseToken,
+          proxyBaseUrl: 'http://ai-api:3006/api/v1/internal/ai/proxy/v1',
+          connectionId: 'ai:deepseek:api.deepseek.com',
+          provider: 'deepseek' as const,
+          model: 'deepseek-chat',
+          visualModel: 'qwen3-vl-plus',
+          reasoningModel: 'deepseek-reasoner',
+          supportsVision: true,
+          budget: {
+            maxModelCalls: 150,
+            maxTokens: 4_000_000,
+            softTokens: 2_500_000,
+            deadlineMinutes: 30,
+            onBudgetExceeded: 'pause_for_approval' as const,
+          },
+          usage: { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        })),
+        completeLease: vi.fn(async () => {}),
+      } as unknown as AiInternalClient;
+
+      const started = await claimAndStartJob({ pool, config, runner, aiClient });
+      expect(started).toBe(jobId);
+      expect(recordedLeaseId).toBe('44444444-4444-4444-8444-444444444444');
+      expect(runnerStart).toHaveBeenCalledTimes(1);
+      const passedConnection = runnerStart.mock.calls[0]?.[3];
+      expect(passedConnection).toEqual({
+        connectionId: 'ai:deepseek:api.deepseek.com',
+        baseUrl: 'http://ai-api:3006/api/v1/internal/ai/proxy/v1',
+        model: 'deepseek-chat',
+        visualModel: 'qwen3-vl-plus',
+        reasoningModel: 'deepseek-reasoner',
+        apiKey: leaseToken,
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
-  });
-
-  it('honors operator FACTORY_ALLOWED_MODEL_ORIGINS allowlist for intranet gateways', () => {
-    const allowed = parseAllowedModelOrigins('http://vllm-gateway.internal:8000, https://ai.corp.local');
-    expect(resolveModelBaseUrl('custom', 'http://vllm-gateway.internal:8000/v1/', allowed)).toBe(
-      'http://vllm-gateway.internal:8000/v1'
-    );
-  });
-});
-
-describe('dynamic model discovery payload parsing', () => {
-  it('parses OpenAI /models payload, deduplicates, filters invalid IDs, and tags vision/reasoning', () => {
-    const models = parseDiscoveredModelsPayload('qwen', {
-      data: [
-        { id: 'qwen3-vl-plus', owned_by: 'alibaba' },
-        { id: 'qwen-plus', owned_by: 'alibaba' },
-        { id: 'qwen-plus', owned_by: 'duplicate' },
-        { id: 'qwq-32b', owned_by: 'alibaba' },
-        { id: 'bad model id with spaces' },
-      ],
-    });
-    expect(models.map((m) => m.id)).toEqual(['qwen-plus', 'qwen3-vl-plus', 'qwq-32b']);
-    expect(models.find((m) => m.id === 'qwen3-vl-plus')?.supportsVisionHint).toBe(true);
-    expect(models.find((m) => m.id === 'qwq-32b')?.supportsReasoningHint).toBe(true);
-  });
-
-  it('never falsely marks DeepSeek models as vision-capable', () => {
-    expect(inferModelCapabilities('deepseek', 'deepseek-chat')).toEqual({
-      supportsVisionHint: false,
-      supportsReasoningHint: false,
-    });
-    expect(inferModelCapabilities('deepseek', 'deepseek-reasoner')).toEqual({
-      supportsVisionHint: false,
-      supportsReasoningHint: true,
-    });
   });
 });
 

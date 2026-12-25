@@ -1,5 +1,7 @@
+import type { AiInternalClient } from '@swhi/service-kit';
 import type { Pool } from 'pg';
 import type { JobStage, JobStatus } from '@swhi/app-factory-contracts';
+import { settleFactoryJobAiLease } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { RunnerClient } from '../runner/client.js';
 import type { AuthenticatedFactorySession } from '../auth/session.js';
@@ -16,7 +18,8 @@ export async function cancelJob(
   _config: AppFactoryConfig,
   runner: RunnerClient,
   session: AuthenticatedFactorySession,
-  jobId: string
+  jobId: string,
+  aiClient?: AiInternalClient
 ): Promise<CancelResult> {
   const client = await pool.connect();
   let shouldSignalRunner = false;
@@ -87,7 +90,12 @@ export async function cancelJob(
     client.release();
   }
 
-  if (immediateResult) return immediateResult;
+  if (immediateResult) {
+    if (immediateResult.status === 'cancelled') {
+      await settleFactoryJobAiLease(pool, aiClient, jobId, 'cancelled');
+    }
+    return immediateResult;
+  }
 
   const signalled = shouldSignalRunner ? await runner.cancel(jobId) : false;
   return {

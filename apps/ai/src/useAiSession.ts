@@ -1,0 +1,315 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createWorkspaceClient,
+  type SdkUserSummary,
+  type SpotlightCommandItemInput,
+  type WorkspaceClient,
+} from '@swhi/system-sdk';
+import { BusinessSessionHttpError } from '@swhi/system-sdk/http';
+import { bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters';
+import {
+  aiHttpClient,
+  describeAiError,
+  exchangeAiTicket,
+  fetchAiSession,
+  logoutAiSession,
+  type AiAuthenticatedSession,
+} from './api';
+
+export type AiView = 'agents' | 'playground' | 'models' | 'policies' | 'usage';
+
+export const AI_VIEW_META: Record<AiView, { title: string; description: string; adminOnly?: boolean }> =
+  {
+    agents: {
+      title: '智能体目录',
+      description: '浏览企业专业智能体，一键在即时通讯中发起对话或进入调试沙盒',
+    },
+    playground: {
+      title: '调试沙盒',
+      description: '独立于团队聊天记录的私密提示词试验与模型回复验证台',
+    },
+    models: {
+      title: '模型连接',
+      description: '统一托管全平台模型供应商密钥、连通性探测与多模态视觉路由',
+      adminOnly: true,
+    },
+    policies: {
+      title: '应用准入与配额',
+      description: '按消费方应用精细控制 AI 启用开关、单任务调用与 Token 预算上限',
+      adminOnly: true,
+    },
+    usage: {
+      title: '用量与审计',
+      description: '全平台各应用模型调用计量、活跃租约与脱敏安全审计日志',
+      adminOnly: true,
+    },
+  };
+
+const SPOTLIGHT_COMMANDS: SpotlightCommandItemInput[] = [
+  {
+    id: 'ai.agents',
+    title: '浏览专业智能体目录',
+    subtitle: '查看企业可用智能体并在即时通讯中发起对话',
+    group: 'AI 中心',
+    keywords: ['智能体', 'agent', '助手', '目录'],
+    mode: 'navigate',
+    route: '/agents',
+  },
+  {
+    id: 'ai.quick-playground',
+    title: '在 AI 调试沙盒预填提示词',
+    subtitle: '创建独立私密调试草稿（不写入即时通讯记录）',
+    description: '打开 AI 中心调试沙盒并预填用户提示词草稿供用户确认运行',
+    group: 'AI 中心',
+    keywords: ['沙盒', '调试', '提示词', 'playground', 'ai'],
+    mode: 'draft',
+    route: '/playground',
+    input: {
+      placeholder: '输入要在调试沙盒预填的提示词…',
+      submitLabel: '预填草稿',
+      maxLength: 2000,
+      required: true,
+    },
+    paramsSchema: {
+      prompt: {
+        type: 'string',
+        description: '需要预填到调试沙盒输入框的提示词正文',
+        required: true,
+      },
+    },
+  },
+  {
+    id: 'ai.admin-models',
+    title: 'AI 模型连接设置',
+    subtitle: '配置全局模型供应商、API Key 与多模态视觉路由',
+    group: 'AI 中心',
+    keywords: ['模型', 'API Key', 'deepseek', 'qwen', '配置'],
+    mode: 'navigate',
+    route: '/admin/models',
+  },
+  {
+    id: 'ai.admin-policies',
+    title: '应用 AI 准入与配额管理',
+    subtitle: '管理各应用 AI 启用开关与单任务 Token 预算上限',
+    group: 'AI 中心',
+    keywords: ['配额', '预算', '准入', '开关', 'token'],
+    mode: 'navigate',
+    route: '/admin/policies',
+  },
+];
+
+export function parseRouteToAiView(rawRoute: string, isAdmin: boolean): AiView {
+  const clean = rawRoute.replace(/^#/, '').replace(/^\/+/, '').toLowerCase();
+  if (clean.startsWith('playground')) return 'playground';
+  if (clean.startsWith('admin/models') && isAdmin) return 'models';
+  if (clean.startsWith('admin/policies') && isAdmin) return 'policies';
+  if (clean.startsWith('admin/usage') && isAdmin) return 'usage';
+  return 'agents';
+}
+
+export type AiAuthStatus = 'connecting' | 'authenticated' | 'locked' | 'error' | 'not-embedded';
+
+export interface AiSessionState {
+  status: AiAuthStatus;
+  message: string;
+  session: AiAuthenticatedSession | null;
+  hostUser: SdkUserSummary | null;
+  sdkCapabilities: string[];
+  client: WorkspaceClient | null;
+  retry: () => void;
+}
+
+export function useAiSession(params: {
+  onNavigate: (view: AiView) => void;
+  onDraftPrompt: (prompt: string) => void;
+}): AiSessionState {
+  const [status, setStatus] = useState<AiAuthStatus>('connecting');
+  const [message, setMessage] = useState('正在连接 InupediaOS 宿主并建立 AI 中心会话…');
+  const [session, setSession] = useState<AiAuthenticatedSession | null>(null);
+  const [hostUser, setHostUser] = useState<SdkUserSummary | null>(null);
+  const [sdkCapabilities, setSdkCapabilities] = useState<string[]>([]);
+  const [client, setClient] = useState<WorkspaceClient | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const callbacksRef = useRef(params);
+  callbacksRef.current = params;
+
+  const retry = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const inIframe =
+      typeof window !== 'undefined' && Boolean(window.parent) && window.parent !== window;
+    if (!inIframe) {
+      setStatus('not-embedded');
+      setMessage('AI 中心必须从 InupediaOS 桌面启动，以完成统一身份认证与权限隔离。');
+      return;
+    }
+
+    let disposed = false;
+    let workspace: WorkspaceClient | null = null;
+    let unbindTheme: (() => void) | null = null;
+    let unsubRoute: (() => void) | null = null;
+    let unsubUser: (() => void) | null = null;
+    let unsubSpotlight: (() => void) | null = null;
+    const abort = new AbortController();
+
+    setStatus('connecting');
+    setMessage('正在连接 InupediaOS 宿主并建立 AI 中心会话…');
+    setSession(null);
+    setClient(null);
+    aiHttpClient.setCsrfToken(null);
+
+    const establishSession = async (
+      activeClient: WorkspaceClient,
+      resolvedUser: SdkUserSummary | null
+    ): Promise<AiAuthenticatedSession> => {
+      const existing = await fetchAiSession(abort.signal);
+      if (existing) {
+        const matches =
+          !resolvedUser ||
+          (existing.user.id === resolvedUser.id && existing.user.login === resolvedUser.login);
+        if (matches) return existing;
+        await logoutAiSession();
+      }
+      const ticket = await activeClient.session.getLaunchTicket();
+      return exchangeAiTicket(ticket.ticket, abort.signal);
+    };
+
+    const boot = async () => {
+      try {
+        workspace = await createWorkspaceClient({ timeoutMs: 10_000, signal: abort.signal });
+        if (disposed) {
+          workspace.dispose();
+          return;
+        }
+        setClient(workspace);
+
+        let spotlightHandledNavigation = false;
+        let isAdminRef = false;
+        let pendingAdminRoute: string | null = null;
+
+        // Register Spotlight & route listeners IMMEDIATELY upon workspace client creation
+        // so cold-start draft delivery never races the multi-hop auth handshake.
+        unsubRoute = workspace.navigation.onOpenRoute((route) => {
+          if (route) {
+            spotlightHandledNavigation = true;
+            if (!isAdminRef && route.replace(/^#/, '').replace(/^\/+/, '').startsWith('admin/')) {
+              pendingAdminRoute = route;
+            }
+            callbacksRef.current.onNavigate(parseRouteToAiView(route, isAdminRef));
+          }
+        });
+
+        unsubSpotlight = workspace.spotlight.onExecuteCommand((invocation) => {
+          if (invocation.commandId === 'ai.quick-playground') {
+            spotlightHandledNavigation = true;
+            const promptParam =
+              typeof invocation.params?.prompt === 'string'
+                ? invocation.params.prompt
+                : invocation.input?.text ?? '';
+            callbacksRef.current.onDraftPrompt(promptParam);
+            callbacksRef.current.onNavigate('playground');
+            return {
+              status: invocation.mode === 'draft' ? 'draft_ready' : 'accepted',
+              route: '/playground',
+              message: '已在 AI 调试沙盒预填提示词草稿',
+            };
+          }
+          if (invocation.route) {
+            spotlightHandledNavigation = true;
+            if (
+              !isAdminRef &&
+              invocation.route.replace(/^#/, '').replace(/^\/+/, '').startsWith('admin/')
+            ) {
+              pendingAdminRoute = invocation.route;
+            }
+            callbacksRef.current.onNavigate(parseRouteToAiView(invocation.route, isAdminRef));
+            return {
+              status: 'accepted',
+              route: invocation.route,
+            };
+          }
+          return {
+            status: 'rejected',
+            code: 'COMMAND_REVOKED',
+            message: '未识别的 AI 中心命令',
+          };
+        });
+
+        const bootInfo = await workspace.app.getBootInfo();
+        if (disposed) return;
+        setSdkCapabilities(bootInfo.capabilities);
+
+        let resolvedHostUser: SdkUserSummary | null = null;
+        if (bootInfo.capabilities.includes('session:summary')) {
+          resolvedHostUser = await workspace.session.getUserSummary().catch(() => null);
+          if (disposed) return;
+          setHostUser(resolvedHostUser);
+          unsubUser =
+            workspace.session.onUserUpdated?.((u) => {
+              if (!disposed) setHostUser(u);
+            }) ?? null;
+        }
+
+        unbindTheme = bindWorkspaceTheme(workspace, { adapter: shadcnAdapter() });
+
+        const established = await establishSession(workspace, resolvedHostUser);
+        if (disposed) return;
+        isAdminRef = established.isAdmin;
+        setSession(established);
+        setStatus('authenticated');
+        setMessage('');
+
+        const visibleCommands = established.isAdmin
+          ? SPOTLIGHT_COMMANDS
+          : SPOTLIGHT_COMMANDS.filter((cmd) => !cmd.id.startsWith('ai.admin-'));
+        void workspace.spotlight.setCommands(visibleCommands).catch(() => {});
+
+        if (pendingAdminRoute && established.isAdmin) {
+          callbacksRef.current.onNavigate(parseRouteToAiView(pendingAdminRoute, true));
+        } else if (
+          !spotlightHandledNavigation &&
+          bootInfo.initialRoute &&
+          bootInfo.initialRoute !== '/'
+        ) {
+          callbacksRef.current.onNavigate(
+            parseRouteToAiView(bootInfo.initialRoute, established.isAdmin)
+          );
+        }
+      } catch (err) {
+        if (disposed || (err instanceof DOMException && err.name === 'AbortError')) return;
+        if (err instanceof BusinessSessionHttpError && err.status === 423) {
+          setStatus('locked');
+          setMessage('InupediaOS 桌面已锁屏，请解锁后重试。');
+          return;
+        }
+        setStatus('error');
+        setMessage(describeAiError(err));
+      }
+    };
+
+    void boot();
+
+    return () => {
+      disposed = true;
+      abort.abort();
+      unbindTheme?.();
+      unsubRoute?.();
+      unsubUser?.();
+      unsubSpotlight?.();
+      workspace?.dispose();
+    };
+  }, [attempt]);
+
+  return {
+    status,
+    message,
+    session,
+    hostUser,
+    sdkCapabilities,
+    client,
+    retry,
+  };
+}

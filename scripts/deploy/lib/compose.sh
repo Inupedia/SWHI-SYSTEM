@@ -7,6 +7,7 @@ build_active_dc() {
   grep -q '^PRODUCTION_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.production.yml)
   grep -q '^FILES_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.files.yml)
   grep -q '^MESSAGE_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.message.yml)
+  grep -q '^AI_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.ai.yml)
   grep -q '^FACTORY_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && grep -q '^FACTORY_PUBLISHER_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.factory.yml)
   [[ -f infra/compose.sdk-demo.yml ]] && grep -q '^SYSTEM_PUBLIC_ORIGIN=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.sdk-demo.yml)
 }
@@ -14,15 +15,10 @@ DETECT_DC
 }
 
 compose_status() {
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$SYSTEM_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$MESSAGE_PORT" <<EOF
+  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$SYSTEM_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$MESSAGE_PORT" "$AI_PORT" <<EOF
 set -euo pipefail
-REMOTE_DIR="\$1"
-ENV_FILE="\$2"
-SYSTEM_PORT="\$3"
-PRODUCTION_PORT="\$4"
-FILES_PORT="\$5"
-FACTORY_PORT="\$6"
-MESSAGE_PORT="\$7"
+REMOTE_DIR="\$1"; ENV_FILE="\$2"; SYSTEM_PORT="\$3"; PRODUCTION_PORT="\$4"
+FILES_PORT="\$5"; FACTORY_PORT="\$6"; MESSAGE_PORT="\$7"; AI_PORT="\${8:-3088}"
 cd "\$REMOTE_DIR"
 $(emit_remote_detect_compose_args)
 build_active_dc
@@ -38,6 +34,8 @@ printf 'Files    (:%s/health/ready) : ' "\$FILES_PORT"
 curl -sS --max-time 3 "http://127.0.0.1:\${FILES_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
 printf 'Message  (:%s/health/ready) : ' "\$MESSAGE_PORT"
 curl -sS --max-time 3 "http://127.0.0.1:\${MESSAGE_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
+printf 'AI       (:%s/health/ready) : ' "\$AI_PORT"
+curl -sS --max-time 3 "http://127.0.0.1:\${AI_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
 printf 'Factory  (:%s/health/ready) : ' "\$FACTORY_PORT"
 curl -sS --max-time 3 "http://127.0.0.1:\${FACTORY_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
 EOF
@@ -102,47 +100,22 @@ REMOTE_FACTORY_DOWN
 }
 
 compose_deploy_stack() {
-  local mode="$1"
-  local with_production="$2"
-  local with_files="$3"
-  local with_factory="$4"
-  local with_sdk="$5"
-  local prune_orphans="$6"
-  local image_tag="${7:-${SWHI_IMAGE_TAG:-}}"
-  local with_message="${8:-0}"
+  local mode="$1" with_production="$2" with_files="$3" with_factory="$4" with_sdk="$5" prune_orphans="$6"
+  local image_tag="${7:-${SWHI_IMAGE_TAG:-}}" with_message="${8:-0}" with_ai="${9:-0}"
+  if [[ "$with_factory" == "1" || "$mode" == "ai" ]]; then with_ai=1; fi
 
-  if [[ -z "$image_tag" ]]; then
-    resolve_swhi_image_tag
-    image_tag="$SWHI_IMAGE_TAG"
-  fi
+  if [[ -z "$image_tag" ]]; then resolve_swhi_image_tag; image_tag="$SWHI_IMAGE_TAG"; fi
 
-  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, pm=${with_production}, files=${with_files}, message=${with_message}, factory=${with_factory}, sdk=${with_sdk}) ..."
+  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, pm=${with_production}, files=${with_files}, message=${with_message}, ai=${with_ai}, factory=${with_factory}, sdk=${with_sdk}) ..."
 
   local migrate_helpers
   migrate_helpers="$(emit_remote_migrate_helpers)"
 
   ssh "$SSH_HOST" bash -s -- \
-    "$REMOTE_DIR" \
-    "$ENV_FILE" \
-    "$mode" \
-    "$with_production" \
-    "$with_files" \
-    "$with_factory" \
-    "$with_sdk" \
-    "$prune_orphans" \
-    "$image_tag" \
-    "$with_message" <<EOF
+    "$REMOTE_DIR" "$ENV_FILE" "$mode" "$with_production" "$with_files" "$with_factory" "$with_sdk" "$prune_orphans" "$image_tag" "$with_message" "$with_ai" <<EOF
 set -euo pipefail
-REMOTE_DIR="\$1"
-ENV_FILE="\$2"
-MODE="\$3"
-WITH_PRODUCTION="\$4"
-WITH_FILES="\$5"
-WITH_FACTORY="\$6"
-WITH_SDK="\$7"
-PRUNE_ORPHANS="\$8"
-IMAGE_TAG="\$9"
-WITH_MESSAGE="\${10:-0}"
+REMOTE_DIR="\$1"; ENV_FILE="\$2"; MODE="\$3"; WITH_PRODUCTION="\$4"; WITH_FILES="\$5"
+WITH_FACTORY="\$6"; WITH_SDK="\$7"; PRUNE_ORPHANS="\$8"; IMAGE_TAG="\$9"; WITH_MESSAGE="\${10:-0}"; WITH_AI="\${11:-0}"
 cd "\$REMOTE_DIR"
 
 mkdir -p "\${REMOTE_DIR}/runtime/web"
@@ -170,15 +143,10 @@ fi
 if [[ "\$WITH_FILES" == "1" ]]; then
   DC+=(-f infra/compose.files.yml)
 fi
-if [[ "\$WITH_MESSAGE" == "1" ]]; then
-  DC+=(-f infra/compose.message.yml)
-fi
-if [[ "\$WITH_FACTORY" == "1" ]]; then
-  DC+=(-f infra/compose.factory.yml)
-fi
-if [[ "\$WITH_SDK" == "1" ]]; then
-  DC+=(-f infra/compose.sdk-demo.yml)
-fi
+if [[ "\$WITH_MESSAGE" == "1" ]]; then DC+=(-f infra/compose.message.yml); fi
+if [[ "\$WITH_AI" == "1" ]]; then DC+=(-f infra/compose.ai.yml); fi
+if [[ "\$WITH_FACTORY" == "1" ]]; then DC+=(-f infra/compose.factory.yml); fi
+if [[ "\$WITH_SDK" == "1" ]]; then DC+=(-f infra/compose.sdk-demo.yml); fi
 
 ${migrate_helpers}
 
@@ -374,43 +342,43 @@ elif [[ "\$MODE" == "files" ]]; then
   "\${DC[@]}" up -d --no-deps --force-recreate "\${FILES_SERVICES[@]}" </dev/null
   sync_core_config_without_rebuild
 elif [[ "\$MODE" == "message" ]]; then
-  "\${DC[@]}" up -d postgres </dev/null
-  wait_for_postgres
+  "\${DC[@]}" up -d postgres </dev/null; wait_for_postgres
   "\${DC[@]}" build message-api </dev/null
-  migrate_message_api
-  register_message_app
+  migrate_message_api; register_message_app
   "\${DC[@]}" up -d --no-deps --force-recreate message-api </dev/null
   sync_core_config_without_rebuild
+elif [[ "\$MODE" == "ai" ]]; then
+  "\${DC[@]}" up -d postgres </dev/null; wait_for_postgres
+  "\${DC[@]}" build ai-api </dev/null
+  migrate_ai_api; register_ai_app
+  "\${DC[@]}" up -d --no-deps --force-recreate ai-api </dev/null
+  sync_core_config_without_rebuild
+  if grep -q '^MESSAGE_SERVICE_SECRET=.\+' "\$ENV_FILE" 2>/dev/null && docker ps --format '{{.Names}}' | grep -qx 'swhi-system-message-api-1'; then
+    msg_tag="\$(active_container_tag message-api)"
+    SWHI_IMAGE_TAG="\$msg_tag" docker compose --env-file "\$ENV_FILE" -f infra/compose.yml -f infra/compose.message.yml up -d --no-deps message-api </dev/null
+  fi
 elif [[ "\$MODE" == "api" ]]; then
   # Update active backend APIs only; swhi-web dynamically re-resolves via Docker DNS (10s TTL).
+  HAS_AI_ACTIVE=0
+  if [[ "\$WITH_AI" == "1" ]] || grep -q '^AI_SERVICE_SECRET=.\+' "\$ENV_FILE" 2>/dev/null; then
+    HAS_AI_ACTIVE=1
+    if [[ "\$WITH_AI" != "1" ]]; then DC+=(-f infra/compose.ai.yml); fi
+  fi
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
   API_SERVICES=(platform-api)
-  if [[ "\$WITH_PRODUCTION" == "1" ]]; then
-    API_SERVICES+=(production-api)
-  fi
-  if [[ "\$WITH_FILES" == "1" ]]; then
-    API_SERVICES+=(file-api files-preview)
-  fi
-  if [[ "\$WITH_MESSAGE" == "1" ]]; then
-    API_SERVICES+=(message-api)
-  fi
-  if [[ "\$WITH_SDK" == "1" ]]; then
-    API_SERVICES+=(sdk-test-app)
-  fi
+  if [[ "\$WITH_PRODUCTION" == "1" ]]; then API_SERVICES+=(production-api); fi
+  if [[ "\$WITH_FILES" == "1" ]]; then API_SERVICES+=(file-api files-preview); fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then API_SERVICES+=(message-api); fi
+  if [[ "\$HAS_AI_ACTIVE" == "1" ]]; then API_SERVICES+=(ai-api); fi
+  if [[ "\$WITH_SDK" == "1" ]]; then API_SERVICES+=(sdk-test-app); fi
   "\${DC[@]}" build "\${API_SERVICES[@]}" </dev/null
   migrate_platform_api
   register_diagnostics_app_if_enabled
-  if [[ "\$WITH_PRODUCTION" == "1" ]]; then
-    migrate_production_api
-  fi
-  if [[ "\$WITH_FILES" == "1" ]]; then
-    migrate_file_api
-  fi
-  if [[ "\$WITH_MESSAGE" == "1" ]]; then
-    migrate_message_api
-    register_message_app
-  fi
+  if [[ "\$WITH_PRODUCTION" == "1" ]]; then migrate_production_api; fi
+  if [[ "\$WITH_FILES" == "1" ]]; then migrate_file_api; fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then migrate_message_api; register_message_app; fi
+  if [[ "\$HAS_AI_ACTIVE" == "1" ]]; then migrate_ai_api; register_ai_app; fi
   "\${DC[@]}" up -d --no-deps --force-recreate "\${API_SERVICES[@]}" </dev/null
 elif [[ "\$MODE" == "factory" ]]; then
   # Factory module update: sync assets + update platform-api (Origin/CSP) + factory stack + validated swhi-web refresh.
@@ -420,14 +388,10 @@ elif [[ "\$MODE" == "factory" ]]; then
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
   ensure_module_db "\$POSTGRES_FACTORY_DB" "\$POSTGRES_FACTORY_APP_USER" "\$POSTGRES_FACTORY_APP_PASSWORD"
-  FACTORY_BACKEND_SERVICES=(platform-api factory-api factory-runner factory-gateway)
-  if [[ "\$WITH_SDK" == "1" ]]; then
-    FACTORY_BACKEND_SERVICES+=(sdk-test-app)
-  fi
+  FACTORY_BACKEND_SERVICES=(platform-api ai-api factory-api factory-runner factory-gateway)
+  if [[ "\$WITH_SDK" == "1" ]]; then FACTORY_BACKEND_SERVICES+=(sdk-test-app); fi
   "\${DC[@]}" build "\${FACTORY_BACKEND_SERVICES[@]}" </dev/null
-  migrate_platform_api
-  migrate_factory_api
-  register_factory_app
+  migrate_platform_api; migrate_ai_api; register_ai_app; migrate_factory_api; register_factory_app
   "\${DC[@]}" up -d "\${FACTORY_BACKEND_SERVICES[@]}" </dev/null
   apply_swhi_web 1
 else
@@ -446,12 +410,9 @@ else
   if [[ "\$WITH_FILES" == "1" ]]; then
     BACKEND_SERVICES+=(files-preview file-api)
   fi
-  if [[ "\$WITH_MESSAGE" == "1" ]]; then
-    BACKEND_SERVICES+=(message-api)
-  fi
-  if [[ "\$WITH_FACTORY" == "1" ]]; then
-    BACKEND_SERVICES+=(factory-api factory-runner factory-gateway)
-  fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then BACKEND_SERVICES+=(message-api); fi
+  if [[ "\$WITH_AI" == "1" ]]; then BACKEND_SERVICES+=(ai-api); fi
+  if [[ "\$WITH_FACTORY" == "1" ]]; then BACKEND_SERVICES+=(factory-api factory-runner factory-gateway); fi
   if [[ "\$WITH_SDK" == "1" ]]; then
     BACKEND_SERVICES+=(sdk-test-app)
   fi
@@ -467,14 +428,9 @@ else
   if [[ "\$WITH_FILES" == "1" ]]; then
     migrate_file_api
   fi
-  if [[ "\$WITH_MESSAGE" == "1" ]]; then
-    migrate_message_api
-    register_message_app
-  fi
-  if [[ "\$WITH_FACTORY" == "1" ]]; then
-    migrate_factory_api
-    register_factory_app
-  fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then migrate_message_api; register_message_app; fi
+  if [[ "\$WITH_AI" == "1" ]]; then migrate_ai_api; register_ai_app; fi
+  if [[ "\$WITH_FACTORY" == "1" ]]; then migrate_factory_api; register_factory_app; fi
 
   retire_legacy_frontend_containers
 

@@ -106,6 +106,22 @@ export async function createConversation(
   return res.item;
 }
 
+export async function openOrCreateAgentConversation(
+  slug: string,
+  title?: string
+): Promise<ConversationSummary> {
+  const res = await mapHttpError(
+    httpClient.requestJson<{ item: ConversationSummary }>(
+      `/api/v1/agents/${encodeURIComponent(slug)}/conversation`,
+      {
+        method: 'POST',
+        body: title ? { title } : {},
+      }
+    )
+  );
+  return res.item;
+}
+
 export async function updateConversationSettings(
   conversationId: string,
   input: UpdateConversationMemberSettingsInput

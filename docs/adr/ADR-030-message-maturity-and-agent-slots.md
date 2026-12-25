@@ -1,8 +1,8 @@
 # ADR-030: Message 即时通讯成熟化、多实例实时链路与智能体四层扩展预留契约
 
-- **状态**：已采纳
+- **状态**：部分被 [ADR-035](ADR-035-unified-ai-platform-and-ioc-actions.md) 取代
 - **日期**：2026-12-22
-- **关联文档**：`ADR-002`、`ADR-006`、`ADR-016`、`ADR-028`、`ADR-029`
+- **关联文档**：`ADR-002`、`ADR-006`、`ADR-016`、`ADR-028`、`ADR-029`、[ADR-035](ADR-035-unified-ai-platform-and-ioc-actions.md)
 
 ## 1. 背景与架构边界
 

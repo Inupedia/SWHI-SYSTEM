@@ -52,6 +52,7 @@ import { registerPreferencesRoutes } from './preferences/routes.js';
 import { ProviderRunner } from './providers/provider-runner.js';
 import { registerRemoteProviders } from './providers/remote-providers.js';
 import { HealthResponseSchema } from './schemas.js';
+import { registerSpotlightAiRoutes } from './spotlight/ai-routes.js';
 import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
 import { registerMeProfileRoutes } from './users/me-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
@@ -351,9 +352,10 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerSystemFilesRoutes(scopedApp, config, pool);
     registerDirectoryPrincipalSyncRoutes(scopedApp, pool, config);
 
-    // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox)
+    // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox, Spotlight AI)
     registerCollaborationRoutes(scopedApp, pool, config);
     registerInternalCollaborationRoutes(scopedApp, pool, config);
+    registerSpotlightAiRoutes(scopedApp, pool, config);
 
     // Layer 3: App Federation (widgets, todos, App Factory publishing)
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);

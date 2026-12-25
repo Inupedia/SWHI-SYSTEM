@@ -7,9 +7,10 @@ import {
 } from '@swhi/system-ui';
 import { ThemeSpotlightChrome } from '@swhi/system-ui/desktop-themes';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Compass, LayoutGrid, Lock, LogOut,
-  Minimize2, Moon, RefreshCw, Search, Send, Settings, Sun, X,
+  ArrowRight, Compass, LayoutGrid, Lock, LogOut,
+  Minimize2, Moon, RefreshCw, Search, Send, Settings, Sparkles, Sun, X,
 } from '@swhi/system-ui/icons';
+import type { SpotlightAiResolvedAction } from '@swhi/system-contracts';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
@@ -19,7 +20,10 @@ import {
   type SpotlightCommandRecoveryAction,
 } from './command-dispatcher';
 import { collectSpotlightHits, type SpotlightProviderId } from './providers';
+import { SpotlightAiIntentCard, SpotlightContextBar } from './SpotlightAiIntentPanel';
+import { SpotlightDraftComposer } from './SpotlightDraftComposer';
 import { useCollaborationSpotlightHits } from './useCollaborationSpotlightHits';
+import { buildAiResolvedExecutionRequest, useSpotlightAiIntent } from './useSpotlightAiIntent';
 import {
   buildAppSpotlightCommandEntries,
   createSpotlightInputSession,
@@ -56,163 +60,6 @@ interface SpotlightResultItem {
   execute: () => void | Promise<void>;
 }
 
-export interface SpotlightDraftComposerProps {
-  session: SpotlightInputSession;
-  liveStatus: InputSessionLiveStatus;
-  draftText: string;
-  submitting: boolean;
-  executionError: string | null;
-  inputRef?: React.RefObject<HTMLInputElement | null>;
-  onDraftChange: (value: string) => void;
-  onCancel: () => void;
-  onSubmit: () => void;
-}
-
-/**
- * Inline command input composer for `mode: 'draft'` dynamic Spotlight commands.
- * Preserves the locked target captured on entry, surfaces live context/target drift
- * warnings without silently retargeting, and displays explicit execution/rejection feedback.
- */
-export const SpotlightDraftComposer: React.FC<SpotlightDraftComposerProps> = ({
-  session,
-  liveStatus,
-  draftText,
-  submitting,
-  executionError,
-  inputRef,
-  onDraftChange,
-  onCancel,
-  onSubmit,
-}) => {
-  const { maxLength, placeholder, submitLabel, required } = session.inputSpec;
-  const trimmedEmpty = required && draftText.trim().length === 0;
-  const overLimit = draftText.length > maxLength;
-
-  return (
-    <div data-testid="spotlight-draft-composer" className="flex flex-col">
-      <div className="flex min-h-[58px] items-center gap-3 px-5 py-2.5">
-        <button
-          type="button"
-          aria-label="返回 Spotlight 搜索"
-          data-testid="spotlight-draft-back"
-          onClick={onCancel}
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-        </button>
-
-        <AppIcon
-          icon={session.appIcon}
-          name={session.appName}
-          size={28}
-          accentColor={session.accentColor}
-        />
-
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-control font-semibold text-foreground">
-              {session.title}
-            </span>
-            {session.lockedTarget && (
-              <span
-                data-testid="spotlight-locked-target"
-                className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-border bg-secondary/80 px-2.5 py-0.5 text-caption font-medium text-foreground"
-              >
-                <span className="text-muted-foreground">锁定目标：</span>
-                <span className="truncate">{session.lockedTarget.label}</span>
-              </span>
-            )}
-          </div>
-          <p className="truncate text-caption text-muted-foreground">{session.subtitle}</p>
-        </div>
-
-        <kbd className="rounded-md border border-border px-1.5 py-0.5 text-caption text-muted-foreground">
-          ESC 返回
-        </kbd>
-      </div>
-
-      <div className="space-y-3 border-t border-foreground/10 px-5 py-4">
-        {liveStatus.message && (
-          <div
-            role={liveStatus.severity === 'danger' ? 'alert' : 'status'}
-            data-testid="spotlight-target-warning"
-            className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-supporting ${
-              liveStatus.severity === 'danger'
-                ? 'border-destructive/30 bg-destructive/10 text-destructive'
-                : 'border-warning/30 bg-warning-soft text-warning'
-            }`}
-          >
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 break-words">{liveStatus.message}</span>
-          </div>
-        )}
-
-        {executionError && (
-          <div
-            role="alert"
-            data-testid="spotlight-execution-error"
-            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-supporting text-destructive"
-          >
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 break-words">{executionError}</span>
-          </div>
-        )}
-
-        <div className="rounded-xl border border-border bg-background/60 px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-ring">
-          <input
-            ref={inputRef}
-            type="text"
-            value={draftText}
-            readOnly={submitting}
-            aria-busy={submitting}
-            onChange={(e) => {
-              if (submitting) return;
-              onDraftChange(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === 'Enter' && !submitting) {
-                e.preventDefault();
-                onSubmit();
-              }
-            }}
-            placeholder={placeholder}
-            aria-label={session.title}
-            data-testid="spotlight-command-input"
-            className={`w-full bg-transparent text-body text-foreground placeholder:text-muted-foreground focus:outline-none ${
-              submitting ? 'cursor-not-allowed opacity-60' : ''
-            }`}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-3 text-caption text-muted-foreground">
-            <span>将交由「{session.appName}」确认后再执行，不会静默提交</span>
-            <span className={overLimit ? 'text-destructive' : undefined}>
-              {draftText.length}/{maxLength}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" size="xs" onClick={onCancel}>
-              返回
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              data-testid="spotlight-command-submit"
-              disabled={submitting || trimmedEmpty || overLimit}
-              onClick={onSubmit}
-            >
-              <Send className="mr-1 size-3.5" aria-hidden="true" />
-              {submitting ? '校验中…' : submitLabel}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 export const SpotlightOverlay: React.FC = () => {
   const core = useSystemCore();
   const workspace = useWorkspace();
@@ -222,6 +69,7 @@ export const SpotlightOverlay: React.FC = () => {
   const instances = useSystemSelector((s) => s.instances);
   const windows = useSystemSelector((s) => s.windows);
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
+  const activeContext = useSystemSelector((s) => s.activeContext);
   const windowCommands = useSystemSelector((s) => s.windowCommands);
   const windowCommandEpochs = useSystemSelector((s) => s.windowCommandEpochs);
   const registryVersion = useSyncExternalStore(
@@ -301,11 +149,11 @@ export const SpotlightOverlay: React.FC = () => {
       activeOverlay: 'spotlight' as const,
       settingsOpen: false,
       settingsMinimized: false,
-      activeContext: null,
+      activeContext,
       windowCommands,
       windowCommandEpochs,
     }),
-    [catalog, transientApps, instances, windows, focusedWindowId, windowCommands, windowCommandEpochs, core]
+    [catalog, transientApps, instances, windows, focusedWindowId, activeContext, windowCommands, windowCommandEpochs, core]
   );
 
   const { dynamicEntries, staticEntries, focusedAppName } = useMemo(() => {
@@ -476,21 +324,32 @@ export const SpotlightOverlay: React.FC = () => {
         isSessionLocked,
         getSessionStatus,
         signal: controller.signal,
-        request: {
-          source: 'instance',
-          appId: session.appId,
-          instanceId: session.instanceId,
-          windowId: session.windowId,
-          commandId: session.commandId,
-          mode: session.mode,
-          lockedRoute: session.lockedRoute,
-          lockedRequiredPermission: session.lockedRequiredPermission,
-          lockedTarget: session.lockedTarget,
-          targetPolicy: session.targetPolicy,
-          commandEpoch: session.commandEpoch,
-          bridgeToken: session.bridgeToken,
-          inputText: draftText,
-        },
+        request:
+          session.source === 'manifest'
+            ? {
+                source: 'manifest',
+                appId: session.appId,
+                commandId: session.commandId,
+                mode: 'draft',
+                inputText: draftText,
+                params: session.lockedParams,
+              }
+            : {
+                source: 'instance',
+                appId: session.appId,
+                instanceId: session.instanceId!,
+                windowId: session.windowId!,
+                commandId: session.commandId,
+                mode: session.mode,
+                lockedRoute: session.lockedRoute,
+                lockedRequiredPermission: session.lockedRequiredPermission,
+                lockedTarget: session.lockedTarget,
+                targetPolicy: session.targetPolicy,
+                commandEpoch: session.commandEpoch,
+                bridgeToken: session.bridgeToken,
+                inputText: draftText,
+                params: session.lockedParams,
+              },
       });
 
       const stillCurrent =
@@ -551,13 +410,23 @@ export const SpotlightOverlay: React.FC = () => {
     const manifestActions: SpotlightResultItem[] = staticEntries.map((entry) => ({
       id: entry.id,
       kind: 'manifest-action',
-      mode: 'navigate',
+      mode: entry.mode,
       section: entry.section,
       badge: entry.badge,
       title: entry.title,
       subtitle: entry.subtitle,
-      actionHint: entry.running ? '按 Enter 跳转' : '按 Enter 唤醒应用',
-      actionLabel: entry.running ? '立即跳转' : '唤醒并打开',
+      actionHint:
+        entry.mode === 'draft'
+          ? '按 Enter 输入草稿内容'
+          : entry.running
+            ? '按 Enter 跳转'
+            : '按 Enter 唤醒应用',
+      actionLabel:
+        entry.mode === 'draft'
+          ? '填入草稿'
+          : entry.running
+            ? '立即跳转'
+            : '唤醒并打开',
       keywords: entry.keywords,
       iconToken: entry.appIcon,
       accentColor: entry.accentColor,
@@ -767,6 +636,58 @@ export const SpotlightOverlay: React.FC = () => {
     return [...appActionItems.filter(matches), ...manifestActionItems.filter(matches), ...systemItems.filter(matches), ...extensionItems].slice(0, 24);
   }, [appActionItems, manifestActionItems, systemItems, collabHits, query, core]);
 
+  const aiIntent = useSpotlightAiIntent({
+    open: effectiveOpen,
+    authenticated: isAuthenticated,
+    query,
+    localResultsCount: results.length,
+    activeContext: activeContext
+      ? { appId: activeContext.appId, context: activeContext.context }
+      : null,
+    dynamicEntries,
+    staticEntries,
+    api: workspace.api,
+  });
+
+  const handleConfirmAiAction = useCallback(
+    async (action: SpotlightAiResolvedAction) => {
+      if (getSessionStatus() !== 'authenticated' || submitting) return;
+      abortInFlightSubmission();
+      const controller = new AbortController();
+      inFlightActionRef.current = controller;
+      setExecutionError(null);
+      setSubmitting(true);
+      try {
+        const outcome = await executeSpotlightCommand({
+          core,
+          isSessionLocked,
+          getSessionStatus,
+          request: buildAiResolvedExecutionRequest(action, dynamicEntries, staticEntries),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setSubmitting(false);
+        if (outcome.ok) {
+          executedActionRef.current = true;
+          rememberQuery(query);
+          aiIntent.clearIntent();
+        } else {
+          setExecutionError(outcome.message);
+          setRecoveryAction(outcome.recovery ?? null);
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        setSubmitting(false);
+        setExecutionError('AI 动作执行异常，请重试');
+      } finally {
+        if (inFlightActionRef.current === controller) {
+          inFlightActionRef.current = null;
+        }
+      }
+    },
+    [abortInFlightSubmission, aiIntent, core, dynamicEntries, getSessionStatus, isSessionLocked, query, rememberQuery, staticEntries, submitting]
+  );
+
   useEffect(() => {
     return () => {
       activeSessionIdRef.current = null;
@@ -890,6 +811,16 @@ export const SpotlightOverlay: React.FC = () => {
         return;
       }
       if (activeInputSession) return;
+      if (e.key === 'Tab' && aiIntent.aiEnabled && query.trim().length >= 2) {
+        e.preventDefault();
+        void aiIntent.triggerResolve();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && aiIntent.intent?.matched && aiIntent.intent.action) {
+        e.preventDefault();
+        void handleConfirmAiAction(aiIntent.intent.action);
+        return;
+      }
       if (e.key === 'ArrowDown' && results.length > 0) {
         e.preventDefault();
         keyboardNavRef.current = true;
@@ -915,6 +846,8 @@ export const SpotlightOverlay: React.FC = () => {
     executeItem,
     activeInputSession,
     exitDraftComposer,
+    aiIntent,
+    handleConfirmAiAction,
   ]);
 
   useEffect(() => {
@@ -1066,6 +999,19 @@ export const SpotlightOverlay: React.FC = () => {
                       <X className="size-3.5" aria-hidden="true" />
                     </button>
                   )}
+                  {aiIntent.aiEnabled && query.trim().length >= 2 && (
+                    <button
+                      type="button"
+                      data-testid="spotlight-ai-trigger"
+                      onClick={() => {
+                        void aiIntent.triggerResolve();
+                      }}
+                      className="hidden shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-caption font-medium text-primary transition-colors hover:bg-primary/15 sm:inline-flex"
+                    >
+                      <Sparkles className="size-3" aria-hidden="true" />
+                      <span>AI 解析 (Tab)</span>
+                    </button>
+                  )}
                   {focusedAppName && (
                     <span className="hidden shrink-0 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-caption font-medium text-muted-foreground sm:inline-block">
                       已载入 {focusedAppName}
@@ -1075,6 +1021,26 @@ export const SpotlightOverlay: React.FC = () => {
                     ESC
                   </kbd>
                 </div>
+
+                <SpotlightContextBar
+                  activeContext={
+                    activeContext
+                      ? { appId: activeContext.appId, context: activeContext.context }
+                      : null
+                  }
+                  appName={activeContext ? catalog[activeContext.appId]?.manifest.name : null}
+                />
+
+                <SpotlightAiIntentCard
+                  resolving={aiIntent.resolving}
+                  intent={aiIntent.intent}
+                  intentError={aiIntent.intentError}
+                  executing={submitting}
+                  onConfirmAction={(action) => {
+                    void handleConfirmAiAction(action);
+                  }}
+                  onDismiss={aiIntent.clearIntent}
+                />
 
                 <FeedbackModal
                   open={Boolean(executionError)}

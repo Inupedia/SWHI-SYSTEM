@@ -6,13 +6,18 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
-import { buildRedactedLoggerOption, isTrustedSingleHopProxy } from '@swhi/service-kit';
+import {
+  buildRedactedLoggerOption,
+  isTrustedSingleHopProxy,
+  type AiInternalClient,
+} from '@swhi/service-kit';
 import type { Pool } from 'pg';
 import { createHttpPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { sendError } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus } from './events/bus.js';
+import { registerAgentConversationRoutes } from './routes/agent-runtime.js';
 import { registerCollabActionRoutes } from './routes/collab-actions.js';
 import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
 import { registerConversationSettingsRoutes } from './routes/conversation-settings.js';
@@ -29,6 +34,7 @@ export interface BuildMessageAppOptions {
   pool: Pool;
   config: MessageApiConfig;
   platformClient?: PlatformAuthClient;
+  aiClient?: AiInternalClient;
   logger?: FastifyServerOptions['logger'];
   enablePgListen?: boolean;
 }
@@ -93,7 +99,8 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   });
 
   registerAuthRoutes(app, pool, config, platformClient);
-  registerMessageRoutes(app, pool, config, platformClient, eventBus);
+  registerAgentConversationRoutes(app, pool, config, platformClient);
+  registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerConversationSettingsRoutes(app, pool, config, platformClient, eventBus);
   registerMessageForwardingRoutes(app, pool, config, platformClient, eventBus);
   registerSearchAndAssetRoutes(app, pool, config, platformClient);

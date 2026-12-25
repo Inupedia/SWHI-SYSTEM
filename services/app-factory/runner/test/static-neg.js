@@ -4,6 +4,34 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { staticValidateBuild } from '../dist/validate.js';
+import { RunnerModelConnectionSchema } from '../dist/types.js';
+
+test('RunnerModelConnectionSchema permits trusted internal AI lease proxy path while blocking SSRF/arbitrary internal HTTP', () => {
+  const validLeaseConn = RunnerModelConnectionSchema.safeParse({
+    connectionId: 'ai-vault:deepseek',
+    baseUrl: 'http://ai-api:3006/api/v1/internal/ai/proxy/v1',
+    model: 'deepseek-chat',
+    visualModel: 'deepseek-chat',
+    apiKey: 'swhi_lease_0123456789abcdef0123456789',
+  });
+  assert.equal(validLeaseConn.success, true);
+
+  const nonProxyPath = RunnerModelConnectionSchema.safeParse({
+    baseUrl: 'http://ai-api:3006/api/v1/internal/ai/leases',
+    model: 'deepseek-chat',
+    visualModel: 'deepseek-chat',
+    apiKey: 'swhi_lease_0123456789abcdef0123456789',
+  });
+  assert.equal(nonProxyPath.success, false);
+
+  const otherInternalService = RunnerModelConnectionSchema.safeParse({
+    baseUrl: 'http://platform-api:3001/api/v1/internal/ai/proxy/v1',
+    model: 'deepseek-chat',
+    visualModel: 'deepseek-chat',
+    apiKey: 'swhi_lease_0123456789abcdef0123456789',
+  });
+  assert.equal(otherInternalService.success, false);
+});
 
 test('staticValidateBuild rejects unapproved runtime UI libraries such as antd', async () => {
   const workspace = await mkdtemp(path.join(os.tmpdir(), 'factory-neg-'));

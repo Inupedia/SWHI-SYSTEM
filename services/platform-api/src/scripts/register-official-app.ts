@@ -368,7 +368,7 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
 
 function parseCliArgs(argv: string[]): SyncOfficialAppOptions {
   let appId = 'system.message';
-  let publicOrigin = process.env.MESSAGE_PUBLIC_ORIGIN || undefined;
+  let explicitOrigin: string | undefined;
   let dryRun = true;
   let forceEnable = false;
   let mode: 'sync' | 'doctor' = 'sync';
@@ -381,9 +381,15 @@ function parseCliArgs(argv: string[]): SyncOfficialAppOptions {
     else if (arg === '--dry-run') dryRun = true;
     else if (arg === '--enable') forceEnable = true;
     else if (arg === '--app' && argv[i + 1]) appId = argv[++i]!;
-    else if (arg === '--origin' && argv[i + 1]) publicOrigin = argv[++i]!;
+    else if (arg === '--origin' && argv[i + 1]) explicitOrigin = argv[++i]!;
     else if (arg === '--grant-login' && argv[i + 1]) grantLogins.push(argv[++i]!);
   }
+
+  const envOrigin =
+    appId === 'ai.workspace' || appId === 'ai'
+      ? process.env.AI_PUBLIC_ORIGIN
+      : process.env.MESSAGE_PUBLIC_ORIGIN;
+  const publicOrigin = explicitOrigin || envOrigin || undefined;
 
   return {
     appId,

@@ -4,6 +4,12 @@ import { z } from 'zod';
 import { loadServiceCredentials } from '../auth/service-credentials.js';
 import { loadRemoteProviders } from '../providers/remote-providers.js';
 
+const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    schema.optional()
+  );
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PLATFORM_API_HOST: z.string().default('127.0.0.1'),
@@ -23,18 +29,20 @@ const EnvSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9._-]{1,63}$/, 'Publisher service id must be a valid app id')
     .default('factory.publisher'),
-  APP_FACTORY_INTERNAL_URL: z.string().max(512).optional(),
-  APP_FACTORY_INTERNAL_TOKEN: z.string().min(16).max(256).optional(),
-  DIAGNOSTICS_ENABLED: z.string().optional(),
-  DIAGNOSTICS_PUBLIC_ORIGIN: z.string().max(256).optional(),
-  DIAGNOSTICS_SESSION_COOKIE_NAME: z.string().min(3).max(64).optional(),
-  PRODUCTION_API_INTERNAL_URL: z.string().max(512).optional(),
-  PRODUCTION_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
-  FILE_API_INTERNAL_URL: z.string().max(512).optional(),
-  FILE_API_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
-  FILES_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
-  MESSAGE_API_INTERNAL_URL: z.string().max(512).optional(),
-  MESSAGE_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
+  APP_FACTORY_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
+  APP_FACTORY_INTERNAL_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  DIAGNOSTICS_ENABLED: emptyToUndefined(z.string()),
+  DIAGNOSTICS_PUBLIC_ORIGIN: emptyToUndefined(z.string().max(256)),
+  DIAGNOSTICS_SESSION_COOKIE_NAME: emptyToUndefined(z.string().min(3).max(64)),
+  PRODUCTION_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
+  PRODUCTION_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  FILE_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
+  FILE_API_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  FILES_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  MESSAGE_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
+  MESSAGE_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  AI_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
+  AI_INTERNAL_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
 });
 
 export interface CollaborationRemoteServiceConfig {
@@ -80,6 +88,10 @@ export interface PlatformApiConfig {
   fileApiInternalUrl?: string | null;
   /** Bearer provider token sent to `file-api` internal storage overview route. */
   fileApiProviderToken?: string | null;
+  /** Private `ai-api` internal base URL for Spotlight AI intent and SDK availability queries. */
+  aiApiInternalUrl?: string | null;
+  /** Bearer internal token sent to `ai-api` internal routes. */
+  aiInternalToken?: string | null;
   /** Validated remote endpoints for collaboration resource providers (replaces ad-hoc process.env reads). */
   collaborationServices?: Record<string, CollaborationRemoteServiceConfig>;
 }
@@ -250,7 +262,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
       parsed.APP_FACTORY_INTERNAL_URL,
       'APP_FACTORY_INTERNAL_URL'
     ),
-    appFactoryInternalToken: parsed.APP_FACTORY_INTERNAL_TOKEN ?? null,
+    appFactoryInternalToken: parsed.APP_FACTORY_INTERNAL_TOKEN?.trim() || null,
     diagnosticsEnabled,
     diagnosticsOrigin,
     diagnosticsSessionCookieName,
@@ -258,6 +270,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     productionDiagnosticsToken,
     fileApiInternalUrl,
     fileApiProviderToken,
+    aiApiInternalUrl: parseInternalUrl(parsed.AI_API_INTERNAL_URL, 'AI_API_INTERNAL_URL'),
+    aiInternalToken:
+      parsed.AI_INTERNAL_TOKEN?.trim() || parsed.APP_FACTORY_INTERNAL_TOKEN?.trim() || null,
     collaborationServices,
   };
 }

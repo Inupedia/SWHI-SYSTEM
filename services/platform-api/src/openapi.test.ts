@@ -48,7 +48,7 @@ function makeSyntheticConfig(overrides: Partial<PlatformApiConfig> = {}): Platfo
 }
 
 describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 42 public operations, 0 internal paths, and 0 DB queries', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 59 public operations, 0 internal paths, and 0 DB queries', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -135,6 +135,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/diagnostics/overview',
         '/api/v1/diagnostics/probes/run',
         '/api/v1/diagnostics/traces',
+        '/api/v1/me/ai/availability',
         '/api/v1/me/app-factory/previews/{previewId}',
         '/api/v1/me/apps',
         '/api/v1/me/apps/{appId}/access-ticket',
@@ -143,6 +144,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/me/notifications/read-all',
         '/api/v1/me/notifications/{id}',
         '/api/v1/me/preferences',
+        '/api/v1/me/spotlight/ai-intent',
         '/api/v1/me/todos',
         '/api/v1/me/widgets/catalog',
         '/api/v1/me/widgets/{widgetId}/data',
@@ -154,7 +156,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(57);
+      expect(operations).toHaveLength(59);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -182,6 +184,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'getDiagnosticsSession',
         'getHealthLive',
         'getHealthReady',
+        'getMeAiAvailability',
         'getMyPreferences',
         'getMyWidgetData',
         'listAdminApps',
@@ -206,6 +209,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'redeemDiagnosticsLaunchTicket',
         'resolveAppFactoryPreview',
         'resolveCollaborationResources',
+        'resolveMeSpotlightAiIntent',
         'revokeAdminGrant',
         'runDiagnosticsConnectivityCheck',
         'runDiagnosticsProbe',
@@ -387,5 +391,20 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
     } finally {
       await crashingInstance.close();
     }
+  });
+
+  it('loads Core/default deployment config cleanly when AI_INTERNAL_TOKEN and optional tokens are empty strings', async () => {
+    const { loadConfig } = await import('./config/env.js');
+    const cfg = loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgresql://swhi_app:dev_only@127.0.0.1:5432/swhi_system',
+      AI_INTERNAL_TOKEN: '',
+      AI_API_INTERNAL_URL: '',
+      APP_FACTORY_INTERNAL_TOKEN: '',
+      APP_FACTORY_INTERNAL_URL: '',
+    });
+    expect(cfg.aiInternalToken).toBeNull();
+    expect(cfg.aiApiInternalUrl).toBeNull();
+    expect(cfg.appFactoryInternalToken).toBeNull();
   });
 });

@@ -4,6 +4,8 @@ import {
   type SpotlightCommandMode,
   type SpotlightCommandSource,
   type SpotlightCommandTarget,
+  type SpotlightParamValues,
+  type SpotlightParamsSchema,
   type SpotlightTargetPolicy,
   type WindowId,
 } from '@swhi/system-contracts';
@@ -31,6 +33,8 @@ export interface SpotlightAppCommandEntry {
   badge: string;
   title: string;
   subtitle: string;
+  description?: string;
+  paramsSchema?: SpotlightParamsSchema;
   keywords: string[];
   route?: string;
   requiredPermission?: string;
@@ -104,9 +108,12 @@ export function buildAppSpotlightCommandEntries(
         badge,
         title: cmd.title,
         subtitle,
+        description: cmd.description,
+        paramsSchema: cmd.paramsSchema,
         keywords: [
           cmd.title,
           cmd.subtitle ?? '',
+          cmd.description ?? '',
           cmd.group ?? '',
           bundle.appName,
           cmd.route ?? '',
@@ -145,24 +152,28 @@ export function buildAppSpotlightCommandEntries(
   for (const bundle of manifestBundles) {
     for (const cmd of bundle.commands) {
       if (dynamicKeys.has(`${bundle.appId}:${cmd.id}`)) continue;
+      const mode: SpotlightCommandMode = cmd.mode ?? 'navigate';
       staticEntries.push({
         id: `manifest-cmd:${bundle.appId}:${cmd.id}`,
         source: 'manifest',
-        mode: 'navigate',
+        mode,
         appId: bundle.appId,
         appName: bundle.appName,
         appIcon: bundle.appIcon,
         accentColor: bundle.accentColor,
         commandId: cmd.id,
         section: '应用快捷入口',
-        badge: cmd.group || bundle.appName,
+        badge: cmd.group || (mode === 'draft' ? '草稿唤醒' : bundle.appName),
         title: cmd.title,
         subtitle:
           cmd.subtitle ||
           `${bundle.appName}${bundle.running ? '' : ' · 未启动，选择后自动唤醒'}`,
+        description: cmd.description,
+        paramsSchema: cmd.paramsSchema,
         keywords: [
           cmd.title,
           cmd.subtitle ?? '',
+          cmd.description ?? '',
           cmd.group ?? '',
           bundle.appName,
           cmd.route,
@@ -172,6 +183,17 @@ export function buildAppSpotlightCommandEntries(
         requiredPermission: cmd.requiredPermission,
         running: bundle.running,
         focused: false,
+        inputSpec:
+          mode === 'draft'
+            ? {
+                placeholder: cmd.input?.placeholder ?? `输入「${cmd.title}」内容…`,
+                submitLabel:
+                  cmd.input?.submitLabel ??
+                  (bundle.running ? '生成草稿并确认' : '唤醒应用并填入草稿'),
+                maxLength: cmd.input?.maxLength ?? 500,
+                required: cmd.input?.required ?? true,
+              }
+            : undefined,
       });
     }
   }
@@ -181,6 +203,7 @@ export function buildAppSpotlightCommandEntries(
 
 export interface SpotlightInputSession {
   sessionId: string;
+  source: 'manifest' | 'instance';
   appId: AppId;
   appName: string;
   appIcon: string;
@@ -196,6 +219,7 @@ export interface SpotlightInputSession {
   lockedRoute?: string;
   lockedRequiredPermission?: string;
   lockedTarget?: SpotlightCommandTarget;
+  lockedParams?: SpotlightParamValues;
   targetPolicy: SpotlightTargetPolicy;
   inputSpec: {
     placeholder: string;
@@ -208,24 +232,29 @@ export interface SpotlightInputSession {
 let inputSessionSeq = 0;
 
 /**
- * Captures an immutable snapshot of a dynamic draft command (including its locked target,
+ * Captures an immutable snapshot of a dynamic or static draft command (including its locked target,
  * commandEpoch, and non-reusable bridgeToken) when the user enters Spotlight command input mode.
  */
 export function createSpotlightInputSession(
-  entry: SpotlightAppCommandEntry
+  entry: SpotlightAppCommandEntry,
+  lockedParams?: SpotlightParamValues
 ): SpotlightInputSession | null {
-  if (entry.source !== 'instance' || entry.mode !== 'draft' || !entry.windowId || !entry.instanceId) {
+  if (entry.mode !== 'draft') {
+    return null;
+  }
+  if (entry.source === 'instance' && (!entry.windowId || !entry.instanceId)) {
     return null;
   }
   inputSessionSeq += 1;
   return {
     sessionId: `spot-session-${inputSessionSeq}`,
+    source: entry.source,
     appId: entry.appId,
     appName: entry.appName,
     appIcon: entry.appIcon,
     accentColor: entry.accentColor,
-    instanceId: entry.instanceId,
-    windowId: entry.windowId,
+    instanceId: entry.instanceId ?? '',
+    windowId: entry.windowId ?? '',
     commandId: entry.commandId,
     mode: entry.mode,
     commandEpoch: entry.commandEpoch,
@@ -235,12 +264,13 @@ export function createSpotlightInputSession(
     lockedRoute: entry.route,
     lockedRequiredPermission: entry.requiredPermission,
     lockedTarget: entry.target ? { ...entry.target } : undefined,
+    lockedParams: lockedParams ? { ...lockedParams } : undefined,
     targetPolicy: entry.targetPolicy ?? 'lock-and-revalidate',
     inputSpec: entry.inputSpec ?? {
       placeholder: `输入「${entry.title}」内容…`,
-      submitLabel: '生成草稿并确认',
+      submitLabel: entry.source === 'manifest' && !entry.running ? '唤醒应用并填入草稿' : '生成草稿并确认',
       maxLength: 500,
-      required: true,
+      required: !lockedParams || Object.keys(lockedParams).length === 0,
     },
   };
 }
@@ -270,6 +300,36 @@ export function evaluateInputSessionStatus(
   session: SpotlightInputSession,
   registry: SpotlightCommandRegistry = defaultSpotlightRegistry
 ): InputSessionLiveStatus {
+  if (session.source === 'manifest') {
+    const appEntry = state.catalog[session.appId];
+    if (!appEntry || !appEntry.enabled) {
+      return {
+        kind: 'permission_revoked',
+        severity: 'danger',
+        message: `应用「${session.appName}」已停用或未授权，提交将被阻止。`,
+      };
+    }
+    const decl = (appEntry.manifest.spotlightCommands ?? []).find(
+      (c) => c.id === session.commandId && (c.mode ?? 'navigate') === 'draft'
+    );
+    if (!decl) {
+      return {
+        kind: 'command_revoked',
+        severity: 'danger',
+        message: '该静态草稿命令已从应用清单中移除，提交将被阻止。',
+      };
+    }
+    return { kind: 'ok', severity: 'none', message: null };
+  }
+
+  if (!session.windowId || !session.instanceId) {
+    return {
+      kind: 'instance_closed',
+      severity: 'danger',
+      message: `应用「${session.appName}」实例无效，原输入会话已失效。`,
+    };
+  }
+
   if (session.bridgeToken !== undefined) {
     const liveToken = registry.getBridgeToken(session.windowId, session.instanceId);
     if (liveToken !== session.bridgeToken) {

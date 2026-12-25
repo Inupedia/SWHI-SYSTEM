@@ -58,6 +58,7 @@ MODE="default"
 WITH_PRODUCTION=0
 WITH_FILES=0
 WITH_MESSAGE=0
+WITH_AI=0
 WITH_FACTORY=0
 WITH_SDK_DEMO=0
 REMOTE_BUILD=0
@@ -69,6 +70,7 @@ ROLLBACK_RELEASE=""
 EXPLICIT_PM=0
 EXPLICIT_FILES=0
 EXPLICIT_MESSAGE=0
+EXPLICIT_AI=0
 EXPLICIT_FACTORY=0
 
 print_usage() {
@@ -118,10 +120,13 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --with-message)
-      WITH_MESSAGE=1
-      EXPLICIT_MESSAGE=1
-      shift
-      ;;
+      WITH_MESSAGE=1; EXPLICIT_MESSAGE=1; shift ;;
+    --ai-web)
+      MODE="ai-web"; shift ;;
+    --ai)
+      MODE="ai"; shift ;;
+    --with-ai)
+      WITH_AI=1; EXPLICIT_AI=1; shift ;;
     --frontends)
       MODE="frontends"
       shift
@@ -292,6 +297,10 @@ case "$MODE" in
     release_web_app "message" 0
     exit 0
     ;;
+  ai-web)
+    release_web_app "ai" 0
+    exit 0
+    ;;
   frontends)
     frontend_apps=()
     while IFS= read -r app_key; do
@@ -319,26 +328,17 @@ case "$MODE" in
     if [[ "$EXPLICIT_PM" -eq 0 ]]; then WITH_PRODUCTION=0; fi
     if [[ "$EXPLICIT_FILES" -eq 0 ]]; then WITH_FILES=0; fi
     if [[ "$EXPLICIT_MESSAGE" -eq 0 ]]; then WITH_MESSAGE=0; fi
+    if [[ "$EXPLICIT_AI" -eq 0 ]]; then WITH_AI=0; fi
     if [[ "$EXPLICIT_FACTORY" -eq 0 ]]; then WITH_FACTORY=0; fi
     ;;
   full)
-    WITH_PRODUCTION=1
-    WITH_FILES=1
-    WITH_MESSAGE=1
-    WITH_FACTORY=1
+    WITH_PRODUCTION=1; WITH_FILES=1; WITH_MESSAGE=1; WITH_AI=1; WITH_FACTORY=1
     ;;
-  production)
-    WITH_PRODUCTION=1
-    ;;
-  files)
-    WITH_FILES=1
-    ;;
-  message)
-    WITH_MESSAGE=1
-    ;;
-  factory)
-    WITH_FACTORY=1
-    ;;
+  production) WITH_PRODUCTION=1 ;;
+  files) WITH_FILES=1 ;;
+  message) WITH_MESSAGE=1 ;;
+  ai) WITH_AI=1 ;;
+  factory) WITH_FACTORY=1; WITH_AI=1 ;;
   api)
     WITH_PRODUCTION=1
     WITH_FILES=1
@@ -384,49 +384,51 @@ case "$MODE" in
     ;;
   message)
     sync_source_to_remote
-    sync_remote_env 0 0 0 1
+    sync_remote_env 0 0 0 1 0
     release_web_app "message" 1
-    compose_deploy_stack "message" 0 0 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" 1
-    verify_deployment 1 0 0 0 "$WITH_SDK_DEMO" 1
+    compose_deploy_stack "message" 0 0 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" 1 0
+    verify_deployment 1 0 0 0 "$WITH_SDK_DEMO" 1 0
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
+    ;;
+  ai)
+    sync_source_to_remote
+    sync_remote_env 0 0 0 0 1
+    release_web_app "ai" 1
+    compose_deploy_stack "ai" 0 0 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" 0 1
+    verify_deployment 1 0 0 0 "$WITH_SDK_DEMO" 0 1
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   api)
     sync_source_to_remote
-    sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_MESSAGE"
-    compose_deploy_stack "api" "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" "$WITH_MESSAGE"
-    verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" "$WITH_MESSAGE"
+    sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_MESSAGE" "$WITH_AI"
+    compose_deploy_stack "api" "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" "$WITH_MESSAGE" "$WITH_AI"
+    verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" "$WITH_MESSAGE" "$WITH_AI"
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   factory)
     sync_source_to_remote
-    sync_remote_env 0 0 1 0
+    sync_remote_env 0 0 1 0 1
     # Stage static bundles before swhi-web apply so first-time migration has releases on disk.
     release_web_app "system" 1
+    release_web_app "ai" 1
     release_web_app "app-factory" 1
-    compose_deploy_stack "factory" 0 0 1 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" 0
-    verify_deployment 1 0 0 1 "$WITH_SDK_DEMO" 0
+    compose_deploy_stack "factory" 0 0 1 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" 0 1
+    verify_deployment 1 0 0 1 "$WITH_SDK_DEMO" 0 1
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   core|default|full)
     sync_source_to_remote
-    sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_MESSAGE"
+    sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_MESSAGE" "$WITH_AI"
     # Stage target static bundles before retiring legacy frontend containers / starting swhi-web.
     release_web_app "system" 1
     release_web_app "dev-diagnostics" 1
-    if [[ "$WITH_PRODUCTION" -eq 1 ]]; then
-      release_web_app "production-management" 1
-    fi
-    if [[ "$WITH_FILES" -eq 1 ]]; then
-      release_web_app "files" 1
-    fi
-    if [[ "$WITH_MESSAGE" -eq 1 ]]; then
-      release_web_app "message" 1
-    fi
-    if [[ "$WITH_FACTORY" -eq 1 ]]; then
-      release_web_app "app-factory" 1
-    fi
-    compose_deploy_stack "$MODE" "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$PRUNE_ORPHANS" "$SWHI_IMAGE_TAG" "$WITH_MESSAGE"
-    verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$WITH_MESSAGE"
+    if [[ "$WITH_PRODUCTION" -eq 1 ]]; then release_web_app "production-management" 1; fi
+    if [[ "$WITH_FILES" -eq 1 ]]; then release_web_app "files" 1; fi
+    if [[ "$WITH_MESSAGE" -eq 1 ]]; then release_web_app "message" 1; fi
+    if [[ "$WITH_AI" -eq 1 ]]; then release_web_app "ai" 1; fi
+    if [[ "$WITH_FACTORY" -eq 1 ]]; then release_web_app "app-factory" 1; fi
+    compose_deploy_stack "$MODE" "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$PRUNE_ORPHANS" "$SWHI_IMAGE_TAG" "$WITH_MESSAGE" "$WITH_AI"
+    verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$WITH_MESSAGE" "$WITH_AI"
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
 esac

@@ -120,14 +120,8 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await expect(page.getByTestId('notification-center-panel')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('notification-center-panel')).toBeHidden();
-    await expect(page.getByTestId('menubar-ai-entry')).toContainText('未开放');
-
-    // T20: AI entry is in MenuBar only, opens "尚未开放" panel, NOT in Launchpad, ZERO external requests
-    await page.getByTestId('menubar-ai-entry').click();
-    await expect(page.getByTestId('intelligence-panel')).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'SWHI 智能助手（尚未开放）' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('intelligence-panel')).not.toBeVisible();
+    // Top-right MenuBar AI placeholder entry has been removed in favor of Spotlight & Message (ADR-035)
+    await expect(page.getByTestId('menubar-ai-entry')).toHaveCount(0);
 
     // Dock hover tooltip visibility & readable dark contrast check
     await page.getByTestId('dock-launchpad').hover();
@@ -214,10 +208,10 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await expect(iframe.getByTestId('sdk-last-result')).toContainText('通知已持久化');
     await expect(page.getByTestId('menubar-unread-badge')).toBeVisible();
 
-    // T13: SDK publishes context -> visible in AI placeholder read-only preview
+    // T13: SDK publishes context -> visible in Spotlight bounded context preview
     await iframe.getByTestId('sdk-btn-context').click();
-    await page.getByTestId('menubar-ai-entry').click();
-    await expect(page.getByTestId('intelligence-context-preview')).toContainText('test-record-001');
+    await page.locator('[aria-controls="spotlight-overlay"]').first().click();
+    await expect(page.getByTestId('spotlight-context-preview')).toContainText('test-record-001');
     await page.keyboard.press('Escape');
 
     // T13: Live theme change propagates to independent-origin iframe without reload

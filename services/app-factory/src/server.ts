@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import { createFactoryAiClient } from './ai/policy-helper.js';
 import { buildFactoryApp } from './app.js';
 import { loadAppFactoryConfig } from './config/env.js';
 import { createPool } from './db/pool.js';
@@ -22,7 +23,14 @@ async function main() {
 
   const platform = createHttpPlatformClient(config);
   const runner = createRunnerClient(config);
-  const app = await buildFactoryApp({ pool, config, platformClient: platform, runnerClient: runner });
+  const aiClient = createFactoryAiClient(config);
+  const app = await buildFactoryApp({
+    pool,
+    config,
+    platformClient: platform,
+    runnerClient: runner,
+    aiClient,
+  });
 
   await reconcilePendingOperations({ pool, config, platform }, 0).catch((error) => {
     app.log.warn({ err: error }, 'Could not reconcile pending release operations on startup');
@@ -32,7 +40,7 @@ async function main() {
     app.log.warn({ err: error }, 'Could not rebuild gateway registry on startup');
   });
 
-  const background = startBackgroundWork({ pool, config, runner, platform });
+  const background = startBackgroundWork({ pool, config, runner, platform, aiClient });
 
   const shutdown = async () => {
     await background.stop();

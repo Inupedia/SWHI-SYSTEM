@@ -10,57 +10,28 @@ sync_remote_env() {
   local with_files="${2:-1}"
   local with_factory="${3:-0}"
   local with_message="${4:-1}"
+  local with_ai="${5:-0}"
+  if [[ "$with_factory" == "1" ]]; then with_ai=1; fi
 
   prepare_local_secret_transfers "$with_factory"
   stream_secret_transfers_to_remote
 
   log_step "Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
   ssh "$SSH_HOST" bash -s -- \
-    "$REMOTE_DIR" \
-    "$ENV_FILE" \
-    "$REMOTE_IP" \
-    "$SYSTEM_PORT" \
-    "$SDK_PORT" \
-    "$PRODUCTION_PORT" \
-    "$FILES_PORT" \
-    "$FACTORY_PORT" \
-    "$FACTORY_API_PORT" \
-    "$FACTORY_RUNNER_PORT" \
-    "$FACTORY_OFFICIAL_PORT_BASE" \
-    "$FACTORY_OFFICIAL_PORT_COUNT" \
-    "$FACTORY_PREVIEW_PORT_BASE" \
-    "$FACTORY_PREVIEW_PORT_COUNT" \
-    "${FACTORY_KEY_TMP_REMOTE:-__NONE__}" \
-    "${ENTERPRISE_ENV_TMP_REMOTE:-__NONE__}" \
-    "$with_production" \
-    "$with_files" \
-    "$with_factory" \
-    "$DIAGNOSTICS_PORT" \
-    "$with_message" \
-    "$MESSAGE_PORT" <<'REMOTE_ENV'
+    "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" \
+    "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" \
+    "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" \
+    "${FACTORY_KEY_TMP_REMOTE:-__NONE__}" "${ENTERPRISE_ENV_TMP_REMOTE:-__NONE__}" \
+    "$with_production" "$with_files" "$with_factory" "$DIAGNOSTICS_PORT" "$with_message" "$MESSAGE_PORT" \
+    "$with_ai" "$AI_PORT" <<'REMOTE_ENV'
 set -euo pipefail
-REMOTE_DIR="$1"
-ENV_FILE="$2"
-REMOTE_IP="$3"
-SYSTEM_PORT="$4"
-SDK_PORT="$5"
-PRODUCTION_PORT="$6"
-FILES_PORT="$7"
-FACTORY_PORT="$8"
-FACTORY_API_PORT="$9"
-FACTORY_RUNNER_PORT="${10}"
-FACTORY_OFFICIAL_PORT_BASE="${11}"
-FACTORY_OFFICIAL_PORT_COUNT="${12}"
-FACTORY_PREVIEW_PORT_BASE="${13}"
-FACTORY_PREVIEW_PORT_COUNT="${14}"
-FACTORY_KEY_FILE="${15:-}"
-ENTERPRISE_ENV_FILE="${16:-}"
-WITH_PRODUCTION="${17:-1}"
-WITH_FILES="${18:-1}"
-WITH_FACTORY="${19:-0}"
-DIAGNOSTICS_PORT="${20:-3086}"
-WITH_MESSAGE="${21:-1}"
-MESSAGE_PORT="${22:-3087}"
+REMOTE_DIR="$1"; ENV_FILE="$2"; REMOTE_IP="$3"; SYSTEM_PORT="$4"; SDK_PORT="$5"
+PRODUCTION_PORT="$6"; FILES_PORT="$7"; FACTORY_PORT="$8"; FACTORY_API_PORT="$9"; FACTORY_RUNNER_PORT="${10}"
+FACTORY_OFFICIAL_PORT_BASE="${11}"; FACTORY_OFFICIAL_PORT_COUNT="${12}"
+FACTORY_PREVIEW_PORT_BASE="${13}"; FACTORY_PREVIEW_PORT_COUNT="${14}"
+FACTORY_KEY_FILE="${15:-}"; ENTERPRISE_ENV_FILE="${16:-}"
+WITH_PRODUCTION="${17:-1}"; WITH_FILES="${18:-1}"; WITH_FACTORY="${19:-0}"; DIAGNOSTICS_PORT="${20:-3086}"
+WITH_MESSAGE="${21:-1}"; MESSAGE_PORT="${22:-3087}"; WITH_AI="${23:-0}"; AI_PORT="${24:-3088}"
 [[ "$FACTORY_KEY_FILE" == "__NONE__" ]] && FACTORY_KEY_FILE=""
 [[ "$ENTERPRISE_ENV_FILE" == "__NONE__" ]] && ENTERPRISE_ENV_FILE=""
 cd "$REMOTE_DIR"
@@ -82,6 +53,7 @@ FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
 FACTORY_ORIGIN="http://${REMOTE_IP}:${FACTORY_PORT}"
 DIAGNOSTICS_ORIGIN="http://${REMOTE_IP}:${DIAGNOSTICS_PORT}"
 MESSAGE_ORIGIN="http://${REMOTE_IP}:${MESSAGE_PORT}"
+AI_ORIGIN="http://${REMOTE_IP}:${AI_PORT}"
 FACTORY_ORIGIN_SCHEME="${FACTORY_ORIGIN%%://*}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -217,6 +189,21 @@ if [[ "$WITH_MESSAGE" == "1" ]] || [[ -n "$(get_env_var MESSAGE_SERVICE_SECRET)"
   set_env_var "MESSAGE_PUBLIC_ORIGIN" "${MESSAGE_ORIGIN}"
 fi
 
+# AI Platform module secrets (enabled when requested, with Factory, or already configured)
+HAS_AI=0
+if [[ "$WITH_AI" == "1" || "$WITH_FACTORY" == "1" ]] || [[ -n "$(get_env_var AI_SERVICE_SECRET)" ]]; then
+  HAS_AI=1
+  ensure_env_var "POSTGRES_AI_DB" "swhi_ai"
+  ensure_env_var "POSTGRES_AI_APP_USER" "swhi_ai_app"
+  ensure_env_var "POSTGRES_AI_APP_PASSWORD" "$(openssl rand -hex 20)"
+  ensure_env_var "AI_HTTP_PORT" "${AI_PORT}"
+  ensure_env_var "AI_SERVICE_SECRET" "$(openssl rand -hex 32)"
+  EXISTING_FACTORY_INTERNAL="$(get_env_var FACTORY_INTERNAL_TOKEN)"
+  ensure_env_var "AI_INTERNAL_TOKEN" "${EXISTING_FACTORY_INTERNAL:-$(openssl rand -hex 32)}"
+  ensure_env_var "AI_MODEL_SETTINGS_SECRET" "$(openssl rand -hex 32)"
+  set_env_var "AI_PUBLIC_ORIGIN" "${AI_ORIGIN}"
+fi
+
 # App Factory V1 secrets — ONLY initialized when Factory is requested;
 # existing Factory credentials are preserved untouched on non-Factory deploys.
 HAS_FACTORY=0
@@ -341,9 +328,8 @@ fi
 if [[ "$HAS_FILES" == "1" ]]; then
   add_allowed_origin "${FILES_ORIGIN}"
 fi
-if [[ "$HAS_MESSAGE" == "1" ]]; then
-  add_allowed_origin "${MESSAGE_ORIGIN}"
-fi
+if [[ "$HAS_MESSAGE" == "1" ]]; then add_allowed_origin "${MESSAGE_ORIGIN}"; fi
+if [[ "$HAS_AI" == "1" ]]; then add_allowed_origin "${AI_ORIGIN}"; fi
 if [[ "$HAS_FACTORY" == "1" ]]; then
   _gw_off_base="$(get_env_var FACTORY_OFFICIAL_PORT_BASE)"
   _gw_off_cnt="$(get_env_var FACTORY_OFFICIAL_PORT_COUNT)"
@@ -426,6 +412,12 @@ if [[ "$HAS_MESSAGE" == "1" ]]; then
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"system.message\",\"id\":\"system.message.unread\",\"endpoint\":\"http://message-api:3005/api/v1/internal/providers/widget-unread\",\"token\":\"${MESSAGE_TOKEN_VAL}\"}")
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"system.message\",\"id\":\"system.message.mentions\",\"endpoint\":\"http://message-api:3005/api/v1/internal/providers/widget-mentions\",\"token\":\"${MESSAGE_TOKEN_VAL}\"}")
   PROVIDERS_ITEMS+=("{\"kind\":\"todo\",\"appId\":\"system.message\",\"id\":\"system.message.mentions\",\"label\":\"即时通讯 @我\",\"endpoint\":\"http://message-api:3005/api/v1/internal/providers/todos\",\"token\":\"${MESSAGE_TOKEN_VAL}\"}")
+fi
+
+if [[ "$HAS_AI" == "1" ]]; then
+  AI_SECRET_VAL="$(get_env_var AI_SERVICE_SECRET)"
+  AI_SECRET_HASH="$(printf '%s' "$AI_SECRET_VAL" | sha256sum | awk '{print $1}')"
+  CREDS_ITEMS+=("{\"id\":\"ai.workspace\",\"appId\":\"ai.workspace\",\"audienceOrigin\":\"${AI_ORIGIN}\",\"secretHash\":\"${AI_SECRET_HASH}\"}")
 fi
 
 join_json_array() {

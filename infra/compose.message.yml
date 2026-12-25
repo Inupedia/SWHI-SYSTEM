@@ -31,6 +31,8 @@ services:
       SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:-}
       FILE_API_INTERNAL_URL: ${FILE_API_INTERNAL_URL:-http://file-api:3003}
       FILE_API_PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:-}
+      AI_API_INTERNAL_URL: ${AI_API_INTERNAL_URL:-http://ai-api:3006}
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-${FACTORY_INTERNAL_TOKEN:-}}
     depends_on:
       postgres:
         condition: service_healthy

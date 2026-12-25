@@ -1,6 +1,8 @@
+import type { AiInternalClient } from '@swhi/service-kit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
+import { settleFactoryJobAiLease } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
 import { sendError } from '../auth/session.js';
 import { sha256Hex, timingSafeEqualString } from '../auth/crypto.js';
@@ -59,7 +61,8 @@ function requireRunnerToken(
 export function registerInternalRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: AppFactoryConfig
+  config: AppFactoryConfig,
+  aiClient?: AiInternalClient
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -215,6 +218,14 @@ export function registerInternalRoutes(
           { pool, config },
           { jobId: payload.jobId, token: payload.token, completion: payload.completion }
         );
+        const finalStatus = result.status ?? payload.completion.status;
+        const leaseStatus =
+          finalStatus === 'succeeded'
+            ? 'completed'
+            : finalStatus === 'cancelled'
+              ? 'cancelled'
+              : 'failed';
+        await settleFactoryJobAiLease(pool, aiClient, payload.jobId, leaseStatus);
         return reply.code(200).send(result);
       } catch (error) {
         if (error instanceof CompletionRejectedError) {

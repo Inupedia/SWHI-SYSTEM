@@ -14,17 +14,18 @@ import {
   buildRedactedLoggerOption,
   buildValidationFieldErrors,
   isTrustedSingleHopProxy,
+  type AiInternalClient,
 } from '@swhi/service-kit';
 import type { Pool } from 'pg';
+import { createFactoryAiClient } from './ai/policy-helper.js';
 import type { AppFactoryConfig } from './config/env.js';
 import { createHttpPlatformClient, type PlatformAuthClient } from './auth/platform-client.js';
 import { registerAuthRoutes } from './auth/routes.js';
+import { registerAiStatusRoutes } from './routes/ai-status-routes.js';
 import { registerFactoryRoutes } from './routes/factory-routes.js';
 import { registerInternalRoutes } from './routes/internal-routes.js';
 import { createRunnerClient, type RunnerClient } from './runner/client.js';
 import { sendError } from './auth/session.js';
-import { registerModelSettingsRoutes } from './models/routes.js';
-import { registerBudgetSettingsRoutes } from './budget/routes.js';
 import {
   HealthLiveResponseSchema,
   HealthReadyResponseSchema,
@@ -36,6 +37,7 @@ export interface BuildFactoryAppOptions {
   config: AppFactoryConfig;
   platformClient?: PlatformAuthClient;
   runnerClient?: RunnerClient;
+  aiClient?: AiInternalClient;
   logger?: boolean;
 }
 
@@ -43,6 +45,7 @@ export async function buildFactoryApp(options: BuildFactoryAppOptions): Promise<
   const { pool, config } = options;
   const platform = options.platformClient ?? createHttpPlatformClient(config);
   const runner = options.runnerClient ?? createRunnerClient(config);
+  const aiClient = options.aiClient ?? createFactoryAiClient(config);
 
   const app = Fastify({
     logger: buildRedactedLoggerOption(options.logger, {
@@ -66,7 +69,7 @@ export async function buildFactoryApp(options: BuildFactoryAppOptions): Promise<
         title: 'SWHI App Factory API',
         version: '1.0.0',
         description:
-          'SWHI App Factory BFF API for factory session authentication, creations, build jobs, preview and release lifecycle operations, model settings, and budget settings.',
+          'SWHI App Factory BFF API for factory session authentication, centralized AI Center readiness status, creations, build jobs, and preview/release lifecycle operations.',
       },
       tags: [
         { name: 'Health', description: 'Service liveness and readiness probes' },
@@ -75,12 +78,8 @@ export async function buildFactoryApp(options: BuildFactoryAppOptions): Promise<
           description: 'Launch ticket exchange, Factory business session introspection, and logout',
         },
         {
-          name: 'BudgetSettings',
-          description: 'Platform administrator generation budget policy settings',
-        },
-        {
-          name: 'ModelSettings',
-          description: 'Platform administrator model provider connection and discovery settings',
+          name: 'AiStatus',
+          description: 'Centralized AI Center readiness and policy status for App Factory',
         },
         {
           name: 'Creations',
@@ -235,10 +234,9 @@ export async function buildFactoryApp(options: BuildFactoryAppOptions): Promise<
   );
 
   registerAuthRoutes(app, pool, config, platform);
-  registerFactoryRoutes(app, { pool, config, platform, runner });
-  registerModelSettingsRoutes(app, { pool, config, platform, runner });
-  registerBudgetSettingsRoutes(app, { pool, config, platform, runner });
-  registerInternalRoutes(app, pool, config);
+  registerAiStatusRoutes(app, { pool, config, platform, runner, aiClient });
+  registerFactoryRoutes(app, { pool, config, platform, runner, aiClient });
+  registerInternalRoutes(app, pool, config, aiClient);
 
   return app;
 }

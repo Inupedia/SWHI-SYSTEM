@@ -1,8 +1,8 @@
 # ADR-017：应用工厂模型连接
 
-- **状态**：已采纳
+- **状态**：已被 [ADR-035](ADR-035-unified-ai-platform-and-ioc-actions.md) 取代
 - **日期**：2026-12-12
-- **关联**：[ADR-016](ADR-016-app-factory-runtime-and-release.md)
+- **关联**：[ADR-016](ADR-016-app-factory-runtime-and-release.md)、[ADR-035](ADR-035-unified-ai-platform-and-ioc-actions.md)
 
 - 应用工厂的管理员可维护一套全局模型连接。Factory BFF 使用平台会话重新核验角色，写入需通过精确 Origin 与会话 CSRF 校验。
 - 服务商标识映射到固定的官方 HTTPS 端点。BFF 保存前对开发模型和视觉模型分别执行一次最小请求，测试图像由工程生成。

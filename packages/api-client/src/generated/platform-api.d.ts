@@ -621,6 +621,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/ai/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Query centralized AI Center availability and policy status for Spotlight or a granted app */
+        get: operations["getMeAiAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/app-factory/previews/{previewId}": {
         parameters: {
             query?: never;
@@ -754,6 +771,23 @@ export interface paths {
         /** Update current user desktop preferences with optimistic revision concurrency */
         put: operations["updateMyPreferences"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/spotlight/ai-intent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a natural-language Spotlight query into an authorized app action preview */
+        post: operations["resolveMeSpotlightAiIntent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -900,7 +934,7 @@ export interface operations {
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
-                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                                 /**
                                  * @default productivity
                                  * @enum {string}
@@ -928,14 +962,33 @@ export interface operations {
                                     min: number;
                                 };
                                 spotlightCommands?: {
+                                    description?: string;
                                     group?: string;
                                     id: string;
+                                    input?: {
+                                        maxLength?: number;
+                                        placeholder?: string;
+                                        required?: boolean;
+                                        submitLabel?: string;
+                                    };
                                     /** @default [] */
                                     keywords: string[];
                                     /** @enum {string} */
-                                    mode?: "navigate";
+                                    mode?: "navigate" | "draft";
+                                    paramsSchema?: {
+                                        [key: string]: {
+                                            description?: string;
+                                            enumValues?: string[];
+                                            required?: boolean;
+                                            /**
+                                             * @default string
+                                             * @enum {string}
+                                             */
+                                            type: "string" | "number" | "boolean" | "enum";
+                                        };
+                                    };
                                     /** @enum {string} */
-                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                                     requiredPermission?: string;
                                     route: string;
                                     subtitle?: string;
@@ -1139,7 +1192,7 @@ export interface operations {
                             tokenVersion?: number;
                         };
                         /** @default [] */
-                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                         /**
                          * @default productivity
                          * @enum {string}
@@ -1168,14 +1221,33 @@ export interface operations {
                             min: number;
                         };
                         spotlightCommands?: {
+                            description?: string;
                             group?: string;
                             id: string;
+                            input?: {
+                                maxLength?: number;
+                                placeholder?: string;
+                                required?: boolean;
+                                submitLabel?: string;
+                            };
                             /** @default [] */
                             keywords?: string[];
                             /** @enum {string} */
-                            mode?: "navigate";
+                            mode?: "navigate" | "draft";
+                            paramsSchema?: {
+                                [key: string]: {
+                                    description?: string;
+                                    enumValues?: string[];
+                                    required?: boolean;
+                                    /**
+                                     * @default string
+                                     * @enum {string}
+                                     */
+                                    type?: "string" | "number" | "boolean" | "enum";
+                                };
+                            };
                             /** @enum {string} */
-                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
+                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                             requiredPermission?: string;
                             route: string;
                             subtitle?: string;
@@ -1312,7 +1384,7 @@ export interface operations {
                                 tokenVersion: number;
                             };
                             /** @default [] */
-                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                             /**
                              * @default productivity
                              * @enum {string}
@@ -1340,14 +1412,33 @@ export interface operations {
                                 min: number;
                             };
                             spotlightCommands?: {
+                                description?: string;
                                 group?: string;
                                 id: string;
+                                input?: {
+                                    maxLength?: number;
+                                    placeholder?: string;
+                                    required?: boolean;
+                                    submitLabel?: string;
+                                };
                                 /** @default [] */
                                 keywords: string[];
                                 /** @enum {string} */
-                                mode?: "navigate";
+                                mode?: "navigate" | "draft";
+                                paramsSchema?: {
+                                    [key: string]: {
+                                        description?: string;
+                                        enumValues?: string[];
+                                        required?: boolean;
+                                        /**
+                                         * @default string
+                                         * @enum {string}
+                                         */
+                                        type: "string" | "number" | "boolean" | "enum";
+                                    };
+                                };
                                 /** @enum {string} */
-                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
+                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                                 requiredPermission?: string;
                                 route: string;
                                 subtitle?: string;
@@ -1539,7 +1630,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @default [] */
-                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                     appId: string;
                     /** Format: uuid */
                     userId: string;
@@ -7377,6 +7468,96 @@ export interface operations {
             };
         };
     };
+    getMeAiAvailability: {
+        parameters: {
+            query?: {
+                callerAppId?: string | "system.spotlight";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appEnabled: boolean;
+                        configured: boolean;
+                        /** @default null */
+                        defaultModel: string | null;
+                        /** @default null */
+                        provider: ("deepseek" | "qwen" | "kimi" | "glm" | "custom") | null;
+                        /** @default null */
+                        providerLabel: string | null;
+                        supportsReasoning: boolean;
+                        supportsVision: boolean;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     resolveAppFactoryPreview: {
         parameters: {
             query?: never;
@@ -7397,7 +7578,7 @@ export interface operations {
                     "application/json": {
                         appId: string;
                         artifactSha256: string;
-                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                         /** Format: uuid */
                         creationId: string;
                         entry: string;
@@ -7595,7 +7776,7 @@ export interface operations {
                     "application/json": {
                         apps: {
                             enabled: boolean;
-                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                             grantedPermissions?: string[];
                             manifest: {
                                 accentColor?: string;
@@ -7621,7 +7802,7 @@ export interface operations {
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
-                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                                 /**
                                  * @default productivity
                                  * @enum {string}
@@ -7649,14 +7830,33 @@ export interface operations {
                                     min: number;
                                 };
                                 spotlightCommands?: {
+                                    description?: string;
                                     group?: string;
                                     id: string;
+                                    input?: {
+                                        maxLength?: number;
+                                        placeholder?: string;
+                                        required?: boolean;
+                                        submitLabel?: string;
+                                    };
                                     /** @default [] */
                                     keywords: string[];
                                     /** @enum {string} */
-                                    mode?: "navigate";
+                                    mode?: "navigate" | "draft";
+                                    paramsSchema?: {
+                                        [key: string]: {
+                                            description?: string;
+                                            enumValues?: string[];
+                                            required?: boolean;
+                                            /**
+                                             * @default string
+                                             * @enum {string}
+                                             */
+                                            type: "string" | "number" | "boolean" | "enum";
+                                        };
+                                    };
                                     /** @enum {string} */
-                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                                     requiredPermission?: string;
                                     route: string;
                                     subtitle?: string;
@@ -9419,6 +9619,210 @@ export interface operations {
             };
             /** @description Default Response */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    resolveMeSpotlightAiIntent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    activeContext?: {
+                        appId: string;
+                        context: {
+                            attributes?: {
+                                [key: string]: string | number | boolean;
+                            };
+                            id: string;
+                            label?: string;
+                            type: string;
+                        };
+                    } | null;
+                    availableActions: {
+                        appId: string;
+                        appName: string;
+                        commandId: string;
+                        description?: string;
+                        instanceId?: string;
+                        /** @enum {string} */
+                        mode: "navigate" | "draft";
+                        paramsSchema?: {
+                            [key: string]: {
+                                description?: string;
+                                enumValues?: string[];
+                                required?: boolean;
+                                /**
+                                 * @default string
+                                 * @enum {string}
+                                 */
+                                type?: "string" | "number" | "boolean" | "enum";
+                            };
+                        };
+                        route?: string;
+                        /** @enum {string} */
+                        source: "manifest" | "instance" | "system" | "provider";
+                        subtitle?: string;
+                        title: string;
+                        windowId?: string;
+                    }[];
+                    query: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default null */
+                        action: {
+                            appId: string;
+                            appName: string;
+                            commandId: string;
+                            inputText?: string;
+                            instanceId?: string;
+                            /** @enum {string} */
+                            mode: "navigate" | "draft";
+                            params?: {
+                                [key: string]: string | number | boolean;
+                            };
+                            route?: string;
+                            /** @enum {string} */
+                            source: "manifest" | "instance" | "system" | "provider";
+                            title: string;
+                            windowId?: string;
+                        } | null;
+                        /**
+                         * @default medium
+                         * @enum {string}
+                         */
+                        confidence: "high" | "medium" | "low";
+                        matched: boolean;
+                        summary: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

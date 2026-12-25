@@ -1,0 +1,278 @@
+import type { BasePlatformAuthClient, QueryableDb, VerifiedBusinessSession } from '@swhi/service-kit';
+import {
+  AI_MODEL_PROVIDERS,
+  AiAgentDefinitionSchema,
+  AiAgentsListResponseSchema,
+  AiAuditEventItemSchema,
+  AiAvailabilitySchema,
+  AiUpsertAgentSchema,
+  AiUsageLedgerItemSchema,
+  AiUsageLedgerSummaryByAppSchema,
+  ApiErrorEnvelopeSchema,
+} from '@swhi/system-contracts';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import {
+  listAiAuditEvents,
+  listAiUsageOverview,
+  recordAiAudit,
+} from '../audit/audit.js';
+import { requireAiAdminSession, requireAiSession, sendAiError } from '../auth/session.js';
+import type { AiApiConfig } from '../config/env.js';
+import { readAiModelSettingsSummary } from '../models/settings.js';
+import { listAiAppPolicies } from '../policies/store.js';
+import { registerAiPlaygroundRoutes } from './playground-routes.js';
+import {
+  deleteAiAgent,
+  listAiAgents,
+  toAgentSummary,
+  upsertAiAgent,
+} from './store.js';
+
+export function registerAiWorkspaceRoutes(
+  app: FastifyInstance,
+  deps: {
+    db: QueryableDb;
+    config: AiApiConfig;
+    platformClient?: BasePlatformAuthClient;
+    fetchImpl?: typeof fetch;
+  }
+): void {
+  const { db, config, platformClient } = deps;
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  const requireUser = async (
+    request: FastifyRequest & { aiSession?: VerifiedBusinessSession },
+    reply: FastifyReply
+  ) => {
+    const session = await requireAiSession(request, reply, db, config, platformClient);
+    if (!session) return reply;
+    request.aiSession = session;
+  };
+
+  const requireAdmin = async (
+    request: FastifyRequest & { aiSession?: VerifiedBusinessSession },
+    reply: FastifyReply
+  ) => {
+    const session = await requireAiAdminSession(request, reply, db, config, platformClient);
+    if (!session) return reply;
+    request.aiSession = session;
+  };
+
+  typedApp.get(
+    '/api/v1/ai/availability',
+    {
+      schema: {
+        tags: ['Workspace'],
+        summary: 'Read AI platform readiness and enabled application summary',
+        operationId: 'getAiAvailability',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: AiAvailabilitySchema.extend({
+            enabledAppIds: z.array(z.string()),
+          }),
+          401: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireUser,
+    },
+    async (_request, reply) => {
+      const [summary, policies] = await Promise.all([
+        readAiModelSettingsSummary(db, config),
+        listAiAppPolicies(db),
+      ]);
+      const supportsVision = summary
+        ? summary.visualConnection
+          ? AI_MODEL_PROVIDERS[summary.visualConnection.provider].supportsVision
+          : AI_MODEL_PROVIDERS[summary.provider].supportsVision
+        : false;
+      return reply.code(200).send({
+        configured: Boolean(summary?.hasApiKey),
+        appEnabled: true,
+        supportsVision,
+        supportsReasoning: Boolean(summary),
+        provider: summary?.provider ?? null,
+        providerLabel: summary ? AI_MODEL_PROVIDERS[summary.provider].label : null,
+        defaultModel: summary?.model ?? null,
+        enabledAppIds: policies.filter((p) => p.enabled).map((p) => p.appId),
+      });
+    }
+  );
+
+  typedApp.get(
+    '/api/v1/ai/agents',
+    {
+      schema: {
+        tags: ['Agents'],
+        summary: 'List enabled enterprise AI agents in the catalog',
+        operationId: 'listAiAgents',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: AiAgentsListResponseSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireUser,
+    },
+    async (_request, reply) => {
+      const agents = await listAiAgents(db, { includeDisabled: false });
+      return reply.code(200).send({ items: agents.map(toAgentSummary) });
+    }
+  );
+
+  typedApp.get(
+    '/api/v1/ai/admin/agents',
+    {
+      schema: {
+        tags: ['Agents'],
+        summary: 'List all AI agent definitions including system prompts (Admin)',
+        operationId: 'listAdminAiAgents',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: z.object({ items: z.array(AiAgentDefinitionSchema) }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireAdmin,
+    },
+    async (_request, reply) => {
+      const items = await listAiAgents(db, { includeDisabled: true });
+      return reply.code(200).send({ items });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/ai/admin/agents',
+    {
+      schema: {
+        tags: ['Agents'],
+        summary: 'Create or update an AI agent definition (Admin)',
+        operationId: 'upsertAdminAiAgent',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        body: AiUpsertAgentSchema,
+        response: {
+          200: AiAgentDefinitionSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireAdmin,
+    },
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      const saved = await upsertAiAgent(db, request.body);
+      await recordAiAudit(db, {
+        actorUserId: session.user.id,
+        actorLogin: session.user.login,
+        action: 'ai.agent.upsert',
+        targetType: 'agent',
+        targetId: saved.slug,
+        outcome: 'success',
+        requestId: request.id,
+        metadata: { name: saved.name, role: saved.role, enabled: saved.enabled },
+      });
+      return reply.code(200).send(saved);
+    }
+  );
+
+  typedApp.delete(
+    '/api/v1/ai/admin/agents/:slug',
+    {
+      schema: {
+        tags: ['Agents'],
+        summary: 'Delete a custom AI agent definition (Admin)',
+        operationId: 'deleteAdminAiAgent',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: z.object({ slug: z.string().min(2).max(64) }),
+        response: {
+          200: z.object({ ok: z.literal(true) }),
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireAdmin,
+    },
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      const outcome = await deleteAiAgent(db, request.params.slug);
+      if (outcome === 'not_found') {
+        return sendAiError(reply, 404, 'AGENT_NOT_FOUND', '未找到指定智能体', request.id);
+      }
+      if (outcome === 'builtin') {
+        return sendAiError(
+          reply,
+          400,
+          'BUILTIN_AGENT_PROTECTED',
+          '系统内置智能体不可物理删除，可设为停用',
+          request.id
+        );
+      }
+      await recordAiAudit(db, {
+        actorUserId: session.user.id,
+        actorLogin: session.user.login,
+        action: 'ai.agent.delete',
+        targetType: 'agent',
+        targetId: request.params.slug,
+        outcome: 'success',
+        requestId: request.id,
+      });
+      return reply.code(200).send({ ok: true });
+    }
+  );
+
+  registerAiPlaygroundRoutes(app, deps);
+
+  typedApp.get(
+    '/api/v1/ai/admin/usage',
+    {
+      schema: {
+        tags: ['Observability'],
+        summary: 'Read aggregated AI token usage by application and recent ledger records',
+        operationId: 'getAiAdminUsageOverview',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: z.object({
+            byApp: z.array(AiUsageLedgerSummaryByAppSchema),
+            recent: z.array(AiUsageLedgerItemSchema),
+          }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireAdmin,
+    },
+    async (_request, reply) => {
+      const overview = await listAiUsageOverview(db);
+      return reply.code(200).send(overview);
+    }
+  );
+
+  typedApp.get(
+    '/api/v1/ai/admin/audit',
+    {
+      schema: {
+        tags: ['Observability'],
+        summary: 'Read sanitized AI platform audit events',
+        operationId: 'listAiAdminAuditEvents',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: z.object({
+            items: z.array(AiAuditEventItemSchema),
+          }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireAdmin,
+    },
+    async (_request, reply) => {
+      const items = await listAiAuditEvents(db, 80);
+      return reply.code(200).send({ items });
+    }
+  );
+}

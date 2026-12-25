@@ -391,6 +391,19 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
         refreshCatalog: vi.fn().mockResolvedValue(undefined),
         openPreview: vi.fn().mockResolvedValue(undefined),
       },
+      ai: {
+        ...sdk.createAiBridgeClient(),
+        getAvailability: vi.fn().mockResolvedValue({
+          configured: false,
+          appEnabled: false,
+          supportsVision: false,
+          supportsReasoning: false,
+          provider: null,
+          providerLabel: null,
+          defaultModel: null,
+        }),
+        openHub: vi.fn().mockResolvedValue(undefined),
+      },
       files: {
         ...sdk.createFilesBridgeClient(),
         pick: vi.fn() as WorkspaceClient['files']['pick'],

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { QaReportSchema } from '@swhi/app-factory-contracts';
+import type { AiInternalClient } from '@swhi/service-kit';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { isAdmin, requireFactorySession, sendError } from '../auth/session.js';
@@ -70,6 +71,7 @@ export interface RouteDeps {
   config: AppFactoryConfig;
   platform: PlatformAuthClient;
   runner: RunnerClient;
+  aiClient?: AiInternalClient;
 }
 
 function handleDomainError(error: unknown, reply: FastifyReply, requestId: string): boolean {
@@ -86,7 +88,7 @@ function handleDomainError(error: unknown, reply: FastifyReply, requestId: strin
 }
 
 export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): void {
-  const { pool, config, platform, runner } = deps;
+  const { pool, config, platform, runner, aiClient } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   const requireSessionPreValidation = async (request: FastifyRequest, reply: FastifyReply) => {
@@ -147,7 +149,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     async (request, reply) => {
       const session = request.factorySession!;
       try {
-        const result = await createCreation(pool, config, session, request.body);
+        const result = await createCreation(pool, config, session, request.body, aiClient);
         await recordFactoryAudit(pool, {
           actorUserId: session.user.id,
           actorLogin: session.user.login,
@@ -324,7 +326,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
       const session = request.factorySession!;
       const creationId = request.params.id;
       try {
-        const result = await createRefinement(pool, config, session, creationId, request.body);
+        const result = await createRefinement(pool, config, session, creationId, request.body, aiClient);
         return reply.code(202).send(result);
       } catch (error) {
         if (handleDomainError(error, reply, request.id)) return;
@@ -433,7 +435,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
       const session = request.factorySession!;
       const jobId = request.params.id;
       try {
-        const result = await cancelJob(pool, config, runner, session, jobId);
+        const result = await cancelJob(pool, config, runner, session, jobId, aiClient);
         return reply.code(200).send(result);
       } catch (error) {
         if (handleDomainError(error, reply, request.id)) return;
@@ -475,16 +477,10 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
           body.allowProviderMigration
       );
       if (privileged && !isAdmin(session)) {
-        return sendError(
-          reply,
-          403,
-          'FORBIDDEN',
-          '追加预算或授权跨模型迁移需要管理员权限',
-          request.id
-        );
+        return sendError(reply, 403, 'FORBIDDEN', '追加预算或授权跨模型迁移需要管理员权限', request.id);
       }
       try {
-        const result = await resumeJob(pool, config, session.user.id, jobId, body);
+        const result = await resumeJob(pool, config, session.user.id, jobId, body, aiClient);
         if (privileged) {
           await recordFactoryAudit(pool, {
             actorUserId: session.user.id,

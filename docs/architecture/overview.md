@@ -9,6 +9,7 @@ flowchart TB
     Web --> PM[apps/production-management :3082]
     Web --> FilesApp[apps/files :3083]
     Web --> MsgApp[apps/message :3087]
+    Web --> AiApp[apps/ai :3088]
     Web --> FactoryApp[apps/app-factory :3085]
     Web --> DiagApp[apps/dev-diagnostics :3086]
 
@@ -19,7 +20,7 @@ flowchart TB
     Host --> Contracts[packages/system-contracts · Zod Schemas]
     Shell --> Runtime[packages/system-runtime · Web Adapter]
 
-    PM & FilesApp & MsgApp & FactoryApp & DiagApp --> SDK[packages/system-sdk + system-theme-adapters]
+    PM & FilesApp & MsgApp & AiApp & FactoryApp & DiagApp --> SDK[packages/system-sdk + system-theme-adapters]
     SDK --> Contracts
     SDK -. "MessageChannel / MessagePort" .-> Host
 
@@ -28,12 +29,14 @@ flowchart TB
     FilesApp --> FileAPI[services/file-api :3003]
     FileAPI --> Preview[services/file-preview · 无网 Office 预览沙箱]
     MsgApp --> MessageAPI[services/message-api :3005]
+    AiApp --> AiAPI[services/ai-api :3006]
     FactoryApp --> FactoryAPI[services/app-factory :3004]
+    FactoryAPI & Runner & MessageAPI & PlatformAPI -. "租约代理 / 内部推理网关" .-> AiAPI
     FactoryAPI --> Runner[services/app-factory/runner · 隔离 Node 24]
     FactoryAPI --> Gateway[services/app-factory/gateway · 只读制品网关]
 
-    PlatformAPI & ProdAPI & FileAPI & MessageAPI & FactoryAPI --> ServiceKit[packages/service-kit · 会话/CSRF/PG 基础设施]
-    PlatformAPI & ProdAPI & FileAPI & MessageAPI & FactoryAPI --> DB[(PostgreSQL 16 · 分库隔离)]
+    PlatformAPI & ProdAPI & FileAPI & MessageAPI & AiAPI & FactoryAPI --> ServiceKit[packages/service-kit · 会话/CSRF/PG 基础设施]
+    PlatformAPI & ProdAPI & FileAPI & MessageAPI & AiAPI & FactoryAPI --> DB[(PostgreSQL 16 · 分库隔离)]
     ProdAPI -. "ADR-023 白名单 BFF" .-> Enterprise[企业上游系统]
     FileAPI --> Storage[POSIX / S3 托管 + 企业 NAS/SMB/WebDAV]
 ```
@@ -49,5 +52,5 @@ flowchart TB
    - 跨应用文件协作经 `@swhi/system-sdk` 的 `client.files.{pick,open,preview,reveal}` 由 Host 路由至 `files.workspace` 结算，零大文件二进制流经 `MessagePort`（见 [`resource-architecture.md`](resource-architecture.md)）。
 5. **平台级主题引擎与统一设计系统**：`@swhi/system-theme`（Theme System v3：原生 macOS 26 默认外观 + 五套可选主题皮肤、DTCG 规范、WCAG AA 对比度推导与水利语义色保护）与 `@swhi/system-theme-adapters` 驱动全站外观与跨源矢量硬件指针，切换主题不重挂载业务 iframe（ADR-015 / ADR-033）。
 6. **受控扩展小组件 V2 与统一待办契约**：桌面 Widget 采用 `sm/md/lg` 三尺寸与无头二维最小扰动碰撞网格引擎（`@swhi/system-core/widgets`），由 `/api/v1/me/widgets/catalog` 按用户授权动态下发、经 `WidgetDataCacheStore` 解耦拉取并 Zod 校验后渲染；统一待办收口于 `/api/v1/me/todos` 与 `TodoAggregatorService`，与低信任通知严格分离（ADR-012、ADR-024）。
-7. **隔离 App Factory V1**：DSH / 模型调用严格限定在 `services/app-factory` 与其隔离的 Node 24 SDK Runner 内，通过独立数据库 `swhi_factory`、只读多端口静态制品网关与可信 Publisher 受控发布至 Platform API（ADR-016 ~ ADR-020）。
+7. **统一 AI 中心与隔离 App Factory V1**：模型供应商配置、AES-256-GCM 加密密钥库、按应用授权/配额与用量审计统一收口于 `apps/ai` + `services/ai-api`（`swhi_ai`）；DSH 代码生成严格隔离在 `services/app-factory/runner/`（Node 24 + Landlock），仅凭短期 `leaseToken` 经 `ai-api` 受限租约代理调用模型，原始 API Key 永不出 `ai-api`；跨应用 AI 动作通过 `Spotlight SDK` 由 `Spotlight (⌘K)` 与 `Message` 智能体按策略受控触发（ADR-016 ~ ADR-020、ADR-035）。
 8. **Web First / Native Ready**：浏览器能力收口于 `@swhi/system-runtime/web`；原生文件/进程/Sandbox 能力明确报告 `false` / `NOT_SUPPORTED`。

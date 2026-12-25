@@ -1,0 +1,64 @@
+# SWHI System — AI Platform module (+1 container: ai-api; swhi-web :3088 -> :8088 is published in infra/compose.yml)
+# Owns centralized model provider vault (AES-256-GCM), SSRF URL policy, per-app access & quota governance,
+# OpenAI-compatible Scoped Lease Proxy for factory-runner, Spotlight AI intent, and Message agent inference.
+# Combine with infra/compose.yml:
+#   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.ai.yml ...
+
+services:
+  ai-api:
+    image: swhi-system-ai-api:${SWHI_IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: services/ai-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      AI_API_HOST: 0.0.0.0
+      AI_API_PORT: 3006
+      DATABASE_URL: postgresql://${POSTGRES_AI_APP_USER:-swhi_ai_app}:${POSTGRES_AI_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_AI_DB:-swhi_ai}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: ai.workspace
+      SWHI_SERVICE_ID: ai.workspace
+      SWHI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${AI_PUBLIC_ORIGIN:?required}
+      TRUSTED_ORIGINS: ${AI_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_ai_session
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?required}
+      AI_MODEL_SETTINGS_SECRET: ${AI_MODEL_SETTINGS_SECRET:?required}
+      AI_INTERNAL_PUBLIC_URL: http://ai-api:3006
+      AI_ALLOWED_MODEL_ORIGINS: ${AI_ALLOWED_MODEL_ORIGINS:-${FACTORY_ALLOWED_MODEL_ORIGINS:-}}
+      AI_FALLBACK_PROVIDER: ${AI_FALLBACK_PROVIDER:-deepseek}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-deepseek-chat}
+      AI_FALLBACK_VISUAL_MODEL: ${AI_FALLBACK_VISUAL_MODEL:-deepseek-chat}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+      - ai-egress-net
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3006/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+networks:
+  ai-egress-net:
+    driver: bridge

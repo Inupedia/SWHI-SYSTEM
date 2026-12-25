@@ -12,12 +12,16 @@ import {
 } from '@swhi/api-client/platform';
 import {
   serializeWidgetConfigParam,
+  type AiAvailability,
+  type AiCallerId,
   type CreateLaunchTicketResponse,
   type CreateNotificationRequest,
   type GrantedApp,
   type NotificationItem,
   type NotificationsListResponse,
   type SessionInfo,
+  type SpotlightAiIntentRequest,
+  type SpotlightAiIntentResponse,
   type TodoListResponse,
   type UserAvatarSpec,
   type UserPreferences,
@@ -293,5 +297,24 @@ export class PlatformApiClient {
   /** One-time gateway access entry minted by the Factory BFF for a generated app. */
   async getAppAccessTicket(appId: string): Promise<PlatformAppAccessTicketResponse> {
     return this.sdk.me.createGeneratedAppAccessTicket({ appId });
+  }
+
+  /** Query centralized AI Center availability for Spotlight or a hosted app. */
+  async getAiAvailability(
+    callerAppId?: AiCallerId,
+    signal?: AbortSignal
+  ): Promise<AiAvailability> {
+    return this.sdk.me.getMeAiAvailability(
+      callerAppId ? { callerAppId } : undefined,
+      { signal }
+    );
+  }
+
+  /** Resolve a natural-language Spotlight query into an authorized app action preview. */
+  async resolveSpotlightAiIntent(
+    payload: SpotlightAiIntentRequest,
+    signal?: AbortSignal
+  ): Promise<SpotlightAiIntentResponse> {
+    return this.sdk.me.resolveMeSpotlightAiIntent(payload, { signal });
   }
 }

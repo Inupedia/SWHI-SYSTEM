@@ -11,8 +11,10 @@ verify_deployment() {
   local check_factory="${4:-0}"
   local check_sdk="${5:-0}"
   local check_message="${6:-0}"
+  local check_ai="${7:-0}"
+  if [[ "$check_factory" == "1" ]]; then check_ai=1; fi
 
-  log_step "Verifying live health endpoints (core=${check_core}, pm=${check_production}, files=${check_files}, message=${check_message}, factory=${check_factory}, sdk=${check_sdk}) ..."
+  log_step "Verifying live health endpoints (core=${check_core}, pm=${check_production}, files=${check_files}, message=${check_message}, ai=${check_ai}, factory=${check_factory}, sdk=${check_sdk}) ..."
 
   ssh "$SSH_HOST" bash -s -- \
     "$REMOTE_DIR" \
@@ -31,7 +33,9 @@ verify_deployment() {
     "$check_factory" \
     "$check_sdk" \
     "$check_message" \
-    "$MESSAGE_PORT" <<'REMOTE_HEALTH'
+    "$MESSAGE_PORT" \
+    "$check_ai" \
+    "$AI_PORT" <<'REMOTE_HEALTH'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -50,6 +54,8 @@ CHECK_FACTORY="${14}"
 CHECK_SDK="${15}"
 CHECK_MESSAGE="${16:-0}"
 MESSAGE_PORT="${17:-3087}"
+CHECK_AI="${18:-0}"
+AI_PORT="${19:-3088}"
 cd "$REMOTE_DIR"
 
 wait_http_ready() {
@@ -100,12 +106,17 @@ if [[ "$CHECK_MESSAGE" == "1" ]]; then
   check_html_200 "Message UI" "http://127.0.0.1:${MESSAGE_PORT}/"
 fi
 
+if [[ "$CHECK_AI" == "1" ]]; then
+  wait_http_ready "AI Center API health" "http://127.0.0.1:${AI_PORT}/health/ready" 30
+  check_html_200 "AI Center UI" "http://127.0.0.1:${AI_PORT}/"
+fi
+
 if [[ "$CHECK_SDK" == "1" ]]; then
   check_html_200 "SDK Test App" "http://127.0.0.1:${SDK_PORT}/"
 fi
 
 if [[ "$CHECK_FACTORY" == "1" ]]; then
-  DC=(docker compose --env-file "$ENV_FILE" -f infra/compose.yml -f infra/compose.factory.yml)
+  DC=(docker compose --env-file "$ENV_FILE" -f infra/compose.yml -f infra/compose.ai.yml -f infra/compose.factory.yml)
   factory_ok=0
   for i in $(seq 1 60); do
     if ! curl -fsS --max-time 3 "http://127.0.0.1:${FACTORY_PORT}/health/ready" >/dev/null 2>&1; then

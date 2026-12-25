@@ -7,7 +7,7 @@ import type {
   MessageItem,
 } from '@swhi/system-contracts';
 import { notify } from '@swhi/system-ui';
-import type { ConversationMemberItem } from './api';
+import { openOrCreateAgentConversation, type ConversationMemberItem } from './api';
 import {
   buildAvatarByUserId,
   fileRefKey,
@@ -84,32 +84,30 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     const prune = <T,>(prev: Record<string, T>): Record<string, T> => {
       const next: Record<string, T> = {};
       let changed = false;
-      for (const [k, v] of Object.entries(prev)) {
-        if (validIds.has(k)) next[k] = v;
-        else changed = true;
-      }
+      for (const [k, v] of Object.entries(prev)) { if (validIds.has(k)) next[k] = v; else changed = true; }
       return changed ? next : prev;
     };
-    setMessagesByConv(prune);
-    setPendingByConv(prune);
-    setHasMoreByConv(prune);
-    setDraftsByConv(prune);
-    setMembersByConv(prune);
-    setUnseenBelowByConv(prune);
-    setAgentStatusByConv(prune);
-    for (const map of [
-      syncedSeqByConvRef.current,
-      reportedReadSeqByConvRef.current,
-      inFlightReadSeqByConvRef.current,
-    ]) {
-      for (const k of Object.keys(map)) {
-        if (!validIds.has(k)) delete map[k];
-      }
+    setMessagesByConv(prune); setPendingByConv(prune); setHasMoreByConv(prune);
+    setDraftsByConv(prune); setMembersByConv(prune); setUnseenBelowByConv(prune); setAgentStatusByConv(prune);
+    for (const map of [syncedSeqByConvRef.current, reportedReadSeqByConvRef.current, inFlightReadSeqByConvRef.current]) {
+      for (const k of Object.keys(map)) { if (!validIds.has(k)) delete map[k]; }
     }
   }, []);
 
   const refreshConversationsRef = useRef<() => Promise<void>>(async () => {});
   const catchUpRef = useRef<(cid: string) => Promise<void>>(async () => {});
+  const pendingAgentSlugRef = useRef<string | null>(null);
+  const sessionReadyRef = useRef(false);
+  const openAgentConv = useCallback(async (slug: string) => {
+    try {
+      const conv = await openOrCreateAgentConversation(slug);
+      setConversations((prev) => (prev.some((c) => c.id === conv.id) ? prev : [conv, ...prev]));
+      setActiveConvId(conv.id);
+      void refreshConversationsRef.current();
+    } catch (err) {
+      notifyStatus(err instanceof Error ? err.message : '打开智能体会话失败');
+    }
+  }, [notifyStatus]);
 
   const boot = useMessageSessionBootstrap({
     onOpenRoute: (route) =>
@@ -122,6 +120,10 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
         onOpenShortcuts: () => handlers.onOpenShortcuts?.(),
         onSelectUnread: () => handlers.onSelectFilterTab?.('unread'),
         onOpenRouteTask: (taskId) => handlers.onOpenRouteTask?.(taskId),
+        onOpenAgentConversation: (slug) => {
+          if (sessionReadyRef.current) void openAgentConv(slug);
+          else pendingAgentSlugRef.current = slug;
+        },
         onOpenConversation: (cid, msgId) => {
           setActiveConvId(cid);
           if (msgId) setPendingJumpMsgId(msgId);
@@ -132,8 +134,17 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
       if (activeConvRef.current) void catchUpRef.current(activeConvRef.current);
       void refreshConversationsRef.current();
     },
-    onSessionReady: () => refreshConversationsRef.current(),
+    onSessionReady: async () => {
+      sessionReadyRef.current = true;
+      await refreshConversationsRef.current();
+      if (pendingAgentSlugRef.current) {
+        const slug = pendingAgentSlugRef.current;
+        pendingAgentSlugRef.current = null;
+        await openAgentConv(slug);
+      }
+    },
     onSessionReset: () => {
+      sessionReadyRef.current = false;
       setConversations([]); setActiveConvId(null); setReactionsByMsg({}); evictConversationState(new Set());
     },
   });
@@ -146,33 +157,13 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
   });
 
   const {
-    canMarkReadNow,
-    reportConversationRead,
-    loadMembersForConversation,
-    refreshConversations,
-    catchUpConversation,
-    loadOlderMessages,
-    jumpToConversationMessage,
+    canMarkReadNow, reportConversationRead, loadMembersForConversation,
+    refreshConversations, catchUpConversation, loadOlderMessages, jumpToConversationMessage,
   } = useMessageSync({
-    bootState: boot.bootState,
-    sessionEpochRef: boot.sessionEpochRef,
-    windowActiveRef: boot.windowActiveRef,
-    nearBottomRef,
-    activeConvId,
-    activeConvRef,
-    syncedSeqByConvRef,
-    reportedReadSeqByConvRef,
-    inFlightReadSeqByConvRef,
-    setBootState: boot.setBootState,
-    setConversations,
-    setActiveConvId,
-    setMessagesByConv,
-    setHasMoreByConv,
-    setMembersByConv,
-    setMembersLoading,
-    setUnseenBelowByConv,
-    evictConversationState,
-    notifyStatus,
+    bootState: boot.bootState, sessionEpochRef: boot.sessionEpochRef, windowActiveRef: boot.windowActiveRef,
+    nearBottomRef, activeConvId, activeConvRef, syncedSeqByConvRef, reportedReadSeqByConvRef, inFlightReadSeqByConvRef,
+    setBootState: boot.setBootState, setConversations, setActiveConvId, setMessagesByConv, setHasMoreByConv,
+    setMembersByConv, setMembersLoading, setUnseenBelowByConv, evictConversationState, notifyStatus,
   });
   refreshConversationsRef.current = refreshConversations;
   catchUpRef.current = catchUpConversation;
@@ -492,6 +483,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     handleNearBottomChange,
     handleReachedBottom,
     syncWindowTitle,
+    openAgentConv,
     ...dispatch,
     ...convActions,
   };

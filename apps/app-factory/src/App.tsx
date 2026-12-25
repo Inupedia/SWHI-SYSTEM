@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  type FactoryAiStatusResponse,
   type JobStatus,
-  type ModelSettingsResponse,
 } from '@swhi/app-factory-contracts';
 import {
   AppPage,
@@ -39,7 +39,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from '@swhi/system-ui/icons';
-import { createCreation, createRefinement, fetchModelSettings, newIdempotencyKey } from './api';
+import { createCreation, createRefinement, fetchFactoryAiStatus, newIdempotencyKey } from './api';
 import { ErrorNotice } from './components/ErrorNotice';
 import { StatusPill } from './components/StatusPill';
 import { FactoryGate } from './features/auth/FactoryGate';
@@ -57,7 +57,6 @@ import { parseFactoryRoute, type FactoryRoute, type FactoryView } from './featur
 import { creationDisplayStatus, formatRelativeTime, isActiveJobStatus } from './features/creations/status';
 import { useCreationDetail } from './features/creations/useCreationDetail';
 import { useCreations } from './features/creations/useCreations';
-import { ModelSettingsDialog } from './features/settings/ModelSettings';
 
 const VIEW_LABELS: Record<FactoryView, string> = {
   create: '创建应用',
@@ -124,17 +123,13 @@ export function App() {
   const [refineDrafts, setRefineDrafts] = useState<Record<string, RefineDraft>>({});
   const [refiningCreationId, setRefiningCreationId] = useState<string | null>(null);
   const [refineErrorState, setRefineErrorState] = useState<{ creationId: string; error: unknown } | null>(null);
-  const [connectionsOpen, setConnectionsOpen] = useState(false);
-  const [connections, setConnections] = useState<ModelSettingsResponse | null>(null);
-  const [connectionsError, setConnectionsError] = useState<unknown>(null);
-  const [connectionsRequest, setConnectionsRequest] = useState(0);
-  const settingsButton = useRef<HTMLButtonElement>(null);
-  const settingsTrigger = useRef<HTMLButtonElement | null>(null);
+  const [aiStatus, setAiStatus] = useState<FactoryAiStatusResponse | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
   const creatingRef = useRef(false);
   const refiningRef = useRef(false);
   const canConfigureModelsRef = useRef(false);
+  const openAiHubRef = useRef<(route?: string) => void>(() => {});
   const didInitNavRef = useRef(false);
   const refineKeyRef = useRef<{ request: string; key: string } | null>(null);
   const createKeyRef = useRef<{ requirement: string; key: string } | null>(null);
@@ -150,29 +145,15 @@ export function App() {
     }
   }, []);
 
-  const refreshConnections = useCallback(() => {
-    setConnectionsError(null);
-    setConnectionsRequest((value) => value + 1);
-  }, []);
-
-  const openConnections = useCallback((trigger: HTMLButtonElement | null) => {
-    if (!canConfigureModelsRef.current) return;
-    settingsTrigger.current = trigger;
-    setConnectionsOpen(true);
-    refreshConnections();
-  }, [refreshConnections]);
-
   const handleRoute = useCallback((route: FactoryRoute) => {
     if (route.openModelSettings) {
-      if (canConfigureModelsRef.current) {
-        openConnections(settingsButton.current);
-      }
+      openAiHubRef.current(canConfigureModelsRef.current ? '/admin/models' : '/');
       return;
     }
     setView(route.view);
     setSelectedId(route.creationId ?? null);
     syncHistoryHash(route.view, route.creationId ?? null, false);
-  }, [openConnections, syncHistoryHash]);
+  }, [syncHistoryHash]);
 
   const auth = useFactorySession({ onRoute: handleRoute });
   const authenticated = auth.status === 'authenticated';
@@ -183,6 +164,19 @@ export function App() {
         auth.session?.user?.roles.includes('admin')
     );
   canConfigureModelsRef.current = canConfigureModels;
+
+  const openAiHub = useCallback(
+    (targetRoute?: string) => {
+      const route = targetRoute ?? (canConfigureModelsRef.current ? '/admin/models' : '/');
+      const sdkClient = auth.client;
+      if (!sdkClient) return;
+      void sdkClient.ai.openHub({ route }).catch(() => {
+        void sdkClient.navigation.openApp({ appId: 'ai.workspace', route }).catch(() => {});
+      });
+    },
+    [auth.client]
+  );
+  openAiHubRef.current = openAiHub;
 
   const list = useCreations(authenticated);
   const detail = useCreationDetail(selectedId, authenticated);
@@ -198,7 +192,7 @@ export function App() {
       if (!raw) return;
       const parsed = parseFactoryRoute(raw);
       if (parsed.openModelSettings) {
-        if (canConfigureModelsRef.current) openConnections(settingsButton.current);
+        openAiHub(canConfigureModelsRef.current ? '/admin/models' : '/');
         return;
       }
       setView(parsed.view);
@@ -210,7 +204,7 @@ export function App() {
       window.removeEventListener('hashchange', onHashOrPop);
       window.removeEventListener('popstate', onHashOrPop);
     };
-  }, [authenticated, openConnections]);
+  }, [authenticated, openAiHub]);
 
   const activeRouteKey = selectedId ?? view;
   useEffect(() => {
@@ -244,17 +238,15 @@ export function App() {
   }, [authenticated, auth.client, hasUnsavedDraft]);
 
   useEffect(() => {
-    if (!canConfigureModels) return;
+    if (!authenticated) return;
     const controller = new AbortController();
-    void fetchModelSettings(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      setConnections(result);
-      setConnectionsError(null);
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setConnectionsError(error);
-    });
+    void fetchFactoryAiStatus(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setAiStatus(result);
+      })
+      .catch(() => {});
     return () => controller.abort();
-  }, [canConfigureModels, connectionsRequest]);
+  }, [authenticated]);
 
   const refreshDetailAndList = useCallback(() => {
     detail.refresh();
@@ -402,8 +394,7 @@ export function App() {
   const currentRefineError =
     selectedId && refineErrorState?.creationId === selectedId ? refineErrorState.error : null;
 
-  const configuredSettings = connections?.settings ?? null;
-  const engineReady = Boolean(configuredSettings && connections?.runnerReady);
+  const engineReady = Boolean(aiStatus?.configured && aiStatus?.appEnabled && aiStatus?.runnerReady);
 
   return (
     <AppShell
@@ -503,45 +494,23 @@ export function App() {
         </Breadcrumb>
       }
       headerRight={
-        canConfigureModels && (
-          <Button
-            ref={settingsButton}
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="工厂设置"
-            aria-haspopup="dialog"
-            tooltip="模型引擎与工厂设置"
-            onClick={(event) => openConnections(event.currentTarget)}
-          >
-            <Settings className="size-4" aria-hidden="true" />
-            <span className="hidden max-w-36 truncate sm:inline">
-              {configuredSettings ? configuredSettings.model : '配置模型'}
-            </span>
-          </Button>
-        )
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label="前往 AI 中心"
+          tooltip="在 AI 中心统一管理模型连接与应用配额"
+          data-testid="factory-open-ai-hub"
+          onClick={() => openAiHub(canConfigureModels ? '/admin/models' : '/')}
+        >
+          <Settings className="size-4" aria-hidden="true" />
+          <span className="hidden max-w-40 truncate sm:inline">
+            {aiStatus?.defaultModel ? `${aiStatus.defaultModel} · AI 中心` : '前往 AI 中心'}
+          </span>
+        </Button>
       }
       testId="app-factory-shell"
     >
-      {canConfigureModels && (
-        <ModelSettingsDialog
-          open={connectionsOpen}
-          onOpenChange={setConnectionsOpen}
-          status={connections}
-          loadError={connectionsError}
-          onReload={refreshConnections}
-          onSaved={(status) => {
-            setConnections(status);
-            setConnectionsError(null);
-          }}
-          restoreFocus={() => {
-            const trigger = settingsTrigger.current;
-            (trigger?.isConnected ? trigger : settingsButton.current)?.focus();
-            settingsTrigger.current = null;
-          }}
-        />
-      )}
-
       <div ref={stageContentRef} className="min-w-0">
         <StageTransition transitionKey={activeRouteKey} className="min-w-0">
           {selectedId ? (
@@ -601,13 +570,15 @@ export function App() {
             <PageHeader
               title="描述想法，创建桌面应用"
               meta={
-                canConfigureModels && connections ? (
+                aiStatus ? (
                   <StatusPill tone={engineReady ? 'success' : 'warning'}>
                     {engineReady
-                      ? '引擎就绪'
-                      : !configuredSettings
-                        ? '尚未配置模型'
-                        : '服务未连接'}
+                      ? 'AI 引擎就绪'
+                      : !aiStatus.configured
+                        ? '待在 AI 中心配置模型'
+                        : !aiStatus.appEnabled
+                          ? 'AI 中心未启用应用工厂'
+                          : '生成服务未连接'}
                   </StatusPill>
                 ) : undefined
               }

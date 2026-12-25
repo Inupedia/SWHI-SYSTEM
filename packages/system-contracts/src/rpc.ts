@@ -65,6 +65,8 @@ export const RpcMethodSchema = z.enum([
   'files.reveal',
   'files.intent.resolve',
   'files.intent.cancel',
+  'ai.getAvailability',
+  'ai.openHub',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 

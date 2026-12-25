@@ -10,9 +10,10 @@ import {
   type JobStage,
   type ResumeJobRequest,
 } from '@swhi/app-factory-contracts';
+import type { AiInternalClient } from '@swhi/service-kit';
 import type { Pool } from 'pg';
+import { fetchEffectiveFactoryBudgetPolicy } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
-import { readBudgetSettings } from '../budget/settings.js';
 import { buildBudget, FactoryDomainError } from '../domain/creations.js';
 import { appendJobEvent } from './events.js';
 
@@ -140,10 +141,12 @@ export async function resumeJob(
   config: AppFactoryConfig,
   owner: string,
   rawId: string,
-  options?: ResumeJobOptions
+  options?: ResumeJobOptions,
+  aiClient?: AiInternalClient
 ) {
   const id = JobIdSchema.safeParse(rawId);
   if (!id.success) throw new FactoryDomainError(404, 'JOB_NOT_FOUND', '未找到该任务');
+  const { policy } = await fetchEffectiveFactoryBudgetPolicy(aiClient, config);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -161,7 +164,6 @@ export async function resumeJob(
       if (job.status !== 'blocked' || !job.resumable) {
         throw new FactoryDomainError(409, 'JOB_NOT_RESUMABLE', '该任务当前无法继续');
       }
-      const { policy } = await readBudgetSettings(client, config);
       const { budget, toppedUp } = resolveResumedBudget(
         config,
         job.usage,

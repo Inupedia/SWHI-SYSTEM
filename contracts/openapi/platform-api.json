@@ -138,11 +138,13 @@
                                     "files:pick",
                                     "files:open",
                                     "files:preview",
-                                    "files:reveal"
+                                    "files:reveal",
+                                    "ai:invoke",
+                                    "ai:assist"
                                   ],
                                   "type": "string"
                                 },
-                                "maxItems": 16,
+                                "maxItems": 20,
                                 "type": "array"
                               },
                               "category": {
@@ -238,6 +240,10 @@
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "description": {
+                                      "maxLength": 240,
+                                      "type": "string"
+                                    },
                                     "group": {
                                       "maxLength": 40,
                                       "minLength": 1,
@@ -247,6 +253,30 @@
                                       "maxLength": 64,
                                       "minLength": 1,
                                       "type": "string"
+                                    },
+                                    "input": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "maxLength": {
+                                          "maximum": 2000,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "placeholder": {
+                                          "maxLength": 120,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "required": {
+                                          "type": "boolean"
+                                        },
+                                        "submitLabel": {
+                                          "maxLength": 32,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
                                     },
                                     "keywords": {
                                       "default": [],
@@ -260,9 +290,52 @@
                                     },
                                     "mode": {
                                       "enum": [
-                                        "navigate"
+                                        "navigate",
+                                        "draft"
                                       ],
                                       "type": "string"
+                                    },
+                                    "paramsSchema": {
+                                      "additionalProperties": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "description": {
+                                            "maxLength": 160,
+                                            "type": "string"
+                                          },
+                                          "enumValues": {
+                                            "items": {
+                                              "maxLength": 64,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 20,
+                                            "type": "array"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "default": "string",
+                                            "enum": [
+                                              "string",
+                                              "number",
+                                              "boolean",
+                                              "enum"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "propertyNames": {
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                        "type": "string"
+                                      },
+                                      "type": "object"
                                     },
                                     "requiredCapability": {
                                       "enum": [
@@ -277,7 +350,9 @@
                                         "files:pick",
                                         "files:open",
                                         "files:preview",
-                                        "files:reveal"
+                                        "files:reveal",
+                                        "ai:invoke",
+                                        "ai:assist"
                                       ],
                                       "type": "string"
                                     },
@@ -1031,11 +1106,13 @@
                             "files:pick",
                             "files:open",
                             "files:preview",
-                            "files:reveal"
+                            "files:reveal",
+                            "ai:invoke",
+                            "ai:assist"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 16,
+                        "maxItems": 20,
                         "type": "array"
                       },
                       "category": {
@@ -1125,6 +1202,10 @@
                       "spotlightCommands": {
                         "items": {
                           "properties": {
+                            "description": {
+                              "maxLength": 240,
+                              "type": "string"
+                            },
                             "group": {
                               "maxLength": 40,
                               "minLength": 1,
@@ -1134,6 +1215,29 @@
                               "maxLength": 64,
                               "minLength": 1,
                               "type": "string"
+                            },
+                            "input": {
+                              "properties": {
+                                "maxLength": {
+                                  "maximum": 2000,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "placeholder": {
+                                  "maxLength": 120,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "submitLabel": {
+                                  "maxLength": 32,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
                             },
                             "keywords": {
                               "default": [],
@@ -1147,9 +1251,48 @@
                             },
                             "mode": {
                               "enum": [
-                                "navigate"
+                                "navigate",
+                                "draft"
                               ],
                               "type": "string"
+                            },
+                            "paramsSchema": {
+                              "additionalProperties": {
+                                "properties": {
+                                  "description": {
+                                    "maxLength": 160,
+                                    "type": "string"
+                                  },
+                                  "enumValues": {
+                                    "items": {
+                                      "maxLength": 64,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "maxItems": 20,
+                                    "type": "array"
+                                  },
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "type": {
+                                    "default": "string",
+                                    "enum": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "enum"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "propertyNames": {
+                                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                "type": "string"
+                              },
+                              "type": "object"
                             },
                             "requiredCapability": {
                               "enum": [
@@ -1164,7 +1307,9 @@
                                 "files:pick",
                                 "files:open",
                                 "files:preview",
-                                "files:reveal"
+                                "files:reveal",
+                                "ai:invoke",
+                                "ai:assist"
                               ],
                               "type": "string"
                             },
@@ -1681,11 +1826,13 @@
                               "files:pick",
                               "files:open",
                               "files:preview",
-                              "files:reveal"
+                              "files:reveal",
+                              "ai:invoke",
+                              "ai:assist"
                             ],
                             "type": "string"
                           },
-                          "maxItems": 16,
+                          "maxItems": 20,
                           "type": "array"
                         },
                         "category": {
@@ -1781,6 +1928,10 @@
                           "items": {
                             "additionalProperties": false,
                             "properties": {
+                              "description": {
+                                "maxLength": 240,
+                                "type": "string"
+                              },
                               "group": {
                                 "maxLength": 40,
                                 "minLength": 1,
@@ -1790,6 +1941,30 @@
                                 "maxLength": 64,
                                 "minLength": 1,
                                 "type": "string"
+                              },
+                              "input": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "maxLength": {
+                                    "maximum": 2000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "placeholder": {
+                                    "maxLength": 120,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "submitLabel": {
+                                    "maxLength": 32,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
                               },
                               "keywords": {
                                 "default": [],
@@ -1803,9 +1978,52 @@
                               },
                               "mode": {
                                 "enum": [
-                                  "navigate"
+                                  "navigate",
+                                  "draft"
                                 ],
                                 "type": "string"
+                              },
+                              "paramsSchema": {
+                                "additionalProperties": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "description": {
+                                      "maxLength": 160,
+                                      "type": "string"
+                                    },
+                                    "enumValues": {
+                                      "items": {
+                                        "maxLength": 64,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "maxItems": 20,
+                                      "type": "array"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    },
+                                    "type": {
+                                      "default": "string",
+                                      "enum": [
+                                        "string",
+                                        "number",
+                                        "boolean",
+                                        "enum"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "type": "object"
+                                },
+                                "propertyNames": {
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                  "type": "string"
+                                },
+                                "type": "object"
                               },
                               "requiredCapability": {
                                 "enum": [
@@ -1820,7 +2038,9 @@
                                   "files:pick",
                                   "files:open",
                                   "files:preview",
-                                  "files:reveal"
+                                  "files:reveal",
+                                  "ai:invoke",
+                                  "ai:assist"
                                 ],
                                 "type": "string"
                               },
@@ -2827,7 +3047,9 @@
                         "files:pick",
                         "files:open",
                         "files:preview",
-                        "files:reveal"
+                        "files:reveal",
+                        "ai:invoke",
+                        "ai:assist"
                       ],
                       "type": "string"
                     },
@@ -21623,6 +21845,290 @@
         ]
       }
     },
+    "/api/v1/me/ai/availability": {
+      "get": {
+        "operationId": "getMeAiAvailability",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "callerAppId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "system.spotlight"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "appEnabled": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "defaultModel": {
+                      "anyOf": [
+                        {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "provider": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "deepseek",
+                            "qwen",
+                            "kimi",
+                            "glm",
+                            "custom"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "providerLabel": {
+                      "anyOf": [
+                        {
+                          "maxLength": 80,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "supportsReasoning": {
+                      "type": "boolean"
+                    },
+                    "supportsVision": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "configured",
+                    "appEnabled",
+                    "supportsVision",
+                    "supportsReasoning",
+                    "provider",
+                    "providerLabel",
+                    "defaultModel"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Query centralized AI Center availability and policy status for Spotlight or a granted app",
+        "tags": [
+          "Collaboration"
+        ]
+      }
+    },
     "/api/v1/me/app-factory/previews/{previewId}": {
       "post": {
         "operationId": "resolveAppFactoryPreview",
@@ -21669,7 +22175,9 @@
                           "files:pick",
                           "files:open",
                           "files:preview",
-                          "files:reveal"
+                          "files:reveal",
+                          "ai:invoke",
+                          "ai:assist"
                         ],
                         "type": "string"
                       },
@@ -22275,7 +22783,9 @@
                                 "files:pick",
                                 "files:open",
                                 "files:preview",
-                                "files:reveal"
+                                "files:reveal",
+                                "ai:invoke",
+                                "ai:assist"
                               ],
                               "type": "string"
                             },
@@ -22377,11 +22887,13 @@
                                     "files:pick",
                                     "files:open",
                                     "files:preview",
-                                    "files:reveal"
+                                    "files:reveal",
+                                    "ai:invoke",
+                                    "ai:assist"
                                   ],
                                   "type": "string"
                                 },
-                                "maxItems": 16,
+                                "maxItems": 20,
                                 "type": "array"
                               },
                               "category": {
@@ -22477,6 +22989,10 @@
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "description": {
+                                      "maxLength": 240,
+                                      "type": "string"
+                                    },
                                     "group": {
                                       "maxLength": 40,
                                       "minLength": 1,
@@ -22486,6 +23002,30 @@
                                       "maxLength": 64,
                                       "minLength": 1,
                                       "type": "string"
+                                    },
+                                    "input": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "maxLength": {
+                                          "maximum": 2000,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "placeholder": {
+                                          "maxLength": 120,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "required": {
+                                          "type": "boolean"
+                                        },
+                                        "submitLabel": {
+                                          "maxLength": 32,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
                                     },
                                     "keywords": {
                                       "default": [],
@@ -22499,9 +23039,52 @@
                                     },
                                     "mode": {
                                       "enum": [
-                                        "navigate"
+                                        "navigate",
+                                        "draft"
                                       ],
                                       "type": "string"
+                                    },
+                                    "paramsSchema": {
+                                      "additionalProperties": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "description": {
+                                            "maxLength": 160,
+                                            "type": "string"
+                                          },
+                                          "enumValues": {
+                                            "items": {
+                                              "maxLength": 64,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 20,
+                                            "type": "array"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "default": "string",
+                                            "enum": [
+                                              "string",
+                                              "number",
+                                              "boolean",
+                                              "enum"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "propertyNames": {
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                        "type": "string"
+                                      },
+                                      "type": "object"
                                     },
                                     "requiredCapability": {
                                       "enum": [
@@ -22516,7 +23099,9 @@
                                         "files:pick",
                                         "files:open",
                                         "files:preview",
-                                        "files:reveal"
+                                        "files:reveal",
+                                        "ai:invoke",
+                                        "ai:assist"
                                       ],
                                       "type": "string"
                                     },
@@ -27874,6 +28459,691 @@
         "summary": "Update current user desktop preferences with optimistic revision concurrency",
         "tags": [
           "Preferences"
+        ]
+      }
+    },
+    "/api/v1/me/spotlight/ai-intent": {
+      "post": {
+        "operationId": "resolveMeSpotlightAiIntent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "activeContext": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "appId": {
+                            "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                            "type": "string"
+                          },
+                          "context": {
+                            "properties": {
+                              "attributes": {
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 160,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    }
+                                  ]
+                                },
+                                "propertyNames": {
+                                  "maxLength": 40,
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "id": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "label": {
+                                "maxLength": 120,
+                                "type": "string"
+                              },
+                              "type": {
+                                "pattern": "^[a-z][a-z0-9._-]{2,63}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "id"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "appId",
+                          "context"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "availableActions": {
+                    "items": {
+                      "properties": {
+                        "appId": {
+                          "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                          "type": "string"
+                        },
+                        "appName": {
+                          "maxLength": 80,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "commandId": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "description": {
+                          "maxLength": 240,
+                          "type": "string"
+                        },
+                        "instanceId": {
+                          "maxLength": 128,
+                          "type": "string"
+                        },
+                        "mode": {
+                          "enum": [
+                            "navigate",
+                            "draft"
+                          ],
+                          "type": "string"
+                        },
+                        "paramsSchema": {
+                          "additionalProperties": {
+                            "properties": {
+                              "description": {
+                                "maxLength": 160,
+                                "type": "string"
+                              },
+                              "enumValues": {
+                                "items": {
+                                  "maxLength": 64,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "maxItems": 20,
+                                "type": "array"
+                              },
+                              "required": {
+                                "type": "boolean"
+                              },
+                              "type": {
+                                "default": "string",
+                                "enum": [
+                                  "string",
+                                  "number",
+                                  "boolean",
+                                  "enum"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "propertyNames": {
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "route": {
+                          "maxLength": 512,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "source": {
+                          "enum": [
+                            "manifest",
+                            "instance",
+                            "system",
+                            "provider"
+                          ],
+                          "type": "string"
+                        },
+                        "subtitle": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        "title": {
+                          "maxLength": 80,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "windowId": {
+                          "maxLength": 128,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "appId",
+                        "appName",
+                        "commandId",
+                        "source",
+                        "mode",
+                        "title"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 120,
+                    "type": "array"
+                  },
+                  "query": {
+                    "maxLength": 600,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query",
+                  "availableActions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "appId": {
+                              "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                              "type": "string"
+                            },
+                            "appName": {
+                              "maxLength": 80,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "commandId": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "inputText": {
+                              "maxLength": 2000,
+                              "type": "string"
+                            },
+                            "instanceId": {
+                              "maxLength": 128,
+                              "type": "string"
+                            },
+                            "mode": {
+                              "enum": [
+                                "navigate",
+                                "draft"
+                              ],
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 1000,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  }
+                                ]
+                              },
+                              "propertyNames": {
+                                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "route": {
+                              "maxLength": 512,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "source": {
+                              "enum": [
+                                "manifest",
+                                "instance",
+                                "system",
+                                "provider"
+                              ],
+                              "type": "string"
+                            },
+                            "title": {
+                              "maxLength": 80,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "windowId": {
+                              "maxLength": 128,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "appId",
+                            "appName",
+                            "commandId",
+                            "source",
+                            "mode",
+                            "title"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "confidence": {
+                      "default": "medium",
+                      "enum": [
+                        "high",
+                        "medium",
+                        "low"
+                      ],
+                      "type": "string"
+                    },
+                    "matched": {
+                      "type": "boolean"
+                    },
+                    "summary": {
+                      "maxLength": 320,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "matched",
+                    "summary",
+                    "confidence",
+                    "action"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "csrfToken": [],
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Resolve a natural-language Spotlight query into an authorized app action preview",
+        "tags": [
+          "Collaboration"
         ]
       }
     },

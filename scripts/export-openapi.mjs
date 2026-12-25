@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { OPENAPI_SERVICES } from './lib/openapi-service-targets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -59,242 +60,6 @@ function canonicalizeJson(value) {
   }
   return value;
 }
-
-/**
- * Service registry for Phase 1–4 OpenAPI contract extraction.
- * Add platform-api, app-factory, and file-api entries here in subsequent phases.
- */
-const SERVICES = [
-  {
-    name: 'app-factory',
-    packageName: '@swhi/app-factory-service',
-    distEntry: 'services/app-factory/dist/app.js',
-    outputFile: 'contracts/openapi/app-factory.json',
-    async createApp(mod, stubPool) {
-      const syntheticConfig = {
-        nodeEnv: 'test',
-        host: '127.0.0.1',
-        port: 3004,
-        logLevel: 'silent',
-        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
-        platformApiInternalUrl: 'http://127.0.0.1:3001',
-        appId: 'factory.workspace',
-        serviceId: 'factory.workspace',
-        serviceSecret: 'offline-openapi-synthetic-factory-service-secret-01',
-        audienceOrigin: 'http://127.0.0.1:3085',
-        sessionCookieName: 'swhi_factory_session',
-        trustedOrigins: ['http://127.0.0.1:3085'],
-        csrfSecret: 'offline-openapi-synthetic-factory-csrf-secret-01',
-        enabled: true,
-        publicOrigin: 'http://127.0.0.1:3085',
-        publicHost: '127.0.0.1',
-        systemOrigin: 'http://127.0.0.1:3080',
-        originScheme: 'http',
-        gatewayInternalHost: null,
-        officialPortBase: 3110,
-        officialPortCount: 100,
-        previewPortBase: 3210,
-        previewPortCount: 100,
-        artifactRoot: '/offline-openapi/artifacts',
-        workspaceRoot: '/offline-openapi/workspaces',
-        dshHomeRoot: '/offline-openapi/dsh-home',
-        templateRoot: '/offline-openapi/template',
-        distributionRoot: '/offline-openapi/distribution',
-        skillsRoot: '/offline-openapi/skills',
-        hiddenTestRoot: '/offline-openapi/hidden-tests',
-        gatewayRegistryPath: '/offline-openapi/gateway/registry.json',
-        gatewayTicketSecret: 'offline-openapi-synthetic-gateway-ticket-secret-01',
-        runnerUrl: 'http://127.0.0.1:3010',
-        runnerToken: 'offline-openapi-synthetic-runner-token-01',
-        callbackBaseUrl: 'http://127.0.0.1:3004',
-        internalToken: 'offline-openapi-synthetic-internal-token-01',
-        publisherServiceId: 'factory.publisher',
-        publisherSecret: 'offline-openapi-synthetic-publisher-secret-01',
-        maxConcurrentJobs: 2,
-        maxActiveSubagents: 3,
-        maxModelCalls: 150,
-        maxTokens: 4_000_000,
-        softTokens: 2_500_000,
-        deadlineMinutes: 30,
-        modelProvider: 'deepseek-official',
-        model: 'deepseek-chat',
-        visualModel: 'deepseek-chat',
-        allowedModelOrigins: [],
-        previewTtlMinutes: 120,
-        requirementsPerDay: 20,
-      };
-      const stubPlatformClient = {
-        async redeemLaunchTicket() {
-          throw new Error('PlatformAuthClient.redeemLaunchTicket() must not be called during OpenAPI export');
-        },
-        async checkBusinessSessionStatus() {
-          throw new Error('PlatformAuthClient.checkBusinessSessionStatus() must not be called during OpenAPI export');
-        },
-        async publishApp() {
-          throw new Error('PlatformAuthClient.publishApp() must not be called during OpenAPI export');
-        },
-        async unpublishApp() {
-          throw new Error('PlatformAuthClient.unpublishApp() must not be called during OpenAPI export');
-        },
-        async getPublishOperation() {
-          throw new Error('PlatformAuthClient.getPublishOperation() must not be called during OpenAPI export');
-        },
-      };
-      const stubRunnerClient = {
-        async start() {
-          throw new Error('RunnerClient.start() must not be called during OpenAPI export');
-        },
-        async cancel() {
-          throw new Error('RunnerClient.cancel() must not be called during OpenAPI export');
-        },
-        async status() {
-          throw new Error('RunnerClient.status() must not be called during OpenAPI export');
-        },
-        async health() {
-          throw new Error('RunnerClient.health() must not be called during OpenAPI export');
-        },
-      };
-      return mod.buildFactoryApp({
-        pool: stubPool,
-        config: syntheticConfig,
-        platformClient: stubPlatformClient,
-        runnerClient: stubRunnerClient,
-        logger: false,
-      });
-    },
-  },
-  {
-    name: 'file-api',
-    packageName: '@swhi/file-api',
-    distEntry: 'services/file-api/dist/app.js',
-    outputFile: 'contracts/openapi/file-api.json',
-    async createApp(mod, stubPool) {
-      const syntheticConfig = {
-        nodeEnv: 'test',
-        host: '127.0.0.1',
-        port: 3003,
-        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
-        platformApiInternalUrl: 'http://127.0.0.1:3001',
-        serviceId: 'files.workspace',
-        serviceSecret: 'offline-openapi-synthetic-file-service-secret-01',
-        appId: 'files.workspace',
-        audienceOrigin: 'http://127.0.0.1:3083',
-        providerToken: 'offline-openapi-synthetic-file-provider-token-01',
-        sessionCookieName: 'swhi_files_session',
-        trustedOrigins: ['http://127.0.0.1:3083'],
-        managedStorageRoot: '/offline-openapi/files/managed',
-        externalNasRoot: '/offline-openapi/files/external-nas',
-        externalNasRequireMount: false,
-        externalMounts: {},
-        remoteLocations: [],
-        maxUploadBytes: 256 * 1024 * 1024,
-      };
-      const stubPlatformClient = {
-        async redeemLaunchTicket() {
-          throw new Error('PlatformAuthClient.redeemLaunchTicket() must not be called during OpenAPI export');
-        },
-        async checkBusinessSessionStatus() {
-          throw new Error('PlatformAuthClient.checkBusinessSessionStatus() must not be called during OpenAPI export');
-        },
-      };
-      const stubAdapters = {
-        managed: {
-          mode: 'managed',
-          async ensureReady() {},
-        },
-        externalNas: {
-          mode: 'external_ro',
-        },
-        mounts: new Map(),
-      };
-      return mod.buildApp({
-        pool: stubPool,
-        config: syntheticConfig,
-        platformClient: stubPlatformClient,
-        adapters: stubAdapters,
-        enableBackgroundWorkers: false,
-        logger: false,
-      });
-    },
-  },
-  {
-    name: 'platform-api',
-    packageName: '@swhi/platform-api',
-    distEntry: 'services/platform-api/dist/app.js',
-    outputFile: 'contracts/openapi/platform-api.json',
-    async createApp(mod, stubPool) {
-      const syntheticConfig = {
-        enterprise: null,
-        nodeEnv: 'test',
-        host: '127.0.0.1',
-        port: 3001,
-        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
-        sessionTtlMs: 8 * 3_600_000,
-        sessionCookieName: 'swhi_dev_session',
-        cookieSecure: false,
-        csrfSecret: 'offline-openapi-synthetic-platform-csrf-secret-01',
-        serviceCredentials: new Map(),
-        remoteProviders: [],
-        trustedOrigins: ['http://127.0.0.1:5173'],
-        allowedAppOrigins: [],
-        businessTimezone: 'Asia/Shanghai',
-        loginRateLimitMax: 10,
-        loginRateLimitWindowMs: 60_000,
-        appFactoryPublisherServiceId: 'factory.publisher',
-        appFactoryInternalUrl: null,
-        appFactoryInternalToken: null,
-        diagnosticsEnabled: false,
-        diagnosticsOrigin: null,
-        diagnosticsSessionCookieName: 'swhi_diagnostics_session',
-        productionDiagnosticsUrl: null,
-        productionDiagnosticsToken: null,
-      };
-      const instance = mod.buildPlatformApiApp({
-        config: syntheticConfig,
-        pool: stubPool,
-        logger: false,
-      });
-      return instance.app;
-    },
-  },
-  {
-    name: 'production-api',
-    packageName: '@swhi/production-api',
-    distEntry: 'services/production-api/dist/app.js',
-    outputFile: 'contracts/openapi/production-api.json',
-    async createApp(mod, stubPool) {
-      const syntheticConfig = {
-        nodeEnv: 'test',
-        host: '127.0.0.1',
-        port: 3002,
-        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
-        platformApiInternalUrl: 'http://127.0.0.1:3001',
-        serviceId: 'production.management',
-        serviceSecret: 'offline-openapi-synthetic-service-secret-01',
-        appId: 'production.management',
-        audienceOrigin: 'http://127.0.0.1:5175',
-        providerToken: 'offline-openapi-synthetic-provider-token-01',
-        sessionCookieName: 'swhi_production_session',
-        trustedOrigins: ['http://127.0.0.1:5175'],
-        statusRevalidateMs: 15_000,
-      };
-      const stubPlatformClient = {
-        async redeemLaunchTicket() {
-          throw new Error('PlatformAuthClient.redeemLaunchTicket() must not be called during OpenAPI export');
-        },
-        async checkBusinessSessionStatus() {
-          throw new Error('PlatformAuthClient.checkBusinessSessionStatus() must not be called during OpenAPI export');
-        },
-      };
-      return mod.buildApp({
-        pool: stubPool,
-        config: syntheticConfig,
-        platformClient: stubPlatformClient,
-        logger: false,
-      });
-    },
-  },
-];
 
 function parseArgs(argv) {
   let check = false;
@@ -359,17 +124,14 @@ async function exportServiceSpec(service) {
   }
 
   const mod = await import(pathToFileURL(absEntry).href);
-  const { pool: stubPool, touches: getTouches } = (() => {
-    const tracker = createFailClosedPool(service.name);
-    return { pool: tracker.pool, touches: () => tracker.touches };
-  })();
+  const tracker = createFailClosedPool(service.name);
 
-  const app = await service.createApp(mod, stubPool);
+  const app = await service.createApp(mod, tracker.pool);
   try {
     await app.ready();
     const rawDoc = app.swagger();
     validateSpecInvariants(service.name, rawDoc);
-    if (getTouches() !== 0) {
+    if (tracker.touches !== 0) {
       throw new Error(`[openapi:${service.name}] Database Pool was touched during OpenAPI export`);
     }
     const canonical = canonicalizeJson(rawDoc);
@@ -387,12 +149,12 @@ async function exportServiceSpec(service) {
 async function main() {
   const { check, build, serviceFilter } = parseArgs(process.argv.slice(2));
   const targetServices = serviceFilter
-    ? SERVICES.filter((svc) => svc.name === serviceFilter)
-    : SERVICES;
+    ? OPENAPI_SERVICES.filter((svc) => svc.name === serviceFilter)
+    : OPENAPI_SERVICES;
 
   if (targetServices.length === 0) {
     throw new Error(
-      `Unknown service "${serviceFilter}". Registered services: ${SERVICES.map((s) => s.name).join(', ')}`
+      `Unknown service "${serviceFilter}". Registered services: ${OPENAPI_SERVICES.map((s) => s.name).join(', ')}`
     );
   }
 

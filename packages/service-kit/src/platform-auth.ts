@@ -102,13 +102,15 @@ export type BusinessSessionTable =
   | 'pm_business_sessions'
   | 'fs_business_sessions'
   | 'msg_business_sessions'
-  | 'factory_sessions';
+  | 'factory_sessions'
+  | 'ai_business_sessions';
 
 const ALLOWED_SESSION_TABLES = new Set<BusinessSessionTable>([
   'pm_business_sessions',
   'fs_business_sessions',
   'msg_business_sessions',
   'factory_sessions',
+  'ai_business_sessions',
 ]);
 
 export interface VerifiedBusinessSession {

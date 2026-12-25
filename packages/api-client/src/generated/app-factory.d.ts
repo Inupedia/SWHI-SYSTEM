@@ -4,6 +4,23 @@
  * Do not edit manually. Run "pnpm api:types:generate" to regenerate.
  */
 export interface paths {
+    "/api/v1/app-factory/ai-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get centralized AI Center readiness, app policy status, and Runner availability for App Factory */
+        get: operations["getFactoryAiStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app-factory/auth/exchange": {
         parameters: {
             query?: never;
@@ -32,24 +49,6 @@ export interface paths {
         put?: never;
         /** Revoke the current App Factory business session and clear the session cookie */
         post: operations["logoutFactorySession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/app-factory/budget-settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get the active generation budget policy and its configuration source */
-        get: operations["getBudgetSettings"];
-        put?: never;
-        /** Update the persistent generation budget policy */
-        post: operations["saveBudgetSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -263,41 +262,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/app-factory/model-settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get configured model provider settings and Runner readiness */
-        get: operations["getModelSettings"];
-        put?: never;
-        /** Probe and persist model provider credentials and model selections */
-        post: operations["saveModelSettings"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/app-factory/model-settings/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Discover available models from a configured or candidate provider endpoint */
-        post: operations["discoverProviderModels"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/app-factory/operations/{id}": {
         parameters: {
             query?: never;
@@ -378,6 +342,98 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getFactoryAiStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @default ai.workspace
+                         * @enum {string}
+                         */
+                        aiHubAppId: "ai.workspace";
+                        appEnabled: boolean;
+                        configured: boolean;
+                        /** @default null */
+                        defaultModel: string | null;
+                        /** @default null */
+                        providerLabel: string | null;
+                        runnerReady: boolean;
+                        supportsReasoning: boolean;
+                        supportsVision: boolean;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     exchangeFactoryLaunchTicket: {
         parameters: {
             query?: never;
@@ -517,264 +573,6 @@ export interface operations {
                     "application/json": {
                         /** @enum {boolean} */
                         ok: true;
-                    };
-                };
-            };
-            /** @description Default Response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            423: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    getBudgetSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Default Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        policy: {
-                            deadlineMinutes: number;
-                            maxModelCalls: number;
-                            maxTokens: number;
-                            /**
-                             * @default pause_for_approval
-                             * @enum {string}
-                             */
-                            onBudgetExceeded: "pause_for_approval" | "fail";
-                            /** @default 0 */
-                            softTokens: number;
-                            updatedAt?: string | null;
-                        };
-                        /** @enum {string} */
-                        source: "database" | "env";
-                    };
-                };
-            };
-            /** @description Default Response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            423: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    saveBudgetSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    deadlineMinutes: number;
-                    maxModelCalls: number;
-                    maxTokens: number;
-                    /**
-                     * @default pause_for_approval
-                     * @enum {string}
-                     */
-                    onBudgetExceeded?: "pause_for_approval" | "fail";
-                    /** @default 0 */
-                    softTokens?: number;
-                };
-            };
-        };
-        responses: {
-            /** @description Default Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        policy: {
-                            deadlineMinutes: number;
-                            maxModelCalls: number;
-                            maxTokens: number;
-                            /**
-                             * @default pause_for_approval
-                             * @enum {string}
-                             */
-                            onBudgetExceeded: "pause_for_approval" | "fail";
-                            /** @default 0 */
-                            softTokens: number;
-                            updatedAt?: string | null;
-                        };
-                        /** @enum {string} */
-                        source: "database" | "env";
-                    };
-                };
-            };
-            /** @description Default Response */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
                     };
                 };
             };
@@ -3612,476 +3410,6 @@ export interface operations {
             };
             /** @description Default Response */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            423: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    getModelSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Default Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @default [] */
-                        allowedCustomOrigins: string[];
-                        /** @default true */
-                        customBaseUrlAllowed: boolean;
-                        runnerReady: boolean;
-                        settings: {
-                            baseUrl: string;
-                            /** @default true */
-                            hasApiKey: boolean;
-                            model: string;
-                            /** @enum {string} */
-                            provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                            /** @default null */
-                            reasoningModel: string | null;
-                            /** Format: date-time */
-                            updatedAt: string;
-                            /** @default null */
-                            visualConnection: {
-                                /** Format: uri */
-                                baseUrl: string;
-                                hasApiKey: boolean;
-                                /** @enum {string} */
-                                provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                            } | null;
-                            visualModel: string;
-                        } | null;
-                    };
-                };
-            };
-            /** @description Default Response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            423: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    saveModelSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    apiKey?: string;
-                    /** Format: uri */
-                    baseUrl?: string;
-                    model: string;
-                    /** @enum {string} */
-                    provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                    reasoningModel?: string | null;
-                    visualConnection?: {
-                        apiKey?: string;
-                        /** Format: uri */
-                        baseUrl?: string;
-                        /** @enum {string} */
-                        provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                    } | null;
-                    visualModel: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Default Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @default [] */
-                        allowedCustomOrigins: string[];
-                        /** @default true */
-                        customBaseUrlAllowed: boolean;
-                        runnerReady: boolean;
-                        settings: {
-                            baseUrl: string;
-                            /** @default true */
-                            hasApiKey: boolean;
-                            model: string;
-                            /** @enum {string} */
-                            provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                            /** @default null */
-                            reasoningModel: string | null;
-                            /** Format: date-time */
-                            updatedAt: string;
-                            /** @default null */
-                            visualConnection: {
-                                /** Format: uri */
-                                baseUrl: string;
-                                hasApiKey: boolean;
-                                /** @enum {string} */
-                                provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                            } | null;
-                            visualModel: string;
-                        } | null;
-                    };
-                };
-            };
-            /** @description Default Response */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            423: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    discoverProviderModels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    apiKey?: string;
-                    /** Format: uri */
-                    baseUrl?: string;
-                    /** @enum {string} */
-                    provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                    /**
-                     * @default primary
-                     * @enum {string}
-                     */
-                    target?: "primary" | "visual";
-                    useSavedKey?: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description Default Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uri */
-                        baseUrl: string;
-                        models: {
-                            id: string;
-                            ownedBy?: string;
-                            /** @default false */
-                            supportsReasoningHint: boolean;
-                            /** @default false */
-                            supportsVisionHint: boolean;
-                        }[];
-                        /** @enum {string} */
-                        provider: "deepseek" | "qwen" | "kimi" | "glm" | "custom";
-                        /** @enum {string} */
-                        source: "remote" | "fallback";
-                        warning?: string;
-                    };
-                };
-            };
-            /** @description Default Response */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        error: {
-                            code: string;
-                            fieldErrors?: {
-                                [key: string]: string[];
-                            };
-                            message: string;
-                            requestId: string;
-                            retryable?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Default Response */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

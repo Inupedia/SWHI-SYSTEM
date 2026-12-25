@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { verifyReleaseBundleHealth } from '../gateway/src/health.js';
 import { cancelJob } from '../src/jobs/cancel.js';
 import { loadEffectiveRequirementForJob } from '../src/domain/spec.js';
-import { readBudgetSettings } from '../src/budget/settings.js';
+import { fetchEffectiveFactoryBudgetPolicy } from '../src/ai/policy-helper.js';
 import {
   processPublishOperation,
   reconcilePendingOperations,
@@ -58,6 +58,8 @@ function makeConfig(root: string): AppFactoryConfig {
     runnerToken: 'd'.repeat(40),
     callbackBaseUrl: 'http://127.0.0.1:3004',
     internalToken: 'e'.repeat(40),
+    aiApiInternalUrl: 'http://127.0.0.1:3006',
+    aiInternalToken: 'e'.repeat(40),
     publisherServiceId: 'factory.publisher',
     publisherSecret: 'f'.repeat(40),
     maxConcurrentJobs: 2,
@@ -66,10 +68,6 @@ function makeConfig(root: string): AppFactoryConfig {
     maxTokens: 4_000_000,
     softTokens: 2_500_000,
     deadlineMinutes: 30,
-    modelProvider: 'deepseek-official',
-    model: 'deepseek-chat',
-    visualModel: 'deepseek-chat',
-    allowedModelOrigins: [],
     previewTtlMinutes: 120,
     requirementsPerDay: 20,
   };
@@ -730,15 +728,9 @@ describe('completion cancel race, prototype preview isolation, and budget policy
     }
   });
 
-  it('falls back cleanly to env budget defaults when factory_budget_settings table is not yet migrated', async () => {
+  it('falls back cleanly to env budget defaults when AI Center policy service is unavailable', async () => {
     const config = makeConfig(os.tmpdir());
-    const pool = {
-      query: vi.fn(async () => {
-        throw Object.assign(new Error('relation does not exist'), { code: '42P01' });
-      }),
-    } as unknown as Pool;
-
-    const settings = await readBudgetSettings(pool, config);
+    const settings = await fetchEffectiveFactoryBudgetPolicy(undefined, config);
     expect(settings.source).toBe('env');
     expect(settings.policy.maxModelCalls).toBe(150);
     expect(settings.policy.maxTokens).toBe(4_000_000);

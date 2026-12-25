@@ -1,0 +1,335 @@
+import {
+  AiCompleteLeaseRequestSchema,
+  AiCompletionResponseSchema,
+  AiCreateLeaseRequestSchema,
+  AiInternalCompletionRequestSchema,
+  AiLeaseResponseSchema,
+  AiServiceStatusResponseSchema,
+  AiStreamEventSchema,
+  AiTopupLeaseRequestSchema,
+  SpotlightAiIntentRequestSchema,
+  SpotlightAiIntentResponseSchema,
+  type AiCallerId,
+  type AiCompleteLeaseRequest,
+  type AiCompletionResponse,
+  type AiCreateLeaseRequest,
+  type AiInternalCompletionRequest,
+  type AiLeaseResponse,
+  type AiServiceStatusResponse,
+  type AiStreamEvent,
+  type AiTopupLeaseRequest,
+  type SpotlightAiIntentRequest,
+  type SpotlightAiIntentResponse,
+} from '@swhi/system-contracts';
+
+export class AiInternalClientError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+  readonly retryable: boolean;
+
+  constructor(init: { statusCode: number; code: string; message: string; retryable?: boolean }) {
+    super(init.message);
+    this.name = 'AiInternalClientError';
+    this.statusCode = init.statusCode;
+    this.code = init.code;
+    this.retryable = init.retryable ?? (init.statusCode === 429 || init.statusCode >= 500);
+  }
+}
+
+export interface AiInternalClientConfig {
+  aiApiInternalUrl: string;
+  internalToken: string;
+  callerAppId: AiCallerId;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+export interface AiInternalClient {
+  getStatus(options?: { signal?: AbortSignal }): Promise<AiServiceStatusResponse>;
+  createLease(
+    input: Omit<AiCreateLeaseRequest, 'callerAppId'>,
+    options?: { signal?: AbortSignal }
+  ): Promise<AiLeaseResponse>;
+  topupLease(
+    leaseId: string,
+    input: AiTopupLeaseRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<AiLeaseResponse>;
+  completeLease(
+    leaseId: string,
+    input: AiCompleteLeaseRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<void>;
+  complete(
+    input: Omit<AiInternalCompletionRequest, 'callerAppId'>,
+    options?: { signal?: AbortSignal }
+  ): Promise<AiCompletionResponse>;
+  stream(
+    input: Omit<AiInternalCompletionRequest, 'callerAppId'>,
+    options: { onEvent: (event: AiStreamEvent) => void; signal?: AbortSignal }
+  ): Promise<AiCompletionResponse>;
+  resolveSpotlightIntent(
+    input: SpotlightAiIntentRequest & { actorUserId: string; actorLogin?: string },
+    options?: { signal?: AbortSignal }
+  ): Promise<SpotlightAiIntentResponse>;
+}
+
+function parseSseFrames(buffer: string, onFrame: (data: string) => void): string {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  let start = 0;
+  while (true) {
+    const idx = normalized.indexOf('\n\n', start);
+    if (idx === -1) break;
+    const rawFrame = normalized.slice(start, idx);
+    start = idx + 2;
+    const lines: string[] = [];
+    for (const line of rawFrame.split('\n')) {
+      if (line.startsWith('data:')) lines.push(line.slice(5).trimStart());
+    }
+    if (lines.length > 0) {
+      const data = lines.join('\n').trim();
+      if (data && data !== '[DONE]') onFrame(data);
+    }
+  }
+  return normalized.slice(start);
+}
+
+export function createAiInternalClient(config: AiInternalClientConfig): AiInternalClient {
+  const baseUrl = config.aiApiInternalUrl.replace(/\/+$/, '');
+  const fetchFn = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const defaultTimeoutMs = config.timeoutMs ?? 45_000;
+
+  function buildHeaders(accept = 'application/json'): Record<string, string> {
+    return {
+      Accept: accept,
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.internalToken}`,
+      'x-swhi-caller-app': config.callerAppId,
+    };
+  }
+
+  function decodeError(status: number, text: string): AiInternalClientError {
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    const errObj =
+      parsed &&
+      typeof parsed === 'object' &&
+      'error' in parsed &&
+      parsed.error &&
+      typeof parsed.error === 'object'
+        ? (parsed.error as Record<string, unknown>)
+        : null;
+    return new AiInternalClientError({
+      statusCode: status,
+      code: typeof errObj?.code === 'string' ? errObj.code : 'AI_UPSTREAM_UNAVAILABLE',
+      message:
+        typeof errObj?.message === 'string'
+          ? errObj.message
+          : `AI internal service returned HTTP ${status}`,
+      retryable: typeof errObj?.retryable === 'boolean' ? errObj.retryable : undefined,
+    });
+  }
+
+  async function requestJson<T>(
+    path: string,
+    init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
+    parser?: { parse(data: unknown): T }
+  ): Promise<T> {
+    const signal = init.signal ?? AbortSignal.timeout(init.timeoutMs ?? defaultTimeoutMs);
+    let res: Response;
+    try {
+      res = await fetchFn(`${baseUrl}${path}`, {
+        method: init.method,
+        headers: buildHeaders(),
+        redirect: 'manual',
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+        signal,
+      });
+    } catch (error) {
+      throw new AiInternalClientError({
+        statusCode: 503,
+        code: 'AI_UPSTREAM_UNAVAILABLE',
+        message: error instanceof Error ? error.message : 'AI service unreachable',
+        retryable: true,
+      });
+    }
+
+    const text = await res.text();
+    if (!res.ok) {
+      throw decodeError(res.status, text);
+    }
+    if (!parser) return undefined as T;
+    const parsed = text ? JSON.parse(text) : null;
+    return parser.parse(parsed);
+  }
+
+  return {
+    async getStatus(options) {
+      const qs = new URLSearchParams({ callerAppId: config.callerAppId });
+      return requestJson(
+        `/api/v1/internal/ai/status?${qs.toString()}`,
+        { method: 'GET', signal: options?.signal, timeoutMs: 8_000 },
+        AiServiceStatusResponseSchema
+      );
+    },
+
+    async createLease(input, options) {
+      const payload = AiCreateLeaseRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      return requestJson(
+        '/api/v1/internal/ai/leases',
+        { method: 'POST', body: payload, signal: options?.signal, timeoutMs: 10_000 },
+        AiLeaseResponseSchema
+      );
+    },
+
+    async topupLease(leaseId, input, options) {
+      const payload = AiTopupLeaseRequestSchema.parse(input);
+      return requestJson(
+        `/api/v1/internal/ai/leases/${encodeURIComponent(leaseId)}/topup`,
+        { method: 'POST', body: payload, signal: options?.signal, timeoutMs: 10_000 },
+        AiLeaseResponseSchema
+      );
+    },
+
+    async completeLease(leaseId, input, options) {
+      const payload = AiCompleteLeaseRequestSchema.parse(input);
+      await requestJson(`/api/v1/internal/ai/leases/${encodeURIComponent(leaseId)}/complete`, {
+        method: 'POST',
+        body: payload,
+        signal: options?.signal,
+        timeoutMs: 10_000,
+      });
+    },
+
+    async complete(input, options) {
+      const payload = AiInternalCompletionRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      return requestJson(
+        '/api/v1/internal/ai/completions',
+        { method: 'POST', body: payload, signal: options?.signal },
+        AiCompletionResponseSchema
+      );
+    },
+
+    async stream(input, options) {
+      const payload = AiInternalCompletionRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      let res: Response;
+      try {
+        res = await fetchFn(`${baseUrl}/api/v1/internal/ai/stream`, {
+          method: 'POST',
+          headers: buildHeaders('text/event-stream'),
+          redirect: 'manual',
+          body: JSON.stringify(payload),
+          signal: options.signal ?? AbortSignal.timeout(120_000),
+        });
+      } catch (error) {
+        throw new AiInternalClientError({
+          statusCode: 503,
+          code: 'AI_UPSTREAM_UNAVAILABLE',
+          message: error instanceof Error ? error.message : 'AI stream unreachable',
+          retryable: true,
+        });
+      }
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw decodeError(res.status, text);
+      }
+      if (!res.body) {
+        throw new AiInternalClientError({
+          statusCode: 502,
+          code: 'AI_UPSTREAM_UNAVAILABLE',
+          message: 'AI stream body missing',
+        });
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResponse: AiCompletionResponse | null = null;
+      let streamErr: AiInternalClientError | null = null;
+
+      const handleData = (jsonText: string) => {
+        let obj: unknown;
+        try {
+          obj = JSON.parse(jsonText);
+        } catch {
+          return;
+        }
+        const parsed = AiStreamEventSchema.safeParse(obj);
+        if (!parsed.success) return;
+        const ev = parsed.data;
+        options.onEvent(ev);
+        if (ev.type === 'done') {
+          finalResponse = ev.response;
+        } else if (ev.type === 'error') {
+          streamErr = new AiInternalClientError({
+            statusCode: ev.code === 'AI_BUDGET_EXHAUSTED' ? 429 : 502,
+            code: ev.code,
+            message: ev.message,
+          });
+        }
+      };
+
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          buffer = parseSseFrames(buffer, handleData);
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          parseSseFrames(`${buffer}\n\n`, handleData);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+
+      if (streamErr) throw streamErr;
+      if (!finalResponse) {
+        throw new AiInternalClientError({
+          statusCode: 502,
+          code: 'AI_UPSTREAM_UNAVAILABLE',
+          message: 'AI stream ended without final completion frame',
+        });
+      }
+      return finalResponse;
+    },
+
+    async resolveSpotlightIntent(input, options) {
+      const parsedReq = SpotlightAiIntentRequestSchema.parse({
+        query: input.query,
+        activeContext: input.activeContext,
+        availableActions: input.availableActions,
+      });
+      return requestJson(
+        '/api/v1/internal/ai/spotlight-intent',
+        {
+          method: 'POST',
+          body: {
+            ...parsedReq,
+            callerAppId: config.callerAppId,
+            actorUserId: input.actorUserId,
+            actorLogin: input.actorLogin,
+          },
+          signal: options?.signal,
+          timeoutMs: 25_000,
+        },
+        SpotlightAiIntentResponseSchema
+      );
+    },
+  };
+}

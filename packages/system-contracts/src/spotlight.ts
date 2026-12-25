@@ -4,15 +4,27 @@ import {
   PermissionCodeSchema,
   SafeRelativeRouteSchema,
   SpotlightCommandIdSchema,
+  SpotlightParamFieldSchema,
+  SpotlightParamValuesSchema,
+  SpotlightParamsSchemaSpec,
   type AppSpotlightCommandDeclaration,
   type SpotlightCommandId,
+  type SpotlightParamField,
+  type SpotlightParamValues,
+  type SpotlightParamsSchema,
 } from './app.js';
 
 export {
   AppSpotlightCommandDeclarationSchema,
   SpotlightCommandIdSchema,
+  SpotlightParamFieldSchema,
+  SpotlightParamValuesSchema,
+  SpotlightParamsSchemaSpec,
   type AppSpotlightCommandDeclaration,
   type SpotlightCommandId,
+  type SpotlightParamField,
+  type SpotlightParamValues,
+  type SpotlightParamsSchema,
 };
 
 /**
@@ -77,12 +89,14 @@ const SpotlightCommandBaseFields = {
   id: SpotlightCommandIdSchema,
   title: z.string().trim().min(1).max(80),
   subtitle: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(240).optional(),
   group: z.string().trim().min(1).max(40).optional(),
   keywords: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
   requiredPermission: PermissionCodeSchema.optional(),
   target: SpotlightCommandTargetSchema.optional(),
   targetPolicy: SpotlightTargetPolicySchema.optional(),
   input: SpotlightCommandInputSpecSchema.optional(),
+  paramsSchema: SpotlightParamsSchemaSpec.optional(),
 };
 
 /**
@@ -132,7 +146,8 @@ function isLegacyNavigateOnlyCommand(cmd: SpotlightRegisteredCommandItem): boole
     (cmd.mode === undefined || cmd.mode === 'navigate') &&
     cmd.target === undefined &&
     cmd.targetPolicy === undefined &&
-    cmd.input === undefined
+    cmd.input === undefined &&
+    cmd.paramsSchema === undefined
   );
 }
 
@@ -192,6 +207,7 @@ export const SpotlightExecuteCommandEventSchema = z.object({
       text: z.string().max(2000),
     })
     .optional(),
+  params: SpotlightParamValuesSchema.optional(),
   target: SpotlightCommandTargetSchema.optional(),
   liveTargetRevision: z.string().trim().min(1).max(64).optional(),
 });

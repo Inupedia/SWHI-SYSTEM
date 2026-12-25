@@ -7,7 +7,7 @@ import {
 import { ThemeMenubarEmblemBadge, getWallpaperTopTone } from '@swhi/system-ui/desktop-themes';
 import {
   AlertCircle, BellAnimatedIcon, CloudOff, LayoutGridAnimatedIcon, LockAnimatedIcon, LogOut, Minimize2,
-  RefreshCwAnimatedIcon, SearchAnimatedIcon, SettingsAnimatedIcon, SlidersHorizontalAnimatedIcon, SparklesAnimatedIcon, User,
+  RefreshCwAnimatedIcon, SearchAnimatedIcon, SettingsAnimatedIcon, SlidersHorizontalAnimatedIcon, User,
 } from '@swhi/system-ui/icons';
 import { SHELL_ANCHOR_IDS, registerShellAnchor } from '@swhi/system-ui/motion';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
@@ -357,21 +357,6 @@ export const MenuBar: React.FC = () => {
           className={btnClass}
         >
           <SearchAnimatedIcon className="size-3.5" aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          aria-label="系统智能助手（尚未开放）"
-          aria-expanded={activeOverlay === 'intelligence'}
-          aria-controls="intelligence-panel"
-          data-overlay-trigger="intelligence"
-          data-testid="menubar-ai-entry"
-          onClick={() => core.toggleOverlay('intelligence')}
-          data-active={activeOverlay === 'intelligence' ? 'true' : undefined}
-          className={`${btnClass} opacity-75 hover:opacity-100`}
-        >
-          <SparklesAnimatedIcon className="size-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">未开放</span>
         </button>
 
         <button

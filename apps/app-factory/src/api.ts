@@ -10,36 +10,29 @@ import {
   type AppFactoryApiOperations,
 } from '@swhi/api-client/app-factory';
 import {
-  BudgetSettingsResponseSchema,
   CancelJobResponseSchema,
   CreateCreationResponseSchema,
   CreationDetailSchema,
-  DiscoverModelsResponseSchema,
+  FactoryAiStatusResponseSchema,
   JobEventPageSchema,
   JobSnapshotSchema,
   ListCreationsResponseSchema,
-  ModelSettingsResponseSchema,
   OperationAcceptedResponseSchema,
   PreviewResponseSchema,
   ReleaseOperationSchema,
   SessionResponseSchema,
   VersionAcceptanceSchema,
-  type BudgetSettingsResponse,
   type CancelJobResponse,
   type CreateCreationResponse,
   type CreationDetail,
-  type DiscoverModelsRequest,
-  type DiscoverModelsResponse,
+  type FactoryAiStatusResponse,
   type JobEventPage,
   type JobSnapshot,
   type ListCreationsResponse,
-  type ModelSettingsResponse,
   type OperationAcceptedResponse,
   type PreviewResponse,
   type ReleaseOperation,
   type ResumeJobRequest,
-  type SaveBudgetSettings,
-  type SaveModelSettings,
   type SessionResponse,
   type VersionAcceptance,
 } from '@swhi/app-factory-contracts';
@@ -285,62 +278,12 @@ export async function fetchFactorySession(signal?: AbortSignal): Promise<Session
   return rememberSession(parseContract(raw, SessionResponseSchema, result.response.status));
 }
 
-export async function fetchModelSettings(signal?: AbortSignal): Promise<ModelSettingsResponse> {
+export async function fetchFactoryAiStatus(signal?: AbortSignal): Promise<FactoryAiStatusResponse> {
   const result = await runTransport(() =>
-    factoryApiClient.GET('/api/v1/app-factory/model-settings', { signal })
+    factoryApiClient.GET('/api/v1/app-factory/ai-status', { signal })
   );
   const raw = unwrapFactoryResult(result);
-  return parseContract(raw, ModelSettingsResponseSchema, result.response.status);
-}
-
-export async function discoverProviderModels(
-  body: DiscoverModelsRequest,
-  signal?: AbortSignal
-): Promise<DiscoverModelsResponse> {
-  const result = await runTransport(() =>
-    factoryApiClient.POST('/api/v1/app-factory/model-settings/models', {
-      body,
-      signal,
-    })
-  );
-  const raw = unwrapFactoryResult(result);
-  return parseContract(raw, DiscoverModelsResponseSchema, result.response.status);
-}
-
-export async function saveModelSettings(
-  body: SaveModelSettings,
-  signal?: AbortSignal
-): Promise<ModelSettingsResponse> {
-  const result = await runTransport(() =>
-    factoryApiClient.POST('/api/v1/app-factory/model-settings', {
-      body,
-      signal,
-    })
-  );
-  const raw = unwrapFactoryResult(result);
-  return parseContract(raw, ModelSettingsResponseSchema, result.response.status);
-}
-
-export async function fetchBudgetSettings(signal?: AbortSignal): Promise<BudgetSettingsResponse> {
-  const result = await runTransport(() =>
-    factoryApiClient.GET('/api/v1/app-factory/budget-settings', { signal })
-  );
-  const raw = unwrapFactoryResult(result);
-  return parseContract(raw, BudgetSettingsResponseSchema, result.response.status);
-}
-
-export async function saveBudgetSettings(
-  body: SaveBudgetSettings,
-  signal?: AbortSignal
-): Promise<BudgetSettingsResponse> {
-  const result = await runTransport(() =>
-    factoryApiClient.POST('/api/v1/app-factory/budget-settings', {
-      body,
-      signal,
-    })
-  );
-  const raw = unwrapFactoryResult(result);
-  return parseContract(raw, BudgetSettingsResponseSchema, result.response.status);
+  return parseContract(raw, FactoryAiStatusResponseSchema, result.response.status);
 }
 
 export async function exchangeFactoryTicket(ticket: string): Promise<SessionResponse> {

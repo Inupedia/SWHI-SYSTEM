@@ -22,6 +22,10 @@
       "types": "./dist/app-factory.d.ts",
       "import": "./dist/app-factory.js"
     },
+    "./ai": {
+      "types": "./dist/ai.d.ts",
+      "import": "./dist/ai.js"
+    },
     "./files": {
       "types": "./dist/files.d.ts",
       "import": "./dist/files.js"

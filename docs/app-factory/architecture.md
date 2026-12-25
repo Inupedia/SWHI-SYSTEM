@@ -8,9 +8,11 @@ flowchart LR
     A -->|第一方独立 Origin 窗口| U[App Factory UI]
     U -->|同源 API| E[Engineering Service]
     E --> F[(Factory PostgreSQL)]
+    E -->|申请短期租约 leaseToken| AI[AI Center · services/ai-api]
     E -->|任务租约与事件| R[隔离 Node 24 SDK Runner]
     R -->|官方 SDK · stdio JSON-RPC| D[DSH sdk profile]
-    D --> M[配置的模型 Provider]
+    D -->|OpenAI 兼容租约代理| AI
+    AI --> M[配置的模型 Provider]
     E --> V[可信验证器]
     V -->|绑定不可变版本的证据| S[可信 Publisher]
     S -->|限权目录写入| P

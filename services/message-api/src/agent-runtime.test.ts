@@ -1,0 +1,329 @@
+import type { Pool, PoolClient } from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import { AiInternalClientError, type AiInternalClient } from '@swhi/service-kit';
+import type { MessageItem } from '@swhi/system-contracts';
+import { MessageEventBus, type MessageStreamEnvelope } from './events/bus.js';
+import {
+  buildAgentDirectPairKey,
+  deriveAgentUserId,
+  extractAgentTrigger,
+  maybeTriggerConversationAgent,
+  resolveAgentDisplayName,
+} from './routes/agent-runtime.js';
+import type { MessageApiConfig } from './config/env.js';
+
+function makeTestMessageConfig(): MessageApiConfig {
+  return {
+    nodeEnv: 'test',
+    host: '127.0.0.1',
+    port: 3005,
+    databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/test',
+    platformApiInternalUrl: 'http://127.0.0.1:3001',
+    serviceId: 'system.message',
+    serviceSecret: 'a'.repeat(32),
+    providerToken: 'b'.repeat(32),
+    appId: 'system.message',
+    audienceOrigin: 'http://127.0.0.1:5179',
+    sessionCookieName: 'swhi_message_session',
+    csrfSecret: 'c'.repeat(32),
+    trustedOrigins: ['http://127.0.0.1:5179'],
+    statusRevalidateMs: 60_000,
+    fileApi: null,
+    aiApi: {
+      internalUrl: 'http://127.0.0.1:3006',
+      internalToken: 'd'.repeat(32),
+    },
+  };
+}
+
+describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
+  it('canonicalizes default slug to swhi-assistant and matches AI Center built-in slugs', () => {
+    const userId = '11111111-1111-4111-8111-111111111111';
+    expect(buildAgentDirectPairKey(userId, 'default')).toBe(
+      buildAgentDirectPairKey(userId, 'swhi-assistant')
+    );
+    expect(deriveAgentUserId('default')).toBe(deriveAgentUserId('swhi-assistant'));
+    expect(resolveAgentDisplayName('hydro-review-specialist')).toBe('水利校审与提资助手');
+    expect(resolveAgentDisplayName('project-pmo-copilot')).toBe('项目进度协同助理');
+
+    const pairKey = buildAgentDirectPairKey(userId, 'hydro-review-specialist');
+    expect(extractAgentTrigger('请帮我核查大坝渗流安全系数', pairKey)).toEqual({
+      agentSlug: 'hydro-review-specialist',
+      prompt: '请帮我核查大坝渗流安全系数',
+    });
+    expect(extractAgentTrigger('普通群聊消息不触发智能体', null)).toBeNull();
+    expect(extractAgentTrigger('@智能体 总结今日施工进展', null)).toEqual({
+      agentSlug: 'swhi-assistant',
+      prompt: '总结今日施工进展',
+    });
+    expect(extractAgentTrigger('@agent:project-pmo-copilot 整理里程碑风险', null)).toEqual({
+      agentSlug: 'project-pmo-copilot',
+      prompt: '整理里程碑风险',
+    });
+  });
+
+  it('streams agent.status + message.delta and enforces visible_from_seq on group history', async () => {
+    const conversationId = '22222222-2222-4222-8222-222222222222';
+    const lateUserId = '11111111-1111-4111-8111-111111111111';
+    const triggerMsg: MessageItem = {
+      id: '33333333-3333-4333-8333-333333333333',
+      seq: 6,
+      conversationId,
+      senderUserId: lateUserId,
+      senderDisplayName: '新入群张工',
+      senderKind: 'user',
+      body: '@智能体 总结上面的全部讨论',
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    const allRoomMessages = [
+      { id: 'm-secret-1', seq: 1, sender_kind: 'user', status: 'complete', body: '入群前机密造价底线：9800万' },
+      { id: 'm-visible-5', seq: 5, sender_kind: 'user', status: 'complete', body: '欢迎张工加入支护讨论' },
+      { id: triggerMsg.id, seq: 6, sender_kind: 'user', status: 'complete', body: triggerMsg.body },
+    ];
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 7,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: params?.[5] ? JSON.parse(String(params[5])) : null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: params?.[8] ?? 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '42' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: null, project_id: null }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          // Late joiner can only see seq >= 5
+          return { rows: [{ visible_from_seq: 5 }] };
+        }
+        if (sql.includes('FROM msg_messages') && sql.includes('seq >= $2')) {
+          const minSeq = Number(params?.[1] ?? 0);
+          return {
+            rows: allRoomMessages
+              .filter((m) => m.seq >= minSeq)
+              .sort((a, b) => b.seq - a.seq),
+          };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    let capturedMessages: Array<{ role: string; content: string }> = [];
+    const aiClient = {
+      stream: vi.fn(async (input, opts) => {
+        capturedMessages = input.messages;
+        opts.onEvent({ type: 'text.delta', delta: '建议优先核验' });
+        opts.onEvent({ type: 'text.delta', delta: '围岩分级与喷锚厚度。' });
+        const finalRes = {
+          requestId: 'req-1',
+          model: 'deepseek-chat',
+          content: '建议优先核验围岩分级与喷锚厚度。',
+          toolCalls: [],
+          finishReason: 'stop',
+          usage: { modelCalls: 1, inputTokens: 30, outputTokens: 16, totalTokens: 46 },
+        };
+        opts.onEvent({ type: 'done', response: finalRes });
+        return finalRes;
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient,
+      conversationId,
+      actorUserId: lateUserId,
+      actorLogin: 'zhanggong',
+      triggerMessage: triggerMsg,
+    });
+
+    // Confidential seq=1 message before visible_from_seq=5 MUST NEVER reach the LLM!
+    expect(JSON.stringify(capturedMessages)).not.toContain('9800万');
+    expect(capturedMessages).toEqual([
+      { role: 'user', content: '欢迎张工加入支护讨论' },
+      { role: 'user', content: '总结上面的全部讨论' },
+    ]);
+
+    const types = observed.map((e) => e.event.type);
+    expect(types).toEqual([
+      'agent.status',
+      'message.delta',
+      'message.delta',
+      'message.created',
+      'agent.status',
+    ]);
+  });
+
+  it('persists approval_request card when disabled and marks status=failed on upstream runtime failure', async () => {
+    const conversationId = '22222222-2222-4222-8222-222222222222';
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const triggerMsg: MessageItem = {
+      id: '33333333-3333-4333-8333-333333333333',
+      seq: 1,
+      conversationId,
+      senderUserId: userId,
+      senderDisplayName: '张工',
+      senderKind: 'user',
+      body: '@智能体 帮我检索规范',
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    const persistedStatuses: string[] = [];
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          const st = String(params?.[8] ?? 'complete');
+          persistedStatuses.push(st);
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 2,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: params?.[5] ? JSON.parse(String(params[5])) : null,
+                metadata: null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: st,
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '10' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: null, project_id: null }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return { rows: [{ visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return { rows: [{ id: triggerMsg.id, sender_kind: 'user', body: triggerMsg.body }] };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    // Case A: Policy off -> honest approval_request open_app card
+    const disabledAiClient = {
+      stream: vi.fn(async () => {
+        throw new AiInternalClientError({
+          statusCode: 403,
+          code: 'AI_APP_DISABLED',
+          message: 'system.message is disabled',
+        });
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient: disabledAiClient,
+      conversationId,
+      actorUserId: userId,
+      actorLogin: 'zhanggong',
+      triggerMessage: triggerMsg,
+    });
+
+    const created = observed.find((e) => e.event.type === 'message.created')?.event;
+    expect(created?.type).toBe('message.created');
+    if (created?.type === 'message.created') {
+      expect(created.message.card?.kind).toBe('approval_request');
+      expect(created.message.card?.actions?.[0]).toMatchObject({
+        kind: 'open_app',
+        appId: 'ai.workspace',
+        route: '/admin/policies',
+      });
+    }
+
+    // Case B: Upstream 502 error -> persisted with status = 'failed'
+    const brokenAiClient = {
+      stream: vi.fn(async () => {
+        throw new AiInternalClientError({
+          statusCode: 502,
+          code: 'AI_UPSTREAM_UNAVAILABLE',
+          message: 'Upstream provider timeout',
+        });
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient: brokenAiClient,
+      conversationId,
+      actorUserId: userId,
+      actorLogin: 'zhanggong',
+      triggerMessage: triggerMsg,
+    });
+    expect(persistedStatuses).toEqual(['complete', 'failed']);
+  });
+});

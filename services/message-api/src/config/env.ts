@@ -5,6 +5,11 @@ export interface FileApiInternalConfig {
   providerToken: string;
 }
 
+export interface AiApiInternalConfig {
+  internalUrl: string;
+  internalToken: string;
+}
+
 export interface MessageApiConfig {
   nodeEnv: string;
   host: string;
@@ -21,6 +26,7 @@ export interface MessageApiConfig {
   trustedOrigins: string[];
   statusRevalidateMs: number;
   fileApi?: FileApiInternalConfig | null;
+  aiApi?: AiApiInternalConfig | null;
 }
 
 export function loadMessageApiConfig(): MessageApiConfig {
@@ -47,6 +53,18 @@ export function loadMessageApiConfig(): MessageApiConfig {
   const fileApi: FileApiInternalConfig | null =
     fileApiToken.length >= 16
       ? { internalUrl: fileApiInternalUrl, providerToken: fileApiToken }
+      : null;
+
+  const aiInternalToken =
+    process.env.AI_INTERNAL_TOKEN?.trim() ||
+    process.env.FACTORY_INTERNAL_TOKEN?.trim() ||
+    '';
+  const aiApiInternalUrl = (
+    process.env.AI_API_INTERNAL_URL?.trim() || 'http://127.0.0.1:3006'
+  ).replace(/\/+$/, '');
+  const aiApi: AiApiInternalConfig | null =
+    aiInternalToken.length >= 16
+      ? { internalUrl: aiApiInternalUrl, internalToken: aiInternalToken }
       : null;
 
   if (nodeEnv === 'production') {
@@ -89,5 +107,6 @@ export function loadMessageApiConfig(): MessageApiConfig {
     trustedOrigins,
     statusRevalidateMs: Number(process.env.STATUS_REVALIDATE_MS ?? 60_000),
     fileApi,
+    aiApi,
   };
 }

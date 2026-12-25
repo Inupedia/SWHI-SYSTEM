@@ -170,6 +170,9 @@ export function createPlatformSdk(
       /** Delete a single notification for the current user (DELETE /api/v1/me/notifications/{id}) */
       deleteMyNotification: (params: NonNullable<paths["/api/v1/me/notifications/{id}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/notifications/{id}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/notifications/{id}", { params: { path: params } }, options),
+      /** Query centralized AI Center availability and policy status for Spotlight or a granted app (GET /api/v1/me/ai/availability) */
+      getMeAiAvailability: (query?: NonNullable<paths["/api/v1/me/ai/availability"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/ai/availability"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/ai/availability", query !== undefined ? { params: { query } } : undefined, options),
       /** Get current user desktop preferences and revision (GET /api/v1/me/preferences) */
       getMyPreferences: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/preferences", undefined, options),
@@ -197,6 +200,9 @@ export function createPlatformSdk(
       /** Resolve an App Factory preview descriptor for the current user (POST /api/v1/me/app-factory/previews/{previewId}) */
       resolveAppFactoryPreview: (params: NonNullable<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/app-factory/previews/{previewId}", { params: { path: params } }, options),
+      /** Resolve a natural-language Spotlight query into an authorized app action preview (POST /api/v1/me/spotlight/ai-intent) */
+      resolveMeSpotlightAiIntent: (body: NonNullable<paths["/api/v1/me/spotlight/ai-intent"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/spotlight/ai-intent"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/spotlight/ai-intent", { body }, options),
       /** Update the current signed-in user avatar configuration (PATCH /api/v1/me/avatar) */
       updateMyAvatar: (body: NonNullable<paths["/api/v1/me/avatar"]["patch"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/avatar"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/avatar", { body }, options),

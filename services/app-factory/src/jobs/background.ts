@@ -1,5 +1,7 @@
+import type { AiInternalClient } from '@swhi/service-kit';
 import type { Pool } from 'pg';
 import type { JobStage } from '@swhi/app-factory-contracts';
+import { settleFactoryJobAiLease } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { RunnerClient } from '../runner/client.js';
 import { claimAndStartJob } from './dispatch.js';
@@ -13,6 +15,7 @@ export interface BackgroundDeps {
   config: AppFactoryConfig;
   runner: RunnerClient;
   platform?: PlatformAuthClient;
+  aiClient?: AiInternalClient;
 }
 
 export interface BackgroundWork {
@@ -20,14 +23,14 @@ export interface BackgroundWork {
 }
 
 async function dispatchTick(deps: BackgroundDeps): Promise<void> {
-  const { pool, config, runner } = deps;
+  const { pool, config, runner, aiClient } = deps;
   if (!config.enabled) return;
   const running = await pool.query<{ count: string }>(
     `SELECT count(*)::text AS count FROM factory_jobs WHERE status IN ('running')`,
   );
   let slots = config.maxConcurrentJobs - Number(running.rows[0]?.count ?? '0');
   while (slots > 0) {
-    const started = await claimAndStartJob({ pool, config, runner });
+    const started = await claimAndStartJob({ pool, config, runner, aiClient });
     if (!started) break;
     slots -= 1;
   }
@@ -77,6 +80,7 @@ async function reconcileTick(deps: BackgroundDeps): Promise<void> {
     const error = status === 'blocked' ? {
       code: 'runner_lost', message: '执行服务多次中断，已保留进度，可手动继续任务', retryable: true,
     } : null;
+    let transitioned = false;
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -89,6 +93,7 @@ async function reconcileTick(deps: BackgroundDeps): Promise<void> {
         [job.id, job.status, job.lease_epoch, status, JSON.stringify(error)]
       );
       if (result.rowCount) {
+        transitioned = true;
         await appendJobEvent(client, job.id, {
           type: cancelled ? 'job.cancelled' : resume ? 'job.queued' : 'job.blocked',
           stage: job.stage,
@@ -102,6 +107,14 @@ async function reconcileTick(deps: BackgroundDeps): Promise<void> {
       throw error;
     } finally {
       client.release();
+    }
+    if (transitioned) {
+      await settleFactoryJobAiLease(
+        pool,
+        deps.aiClient,
+        job.id,
+        cancelled ? 'cancelled' : 'failed'
+      );
     }
   }
 }

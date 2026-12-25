@@ -4,16 +4,14 @@ import {
   createRefinement,
   deleteCreation,
   describeFactoryError,
-  discoverProviderModels,
   FactoryApiError,
-  fetchBudgetSettings,
   fetchCreation,
   fetchCreations,
+  fetchFactoryAiStatus,
   fetchFactorySession,
   getFactoryCsrfToken,
   newIdempotencyKey,
   renameCreation,
-  saveBudgetSettings,
   setFactoryAuthIssueHandler,
   setFactoryCsrfToken,
   setFactoryReauthHandler,
@@ -372,17 +370,6 @@ describe('api helpers', () => {
       .fn<(_: Request) => Promise<Response>>()
       .mockResolvedValueOnce(
         jsonResponse({
-          provider: 'qwen',
-          baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-          source: 'remote',
-          models: [
-            { id: 'qwen-plus', supportsVisionHint: false, supportsReasoningHint: false },
-            { id: 'qwen3-vl-plus', supportsVisionHint: true, supportsReasoningHint: false },
-          ],
-        })
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
           id: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
           title: '马里奥20关',
           updatedAt: '2026-12-10T10:00:00.000Z',
@@ -391,69 +378,40 @@ describe('api helpers', () => {
       .mockResolvedValueOnce(jsonResponse({ deleted: true }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const discovered = await discoverProviderModels({ provider: 'qwen', useSavedKey: true, target: 'primary' });
-    expect(discovered.models).toHaveLength(2);
-    expect(new URL(fetchMock.mock.calls[0]![0].url).pathname).toBe(
-      '/api/v1/app-factory/model-settings/models'
-    );
-
     const renamed = await renameCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c', '马里奥20关');
     expect(renamed.title).toBe('马里奥20关');
-    expect(fetchMock.mock.calls[1]![0].method).toBe('PATCH');
-    expect(fetchMock.mock.calls[1]![0].headers.get('x-csrf-token')).toBe('csrf-test-token');
+    expect(fetchMock.mock.calls[0]![0].method).toBe('PATCH');
+    expect(fetchMock.mock.calls[0]![0].headers.get('x-csrf-token')).toBe('csrf-test-token');
 
     const deleted = await deleteCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c');
     expect(deleted.deleted).toBe(true);
-    expect(fetchMock.mock.calls[2]![0].method).toBe('DELETE');
-    expect(fetchMock.mock.calls[2]![0].headers.get('x-csrf-token')).toBe('csrf-test-token');
+    expect(fetchMock.mock.calls[1]![0].method).toBe('DELETE');
+    expect(fetchMock.mock.calls[1]![0].headers.get('x-csrf-token')).toBe('csrf-test-token');
   });
 
-  it('fetches and saves budget settings with CSRF protection and supports prototype preview status', async () => {
+  it('fetches centralized AI Center readiness status and supports prototype preview status', async () => {
     expect(previewStatusLabel('prototype')).toBe('原型');
-    setFactoryCsrfToken('csrf-budget-token');
     const fetchMock = vi
       .fn<(_: Request) => Promise<Response>>()
       .mockResolvedValueOnce(
         jsonResponse({
-          policy: {
-            maxModelCalls: 150,
-            maxTokens: 4_000_000,
-            softTokens: 2_500_000,
-            deadlineMinutes: 30,
-            onBudgetExceeded: 'pause_for_approval',
-            updatedAt: null,
-          },
-          source: 'env',
-        })
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          policy: {
-            maxModelCalls: 80,
-            maxTokens: 2_000_000,
-            softTokens: 1_200_000,
-            deadlineMinutes: 20,
-            onBudgetExceeded: 'fail',
-            updatedAt: '2026-12-12T12:00:00.000Z',
-          },
-          source: 'database',
+          configured: true,
+          appEnabled: true,
+          runnerReady: true,
+          supportsVision: true,
+          supportsReasoning: true,
+          providerLabel: 'DeepSeek',
+          defaultModel: 'deepseek-chat',
+          aiHubAppId: 'ai.workspace',
         })
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    const loaded = await fetchBudgetSettings();
-    expect(loaded.source).toBe('env');
-    expect(loaded.policy.maxModelCalls).toBe(150);
-
-    const saved = await saveBudgetSettings({
-      maxModelCalls: 80,
-      maxTokens: 2_000_000,
-      softTokens: 1_200_000,
-      deadlineMinutes: 20,
-      onBudgetExceeded: 'fail',
-    });
-    expect(saved.source).toBe('database');
-    expect(saved.policy.onBudgetExceeded).toBe('fail');
-    expect(fetchMock.mock.calls[1]![0].headers.get('x-csrf-token')).toBe('csrf-budget-token');
+    const status = await fetchFactoryAiStatus();
+    expect(status.configured).toBe(true);
+    expect(status.appEnabled).toBe(true);
+    expect(status.runnerReady).toBe(true);
+    expect(status.aiHubAppId).toBe('ai.workspace');
+    expect(status.defaultModel).toBe('deepseek-chat');
   });
 });

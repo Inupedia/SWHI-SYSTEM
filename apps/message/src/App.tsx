@@ -162,8 +162,8 @@ export function App() {
       return true;
     },
     onCloseCurrentSettings: ui.closeConversationSettings,
-    onOpenShortcuts: ui.openShortcuts,
-    onCloseShortcuts: ui.closeShortcuts,
+    onOpenShortcuts: ui.openShortcuts, onCloseShortcuts: ui.closeShortcuts,
+    onOpenAgentConversation: (slug) => void ws.openAgentConv(slug),
   });
 
   useMessageShortcuts({

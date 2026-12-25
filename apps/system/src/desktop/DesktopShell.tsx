@@ -15,7 +15,6 @@ import { ControlCenterPanel } from '../control-center/ControlCenterPanel';
 import { Dock } from '../dock/Dock';
 import { SystemFilePickerModal } from '../files-overlay/SystemFilePickerModal';
 import { SystemFilePreviewModal } from '../files-overlay/SystemFilePreviewModal';
-import { IntelligencePanel } from '../intelligence/IntelligencePanel';
 import { LaunchpadOverlay } from '../launchpad/LaunchpadOverlay';
 import { LockScreenOverlay } from '../login/LockScreenOverlay';
 import { MenuBar } from '../menubar/MenuBar';
@@ -60,11 +59,7 @@ export const DesktopShell: React.FC = () => {
 
   // Dismiss non-modal shell panels when user clicks into a cross-origin app iframe (window blur)
   useEffect(() => {
-    if (
-      activeOverlay !== 'control-center' &&
-      activeOverlay !== 'notifications' &&
-      activeOverlay !== 'intelligence'
-    ) {
+    if (activeOverlay !== 'control-center' && activeOverlay !== 'notifications') {
       return;
     }
     const onBlur = () => {
@@ -295,7 +290,6 @@ export const DesktopShell: React.FC = () => {
       <SystemFilePickerModal />
       <ControlCenterPanel />
       <NotificationCenterPanel />
-      <IntelligencePanel />
       <Dock />
 
     </div>

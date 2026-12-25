@@ -16,6 +16,8 @@ import {
 } from '@swhi/system-contracts';
 import { registerFilesRpcHandlers } from './host-rpc-files';
 import {
+  dispatchAiGetAvailability,
+  dispatchAiOpenHub,
   dispatchFactoryOpenPreview,
   dispatchFactoryRefreshCatalog,
   dispatchNavigationOpenApp,
@@ -204,6 +206,25 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
 
   registry.register('navigation.openApp', async (ctx, requestId, payload) => {
     await dispatchNavigationOpenApp(ctx, requestId, payload, ctx.handlers.onOpenApp);
+  });
+
+  registry.register('ai.getAvailability', async (ctx, requestId) => {
+    await dispatchAiGetAvailability(
+      ctx,
+      requestId,
+      ctx.grantedCaps.has('ai:assist') || ctx.grantedCaps.has('ai:invoke'),
+      ctx.handlers.onGetAiAvailability
+    );
+  });
+
+  registry.register('ai.openHub', async (ctx, requestId, payload) => {
+    await dispatchAiOpenHub(
+      ctx,
+      requestId,
+      payload,
+      ctx.grantedCaps.has('ai:assist') || ctx.grantedCaps.has('navigation:open-app'),
+      ctx.handlers.onOpenApp
+    );
   });
 
   registry.register('factory.refreshCatalog', async (ctx, requestId) => {

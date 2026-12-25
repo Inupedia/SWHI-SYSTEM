@@ -9,9 +9,10 @@ import {
   type CreateCreationResponse,
   type CreateRefinementRequest,
 } from '@swhi/app-factory-contracts';
+import type { AiInternalClient } from '@swhi/service-kit';
+import { fetchEffectiveFactoryBudgetPolicy } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { AuthenticatedFactorySession } from '../auth/session.js';
-import { readBudgetSettings } from '../budget/settings.js';
 import { appendJobEvent } from '../jobs/events.js';
 import { resolveInside } from '../artifacts/store.js';
 import { rebuildGatewayRegistry } from '../gateway/registry.js';
@@ -77,11 +78,13 @@ export async function createCreation(
   pool: Pool,
   config: AppFactoryConfig,
   session: AuthenticatedFactorySession,
-  input: CreateCreationRequest
+  input: CreateCreationRequest,
+  aiClient?: AiInternalClient
 ): Promise<CreateCreationResponse> {
   if (!config.enabled) {
     throw new FactoryDomainError(503, 'FACTORY_DISABLED', 'App Factory 当前未启用');
   }
+  const { policy: budgetPolicy } = await fetchEffectiveFactoryBudgetPolicy(aiClient, config);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -110,7 +113,6 @@ export async function createCreation(
     const title = titleFromRequirement(input.requirement);
     const origin = await allocateOfficialOrigin(client, config, appId);
     const version = versionForJob(0);
-    const { policy: budgetPolicy } = await readBudgetSettings(client, config);
     const jobBudget = buildBudget(config, budgetPolicy);
 
     await client.query(
@@ -164,11 +166,13 @@ export async function createRefinement(
   config: AppFactoryConfig,
   session: AuthenticatedFactorySession,
   creationId: string,
-  input: CreateRefinementRequest
+  input: CreateRefinementRequest,
+  aiClient?: AiInternalClient
 ): Promise<{ jobId: string }> {
   if (!config.enabled) {
     throw new FactoryDomainError(503, 'FACTORY_DISABLED', 'App Factory 当前未启用');
   }
+  const { policy: budgetPolicy } = await fetchEffectiveFactoryBudgetPolicy(aiClient, config);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -238,7 +242,6 @@ export async function createRefinement(
     const jobIndex = Number(jobCount.rows[0]?.count ?? '0');
     const jobId = newId();
     const version = versionForJob(jobIndex);
-    const { policy: budgetPolicy } = await readBudgetSettings(client, config);
     const jobBudget = buildBudget(config, budgetPolicy);
 
     await client.query(

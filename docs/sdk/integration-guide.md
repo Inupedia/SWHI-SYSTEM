@@ -164,7 +164,9 @@ window.addEventListener('beforeunload', () => {
 | `session.getUserSummary()` | `session:summary` | 返回脱敏用户摘要（`id`、`login`、`displayName`、`enterpriseLogin` 等），严禁用于替代 App 后端鉴权 |
 | `session.getLaunchTicket()` | `session:summary` | 申请 30 秒一次性 Launch Assertion Ticket，仅用于交由本应用 BFF 向 Platform API 原子核销建立隔离业务会话 |
 | `session.getPermissions()` | `session:summary` | 读取当前用户在本应用内获授的细粒度权限码数组（来自企业菜单同步的 `app_grants.granted_permissions`，见 ADR-022），仅作 UI 引导，服务端必须复验 |
-| `spotlight.setCommands(items) / open() / onExecuteCommand(fn) / onCancelCommand(fn)` | 无（基础协同，按当前实例隔离） | 向系统全局 Spotlight (`⌘K`) 注册/更新本应用可检索命令并接收执行/取消回调；系统内置静态 Provider（`apps`、`commands`、`files`、`projects` 等）由 `apps/system` 的 `registerSpotlightProvider` 统一聚合，均不直接读取应用内部状态 |
+| `spotlight.setCommands(items) / open() / onExecuteCommand(fn) / onCancelCommand(fn)` | `navigation:receive` | 向系统全局 Spotlight (`⌘K`) 注册/更新本应用可检索命令（支持 `description`、结构化 `paramsSchema` 及静态 Manifest `mode: 'draft'` 冷启动草稿唤醒），供关键词检索、Spotlight AI 意图解析与 Message 智能体统一调度，始终要求草稿确认回执 `draft_ready`（[ADR-035](../adr/ADR-035-unified-ai-platform-and-ioc-actions.md)） |
+| `ai.getAvailability() / openHub({ route? })` | `ai:assist`（或 `ai:invoke` / `navigation:open-app`） | 查询统一 AI 中心（`ai.workspace`）的模型配置与当前应用策略开关状态，或一键唤起 AI 中心指定路由 |
+| `ai.complete / stream / listAgents`（`createAiBridgeClient`） | 同源业务会话 + CSRF + `ai:invoke` | 由 `transport/http-ai-transport.ts` 经同源业务 BFF `/api/v1/ai-bridge/*` 受控转发至 `services/ai-api`，按应用配额与角色策略执行文本/推理/多模态/结构化调用（浏览器永不直连模型供应商） |
 | `files.pick(input)` | `files:pick` | 经 Host 路由至 `files.workspace` 打开受控文件选择器（支持 `projectId` + `category` 直达项目分类目录）并返回 `FileRef[]`；`purpose: 'submission'` 时执行不可变提资版本暂挂并返回精确 `holds`（`holdId` 锁定凭据，零二进制经 `MessagePort`） |
 | `files.open(input)` | `files:open` | 经 Host 路由至 `files.workspace` 打开指定 `FileRef` |
 | `files.preview(input)` | `files:preview` | 经 Host 路由至 `files.workspace` 触发统一 macOS Quick Look 预览 |

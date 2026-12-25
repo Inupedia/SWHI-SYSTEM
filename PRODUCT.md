@@ -30,7 +30,7 @@ web
 
 - **部署与网络**：面向企业内网私有化 Docker 部署（当前通过 `scripts/deploy-local.sh` 同步至局域网测试服务器），不依赖公网 SaaS 托管或未授权第三方外部资源。
 - **设备与视窗**：桌面宽屏浏览器优先（推荐 `≥ 1280 × 720`，兼容 Chromium 与 WebKit/Safari），在较窄视窗下提供非阻塞降级提示；工作语言为中文，业务时区为 `Asia/Shanghai`。
-- **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files`、`apps/message`、`apps/app-factory`、`apps/dev-diagnostics` 及后续接入的知识库、GIS、数字孪生应用）分别部署在独立 Origin（统一由 `swhi-web` 多端口网关与 `infra/apps.catalog.json` 管理），通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012 / ADR-024）脱离窗口实时汇聚关键待办与指标。
+- **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files`、`apps/message`、`apps/ai`、`apps/app-factory`、`apps/dev-diagnostics` 及后续接入的知识库、GIS、数字孪生应用）分别部署在独立 Origin（统一由 `swhi-web` 多端口网关与 `infra/apps.catalog.json` 管理），通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012 / ADR-024）脱离窗口实时汇聚关键待办与指标。
 - **架构继承边界**：根目录 `PRODUCT.md` 作为全平台共享产品真相，`apps/system`、`apps/files`、`apps/message`、`apps/app-factory`、`packages/system-ui` 等默认继承；`apps/production-management/PRODUCT.md` 保留生产项目管理专项业务覆盖。
 
 ## Capabilities and Constraints
@@ -43,7 +43,8 @@ web
 - **纵向业务与企业上游适配**：生产项目管理（`apps/production-management` + `services/production-api` + `@swhi/api-client`），落地 ADR-023 企业上游 Token 受控桥接与白名单 BFF 代理；宿主模式强制走企业真实接口，离线 `!hosted` 演示模式保留供外协团队 UI 对照。
 - **统一文件资源底座**：`apps/files` + `services/file-api` + `packages/file-service-core` + `services/file-preview`（无网 Office 预览沙箱），支持企业 `wg_oss`、内网 S3/MinIO 与 POSIX 托管存储热切换、项目独立空间（`fs_project_spaces`）与提资保留锁、分片续传、备份恢复核验、企业 NAS/SMB/WebDAV 挂载，以及基于 `client.files.*` 的跨应用选文/预览/定位闭环（ADR-013 / ADR-025 / ADR-027）。
 - **即时通讯与协同底座**：`apps/message` + `services/message-api`，支持私聊、部门群与项目群会话（置顶、免打扰分级、归档、群公告）、结构化分段消息（`@成员`、群主 `@所有人`、代码块、任务引用、锁定版本文件附件）、消息编辑与跨会话转发、按免打扰过滤的跨应用通知投递、Todo/Widget 聚合与宿主 Dock 未读角标、基于 Outbox + `LISTEN/NOTIFY` 与 `Last-Event-ID` 补发的多实例 SSE 实时流、正在输入指示与群聊/单聊实时已读回执、跨会话全局检索与文件/链接/任务聚合视图、跨设备草稿同步、快捷键面板、消息转协同任务及智能体四层预留扩展位（ADR-028 / ADR-029 / ADR-030）。
-- **App Factory V1**：`apps/app-factory` + `services/app-factory`（含隔离 Node 24 DSH SDK Runner 与只读多端口静态制品网关），覆盖 Design → Build → Ship 三阶段工作流、动态验收契约、Design 隔离原型预览、多模型配置、检查点恢复与显式安装/更新/回滚/卸载闭环（ADR-016 ~ ADR-020）。
+- **统一 AI 中心与跨应用智能协同底座**：`apps/ai` + `services/ai-api`（`ai.workspace`），集中管理多模型供应商加密密钥库（主模型 + 独立视觉连接）、按应用访问开关与任务/日配额矩阵（默认仅开启 `factory.workspace`）、企业智能体目录、员工沙盒试炼场、脱敏用量审计及面向隔离 Runner 的 OpenAI 兼容短期租约代理（Scoped Lease Proxy）；其他应用无需内嵌模型管理，通过升级后的 `Spotlight SDK`（支持结构化 `paramsSchema` 与静态 `mode: 'draft'` 冷启动草稿队列）由系统 `Spotlight (⌘K)` 与 `Message` 智能体统一驱动（ADR-035）。
+- **App Factory V1**：`apps/app-factory` + `services/app-factory`（含隔离 Node 24 DSH SDK Runner 与只读多端口静态制品网关），作为统一 AI 中心的首个生产消费方经短期 `leaseToken` 代理调用模型，覆盖 Design → Build → Ship 三阶段工作流、动态验收契约、Design 隔离原型预览、检查点恢复与显式安装/更新/回滚/卸载闭环（ADR-016 ~ ADR-020 / ADR-035）。
 
 ### 强制工程与安全约束
 

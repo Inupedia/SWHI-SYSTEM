@@ -21,6 +21,10 @@ import {
 } from '@swhi/system-contracts';
 import { WorkspaceSdkError } from './errors.js';
 import {
+  createAiModule,
+  type AiSdk,
+} from './modules/ai-module.js';
+import {
   createCollaborationClient,
   type CollaborationHttpTransportOptions,
   type CollaborationSdk,
@@ -30,6 +34,7 @@ import {
   createSpotlightModule,
   type SpotlightSdk,
 } from './modules/spotlight-module.js';
+import type { AiHttpTransportOptions } from './transport/http-ai-transport.js';
 import type { FilesHttpTransportOptions } from './transport/http-files-transport.js';
 import {
   connectIframePortTransport,
@@ -37,6 +42,7 @@ import {
   type RpcTransport,
 } from './transport/port-transport.js';
 
+export type { AiSdk } from './modules/ai-module.js';
 export type { CollaborationHttpTransportOptions, CollaborationSdk } from './modules/collaboration-module.js';
 export type { FilesSdk } from './modules/files-module.js';
 export type { SpotlightCommandHandler, SpotlightSdk } from './modules/spotlight-module.js';
@@ -84,6 +90,8 @@ export interface WorkspaceClient {
   };
   /** Cross-app file picking, opening, previewing, and reveal facade routed via Host to `files.workspace`. */
   readonly files: FilesSdk;
+  /** Unified AI capability facade (Host availability/navigation + same-origin BFF HTTP/SSE bridge). */
+  readonly ai: AiSdk;
   /** Unified cross-app resource search/resolve, relations, and tasks HTTP facade. */
   readonly collaboration?: CollaborationSdk;
   isConnected(): boolean;
@@ -97,6 +105,8 @@ export interface CreateWorkspaceClientOptions extends IframeHandshakeOptions {
   autoReady?: boolean;
   /** Same-origin BFF HTTP bridge options for binary upload/download & metadata resolution. */
   filesBridge?: FilesHttpTransportOptions;
+  /** Same-origin BFF HTTP/SSE bridge options for AI completions, streaming, and quota queries. */
+  aiBridge?: AiHttpTransportOptions;
   /** Collaboration API HTTP transport options for resource search, relations, and tasks. */
   collaboration?: CollaborationHttpTransportOptions;
 }
@@ -104,10 +114,12 @@ export interface CreateWorkspaceClientOptions extends IframeHandshakeOptions {
 export function createWorkspaceClientFromTransport(
   transport: RpcTransport,
   filesBridgeOptions?: FilesHttpTransportOptions,
-  collaborationOptions?: CollaborationHttpTransportOptions
+  collaborationOptions?: CollaborationHttpTransportOptions,
+  aiBridgeOptions?: AiHttpTransportOptions
 ): WorkspaceClient {
   const spotlightModule = createSpotlightModule(transport);
   const filesModule = createFilesModule(transport, filesBridgeOptions);
+  const aiModule = createAiModule(transport, aiBridgeOptions);
   const collaborationModule = createCollaborationClient(collaborationOptions);
 
   return {
@@ -266,6 +278,7 @@ export function createWorkspaceClientFromTransport(
     },
 
     files: filesModule,
+    ai: aiModule,
     collaboration: collaborationModule,
 
     isConnected() {
@@ -287,7 +300,8 @@ export async function createWorkspaceClient(
   const client = createWorkspaceClientFromTransport(
     transport,
     options.filesBridge,
-    options.collaboration
+    options.collaboration,
+    options.aiBridge
   );
   if (options.autoReady !== false) {
     await client.app.ready();

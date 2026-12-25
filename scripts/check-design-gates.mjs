@@ -268,16 +268,15 @@ if (dock.includes('role="menu"')) {
 const menuBar = requireIncludes('apps/system/src/menubar/MenuBar.tsx', [
   'data-testid="menubar-clock"',
   'data-testid="menubar-notifications"',
-  'data-testid="menubar-ai-entry"',
-  '未开放',
   'aria-expanded={activeOverlay === \'control-center\'}',
   'aria-controls="control-center-panel"',
   'aria-controls="notification-center-panel"',
-  'aria-controls="intelligence-panel"',
   'max-w-[5.5rem] truncate',
   'sm:hidden">{clockTime}',
 ]);
-if (menuBar.includes('>AI<')) failures.push('menubar AI entry must not present itself as an available product');
+if (menuBar.includes('menubar-ai-entry') || menuBar.includes('intelligence-panel')) {
+  failures.push('menubar AI placeholder entry must stay removed (superseded by Spotlight & Message)');
+}
 
 requireIncludes('apps/system/src/desktop/useShellPanelFocus.ts', ['export function useShellPanelFocus']);
 requireIncludes('packages/system-ui/src/lib/focus-trap.ts', ['export function containTabKey']);
@@ -295,7 +294,6 @@ requireIncludes('apps/system/src/dock/Dock.tsx', [
 for (const panel of [
   'apps/system/src/control-center/ControlCenterPanel.tsx',
   'apps/system/src/notifications/NotificationCenterPanel.tsx',
-  'apps/system/src/intelligence/IntelligencePanel.tsx',
 ]) {
   requireIncludes(panel, ['useShellPanelFocus', 'aria-modal="false"', 'tabIndex={-1}']);
 }
@@ -318,6 +316,7 @@ requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
 requireIncludes('apps/production-management/src/App.tsx', ['<SystemUIProvider']);
 requireIncludes('apps/files/src/App.tsx', ['<AppShell']);
 requireIncludes('apps/message/src/App.tsx', ['<AppShell']);
+requireIncludes('apps/ai/src/App.tsx', ['<AppShell']);
 requireIncludes('apps/app-factory/src/App.tsx', ['<AppShell']);
 requireIncludes('apps/dev-diagnostics/src/App.tsx', ['<AppShell', '<Breadcrumb', 'BreadcrumbPage']);
 requireIncludes('apps/app-factory/src/components/StatusPill.tsx', ['ToneBadge']);
@@ -417,7 +416,7 @@ requireIncludes('services/app-factory/engineering/templates/app-template/.factor
   'fixed inset-0',
 ]);
 
-const appRoots = ['apps/system/src', 'apps/files/src', 'apps/message/src', 'apps/production-management/src', 'apps/app-factory/src', 'apps/dev-diagnostics/src'];
+const appRoots = ['apps/system/src', 'apps/files/src', 'apps/message/src', 'apps/ai/src', 'apps/production-management/src', 'apps/app-factory/src', 'apps/dev-diagnostics/src'];
 for (const shellCheckRoot of ['packages/system-ui/src', ...appRoots]) {
   walk(path.join(root, shellCheckRoot), (file, source) => {
     if (file.includes(`${path.sep}__tests__${path.sep}`) || /\.test\.[tj]sx?$/.test(file)) {
@@ -522,8 +521,11 @@ requireIncludes('packages/system-ui/src/styles/theme-recipes.css', ['html[data-s
 
 // Phase 4 hard SDK unification guardrails across all app source trees (excluding tests).
 const pageSkeletonAppRoots = ['apps/files/src', 'apps/app-factory/src', 'apps/production-management/src', 'apps/dev-diagnostics/src'];
-const businessAppRoots = [...pageSkeletonAppRoots, 'apps/message/src'];
+const businessAppRoots = [...pageSkeletonAppRoots, 'apps/message/src', 'apps/ai/src'];
 const allUnifiedAppRoots = [...businessAppRoots, 'apps/system/src'];
+for (const catalogApp of JSON.parse(read('infra/apps.catalog.json')).apps ?? []) {
+  if (catalogApp?.dir && !allUnifiedAppRoots.includes(`${catalogApp.dir}/src`)) failures.push(`check-design-gates.mjs must include ${catalogApp.dir}/src in app roots`);
+}
 
 const controlledUiTags = new Set([
   'Button', 'IconButton', 'Input', 'InputGroup', 'SearchInput',
@@ -619,13 +621,7 @@ for (const appRoot of allUnifiedAppRoots) {
 }
 
 // 5b. Ban body { background... } overrides in business app index.css.
-for (const cssRel of [
-  'apps/files/src/index.css',
-  'apps/message/src/index.css',
-  'apps/app-factory/src/index.css',
-  'apps/production-management/src/index.css',
-  'apps/dev-diagnostics/src/index.css',
-]) {
+for (const cssRel of businessAppRoots.map((r) => `${r}/index.css`)) {
   const cssSource = read(cssRel).replace(/\/\*[\s\S]*?\*\//g, '');
   const bodyBlocks = cssSource.match(/(?:^|[},])\s*[^{}]*\bbody\b[^{]*\{[^}]*\}/gm) || [];
   for (const block of bodyBlocks) {

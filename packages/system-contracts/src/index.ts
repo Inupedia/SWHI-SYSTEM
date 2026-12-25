@@ -26,3 +26,4 @@ export * from './files-intent.js';
 export * from './file-clipboard.js';
 export * from './storage-admin.js';
 export * from './files-platform.js';
+export * from './ai.js';

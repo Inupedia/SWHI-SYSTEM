@@ -1,0 +1,458 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  AiInternalClientError,
+  createAiInternalClient,
+  type AiInternalClient,
+} from '@swhi/service-kit';
+import {
+  AI_WORKSPACE_APP_ID,
+  type AiChatMessage,
+  type MessageCard,
+  type MessageItem,
+} from '@swhi/system-contracts';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
+import { requireMessageSession } from '../auth/session.js';
+import type { MessageApiConfig } from '../config/env.js';
+import type { MessageEventBus } from '../events/bus.js';
+import {
+  buildConversationPatchSummary,
+  incrementMemberUnreadCounters,
+  insertOutboxStreamEvent,
+} from '../events/outbox.js';
+import {
+  mapConversationRow,
+  mapMessageRow,
+  runInTransaction,
+  type ConversationRow,
+  type MessageRow,
+} from './message-helpers.js';
+
+const BUILTIN_AGENT_LABELS: Record<string, string> = {
+  'swhi-assistant': 'SWHI 智能助手',
+  'hydro-review-specialist': '水利校审与提资助手',
+  'project-pmo-copilot': '项目进度协同助理',
+};
+
+export function normalizeAgentSlug(rawSlug: string): string {
+  const cleaned = rawSlug.trim().toLowerCase();
+  return cleaned === 'default' || cleaned === '' ? 'swhi-assistant' : cleaned;
+}
+
+export function resolveAgentDisplayName(slug: string): string {
+  const canonical = normalizeAgentSlug(slug);
+  return BUILTIN_AGENT_LABELS[canonical] ?? `智能体 · ${canonical}`;
+}
+
+export function deriveAgentUserId(slug: string): string {
+  const canonical = normalizeAgentSlug(slug);
+  const hex = createHash('sha256').update(`swhi-agent:${canonical}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function buildAgentDirectPairKey(userId: string, slug: string): string {
+  return `agent:${userId}:${normalizeAgentSlug(slug)}`;
+}
+
+export function extractAgentTrigger(
+  bodyText: string,
+  directPairKey: string | null | undefined
+): { agentSlug: string; prompt: string } | null {
+  const trimmed = bodyText.trim();
+  if (!trimmed) return null;
+
+  if (directPairKey && directPairKey.startsWith('agent:')) {
+    const parts = directPairKey.split(':');
+    const slug = normalizeAgentSlug(parts.slice(2).join(':'));
+    return { agentSlug: slug, prompt: trimmed };
+  }
+
+  const slugMatch = /^@(?:agent|ai):([a-z][a-z0-9-]{1,63})\s+([\s\S]+)$/i.exec(trimmed);
+  if (slugMatch) {
+    return { agentSlug: normalizeAgentSlug(slugMatch[1]!), prompt: slugMatch[2]!.trim() };
+  }
+
+  const genericMatch = /^(?:@智能体|@智能助手|@AI|\/ai)\s+([\s\S]+)$/i.exec(trimmed);
+  if (genericMatch) {
+    return { agentSlug: 'swhi-assistant', prompt: genericMatch[1]!.trim() };
+  }
+  return null;
+}
+
+function buildMessageAiClient(
+  config: MessageApiConfig,
+  override?: AiInternalClient
+): AiInternalClient | null {
+  if (override) return override;
+  if (!config.aiApi) return null;
+  return createAiInternalClient({
+    aiApiInternalUrl: config.aiApi.internalUrl,
+    internalToken: config.aiApi.internalToken,
+    callerAppId: 'system.message',
+  });
+}
+
+async function persistAgentReply(params: {
+  pool: Pool;
+  eventBus: MessageEventBus;
+  conversationId: string;
+  projectId: string | null;
+  messageId: string;
+  agentUserId: string;
+  agentDisplayName: string;
+  body: string;
+  replyToMessageId: string;
+  card?: MessageCard | null;
+  agentSlug: string;
+  status?: 'complete' | 'failed';
+}): Promise<MessageItem> {
+  const {
+    pool,
+    eventBus,
+    conversationId,
+    projectId,
+    messageId,
+    agentUserId,
+    agentDisplayName,
+    body,
+    replyToMessageId,
+    card,
+    agentSlug,
+    status = 'complete',
+  } = params;
+  const previewText = body.replace(/\s+/g, ' ').trim().slice(0, 140) || `[${agentDisplayName}]`;
+
+  const committed = await runInTransaction(pool, async (db) => {
+    const ins = await db.query<MessageRow>(
+      `INSERT INTO msg_messages
+         (id, conversation_id, sender_user_id, sender_display_name, body, mentions, attachments, card, metadata, reply_to_message_id, sender_kind, status)
+       VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, '[]'::jsonb, $6::jsonb, $7::jsonb, $8, 'agent', $9)
+       RETURNING *`,
+      [
+        messageId,
+        conversationId,
+        agentUserId,
+        agentDisplayName,
+        body.slice(0, 8000),
+        card ? JSON.stringify(card) : null,
+        JSON.stringify({ agentSlug }),
+        replyToMessageId,
+        status,
+      ]
+    );
+    const message = mapMessageRow(ins.rows[0]!);
+
+    await db.query(
+      `UPDATE msg_conversations
+       SET last_message_preview = $2,
+           last_message_seq = GREATEST(COALESCE(last_message_seq, 0), $3),
+           last_message_at = now(),
+           updated_at = now()
+       WHERE id = $1`,
+      [conversationId, previewText, message.seq]
+    );
+    await incrementMemberUnreadCounters(db, {
+      conversationId,
+      senderUserId: agentUserId,
+      messageSeq: message.seq,
+      mentions: [],
+    });
+
+    const summary = buildConversationPatchSummary({
+      message,
+      previewText,
+      mentions: [],
+    });
+    const streamEvent = {
+      type: 'message.created' as const,
+      conversationId,
+      message,
+      summary,
+    };
+    const outboxSeq = await insertOutboxStreamEvent(db, {
+      eventType: 'message.sent',
+      conversationId,
+      actorId: agentUserId,
+      projectId,
+      resource: {
+        v: 1,
+        type: 'message',
+        id: message.id,
+        provider: 'system.message',
+        ...(projectId ? { projectId } : {}),
+        label: previewText.slice(0, 80),
+      },
+      payload: { conversationId, senderKind: 'agent', agentSlug },
+      streamEvent,
+    });
+    return { message, summary, outboxSeq };
+  });
+
+  eventBus.publish(
+    {
+      type: 'message.created',
+      conversationId,
+      message: committed.message,
+      summary: committed.summary,
+    },
+    committed.outboxSeq
+  );
+  return committed.message;
+}
+
+export async function maybeTriggerConversationAgent(params: {
+  pool: Pool;
+  config: MessageApiConfig;
+  eventBus: MessageEventBus;
+  aiClient?: AiInternalClient;
+  conversationId: string;
+  actorUserId: string;
+  actorLogin: string;
+  triggerMessage: MessageItem;
+}): Promise<void> {
+  const { pool, config, eventBus, conversationId, actorUserId, actorLogin, triggerMessage } = params;
+  if (triggerMessage.senderKind && triggerMessage.senderKind !== 'user') return;
+
+  const convRes = await pool.query<{ direct_pair_key: string | null; project_id: string | null }>(
+    `SELECT direct_pair_key, project_id FROM msg_conversations WHERE id = $1`,
+    [conversationId]
+  );
+  const conv = convRes.rows[0];
+  if (!conv) return;
+
+  const memberRes = await pool.query<{ visible_from_seq: number | string | null }>(
+    `SELECT visible_from_seq FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+    [conversationId, actorUserId]
+  );
+  if (!memberRes.rows[0]) return;
+  const visibleFromSeq = Math.max(0, Number(memberRes.rows[0].visible_from_seq ?? 0) || 0);
+
+  const trigger = extractAgentTrigger(triggerMessage.body, conv.direct_pair_key);
+  if (!trigger) return;
+
+  const agentSlug = trigger.agentSlug;
+  const agentUserId = deriveAgentUserId(agentSlug);
+  const agentDisplayName = resolveAgentDisplayName(agentSlug);
+  const replyMessageId = randomUUID();
+  const aiClient = buildMessageAiClient(config, params.aiClient);
+
+  const buildDisabledCard = (reason: string): MessageCard => ({
+    kind: 'approval_request',
+    title: '即时通讯 AI 能力待开启',
+    subtitle: reason,
+    statusLabel: '待管理员授权',
+    statusTone: 'warning',
+    actions: [
+      {
+        id: 'open-ai-policies',
+        label: '前往 AI 中心配置授权',
+        kind: 'open_app',
+        appId: AI_WORKSPACE_APP_ID,
+        route: '/admin/policies',
+        primary: true,
+      },
+    ],
+  });
+
+  if (!aiClient) {
+    await persistAgentReply({
+      pool,
+      eventBus,
+      conversationId,
+      projectId: conv.project_id,
+      messageId: replyMessageId,
+      agentUserId,
+      agentDisplayName,
+      body: '当前环境尚未连接 AI 中心服务，请在 AI 中心完成模型与策略配置后再发起智能体对话。',
+      replyToMessageId: triggerMessage.id,
+      card: buildDisabledCard('AI 中心内部网关未连接'),
+      agentSlug,
+      status: 'failed',
+    });
+    return;
+  }
+
+  eventBus.publishEphemeral({
+    type: 'agent.status',
+    conversationId,
+    agentId: agentUserId,
+    agentDisplayName,
+    phase: 'thinking',
+    detail: `${agentDisplayName} 正在思考…`,
+  });
+
+  try {
+    const historyRes = await pool.query<{
+      id: string;
+      sender_kind: string | null;
+      body: string;
+    }>(
+      `SELECT id, sender_kind, body
+       FROM msg_messages
+       WHERE conversation_id = $1
+         AND seq >= $2
+         AND recalled_at IS NULL
+         AND COALESCE(status, 'complete') = 'complete'
+         AND COALESCE(sender_kind, 'user') IN ('user', 'agent')
+       ORDER BY seq DESC
+       LIMIT 10`,
+      [conversationId, visibleFromSeq]
+    );
+    const history = [...historyRes.rows].reverse();
+    const chatMessages: AiChatMessage[] = history
+      .filter((row) => row.body.trim().length > 0)
+      .map((row) => ({
+        role: row.sender_kind === 'agent' ? ('assistant' as const) : ('user' as const),
+        content: row.id === triggerMessage.id ? trigger.prompt : row.body,
+      }));
+    if (chatMessages.length === 0) {
+      chatMessages.push({ role: 'user', content: trigger.prompt });
+    }
+
+    const approxSeq = triggerMessage.seq + 1;
+    const response = await aiClient.stream(
+      {
+        role: 'chat',
+        agentSlug,
+        messages: chatMessages,
+        actorUserId,
+        actorLogin,
+        correlationId: `msg:${conversationId}:${triggerMessage.id}`,
+      },
+      {
+        onEvent: (ev) => {
+          if (ev.type === 'text.delta' && ev.delta) {
+            eventBus.publishEphemeral({
+              type: 'message.delta',
+              conversationId,
+              messageId: replyMessageId,
+              seq: approxSeq,
+              deltaText: ev.delta,
+              status: 'streaming',
+            });
+          }
+        },
+      }
+    );
+
+    const finalText = response.content.trim() || '已完成分析，请查看结果。';
+    await persistAgentReply({
+      pool,
+      eventBus,
+      conversationId,
+      projectId: conv.project_id,
+      messageId: replyMessageId,
+      agentUserId,
+      agentDisplayName,
+      body: finalText,
+      replyToMessageId: triggerMessage.id,
+      agentSlug,
+    });
+  } catch (error) {
+    const isPolicyOff =
+      error instanceof AiInternalClientError &&
+      (error.code === 'AI_APP_DISABLED' || error.code === 'AI_NOT_CONFIGURED');
+    const isQuota =
+      error instanceof AiInternalClientError && error.code === 'AI_BUDGET_EXHAUSTED';
+    const fallbackBody = isPolicyOff
+      ? '即时通讯（system.message）当前尚未在 AI 中心开启调用授权，或尚未配置模型密钥。管理员可在 AI 中心「应用授权与配额」中一键开启。'
+      : isQuota
+        ? '即时通讯今日 AI 配额已达上限，请前往 AI 中心查看或调整应用配额。'
+        : `智能体暂时无法响应：${error instanceof Error ? error.message : '服务不可用'}`;
+
+    await persistAgentReply({
+      pool,
+      eventBus,
+      conversationId,
+      projectId: conv.project_id,
+      messageId: replyMessageId,
+      agentUserId,
+      agentDisplayName,
+      body: fallbackBody,
+      replyToMessageId: triggerMessage.id,
+      card: isPolicyOff || isQuota ? buildDisabledCard(fallbackBody) : null,
+      agentSlug,
+      status: isPolicyOff || isQuota ? 'complete' : 'failed',
+    });
+  } finally {
+    eventBus.publishEphemeral({
+      type: 'agent.status',
+      conversationId,
+      agentId: agentUserId,
+      agentDisplayName,
+      phase: 'idle',
+    });
+  }
+}
+
+export function registerAgentConversationRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  config: MessageApiConfig,
+  platformClient: PlatformAuthClient
+): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.post(
+    '/api/v1/agents/:slug/conversation',
+    {
+      schema: {
+        params: z.object({
+          slug: z.string().trim().min(2).max(64).regex(/^[a-z][a-z0-9-]{1,63}$/),
+        }),
+        body: z
+          .object({
+            title: z.string().trim().min(1).max(80).optional(),
+          })
+          .optional(),
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
+      if (!session) return;
+
+      const slug = normalizeAgentSlug(request.params.slug);
+      const agentUserId = deriveAgentUserId(slug);
+      const title = request.body?.title?.trim() || resolveAgentDisplayName(slug);
+      const pairKey = buildAgentDirectPairKey(session.userId, slug);
+
+      const { conv, created } = await runInTransaction(pool, async (db) => {
+        const existing = await db.query<ConversationRow>(
+          `SELECT * FROM msg_conversations WHERE direct_pair_key = $1`,
+          [pairKey]
+        );
+        if (existing.rows[0]) {
+          return { conv: existing.rows[0], created: false };
+        }
+        const { rows } = await db.query<ConversationRow>(
+          `INSERT INTO msg_conversations (kind, title, project_id, created_by_user_id, direct_pair_key)
+           VALUES ('direct', $1, NULL, $2, $3)
+           ON CONFLICT (direct_pair_key) WHERE direct_pair_key IS NOT NULL
+           DO UPDATE SET updated_at = msg_conversations.updated_at
+           RETURNING *`,
+          [title, session.userId, pairKey]
+        );
+        const inserted = rows[0]!;
+        await db.query(
+          `INSERT INTO msg_conversation_members (conversation_id, user_id, role, member_kind, visible_from_seq)
+           VALUES ($1, $2, 'owner', 'user', 0), ($1, $3, 'member', 'agent', 0)
+           ON CONFLICT (conversation_id, user_id) DO NOTHING`,
+          [inserted.id, session.userId, agentUserId]
+        );
+        return { conv: inserted, created: true };
+      });
+
+      return reply.code(created ? 201 : 200).send({
+        item: mapConversationRow({
+          ...conv,
+          peer_user_id: agentUserId,
+          member_count: 2,
+          unread_count: 0,
+        }),
+      });
+    }
+  );
+}

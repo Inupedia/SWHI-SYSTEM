@@ -26,6 +26,7 @@ export function useMessageSpotlight(params: {
   onCloseCurrentSettings: () => void;
   onOpenShortcuts: () => void;
   onCloseShortcuts: () => void;
+  onOpenAgentConversation?: (slug: string) => void;
 }) {
   const latestRef = useRef(params);
   latestRef.current = params;
@@ -47,6 +48,7 @@ export function useMessageSpotlight(params: {
         onCloseCurrentSettings: () => latestRef.current.onCloseCurrentSettings(),
         onOpenShortcuts: () => latestRef.current.onOpenShortcuts(),
         onCloseShortcuts: () => latestRef.current.onCloseShortcuts(),
+        onOpenAgentConversation: (slug) => latestRef.current.onOpenAgentConversation?.(slug),
       }),
     []
   );

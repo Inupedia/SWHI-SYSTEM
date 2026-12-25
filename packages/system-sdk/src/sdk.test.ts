@@ -531,20 +531,19 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         reason: 'aborted',
       },
     });
-    await new Promise((r) => setTimeout(r, 30));
-
-    // Must IMMEDIATELY reply HANDLER_NOT_REGISTERED (never buffered) and deliver cancel callback
-    expect(cancellations).toEqual([{ invocationId: 'spot-late-1', reason: 'aborted' }]);
-    expect(
-      receivedRequests.find(
-        (r) =>
-          r.method === 'spotlight.commandResult' &&
-          (r.payload as { invocationId?: string })?.invocationId === 'spot-late-1'
-      )?.payload
-    ).toMatchObject({
-      invocationId: 'spot-late-1',
-      status: 'rejected',
-      code: 'HANDLER_NOT_REGISTERED',
+    await vi.waitFor(() => {
+      expect(cancellations).toEqual([{ invocationId: 'spot-late-1', reason: 'aborted' }]);
+      expect(
+        receivedRequests.find(
+          (r) =>
+            r.method === 'spotlight.commandResult' &&
+            (r.payload as { invocationId?: string })?.invocationId === 'spot-late-1'
+        )?.payload
+      ).toMatchObject({
+        invocationId: 'spot-late-1',
+        status: 'rejected',
+        code: 'HANDLER_NOT_REGISTERED',
+      });
     });
 
     // Late-bind first onExecuteCommand -> MUST NOT replay "旧输入" (0 invocations!)

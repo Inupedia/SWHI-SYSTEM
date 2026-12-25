@@ -8,6 +8,7 @@ export {
 export {
   createWorkspaceClient,
   createWorkspaceClientFromTransport,
+  type AiSdk,
   type CollaborationHttpTransportOptions,
   type CollaborationSdk,
   type CreateWorkspaceClientOptions,
@@ -16,6 +17,13 @@ export {
   type SpotlightSdk,
   type WorkspaceClient,
 } from './client.js';
+export {
+  createAiBridgeClient,
+  parseSseStreamChunk,
+  type AiBridgeClient,
+  type AiHttpTransportOptions,
+  type AiStreamCallOptions,
+} from './transport/http-ai-transport.js';
 export { createCollaborationClient } from './modules/collaboration-module.js';
 export {
   connectIframePortTransport,
@@ -40,6 +48,9 @@ export {
   type FilesUploadInput,
 } from './transport/http-files-transport.js';
 export {
+  AI_BUDGET_PRESETS,
+  AI_MODEL_PROVIDERS,
+  AI_WORKSPACE_APP_ID,
   AppManifestSchema,
   buildFileAttachmentKey,
   FILES_PICK_MAX_ITEMS,
@@ -50,6 +61,21 @@ export {
   RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
   RPC_VERSION,
+  type AiAgentDefinition,
+  type AiAgentSummary,
+  type AiAppPolicy,
+  type AiAppQuotaSummary,
+  type AiAvailability,
+  type AiBridgeCompletionInput,
+  type AiChatMessage,
+  type AiCompletionResponse,
+  type AiErrorCode,
+  type AiModelProvider,
+  type AiOpenHubPayload,
+  type AiRole,
+  type AiStreamEvent,
+  type AiToolCall,
+  type AiToolDefinition,
   type AppCapability,
   type AppManifest,
   type AppRuntimeState,
@@ -104,6 +130,9 @@ export {
   type SpotlightExecutionErrorCode,
   type SpotlightNavigateCommandItem,
   type SpotlightNavigateCommandItemInput,
+  type SpotlightParamField,
+  type SpotlightParamValues,
+  type SpotlightParamsSchema,
   type SpotlightRegisteredCommandItem,
   type SpotlightTargetPolicy,
   type WorkspaceContextRef,

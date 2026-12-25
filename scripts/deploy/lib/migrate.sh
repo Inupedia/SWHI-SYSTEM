@@ -99,6 +99,21 @@ register_message_app() {
     platform-api node services/platform-api/dist/scripts/register-official-app.js --app system.message --apply --origin "${MESSAGE_PUBLIC_ORIGIN}" </dev/null
 }
 
+migrate_ai_api() {
+  local ai_url="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_AI_DB}"
+  ensure_module_db "$POSTGRES_AI_DB" "$POSTGRES_AI_APP_USER" "$POSTGRES_AI_APP_PASSWORD"
+  "${DC[@]}" stop ai-api || true
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${ai_url}" ai-api node services/ai-api/dist/scripts/migrate.js </dev/null
+  ensure_module_db "$POSTGRES_AI_DB" "$POSTGRES_AI_APP_USER" "$POSTGRES_AI_APP_PASSWORD"
+}
+
+register_ai_app() {
+  "${DC[@]}" run -T --rm --no-deps \
+    -e "DATABASE_URL=${MIGRATION_URL}" \
+    -e "AI_PUBLIC_ORIGIN=${AI_PUBLIC_ORIGIN:?required}" \
+    platform-api node services/platform-api/dist/scripts/register-official-app.js --app ai.workspace --apply --origin "${AI_PUBLIC_ORIGIN}" </dev/null
+}
+
 register_factory_app() {
   "${DC[@]}" run -T --rm --no-deps \
     -e "DATABASE_URL=${MIGRATION_URL}" \
