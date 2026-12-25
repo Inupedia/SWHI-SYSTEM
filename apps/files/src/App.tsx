@@ -44,7 +44,6 @@ import { FilesHeaderActions } from './features/workspace/FilesHeaderActions';
 import { FilesModalsHost } from './features/workspace/FilesModalsHost';
 import { FilesPreviewHost } from './features/workspace/FilesPreviewHost';
 import { FilesReferenceStage } from './features/workspace/FilesReferenceStage';
-import { FilesSelectionBar } from './features/workspace/FilesSelectionBar';
 import { FilesToolbarFilters } from './features/workspace/FilesToolbarFilters';
 
 export const App: React.FC = () => {
@@ -323,22 +322,6 @@ export const App: React.FC = () => {
               }
             />
 
-            {!ws.picker.pickerSession && ws.section.kind !== 'local' && !ws.reference.referenceView && ws.selectedNodes.length > 0 && (
-              <FilesSelectionBar
-                selectedNodes={ws.selectedNodes}
-                onClearSelection={ws.clearSelection}
-                onDownload={ws.ops.downloadFiles}
-                onShare={ws.ops.setShareTarget}
-                onMove={ws.ops.setMoveTarget}
-                onRename={ws.ops.startRename}
-                onBatchRename={ws.ops.setBatchRename}
-                onTrash={(items) => void ws.ops.removeFiles(items, false)}
-                onRestore={(target) => void ws.ops.handleRestore(target)}
-                onRestoreMany={(items) => void ws.ops.handleRestoreMany(items)}
-                onPurge={ws.ops.setPurgeTarget}
-              />
-            )}
-
             <PageBody>
               <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -477,6 +460,7 @@ export const App: React.FC = () => {
                             clipboard={ws.ops.clipboard}
                             currentDestination={ws.currentDestination}
                             canWriteHere={ws.canWriteHere}
+                            onClearSelection={ws.picker.pickerSession ? undefined : ws.clearSelection}
                             onQuickLook={(target) => ws.preview.openRemotePreview(target, 'quick')}
                             onOpen={(target) => ws.preview.openRemotePreview(target, 'document')}
                             onInspect={(target) => { ws.setSelectedId(target.id); ws.setInspectorTarget(target); }}
@@ -517,12 +501,6 @@ export const App: React.FC = () => {
                         onFavorite={(node) => void ws.ops.handleToggleFavorite(node)}
                         onPurge={(node) => ws.ops.setPurgeTarget([node])}
                         onRestore={(node) => void ws.ops.handleRestore(node)}
-                        onTrash={(node) => void ws.ops.removeFiles([node], false)}
-                        onInspect={(node) => { ws.setSelectedId(node.id); ws.setInspectorTarget(node); }}
-                        onDownload={(node) => ws.ops.downloadFiles([node])}
-                        onShare={ws.ops.setShareTarget}
-                        onRename={ws.ops.startRename}
-                        onMove={(node) => ws.ops.setMoveTarget([node])}
                       />
                     </StageTransition>
                   )}

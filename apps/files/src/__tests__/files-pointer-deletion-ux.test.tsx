@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,9 +8,10 @@ import type { FileNode } from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import * as api from '../api';
 import { NodeListRowActions } from '../features/browser/NodeListRowActions';
+import { NodesBrowser } from '../features/browser/NodesBrowser';
+import { FileContextMenu } from '../features/file-operations/FileContextMenu';
 import { FileInspectorDialog } from '../features/inspector/FileInspectorDialog';
 import { FilesHeaderActions } from '../features/workspace/FilesHeaderActions';
-import { FilesSelectionBar } from '../features/workspace/FilesSelectionBar';
 
 const deleteFileVersionMock = vi.fn().mockResolvedValue(undefined);
 const fetchFileVersionsMock = vi.fn();
@@ -47,13 +50,32 @@ if (typeof window.matchMedia !== 'function') {
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
 }
-if (typeof globalThis.ResizeObserver === 'undefined') {
-  globalThis.ResizeObserver = class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-}
+globalThis.ResizeObserver = class {
+  private cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb;
+  }
+  observe(target: Element) {
+    queueMicrotask(() => {
+      const el = target as HTMLElement;
+      const height = el.dataset?.testid === 'files-browser-viewport' ? 480 : 44;
+      this.cb(
+        [
+          {
+            target,
+            contentRect: { width: 960, height } as DOMRectReadOnly,
+            borderBoxSize: [{ inlineSize: 960, blockSize: height }] as unknown as ResizeObserverSize[],
+            contentBoxSize: [{ inlineSize: 960, blockSize: height }] as unknown as ResizeObserverSize[],
+            devicePixelContentBoxSize: [],
+          },
+        ],
+        this as unknown as ResizeObserver
+      );
+    });
+  }
+  unobserve() {}
+  disconnect() {}
+};
 
 function makeNode(overrides: Partial<FileNode> = {}): FileNode {
   return {
@@ -121,69 +143,52 @@ afterEach(() => {
     root = null;
   }
   container.remove();
+  vi.restoreAllMocks();
 });
 
-describe('Files pointer-only deletion UX (row actions, bulk bar, empty trash, version cleanup)', () => {
-  it('renders explicit row trash button only when node has trash capability (hidden for read-only share recipients)', async () => {
-    const onTrash = vi.fn();
+describe('Files clean row actions, right-click batch operations, empty trash, and version cleanup', () => {
+  it('keeps active row actions limited to quick preview and favorite (no inline delete or overflow menu)', async () => {
+    const onPreview = vi.fn();
+    const onFavorite = vi.fn();
     const writableNode = makeNode({ id: 'node-writable' });
-    const sharedReadOnlyNode = makeNode({
-      id: 'node-shared-ro',
-      capabilities: ['open', 'preview', 'download', 'favorite'],
-    });
 
     root = createRoot(container);
     await act(async () => {
       root!.render(
         <SystemUIProvider>
-          <div>
-            <NodeListRowActions
-              node={writableNode}
-              inPickerMode={false}
-              actionTabIndex={0}
-              onPreview={() => {}}
-              onFavorite={() => {}}
-              onPurge={() => {}}
-              onRestore={() => {}}
-              onTrash={onTrash}
-            />
-            <NodeListRowActions
-              node={sharedReadOnlyNode}
-              inPickerMode={false}
-              actionTabIndex={0}
-              onPreview={() => {}}
-              onFavorite={() => {}}
-              onPurge={() => {}}
-              onRestore={() => {}}
-              onTrash={onTrash}
-            />
-          </div>
+          <NodeListRowActions
+            node={writableNode}
+            inPickerMode={false}
+            actionTabIndex={0}
+            onPreview={onPreview}
+            onFavorite={onFavorite}
+            onPurge={() => {}}
+            onRestore={() => {}}
+          />
         </SystemUIProvider>
       );
     });
 
-    const writableTrashBtn = container.querySelector<HTMLButtonElement>('[data-testid="row-trash-node-writable"]');
-    const roTrashBtn = container.querySelector('[data-testid="row-trash-node-shared-ro"]');
-    expect(writableTrashBtn).toBeTruthy();
-    expect(roTrashBtn).toBeNull();
-
-    await act(async () => {
-      writableTrashBtn!.click();
-    });
-    expect(onTrash).toHaveBeenCalledWith(writableNode);
+    expect(container.querySelector('[aria-label="快速预览 施工组织设计.pdf"]')).toBeTruthy();
+    expect(container.querySelector('[aria-label="收藏 施工组织设计.pdf"]')).toBeTruthy();
+    expect(container.querySelector('[aria-label*="移至回收站"]')).toBeNull();
+    expect(container.querySelector('[aria-label*="更多操作"]')).toBeNull();
   });
 
-  it('renders FilesSelectionBar for active multi-select and Trash multi-select, plus Empty Trash button in header', async () => {
+  it('omits top FilesSelectionBar and routes multi-select clear/trash/batch actions through right-click FileContextMenu plus Empty Trash header action', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset?.testid === 'files-browser-viewport' ? 480 : 44;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
+
+    const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    expect(appSource).not.toContain('FilesSelectionBar');
+    expect(appSource).not.toContain('files-selection-bar');
+
     const n1 = makeNode({ id: 'n1', name: '文件A.pdf' });
     const n2 = makeNode({ id: 'n2', name: '文件B.pdf' });
-    const t1 = makeNode({
-      id: 't1',
-      name: '已删文件.pdf',
-      status: 'trashed',
-      capabilities: ['restore', 'purge'],
-    });
     const onTrash = vi.fn();
-    const onPurge = vi.fn();
+    const onClearSelection = vi.fn();
     const onEmptyTrash = vi.fn();
 
     root = createRoot(container);
@@ -213,34 +218,58 @@ describe('Files pointer-only deletion UX (row actions, bulk bar, empty trash, ve
             onSyncNas={() => {}}
             onConnectNas={() => {}}
           />
-          <FilesSelectionBar
-            selectedNodes={[n1, n2]}
-            onClearSelection={() => {}}
-            onDownload={() => {}}
-            onShare={() => {}}
-            onMove={() => {}}
-            onRename={() => {}}
-            onBatchRename={() => {}}
-            onTrash={onTrash}
-            onRestore={() => {}}
-            onRestoreMany={() => {}}
+          <NodesBrowser
+            mode="list"
+            nodes={[n1, n2]}
+            activeId={n1.id}
+            total={2}
+            selected={[n1.id, n2.id]}
+            onSelect={() => {}}
+            onClearSelection={onClearSelection}
+            onOpen={() => {}}
+            onContextSelect={() => {}}
+            onDragStart={() => {}}
+            onDragEnd={() => {}}
+            dropHandlers={() => ({ onDragOver: () => {}, onDrop: () => {} })}
+            renderMenu={(target) => (
+              <FileContextMenu
+                node={target}
+                selection={[n1, n2]}
+                shortcuts={[]}
+                clipboard={null}
+                currentDestination={{ locationId: 'space.personal', parentId: null }}
+                canWriteHere
+                onClearSelection={onClearSelection}
+                onQuickLook={() => {}}
+                onOpen={() => {}}
+                onInspect={() => {}}
+                onToggleFavorite={() => {}}
+                onToggleShortcut={() => {}}
+                onCopyOrCut={() => {}}
+                onMoveDialog={() => {}}
+                onPasteInto={() => {}}
+                onDuplicate={() => {}}
+                onCopyResourceRef={() => {}}
+                onShare={() => {}}
+                onDownload={() => {}}
+                onCompress={() => {}}
+                onExtract={() => {}}
+                onRename={() => {}}
+                onBatchRename={() => {}}
+                onTrash={onTrash}
+                onRestore={() => {}}
+                onRestoreMany={() => {}}
+                onPurge={() => {}}
+              />
+            )}
+            onPreview={() => {}}
+            onFavorite={() => {}}
             onPurge={() => {}}
-          />
-          <FilesSelectionBar
-            selectedNodes={[t1]}
-            onClearSelection={() => {}}
-            onDownload={() => {}}
-            onShare={() => {}}
-            onMove={() => {}}
-            onRename={() => {}}
-            onBatchRename={() => {}}
-            onTrash={() => {}}
             onRestore={() => {}}
-            onRestoreMany={() => {}}
-            onPurge={onPurge}
           />
         </SystemUIProvider>
       );
+      await new Promise((r) => setTimeout(r, 0));
     });
 
     const emptyTrashBtn = container.querySelector<HTMLButtonElement>('[data-testid="btn-empty-trash"]');
@@ -250,19 +279,30 @@ describe('Files pointer-only deletion UX (row actions, bulk bar, empty trash, ve
     });
     expect(onEmptyTrash).toHaveBeenCalledTimes(1);
 
-    const bulkTrashBtn = container.querySelector<HTMLButtonElement>('[data-testid="bulk-btn-trash"]');
-    expect(bulkTrashBtn?.textContent).toContain('移至回收站 (2)');
+    const row = container.querySelector<HTMLElement>('[data-node-id="n1"]');
+    expect(row).toBeTruthy();
+
     await act(async () => {
-      bulkTrashBtn!.click();
+      row!.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(document.body.textContent).toContain('已选 2 项');
+    const clearItem = document.querySelector<HTMLElement>('[data-testid="ctx-clear-selection"]');
+    expect(clearItem?.textContent).toContain('取消选择');
+
+    const trashItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+      (el) => el.textContent?.includes('移至回收站（2 项）')
+    );
+    expect(trashItem).toBeTruthy();
+
+    await act(async () => {
+      trashItem!.click();
+      await new Promise((r) => setTimeout(r, 0));
     });
     expect(onTrash).toHaveBeenCalledWith([n1, n2]);
-
-    const bulkPurgeBtn = container.querySelector<HTMLButtonElement>('[data-testid="bulk-btn-purge"]');
-    expect(bulkPurgeBtn?.textContent).toContain('彻底删除');
-    await act(async () => {
-      bulkPurgeBtn!.click();
-    });
-    expect(onPurge).toHaveBeenCalledWith([t1]);
   });
 
   it('allows deleting only non-current standard historical version pointers in FileInspectorDialog and never exposes revokeGrants in frontend api', async () => {

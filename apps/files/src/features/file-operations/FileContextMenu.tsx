@@ -28,6 +28,7 @@ import {
   Share2,
   Star,
   Trash2,
+  X,
 } from '@swhi/system-ui/icons';
 import type { FolderShortcut } from '../../api';
 import { canDropItemsAt } from '../browser/useFileDrag';
@@ -41,6 +42,7 @@ export interface FileContextMenuProps {
   clipboard: FileClipboard | null;
   currentDestination: FileDestination | null;
   canWriteHere: boolean;
+  onClearSelection?: () => void;
   onQuickLook: (node: FileNode) => void;
   onOpen: (node: FileNode) => void;
   onInspect: (node: FileNode) => void;
@@ -71,6 +73,7 @@ export function FileContextMenu({
   clipboard,
   currentDestination,
   canWriteHere,
+  onClearSelection,
   onQuickLook,
   onOpen,
   onInspect,
@@ -95,6 +98,8 @@ export function FileContextMenu({
 }: FileContextMenuProps) {
   const hasShortcut = shortcuts.some((item) => item.id === node.id);
   const multiSelected = selection.length > 1;
+  const copyableSelection = selection.filter((item) => item.capabilities.includes('copy'));
+  const movableSelection = selection.filter((item) => item.capabilities.includes('move'));
   const renameableSelection = selection.filter((item) => item.capabilities.includes('rename'));
   const restorableSelection = selection.filter((item) => item.capabilities.includes('restore'));
   const trashableSelection = selection.filter((item) => item.capabilities.includes('trash'));
@@ -107,6 +112,55 @@ export function FileContextMenu({
         item.accessTier !== 'preview_only' &&
         item.accessTier !== 'preview_only_timed')
   );
+  const compressibleSelection = selection.filter(
+    (item) =>
+      item.capabilities.includes('open') &&
+      item.accessTier !== 'preview_only' &&
+      item.accessTier !== 'preview_only_timed'
+  );
+
+  const canPasteIntoFolder = Boolean(
+    !multiSelected &&
+      clipboard &&
+      node.capabilities.includes('createChild') &&
+      (clipboard.mode === 'copy' ||
+        canDropItemsAt(
+          clipboard.items,
+          { locationId: node.locationId, parentId: node.id },
+          node.virtualPath
+        ))
+  );
+  const canDuplicateHere = Boolean(
+    copyableSelection.length > 0 && currentDestination && canWriteHere
+  );
+  const canCompressHere = Boolean(
+    compressibleSelection.length > 0 && currentDestination && canWriteHere
+  );
+  const canRename = multiSelected
+    ? (renameableSelection.length > 1 && Boolean(onBatchRename)) || renameableSelection.length === 1
+    : node.capabilities.includes('rename');
+  const canRestore = multiSelected
+    ? restorableSelection.length > 1
+      ? Boolean(onRestoreMany)
+      : restorableSelection.length === 1
+    : node.capabilities.includes('restore');
+
+  const hasTopGroup = !multiSelected;
+  const hasTransferGroup = Boolean(
+    copyableSelection.length > 0 ||
+      movableSelection.length > 0 ||
+      canPasteIntoFolder ||
+      canDuplicateHere ||
+      !multiSelected ||
+      downloadableSelection.length > 0 ||
+      canCompressHere
+  );
+  const hasBottomGroup = Boolean(
+    canRename ||
+      canRestore ||
+      trashableSelection.length > 0 ||
+      purgeableSelection.length > 0
+  );
 
   return (
     <ContextMenuContent className="w-56">
@@ -115,64 +169,79 @@ export function FileContextMenu({
           <ContextMenuLabel className="text-caption text-muted-foreground">
             已选 {selection.length} 项
           </ContextMenuLabel>
-          <ContextMenuSeparator />
+          {onClearSelection && (
+            <ContextMenuItem
+              data-testid="ctx-clear-selection"
+              onSelect={onClearSelection}
+              className="gap-2"
+            >
+              <X className="size-4" />
+              取消选择
+              <ContextMenuShortcut>Esc</ContextMenuShortcut>
+            </ContextMenuItem>
+          )}
+          {(hasTopGroup || hasTransferGroup || hasBottomGroup) && <ContextMenuSeparator />}
         </>
       )}
-      {node.capabilities.includes('preview') && (
-        <ContextMenuItem onSelect={() => onQuickLook(node)} className="gap-2">
-          <Eye className="size-4" />
-          快速预览
-          <ContextMenuShortcut>Space</ContextMenuShortcut>
-        </ContextMenuItem>
+      {!multiSelected && (
+        <>
+          {node.capabilities.includes('preview') && (
+            <ContextMenuItem onSelect={() => onQuickLook(node)} className="gap-2">
+              <Eye className="size-4" />
+              快速预览
+              <ContextMenuShortcut>Space</ContextMenuShortcut>
+            </ContextMenuItem>
+          )}
+          {node.capabilities.includes('open') && (
+            <ContextMenuItem onSelect={() => onOpen(node)} className="gap-2">
+              <FolderOpen className="size-4" />
+              {node.kind === 'folder' ? '打开文件夹' : '在查看器中打开'}
+              <ContextMenuShortcut>Enter</ContextMenuShortcut>
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem onSelect={() => onInspect(node)} className="gap-2">
+            <Info className="size-4" />
+            显示简介与版本
+          </ContextMenuItem>
+          {onViewSources && node.status === 'active' && (
+            <ContextMenuItem
+              data-testid="ctx-view-sources"
+              onSelect={() => onViewSources(node)}
+              className="gap-2"
+            >
+              <MapPin className="size-4" />
+              查看来源与位置…
+            </ContextMenuItem>
+          )}
+          {node.capabilities.includes('favorite') && (
+            <ContextMenuItem onSelect={() => onToggleFavorite(node)} className="gap-2">
+              <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
+              {node.isFavorite ? '取消收藏' : '加入收藏'}
+            </ContextMenuItem>
+          )}
+          {node.kind === 'folder' && node.capabilities.includes('open') && (
+            <ContextMenuItem onSelect={() => onToggleShortcut(node, !hasShortcut)} className="gap-2">
+              {hasShortcut ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+              {hasShortcut ? '移除文件夹快捷方式' : '添加文件夹快捷方式'}
+            </ContextMenuItem>
+          )}
+        </>
       )}
-      {node.capabilities.includes('open') && (
-        <ContextMenuItem onSelect={() => onOpen(node)} className="gap-2">
-          <FolderOpen className="size-4" />
-          {node.kind === 'folder' ? '打开文件夹' : '在查看器中打开'}
-          <ContextMenuShortcut>Enter</ContextMenuShortcut>
-        </ContextMenuItem>
-      )}
-      <ContextMenuItem onSelect={() => onInspect(node)} className="gap-2">
-        <Info className="size-4" />
-        显示简介与版本
-      </ContextMenuItem>
-      {onViewSources && node.status === 'active' && (
-        <ContextMenuItem
-          data-testid="ctx-view-sources"
-          onSelect={() => onViewSources(node)}
-          className="gap-2"
-        >
-          <MapPin className="size-4" />
-          查看来源与位置…
-        </ContextMenuItem>
-      )}
-      {node.capabilities.includes('favorite') && (
-        <ContextMenuItem onSelect={() => onToggleFavorite(node)} className="gap-2">
-          <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
-          {node.isFavorite ? '取消收藏' : '加入收藏'}
-        </ContextMenuItem>
-      )}
-      {node.kind === 'folder' && node.capabilities.includes('open') && (
-        <ContextMenuItem onSelect={() => onToggleShortcut(node, !hasShortcut)} className="gap-2">
-          {hasShortcut ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-          {hasShortcut ? '移除文件夹快捷方式' : '添加文件夹快捷方式'}
-        </ContextMenuItem>
-      )}
-      <ContextMenuSeparator />
-      {node.capabilities.includes('copy') && (
-        <ContextMenuItem onSelect={() => onCopyOrCut(selection, 'copy')} className="gap-2">
+      {hasTopGroup && hasTransferGroup && <ContextMenuSeparator />}
+      {copyableSelection.length > 0 && (
+        <ContextMenuItem onSelect={() => onCopyOrCut(copyableSelection, 'copy')} className="gap-2">
           <Copy className="size-4" />
           复制<ContextMenuShortcut>Ctrl/Cmd+C</ContextMenuShortcut>
         </ContextMenuItem>
       )}
-      {node.capabilities.includes('move') && (
+      {movableSelection.length > 0 && (
         <>
-          <ContextMenuItem onSelect={() => onCopyOrCut(selection, 'move')} className="gap-2">
+          <ContextMenuItem onSelect={() => onCopyOrCut(movableSelection, 'move')} className="gap-2">
             <Scissors className="size-4" />
             剪切<ContextMenuShortcut>Ctrl/Cmd+X</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem
-            onSelect={() => onMoveDialog(selection.filter((item) => item.capabilities.includes('move')))}
+            onSelect={() => onMoveDialog(movableSelection)}
             className="gap-2"
           >
             <FolderInput className="size-4" />
@@ -180,10 +249,7 @@ export function FileContextMenu({
           </ContextMenuItem>
         </>
       )}
-      {clipboard &&
-        node.capabilities.includes('createChild') &&
-        (clipboard.mode === 'copy' ||
-          canDropItemsAt(clipboard.items, { locationId: node.locationId, parentId: node.id }, node.virtualPath)) && (
+      {canPasteIntoFolder && (
         <ContextMenuItem
           onSelect={() => onPasteInto({ locationId: node.locationId, parentId: node.id }, node.virtualPath)}
           className="gap-2"
@@ -192,17 +258,19 @@ export function FileContextMenu({
           粘贴到此目录
         </ContextMenuItem>
       )}
-      {node.capabilities.includes('copy') && currentDestination && canWriteHere && (
-        <ContextMenuItem onSelect={() => onDuplicate(selection)} className="gap-2">
+      {canDuplicateHere && (
+        <ContextMenuItem onSelect={() => onDuplicate(copyableSelection)} className="gap-2">
           <Files className="size-4" />
           创建副本
         </ContextMenuItem>
       )}
-      <ContextMenuItem className="gap-2" onSelect={() => onCopyResourceRef(node)}>
-        <Link2 className="size-4" />
-        复制资源引用
-      </ContextMenuItem>
-      {node.capabilities.includes('share') && (
+      {!multiSelected && (
+        <ContextMenuItem className="gap-2" onSelect={() => onCopyResourceRef(node)}>
+          <Link2 className="size-4" />
+          复制资源引用
+        </ContextMenuItem>
+      )}
+      {!multiSelected && node.capabilities.includes('share') && (
         <ContextMenuItem className="gap-2" onSelect={() => onShare(node)}>
           <Share2 className="size-4" />
           管理共享…
@@ -214,13 +282,9 @@ export function FileContextMenu({
           {multiSelected ? `下载所选 ${downloadableSelection.length} 项` : '下载到本地'}
         </ContextMenuItem>
       )}
-      {node.capabilities.includes('open') &&
-        node.accessTier !== 'preview_only' &&
-        node.accessTier !== 'preview_only_timed' &&
-        currentDestination &&
-        canWriteHere && (
+      {canCompressHere && (
         <>
-          <ContextMenuItem onSelect={() => onCompress(selection)} className="gap-2">
+          <ContextMenuItem onSelect={() => onCompress(compressibleSelection)} className="gap-2">
             <FileArchive className="size-4" />
             压缩为 ZIP…
           </ContextMenuItem>
@@ -232,34 +296,36 @@ export function FileContextMenu({
           )}
         </>
       )}
-      {(node.capabilities.includes('rename') ||
-        renameableSelection.length > 1 ||
-        trashableSelection.length > 0 ||
-        restorableSelection.length > 0 ||
-        purgeableSelection.length > 0) && (
+      {hasBottomGroup && (
         <>
-          <ContextMenuSeparator />
-          {renameableSelection.length > 1 && onBatchRename ? (
+          {(hasTopGroup || hasTransferGroup) && <ContextMenuSeparator />}
+          {multiSelected && renameableSelection.length > 1 && onBatchRename ? (
             <ContextMenuItem className="gap-2" onSelect={() => onBatchRename(renameableSelection)}>
               <Pencil className="size-4" />
               批量重命名（{renameableSelection.length} 项）…
             </ContextMenuItem>
           ) : (
-            node.capabilities.includes('rename') && (
-              <ContextMenuItem className="gap-2" onSelect={() => onRename(node)}>
+            (multiSelected ? renameableSelection.length === 1 : node.capabilities.includes('rename')) && (
+              <ContextMenuItem
+                className="gap-2"
+                onSelect={() => onRename(multiSelected ? renameableSelection[0]! : node)}
+              >
                 <Pencil className="size-4" />
                 重命名…
               </ContextMenuItem>
             )
           )}
-          {restorableSelection.length > 1 && onRestoreMany ? (
+          {multiSelected && restorableSelection.length > 1 && onRestoreMany ? (
             <ContextMenuItem className="gap-2" onSelect={() => onRestoreMany(restorableSelection)}>
               <RotateCcw className="size-4" />
               批量恢复（{restorableSelection.length} 项）
             </ContextMenuItem>
           ) : (
-            node.capabilities.includes('restore') && (
-              <ContextMenuItem className="gap-2" onSelect={() => onRestore(node)}>
+            (multiSelected ? restorableSelection.length === 1 : node.capabilities.includes('restore')) && (
+              <ContextMenuItem
+                className="gap-2"
+                onSelect={() => onRestore(multiSelected ? restorableSelection[0]! : node)}
+              >
                 <RotateCcw className="size-4" />
                 恢复
               </ContextMenuItem>
@@ -272,6 +338,7 @@ export function FileContextMenu({
             >
               <Trash2 className="size-4" />
               {multiSelected ? `移至回收站（${trashableSelection.length} 项）` : '移至回收站'}
+              <ContextMenuShortcut>Delete</ContextMenuShortcut>
             </ContextMenuItem>
           )}
           {purgeableSelection.length > 0 && (
@@ -281,6 +348,7 @@ export function FileContextMenu({
             >
               <Trash2 className="size-4" />
               {multiSelected ? `彻底删除（${purgeableSelection.length} 项）…` : '彻底删除…'}
+              <ContextMenuShortcut>Delete</ContextMenuShortcut>
             </ContextMenuItem>
           )}
         </>
