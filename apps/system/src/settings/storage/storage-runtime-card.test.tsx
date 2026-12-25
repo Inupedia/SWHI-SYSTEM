@@ -2,6 +2,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { StorageAdminOverview } from '@swhi/system-contracts';
 import { describe, expect, it } from 'vitest';
+import type { PlatformSdk } from '@swhi/api-client/platform';
+import { ManagedBackendSection } from './ManagedBackendSection';
 import { StorageRuntimeOverviewCard } from './StorageRuntimeOverviewCard';
 
 describe('StorageRuntimeOverviewCard', () => {
@@ -55,5 +57,58 @@ describe('StorageRuntimeOverviewCard', () => {
     expect(html).toContain('21.68 TB');
     expect(html).toContain('磁盘 1 在线');
     expect(html).toContain('8 桶 · 29 对象');
+  });
+
+  it('displays saved S3 binding directly on the S3 option card when currently active on wg_oss', () => {
+    const overview: StorageAdminOverview = {
+      serviceAvailable: true,
+      managedBackend: 'wg_oss',
+      wgOssEndpointHost: '10.20.124.11:30030/wg-api',
+      s3EndpointHost: '10.20.124.11:9000',
+      s3Bucket: null,
+      backendConfig: {
+        activeBackend: 'wg_oss',
+        wgOssConfigured: true,
+        wgOssEndpointHost: '10.20.124.11:30030/wg-api',
+        s3Configured: true,
+        s3Endpoint: 'http://10.20.124.11:9000',
+        s3Bucket: 'swhi-files',
+        s3Region: 'us-east-1',
+        s3AccessKeyId: 'swhi_files_svc',
+        s3HasSecretAccessKey: true,
+        s3ForcePathStyle: true,
+      },
+      backendRuntime: {
+        status: 'online',
+        backing: 'wg_oss',
+      },
+      remoteLocations: [],
+      maxUploadBytes: 5 * 1024 * 1024 * 1024,
+      totalActiveFiles: 20,
+      totalManagedBytes: 2_906_514,
+      trashedFiles: 0,
+      projectSpaceCount: 2,
+      retentionCounts: {
+        standard: 17,
+        pendingSubmission: 0,
+        pinnedSubmission: 0,
+        archived: 0,
+      },
+      activeResourceLinks: 1,
+      activeEditLocks: 0,
+      locations: [],
+      checkedAt: '2026-12-25T02:13:18.000Z',
+      errorMessage: null,
+    };
+
+    const html = renderToStaticMarkup(
+      <ManagedBackendSection
+        sdk={{} as PlatformSdk}
+        overview={overview}
+        onUpdated={() => {}}
+      />
+    );
+    expect(html).toContain('已保存配置');
+    expect(html).toContain('已绑定：10.20.124.11:9000 · 桶 swhi-files');
   });
 });

@@ -16,6 +16,7 @@ export interface StorageSettingsTabProps {
 export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) => {
   const [overview, setOverview] = useState<StorageAdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [switchingBackendId, setSwitchingBackendId] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -37,6 +38,31 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  const handleActivateRegisteredBackend = async (backend: {
+    id: string;
+    kind: StorageAdminOverview['managedBackend'];
+    label: string;
+  }) => {
+    setSwitchingBackendId(backend.id);
+    try {
+      const next = await sdk.admin.updateAdminStorageBackend({
+        activeBackend: backend.kind,
+        backendId: backend.id,
+      });
+      const parsed = StorageAdminOverviewSchema.safeParse(next);
+      if (parsed.success) {
+        setOverview(parsed.data);
+      } else {
+        await loadOverview();
+      }
+      notify.success(`已将默认写入引擎切换为「${backend.label}」`);
+    } catch (err) {
+      notify.error(messageOf(err, `切换至「${backend.label}」失败`));
+    } finally {
+      setSwitchingBackendId(null);
+    }
+  };
 
   return (
     <div className="space-y-5" data-testid="settings-storage-tab">
@@ -129,30 +155,49 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
                   }
                 />
               )}
-              {overview.registeredBackends?.map((b) => (
-                <SettingsRow
-                  key={b.id}
-                  label={b.label}
-                  hint={`${b.identityKey}${b.bucket ? ` · 桶 ${b.bucket}` : ''} · 活跃对象 ${b.activeBlobCount} 个 (${formatStorageBytes(b.activeBlobBytes)}) · 待回收 ${b.orphanedBlobCount} 个`}
-                  control={
-                    <ToneBadge
-                      tone={
-                        b.state === 'active'
-                          ? 'success'
-                          : b.state === 'readonly'
-                            ? 'info'
-                            : 'neutral'
-                      }
-                    >
-                      {b.state === 'active'
-                        ? '当前写入'
-                        : b.state === 'readonly'
-                          ? '历史只读'
-                          : '已退役'}
-                    </ToneBadge>
-                  }
-                />
-              ))}
+              {overview.registeredBackends?.map((b) => {
+                const canQuickSwitch =
+                  b.state === 'readonly' &&
+                  (b.kind !== 'wg_oss' || Boolean(overview.backendConfig?.wgOssConfigured));
+                return (
+                  <SettingsRow
+                    key={b.id}
+                    label={b.label}
+                    hint={`${b.identityKey}${b.bucket ? ` · 桶 ${b.bucket}` : ''} · 活跃对象 ${b.activeBlobCount} 个 (${formatStorageBytes(b.activeBlobBytes)}) · 待回收 ${b.orphanedBlobCount} 个`}
+                    control={
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <ToneBadge
+                          tone={
+                            b.state === 'active'
+                              ? 'success'
+                              : b.state === 'readonly'
+                                ? 'info'
+                                : 'neutral'
+                          }
+                        >
+                          {b.state === 'active'
+                            ? '当前写入'
+                            : b.state === 'readonly'
+                              ? '待命可读'
+                              : '已退役'}
+                        </ToneBadge>
+                        {canQuickSwitch && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={switchingBackendId !== null}
+                            data-testid={`btn-activate-backend-${b.id}`}
+                            onClick={() => void handleActivateRegisteredBackend(b)}
+                          >
+                            {switchingBackendId === b.id ? '切换中…' : '切换为当前写入'}
+                          </Button>
+                        )}
+                      </div>
+                    }
+                  />
+                );
+              })}
             </SettingsGroup>
           )}
 

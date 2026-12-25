@@ -232,6 +232,7 @@ export function registerInternalStorageAdminRoutes(
         await adapters.dynamicManaged.updateBackendSettings(
           {
             activeBackend: request.body.activeBackend,
+            ...(request.body.backendId ? { backendId: request.body.backendId } : {}),
             ...(request.body.s3 ? { s3: request.body.s3 } : {}),
           },
           request.body.actorUserId ?? null

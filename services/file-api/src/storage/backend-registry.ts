@@ -1,9 +1,11 @@
 import type {
   ManagedStorageBackendConfig,
   ManagedStorageBackendKind,
+  UpdateManagedStorageBackendInput,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
+import { StorageError } from './adapter.js';
 import {
   buildBackendIdentityKey,
   buildDefaultBackendLabel,
@@ -12,6 +14,7 @@ import {
   type DbQueryable,
   type StorageBackendRecord,
 } from './blobs.js';
+import { assertSafeResolvedStorageUrl } from './endpoint-guard.js';
 import { decryptNasSecret, encryptNasSecret } from './remote/crypto.js';
 import { S3StorageAdapter, type S3StorageConfig } from './s3-adapter.js';
 
@@ -296,5 +299,77 @@ export function buildManagedBackendConfigSnapshot(params: {
     s3AccessKeyId: params.s3Config?.accessKeyId ?? null,
     s3HasSecretAccessKey: Boolean(params.s3Config?.secretAccessKey),
     s3ForcePathStyle: params.s3Config?.forcePathStyle ?? true,
+  };
+}
+
+export async function resolveCandidateS3Config(params: {
+  pool: Pool;
+  encryptionKey: Buffer;
+  currentS3Config: S3StorageConfig | null;
+  backendId?: string;
+  input?: UpdateManagedStorageBackendInput['s3'];
+}): Promise<S3StorageConfig> {
+  const registered = await listStorageBackends(params.pool).catch(
+    () => [] as StorageBackendRecord[]
+  );
+
+  if (params.backendId) {
+    const target = registered.find((r) => r.id === params.backendId && r.kind === 's3');
+    if (target) {
+      const decrypted = decryptS3ConfigFromBackendRecord(target, params.encryptionKey);
+      if (decrypted) return decrypted;
+    }
+  }
+
+  if (!params.input) {
+    if (params.currentS3Config) return params.currentS3Config;
+    for (const row of registered) {
+      if (row.kind !== 's3') continue;
+      const decrypted = decryptS3ConfigFromBackendRecord(row, params.encryptionKey);
+      if (decrypted) return decrypted;
+    }
+    throw new StorageError(
+      'STORAGE_ERROR',
+      '切换到 S3 对象存储前请填写完整的 Endpoint、Bucket 与访问密钥',
+      400
+    );
+  }
+
+  const cleanEndpoint = await assertSafeResolvedStorageUrl(params.input.endpoint, 'S3 Endpoint');
+  const bucket = params.input.bucket.trim();
+  const region = params.input.region.trim() || 'us-east-1';
+  const accessKeyId = params.input.accessKeyId.trim();
+  const targetIdentityKey = buildBackendIdentityKey('s3', { endpoint: cleanEndpoint, bucket });
+
+  let savedSecret: string | undefined;
+  const matchedRegistered = registered.find(
+    (r) => r.kind === 's3' && r.identityKey === targetIdentityKey
+  );
+  if (matchedRegistered) {
+    const decrypted = decryptS3ConfigFromBackendRecord(matchedRegistered, params.encryptionKey);
+    if (decrypted && (!accessKeyId || decrypted.accessKeyId === accessKeyId)) {
+      savedSecret = decrypted.secretAccessKey;
+    }
+  }
+  if (!savedSecret && params.currentS3Config) {
+    savedSecret = params.currentS3Config.secretAccessKey;
+  }
+
+  const secretAccessKey = params.input.secretAccessKey?.trim() || savedSecret;
+  if (!secretAccessKey) {
+    throw new StorageError(
+      'STORAGE_ERROR',
+      '首次配置该 S3 对象存储必须提供 Secret Access Key',
+      400
+    );
+  }
+
+  return {
+    endpoint: cleanEndpoint,
+    bucket,
+    region,
+    accessKeyId,
+    secretAccessKey,
+    forcePathStyle: params.input.forcePathStyle,
   };
 }

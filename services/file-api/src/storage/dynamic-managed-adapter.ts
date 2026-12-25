@@ -27,10 +27,10 @@ import {
   decryptS3ConfigFromBackendRecord,
   loadPersistedStorageState,
   persistStorageSettingsSnapshot,
+  resolveCandidateS3Config,
   syncActiveBackendToRegistry,
 } from './backend-registry.js';
 import { buildBackendIdentityKey, type StorageBackendRecord } from './blobs.js';
-import { assertSafeResolvedStorageUrl } from './endpoint-guard.js';
 import { invalidateStorageHealth, type StorageHealth } from './health.js';
 import { deriveNasEncryptionKey } from './remote/crypto.js';
 import { S3StorageAdapter, type S3StorageConfig } from './s3-adapter.js';
@@ -192,34 +192,17 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     });
   }
 
-  private async buildCandidateS3Config(
-    input?: UpdateManagedStorageBackendInput['s3']
+  private buildCandidateS3Config(
+    input?: UpdateManagedStorageBackendInput['s3'],
+    backendId?: string
   ): Promise<S3StorageConfig> {
-    if (!input && this.s3Config) return this.s3Config;
-    if (!input) {
-      throw new StorageError(
-        'STORAGE_ERROR',
-        '切换到 S3 对象存储前请填写完整的 Endpoint、Bucket 与访问密钥',
-        400
-      );
-    }
-    const cleanEndpoint = await assertSafeResolvedStorageUrl(input.endpoint, 'S3 Endpoint');
-    const secretAccessKey = input.secretAccessKey?.trim() || this.s3Config?.secretAccessKey;
-    if (!secretAccessKey) {
-      throw new StorageError(
-        'STORAGE_ERROR',
-        '首次配置 S3 对象存储必须提供 Secret Access Key',
-        400
-      );
-    }
-    return {
-      endpoint: cleanEndpoint,
-      bucket: input.bucket.trim(),
-      region: input.region.trim() || 'us-east-1',
-      accessKeyId: input.accessKeyId.trim(),
-      secretAccessKey,
-      forcePathStyle: input.forcePathStyle,
-    };
+    return resolveCandidateS3Config({
+      pool: this.pool,
+      encryptionKey: this.encryptionKey,
+      currentS3Config: this.s3Config,
+      backendId,
+      input,
+    });
   }
 
   async testCandidateBackend(
@@ -246,7 +229,7 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     }
 
     if (input.activeBackend === 's3') {
-      const candidateCfg = await this.buildCandidateS3Config(input.s3);
+      const candidateCfg = await this.buildCandidateS3Config(input.s3, input.backendId);
       const candidate = new S3StorageAdapter(candidateCfg);
       const h = await candidate.health();
       return {
@@ -293,8 +276,8 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
 
     let nextS3 = this.s3Config;
     let nextS3Adapter = this.s3Adapter;
-    if (input.s3 || input.activeBackend === 's3') {
-      nextS3 = await this.buildCandidateS3Config(input.s3);
+    if (input.s3 || input.backendId || input.activeBackend === 's3') {
+      nextS3 = await this.buildCandidateS3Config(input.s3, input.backendId);
       const candidate = new S3StorageAdapter(nextS3);
       if (input.activeBackend === 's3') {
         const h = await candidate.health();

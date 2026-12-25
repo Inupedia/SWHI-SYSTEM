@@ -1756,6 +1756,8 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     activeBackend: "wg_oss" | "s3" | "posix";
+                    /** Format: uuid */
+                    backendId?: string;
                     s3?: {
                         accessKeyId: string;
                         bucket: string;
@@ -2051,6 +2053,8 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     activeBackend: "wg_oss" | "s3" | "posix";
+                    /** Format: uuid */
+                    backendId?: string;
                     s3?: {
                         accessKeyId: string;
                         bucket: string;

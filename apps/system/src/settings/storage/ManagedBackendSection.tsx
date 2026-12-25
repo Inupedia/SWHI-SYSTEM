@@ -42,7 +42,7 @@ const BACKEND_OPTIONS: Array<{
     kind: 's3',
     title: '直连 S3 兼容对象存储',
     tag: '独立桶',
-    description: '直连院内独立 S3 / SeaweedFS / Ceph / MinIO 存储桶，访问密钥加密保存且前端不回显明文。',
+    description: '直连院内独立 S3 / SeaweedFS / Ceph / MinIO 存储桶，访问密钥加密保存且支持一键无缝切回。',
     icon: Database,
   },
   {
@@ -61,8 +61,12 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
 }) => {
   const cfg = overview.backendConfig;
   const activeBackend = overview.managedBackend;
+  const hasSavedS3 = Boolean(
+    cfg?.s3Configured && cfg.s3Endpoint && cfg.s3Bucket && cfg.s3HasSecretAccessKey
+  );
 
   const [selected, setSelected] = useState<ManagedStorageBackendKind>(activeBackend);
+  const [editingS3Form, setEditingS3Form] = useState(!hasSavedS3);
   const [s3Endpoint, setS3Endpoint] = useState(cfg?.s3Endpoint ?? '');
   const [s3Bucket, setS3Bucket] = useState(cfg?.s3Bucket ?? '');
   const [s3Region, setS3Region] = useState(cfg?.s3Region ?? 'us-east-1');
@@ -82,24 +86,37 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
       setS3AccessKeyId(overview.backendConfig.s3AccessKeyId ?? '');
       setS3ForcePathStyle(overview.backendConfig.s3ForcePathStyle);
       setS3SecretAccessKey('');
+      setEditingS3Form(
+        !(
+          overview.backendConfig.s3Configured &&
+          overview.backendConfig.s3Endpoint &&
+          overview.backendConfig.s3Bucket &&
+          overview.backendConfig.s3HasSecretAccessKey
+        )
+      );
     }
   }, [overview.managedBackend, overview.backendConfig]);
 
-  const buildPayload = () => ({
-    activeBackend: selected,
-    ...(selected === 's3'
-      ? {
-          s3: {
-            endpoint: s3Endpoint.trim(),
-            bucket: s3Bucket.trim(),
-            region: s3Region.trim() || 'us-east-1',
-            accessKeyId: s3AccessKeyId.trim(),
-            ...(s3SecretAccessKey.trim() ? { secretAccessKey: s3SecretAccessKey.trim() } : {}),
-            forcePathStyle: s3ForcePathStyle,
-          },
-        }
-      : {}),
-  });
+  const buildPayload = () => {
+    if (selected === 's3' && hasSavedS3 && !editingS3Form) {
+      return { activeBackend: 's3' as const };
+    }
+    return {
+      activeBackend: selected,
+      ...(selected === 's3'
+        ? {
+            s3: {
+              endpoint: s3Endpoint.trim(),
+              bucket: s3Bucket.trim(),
+              region: s3Region.trim() || 'us-east-1',
+              accessKeyId: s3AccessKeyId.trim(),
+              ...(s3SecretAccessKey.trim() ? { secretAccessKey: s3SecretAccessKey.trim() } : {}),
+              forcePathStyle: s3ForcePathStyle,
+            },
+          }
+        : {}),
+    };
+  };
 
   const handleTest = async () => {
     setTesting(true);
@@ -134,7 +151,10 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   };
 
   return (
-    <SettingsGroup title="系统托管存储引擎" description="选择新上传文件的存储位置，支持在线切换并实时查看存储容量与使用率。">
+    <SettingsGroup
+      title="系统托管存储引擎"
+      description="选择新上传文件的存储位置，支持在线切换并实时查看存储容量与使用率。"
+    >
       <div className="space-y-3 p-3">
         <StorageRuntimeOverviewCard overview={overview} />
         <div className="grid grid-cols-1 gap-2.5 @[58rem]/settings:grid-cols-3">
@@ -168,6 +188,8 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                   </span>
                   {isActive ? (
                     <ToneBadge tone="success">当前生效</ToneBadge>
+                  ) : opt.kind === 's3' && hasSavedS3 ? (
+                    <ToneBadge tone="info">已保存配置</ToneBadge>
                   ) : (
                     <ToneBadge tone="neutral">{opt.tag}</ToneBadge>
                   )}
@@ -178,66 +200,121 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                     网关：{cfg?.wgOssEndpointHost ?? '未配置 ENTERPRISE_BASE_URL'}
                   </span>
                 )}
+                {opt.kind === 's3' && hasSavedS3 && (
+                  <span className="text-caption text-foreground/80">
+                    已绑定：{overview.s3EndpointHost ?? cfg?.s3Endpoint} · 桶 {cfg?.s3Bucket}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        {selected === 's3' && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border/70 bg-surface-secondary/30 p-3.5 @[32rem]/settings:grid-cols-2">
-            <label className="space-y-1">
-              <span className="text-caption font-medium text-foreground">S3 Endpoint 地址</span>
-              <Input
-                value={s3Endpoint}
-                onChange={(e) => setS3Endpoint(e.target.value)}
-                placeholder="http://10.20.x.x:9000"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-caption font-medium text-foreground">存储桶名称 (Bucket)</span>
-              <Input
-                value={s3Bucket}
-                onChange={(e) => setS3Bucket(e.target.value)}
-                placeholder="swhi-files"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-caption font-medium text-foreground">Access Key ID</span>
-              <Input
-                value={s3AccessKeyId}
-                onChange={(e) => setS3AccessKeyId(e.target.value)}
-                placeholder="输入访问公钥"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-caption font-medium text-foreground">
-                Secret Access Key {cfg?.s3HasSecretAccessKey ? '（已加密保存，留空保持不变）' : ''}
-              </span>
-              <Input
-                type="password"
-                value={s3SecretAccessKey}
-                onChange={(e) => setS3SecretAccessKey(e.target.value)}
-                placeholder={cfg?.s3HasSecretAccessKey ? '••••••••••••' : '输入访问私钥'}
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-caption font-medium text-foreground">区域 (Region)</span>
-              <Input
-                value={s3Region}
-                onChange={(e) => setS3Region(e.target.value)}
-                placeholder="us-east-1"
-              />
-            </label>
-            <div className="flex items-center justify-between gap-3 @[32rem]/settings:pt-5">
-              <span className="text-caption text-foreground">启用 Path-Style 寻址（内网对象存储推荐开启）</span>
-              <Switch checked={s3ForcePathStyle} onCheckedChange={setS3ForcePathStyle} />
+        {selected === 's3' && hasSavedS3 && !editingS3Form && (
+          <div
+            data-testid="saved-s3-summary-bar"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface-secondary/35 px-3.5 py-2.5"
+          >
+            <div className="space-y-0.5 text-caption">
+              <div className="font-medium text-foreground">
+                已保存 S3 / MinIO 存储：{cfg?.s3Endpoint} · 桶{' '}
+                <span className="font-semibold">{cfg?.s3Bucket}</span>
+              </div>
+              <div className="text-muted-foreground">
+                账号 {cfg?.s3AccessKeyId} · 访问私钥已加密保存，无需重填可直接点击右下角「切换并生效」切回
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingS3Form(true)}
+            >
+              修改连接参数
+            </Button>
+          </div>
+        )}
+
+        {selected === 's3' && (!hasSavedS3 || editingS3Form) && (
+          <div className="space-y-3 rounded-xl border border-border/70 bg-surface-secondary/30 p-3.5">
+            {hasSavedS3 && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption text-muted-foreground">
+                  如无需更换节点或存储桶，保留私钥留空即可直接复用已保存的加密密钥。
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setS3Endpoint(cfg?.s3Endpoint ?? '');
+                    setS3Bucket(cfg?.s3Bucket ?? '');
+                    setS3Region(cfg?.s3Region ?? 'us-east-1');
+                    setS3AccessKeyId(cfg?.s3AccessKeyId ?? '');
+                    setS3ForcePathStyle(cfg?.s3ForcePathStyle ?? true);
+                    setS3SecretAccessKey('');
+                    setEditingS3Form(false);
+                  }}
+                >
+                  使用已保存配置
+                </Button>
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 @[32rem]/settings:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-caption font-medium text-foreground">S3 Endpoint 地址</span>
+                <Input
+                  value={s3Endpoint}
+                  onChange={(e) => setS3Endpoint(e.target.value)}
+                  placeholder="http://10.20.x.x:9000"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-caption font-medium text-foreground">存储桶名称 (Bucket)</span>
+                <Input
+                  value={s3Bucket}
+                  onChange={(e) => setS3Bucket(e.target.value)}
+                  placeholder="swhi-files"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-caption font-medium text-foreground">Access Key ID</span>
+                <Input
+                  value={s3AccessKeyId}
+                  onChange={(e) => setS3AccessKeyId(e.target.value)}
+                  placeholder="输入访问公钥"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-caption font-medium text-foreground">
+                  Secret Access Key {cfg?.s3HasSecretAccessKey ? '（已加密保存，留空保持不变）' : ''}
+                </span>
+                <Input
+                  type="password"
+                  value={s3SecretAccessKey}
+                  onChange={(e) => setS3SecretAccessKey(e.target.value)}
+                  placeholder={cfg?.s3HasSecretAccessKey ? '已加密保存（留空自动复用）' : '输入访问私钥'}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-caption font-medium text-foreground">区域 (Region)</span>
+                <Input
+                  value={s3Region}
+                  onChange={(e) => setS3Region(e.target.value)}
+                  placeholder="us-east-1"
+                />
+              </label>
+              <div className="flex items-center justify-between gap-3 @[32rem]/settings:pt-5">
+                <span className="text-caption text-foreground">启用 Path-Style 寻址（内网对象存储推荐开启）</span>
+                <Switch checked={s3ForcePathStyle} onCheckedChange={setS3ForcePathStyle} />
+              </div>
             </div>
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <span className="text-caption text-muted-foreground tabular">
-            切换后仅对新上传文件生效；历史已上传文件按存储键前缀自动路由读取。单文件上限{' '}
+            切换后仅对新上传文件生效；历史已上传文件按后端注册表自动直达读取。单文件上限{' '}
             {formatStorageBytes(overview.maxUploadBytes)}。
           </span>
           <div className="flex w-full flex-wrap items-center gap-2 @[21rem]/settings:w-auto">

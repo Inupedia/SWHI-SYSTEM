@@ -98,6 +98,7 @@ export type S3BackendSettingsInput = z.infer<typeof S3BackendSettingsInputSchema
 
 export const UpdateManagedStorageBackendInputSchema = z.object({
   activeBackend: ManagedStorageBackendKindSchema,
+  backendId: z.string().uuid().optional(),
   s3: S3BackendSettingsInputSchema.optional(),
 });
 export type UpdateManagedStorageBackendInput = z.infer<
