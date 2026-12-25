@@ -388,6 +388,12 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           pickIndex={pickIndex}
           onHoverIndex={setPickIndex}
           onChooseMember={chooseMember}
+          onChooseAgentMention={(prefix) => {
+            const range = mentionMatchRef.current?.range ?? null;
+            mentionMatchRef.current = null;
+            onSetPopover(null);
+            insertNodeAtRange(prefix, range);
+          }}
           onChooseSlashCommand={chooseSlashCommand}
           onInspectResource={onInspectResource}
           onRemoveToken={removeTokenEl}

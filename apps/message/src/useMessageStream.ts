@@ -112,15 +112,19 @@ export function applyMessageDelta(
 ): MessageItem[] {
   const idx = existing.findIndex((m) => m.id === delta.messageId);
   if (idx === -1) {
+    const initialMeta: Record<string, unknown> = {};
+    if (delta.agentSlug) initialMeta.agentSlug = delta.agentSlug;
+    if (delta.reasoningDelta) initialMeta.reasoningContent = delta.reasoningDelta;
     const placeholder: MessageItem = {
       id: delta.messageId,
       seq: delta.seq,
       conversationId: delta.conversationId,
-      senderUserId: '00000000-0000-4000-8000-000000000000',
-      senderDisplayName: '智能体',
+      senderUserId: delta.senderUserId ?? '00000000-0000-4000-8000-000000000000',
+      senderDisplayName: delta.senderDisplayName ?? '智能体',
       senderKind: 'agent',
       status: delta.status,
       body: delta.deltaText,
+      metadata: Object.keys(initialMeta).length > 0 ? initialMeta : null,
       mentions: [],
       attachments: [],
       linkedTaskId: null,
@@ -129,9 +133,23 @@ export function applyMessageDelta(
     return mergeMessagesById(existing, [placeholder]);
   }
   const target = existing[idx]!;
+  const prevMeta = (target.metadata ?? {}) as Record<string, unknown>;
+  const prevReasoning =
+    typeof prevMeta.reasoningContent === 'string' ? prevMeta.reasoningContent : '';
+  const nextReasoning = delta.reasoningDelta
+    ? `${prevReasoning}${delta.reasoningDelta}`
+    : prevReasoning;
+  const nextMeta: Record<string, unknown> = {
+    ...prevMeta,
+    ...(delta.agentSlug ? { agentSlug: delta.agentSlug } : {}),
+    ...(nextReasoning ? { reasoningContent: nextReasoning } : {}),
+  };
   const updated: MessageItem = {
     ...target,
+    senderUserId: delta.senderUserId ?? target.senderUserId,
+    senderDisplayName: delta.senderDisplayName ?? target.senderDisplayName,
     body: `${target.body}${delta.deltaText}`,
+    metadata: Object.keys(nextMeta).length > 0 ? nextMeta : target.metadata,
     status: delta.status,
   };
   const next = [...existing];

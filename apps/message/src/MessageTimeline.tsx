@@ -1,6 +1,7 @@
 import React, {
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -15,8 +16,17 @@ import type {
   MessageItem,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { AnimatedList, AnimatedListItem, Button } from '@swhi/system-ui';
+import {
+  AiConversationEmptyState,
+  AiShimmer,
+  AiSuggestion,
+  AiSuggestions,
+  AnimatedList,
+  AnimatedListItem,
+  Button,
+} from '@swhi/system-ui';
 import { Bot, History } from '@swhi/system-ui/icons';
+import { resolveConversationAgentProfile } from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import {
   formatDateDivider,
@@ -81,6 +91,7 @@ export interface MessageTimelineProps {
   onDiscardFailed: (msg: DisplayMessageItem) => void;
   onMentionUser: (user: { id: string; label: string }) => void;
   onDirectMessageUser: (user: { id: string; label: string }) => void;
+  onSelectPromptSuggestion?: (promptText: string) => void;
   onNearBottomChange: (nearBottom: boolean) => void;
   onReachedBottom: (latestSeq: number) => void;
 }
@@ -120,12 +131,14 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       onDiscardFailed,
       onMentionUser,
       onDirectMessageUser,
+      onSelectPromptSuggestion,
       onNearBottomChange,
       onReachedBottom,
     },
     ref
   ) {
     const scrollerRef = useRef<HTMLDivElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
     const lastConvIdRef = useRef<string | null>(null);
     const lastFirstIdRef = useRef<string | null>(null);
     const lastNewestIdRef = useRef<string | null>(null);
@@ -228,6 +241,31 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       }
     }, [conversationId, currentUserId, messages, scrollToBottom]);
 
+    const hasStreamingMessage = messages.some((m) => m.status === 'streaming');
+    const isAgentStreamingActive =
+      hasStreamingMessage || Boolean(agentStatus && agentStatus.phase !== 'idle');
+
+    useEffect(() => {
+      const inner = contentRef.current;
+      if (!inner || !isAgentStreamingActive || typeof ResizeObserver === 'undefined') {
+        return undefined;
+      }
+      const ro = new ResizeObserver(() => {
+        if (nearBottomRef.current && scrollerRef.current) {
+          scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight;
+        }
+      });
+      ro.observe(inner);
+      return () => ro.disconnect();
+    }, [isAgentStreamingActive]);
+
+    const agentProfile = React.useMemo(
+      () =>
+        conversationKind === 'direct' || members.some((m) => m.memberKind === 'agent')
+          ? resolveConversationAgentProfile(conversationName, members)
+          : null,
+      [conversationKind, conversationName, members]
+    );
     const membersById = React.useMemo(
       () => buildMemberLookupMap(members, avatarByUserId),
       [avatarByUserId, members]
@@ -298,7 +336,10 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto overscroll-contain bg-background"
       >
-        <div className="mx-auto flex min-h-full w-full max-w-[1020px] flex-col gap-1 px-4 py-3 sm:px-6 lg:px-8">
+        <div
+          ref={contentRef}
+          className="mx-auto flex min-h-full w-full max-w-[1020px] flex-col gap-1 px-4 py-3 sm:px-6 lg:px-8"
+        >
           {hasMore ? (
             <div className="mb-3 flex justify-center">
               <Button
@@ -314,11 +355,30 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
           ) : null}
 
           {messages.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
-              <p className="text-control font-medium text-muted-foreground">
-                和 {conversationName} 打个招呼吧
-              </p>
-            </div>
+            agentProfile ? (
+              <AiConversationEmptyState
+                title={agentProfile.name}
+                description={agentProfile.description}
+              >
+                {onSelectPromptSuggestion ? (
+                  <AiSuggestions>
+                    {agentProfile.suggestions.map((prompt) => (
+                      <AiSuggestion
+                        key={prompt}
+                        suggestion={prompt}
+                        onSelect={onSelectPromptSuggestion}
+                      />
+                    ))}
+                  </AiSuggestions>
+                ) : null}
+              </AiConversationEmptyState>
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+                <p className="text-control font-medium text-muted-foreground">
+                  和 {conversationName} 打个招呼吧
+                </p>
+              </div>
+            )
           ) : null}
 
           <AnimatedList key={conversationId} presence={false} className="flex flex-col gap-1">
@@ -401,20 +461,23 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                     onDiscardFailed={onDiscardFailed}
                     onDirectMessageUser={onDirectMessageUser}
                     onMentionUser={onMentionUser}
+                    onReaskPrompt={onSelectPromptSuggestion}
                   />
                 </AnimatedListItem>
               );
             })}
           </AnimatedList>
 
-          {agentStatus && agentStatus.phase !== 'idle' ? (
+          {agentStatus &&
+          agentStatus.phase !== 'idle' &&
+          (!hasStreamingMessage || agentStatus.phase === 'calling_tool') ? (
             <div
               data-testid="agent-status-indicator"
               className="mt-2 inline-flex items-center gap-2 self-start rounded-full border border-primary/25 bg-primary/8 px-3 py-1 text-caption text-primary"
             >
               <Bot className="size-3.5 animate-pulse" />
               <span className="font-medium">{agentStatus.agentDisplayName}</span>
-              <span>{agentStatus.detail || AGENT_PHASE_LABEL[agentStatus.phase]}</span>
+              <AiShimmer>{agentStatus.detail || AGENT_PHASE_LABEL[agentStatus.phase]}</AiShimmer>
             </div>
           ) : null}
         </div>

@@ -161,7 +161,7 @@ export function registerConversationRoutes(
         }
 
         const envelopes: MessageStreamEnvelope[] = [];
-        for (const uid of peers) {
+        for (const uid of memberIds) {
           const ev = { type: 'member.added' as const, conversationId: inserted.id, userId: uid };
           const seq = await insertOutboxStreamEvent(db, {
             eventType: 'member.added',

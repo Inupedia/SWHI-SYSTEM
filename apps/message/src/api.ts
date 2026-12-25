@@ -122,6 +122,17 @@ export async function openOrCreateAgentConversation(
   return res.item;
 }
 
+export async function stopAgentConversation(
+  conversationId: string
+): Promise<{ ok: true; stopped: boolean }> {
+  return mapHttpError(
+    httpClient.requestJson<{ ok: true; stopped: boolean }>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/agent/stop`,
+      { method: 'POST', body: {} }
+    )
+  );
+}
+
 export async function updateConversationSettings(
   conversationId: string,
   input: UpdateConversationMemberSettingsInput

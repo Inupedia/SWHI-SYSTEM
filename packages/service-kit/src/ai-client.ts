@@ -225,6 +225,10 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         ...input,
         callerAppId: config.callerAppId,
       });
+      const timeoutSignal = AbortSignal.timeout(120_000);
+      const effectiveSignal = options.signal
+        ? AbortSignal.any([options.signal, timeoutSignal])
+        : timeoutSignal;
       let res: Response;
       try {
         res = await fetchFn(`${baseUrl}/api/v1/internal/ai/stream`, {
@@ -232,9 +236,22 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
           headers: buildHeaders('text/event-stream'),
           redirect: 'manual',
           body: JSON.stringify(payload),
-          signal: options.signal ?? AbortSignal.timeout(120_000),
+          signal: effectiveSignal,
         });
       } catch (error) {
+        if (options.signal?.aborted) {
+          throw error instanceof Error
+            ? error
+            : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
+        }
+        if (timeoutSignal.aborted) {
+          throw new AiInternalClientError({
+            statusCode: 504,
+            code: 'AI_UPSTREAM_TIMEOUT',
+            message: 'AI stream timed out',
+            retryable: true,
+          });
+        }
         throw new AiInternalClientError({
           statusCode: 503,
           code: 'AI_UPSTREAM_UNAVAILABLE',
@@ -285,6 +302,10 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
 
       try {
         while (true) {
+          if (options.signal?.aborted) {
+            await reader.cancel().catch(() => {});
+            throw Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
+          }
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
@@ -294,6 +315,23 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         if (buffer.trim()) {
           parseSseFrames(`${buffer}\n\n`, handleData);
         }
+      } catch (error) {
+        if (options.signal?.aborted) {
+          await reader.cancel().catch(() => {});
+          throw error instanceof Error
+            ? error
+            : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
+        }
+        if (timeoutSignal.aborted) {
+          await reader.cancel().catch(() => {});
+          throw new AiInternalClientError({
+            statusCode: 504,
+            code: 'AI_UPSTREAM_TIMEOUT',
+            message: 'AI stream timed out',
+            retryable: true,
+          });
+        }
+        throw error;
       } finally {
         reader.releaseLock();
       }

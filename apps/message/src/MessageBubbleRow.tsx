@@ -1,3 +1,4 @@
+import { AgentTurnRow } from './AgentTurnRow';
 import { AttachmentButton } from './AttachmentButton';
 import React from 'react';
 import type {
@@ -5,11 +6,10 @@ import type {
   FileRef,
   UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Button, Checkbox, cn, IconButton, ToneBadge, UserAvatar } from '@swhi/system-ui';
+import { Button, Checkbox, cn, IconButton, UserAvatar } from '@swhi/system-ui';
 import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-emoji';
 import {
   AlertCircle,
-  Bot,
   Check,
   CheckSquare,
   Clock,
@@ -68,6 +68,7 @@ export interface MessageBubbleRowProps {
   onDiscardFailed: (msg: DisplayMessageItem) => void;
   onDirectMessageUser: (user: { id: string; label: string }) => void;
   onMentionUser: (user: { id: string; label: string }) => void;
+  onReaskPrompt?: (promptText: string) => void;
 }
 
 export function MessageBubbleRow({
@@ -104,15 +105,39 @@ export function MessageBubbleRow({
   onDiscardFailed,
   onDirectMessageUser,
   onMentionUser,
+  onReaskPrompt,
 }: MessageBubbleRowProps) {
   const isSystem = msg.senderKind === 'system';
   const isAgent = msg.senderKind === 'agent';
-  const isStreaming = msg.status === 'streaming';
   const isRecalled = Boolean(msg.recalledAt);
   const isSelf = !isAgent && !isSystem && Boolean(currentUserId && msg.senderUserId === currentUserId);
 
   if (isSystem) {
     return <SystemMessageNotice msg={msg} flashed={flashed} onOpenTask={onOpenTask} />;
+  }
+  if (isAgent) {
+    return (
+      <AgentTurnRow
+        msg={msg}
+        quoted={quoted}
+        flashed={flashed}
+        selectionMode={selectionMode}
+        selected={selected}
+        onToggleSelect={onToggleSelect}
+        fileMetaByKey={fileMetaByKey}
+        reactions={reactions}
+        onToggleReaction={onToggleReaction}
+        onJumpToMessage={onJumpToMessage}
+        onReply={onReply}
+        onCopyMessage={onCopyMessage}
+        onConvertToTask={onConvertToTask}
+        onOpenTask={onOpenTask}
+        onPreviewFile={onPreviewFile}
+        onRevealFile={onRevealFile}
+        onOpenApp={onOpenApp}
+        onReaskPrompt={onReaskPrompt}
+      />
+    );
   }
   const senderProfile = membersById?.[msg.senderUserId];
   const resolvedAvatar = senderAvatar ?? senderProfile?.avatar;
@@ -122,7 +147,6 @@ export function MessageBubbleRow({
     Boolean(msg.body.trim()) ||
     Boolean(quoted) ||
     Boolean(msg.forwardedFrom) ||
-    isStreaming ||
     msg.mentions.length > 0;
   const persistedReactions = msg.reactions
     ? Object.entries(msg.reactions)
@@ -173,13 +197,6 @@ export function MessageBubbleRow({
           <time className="text-caption text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 tabular">
             {formatMessageClock(msg.createdAt)}
           </time>
-        </div>
-      ) : isAgent ? (
-        <div
-          aria-label={msg.senderDisplayName}
-          className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/25"
-        >
-          <Bot className="size-4" />
         </div>
       ) : (
         <UserProfileHoverCard
@@ -233,10 +250,8 @@ export function MessageBubbleRow({
               isSelf ? 'flex-row-reverse text-muted-foreground' : 'text-foreground'
             )}
           >
-            {isSelf || isAgent ? (
-              <span className="text-supporting font-medium">
-                {isSelf ? '我' : msg.senderDisplayName}
-              </span>
+            {isSelf ? (
+              <span className="text-supporting font-medium">我</span>
             ) : (
               <UserProfileHoverCard
                 userId={msg.senderUserId}
@@ -263,7 +278,6 @@ export function MessageBubbleRow({
                 </button>
               </UserProfileHoverCard>
             )}
-            {isAgent ? <ToneBadge tone="brand">智能体</ToneBadge> : null}
             <time className="text-caption text-muted-foreground tabular">
               {formatMessageClock(msg.createdAt)}
             </time>
@@ -336,16 +350,6 @@ export function MessageBubbleRow({
               />
             )}
 
-            {isStreaming && !isRecalled ? (
-              <span
-                data-testid="agent-streaming-indicator"
-                className="ml-1.5 inline-flex items-center gap-1 align-baseline text-caption text-primary"
-              >
-                <span className="inline-block size-1.5 animate-pulse rounded-full bg-primary" />
-                <span>生成中...</span>
-              </span>
-            ) : null}
-
             {msg.editedAt && !isRecalled ? (
               <span className="ml-1.5 select-none text-caption text-muted-foreground">
                 (已编辑)
@@ -407,11 +411,8 @@ export function MessageBubbleRow({
           </div>
         ) : null}
 
-        {isSelf && !isRecalled && !isStreaming && !msg.sendState && readReceipt ? (
-          <MessageReadReceiptPill
-            receipt={readReceipt}
-            avatarByUserId={avatarByUserId}
-          />
+        {isSelf && !isRecalled && !msg.sendState && readReceipt ? (
+          <MessageReadReceiptPill receipt={readReceipt} avatarByUserId={avatarByUserId} />
         ) : null}
 
         {msg.sendState ? (

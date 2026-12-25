@@ -148,7 +148,7 @@ export function ConversationHeaderActions({
         size="sm"
         variant={rightPane?.kind === 'agents' ? 'secondary' : 'ghost'}
         aria-label="智能体面板"
-        tooltip="智能体（即将开放）"
+        tooltip="智能体协同"
         onClick={() => onTogglePane('agents')}
       >
         <Bot className="size-[19px]" />

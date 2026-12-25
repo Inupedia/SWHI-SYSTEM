@@ -10,12 +10,7 @@ import {
   type MessageCard,
   type MessageItem,
 } from '@swhi/system-contracts';
-import type { FastifyInstance } from 'fastify';
-import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { z } from 'zod';
-import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { requireMessageSession } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import {
@@ -24,10 +19,12 @@ import {
   insertOutboxStreamEvent,
 } from '../events/outbox.js';
 import {
-  mapConversationRow,
+  clearActiveAgentStream,
+  registerActiveAgentStream,
+} from './agent-stream-registry.js';
+import {
   mapMessageRow,
   runInTransaction,
-  type ConversationRow,
   type MessageRow,
 } from './message-helpers.js';
 
@@ -107,6 +104,7 @@ async function persistAgentReply(params: {
   replyToMessageId: string;
   card?: MessageCard | null;
   agentSlug: string;
+  extraMetadata?: Record<string, unknown>;
   status?: 'complete' | 'failed';
 }): Promise<MessageItem> {
   const {
@@ -121,6 +119,7 @@ async function persistAgentReply(params: {
     replyToMessageId,
     card,
     agentSlug,
+    extraMetadata,
     status = 'complete',
   } = params;
   const previewText = body.replace(/\s+/g, ' ').trim().slice(0, 140) || `[${agentDisplayName}]`;
@@ -138,7 +137,7 @@ async function persistAgentReply(params: {
         agentDisplayName,
         body.slice(0, 8000),
         card ? JSON.stringify(card) : null,
-        JSON.stringify({ agentSlug }),
+        JSON.stringify({ agentSlug, ...extraMetadata }),
         replyToMessageId,
         status,
       ]
@@ -161,17 +160,8 @@ async function persistAgentReply(params: {
       mentions: [],
     });
 
-    const summary = buildConversationPatchSummary({
-      message,
-      previewText,
-      mentions: [],
-    });
-    const streamEvent = {
-      type: 'message.created' as const,
-      conversationId,
-      message,
-      summary,
-    };
+    const summary = buildConversationPatchSummary({ message, previewText, mentions: [] });
+    const streamEvent = { type: 'message.created' as const, conversationId, message, summary };
     const outboxSeq = await insertOutboxStreamEvent(db, {
       eventType: 'message.sent',
       conversationId,
@@ -275,6 +265,15 @@ export async function maybeTriggerConversationAgent(params: {
     return;
   }
 
+  const streamHandle = registerActiveAgentStream(conversationId, replyMessageId);
+  const streamController = streamHandle.controller;
+  let streamedText = '';
+  let streamedReasoning = '';
+  const thinkingStartedAt = Date.now();
+  let thinkingSeconds: number | undefined;
+  let emittedResponding = false;
+  let resolvedModel: string | undefined;
+
   eventBus.publishEphemeral({
     type: 'agent.status',
     conversationId,
@@ -285,11 +284,7 @@ export async function maybeTriggerConversationAgent(params: {
   });
 
   try {
-    const historyRes = await pool.query<{
-      id: string;
-      sender_kind: string | null;
-      body: string;
-    }>(
+    const historyRes = await pool.query<{ id: string; sender_kind: string | null; body: string }>(
       `SELECT id, sender_kind, body
        FROM msg_messages
        WHERE conversation_id = $1
@@ -301,8 +296,8 @@ export async function maybeTriggerConversationAgent(params: {
        LIMIT 10`,
       [conversationId, visibleFromSeq]
     );
-    const history = [...historyRes.rows].reverse();
-    const chatMessages: AiChatMessage[] = history
+    const chatMessages: AiChatMessage[] = [...historyRes.rows]
+      .reverse()
       .filter((row) => row.body.trim().length > 0)
       .map((row) => ({
         role: row.sender_kind === 'agent' ? ('assistant' as const) : ('user' as const),
@@ -323,22 +318,69 @@ export async function maybeTriggerConversationAgent(params: {
         correlationId: `msg:${conversationId}:${triggerMessage.id}`,
       },
       {
+        signal: streamController.signal,
         onEvent: (ev) => {
-          if (ev.type === 'text.delta' && ev.delta) {
+          if (ev.type === 'reasoning.delta' && ev.delta) {
+            streamedReasoning += ev.delta;
+            eventBus.publishEphemeral({
+              type: 'message.delta',
+              conversationId,
+              messageId: replyMessageId,
+              seq: approxSeq,
+              deltaText: '',
+              reasoningDelta: ev.delta,
+              senderUserId: agentUserId,
+              senderDisplayName: agentDisplayName,
+              agentSlug,
+              status: 'streaming',
+            });
+          } else if (ev.type === 'text.delta' && ev.delta) {
+            if (!emittedResponding) {
+              emittedResponding = true;
+              if (streamedReasoning) {
+                thinkingSeconds = Math.max(1, Math.ceil((Date.now() - thinkingStartedAt) / 1000));
+              }
+              eventBus.publishEphemeral({
+                type: 'agent.status',
+                conversationId,
+                agentId: agentUserId,
+                agentDisplayName,
+                phase: 'responding',
+                detail: `${agentDisplayName} 正在回复…`,
+              });
+            }
+            streamedText += ev.delta;
             eventBus.publishEphemeral({
               type: 'message.delta',
               conversationId,
               messageId: replyMessageId,
               seq: approxSeq,
               deltaText: ev.delta,
+              senderUserId: agentUserId,
+              senderDisplayName: agentDisplayName,
+              agentSlug,
               status: 'streaming',
             });
+          } else if (ev.type === 'tool_call') {
+            eventBus.publishEphemeral({
+              type: 'agent.status',
+              conversationId,
+              agentId: agentUserId,
+              agentDisplayName,
+              phase: 'calling_tool',
+              detail: `正在调用 ${ev.toolCall.name}…`,
+            });
+          } else if (ev.type === 'done') {
+            resolvedModel = ev.response.model;
           }
         },
       }
     );
 
-    const finalText = response.content.trim() || '已完成分析，请查看结果。';
+    const finalReasoning = (response.reasoningContent || streamedReasoning).slice(0, 16_000);
+    if (finalReasoning && thinkingSeconds === undefined) {
+      thinkingSeconds = Math.max(1, Math.ceil((Date.now() - thinkingStartedAt) / 1000));
+    }
     await persistAgentReply({
       pool,
       eventBus,
@@ -347,11 +389,42 @@ export async function maybeTriggerConversationAgent(params: {
       messageId: replyMessageId,
       agentUserId,
       agentDisplayName,
-      body: finalText,
+      body: response.content.trim() || '已完成分析，请查看结果。',
       replyToMessageId: triggerMessage.id,
       agentSlug,
+      extraMetadata: {
+        ...(response.model ? { model: response.model } : {}),
+        ...(finalReasoning ? { reasoningContent: finalReasoning } : {}),
+        ...(thinkingSeconds !== undefined ? { thinkingSeconds } : {}),
+        ...(response.usage?.totalTokens ? { totalTokens: response.usage.totalTokens } : {}),
+      },
     });
   } catch (error) {
+    if (streamController.signal.aborted) {
+      if (streamedReasoning && thinkingSeconds === undefined) {
+        thinkingSeconds = Math.max(1, Math.ceil((Date.now() - thinkingStartedAt) / 1000));
+      }
+      await persistAgentReply({
+        pool,
+        eventBus,
+        conversationId,
+        projectId: conv.project_id,
+        messageId: replyMessageId,
+        agentUserId,
+        agentDisplayName,
+        body: streamedText.trim() || '（已停止生成）',
+        replyToMessageId: triggerMessage.id,
+        agentSlug,
+        extraMetadata: {
+          ...(resolvedModel ? { model: resolvedModel } : {}),
+          ...(streamedReasoning ? { reasoningContent: streamedReasoning.slice(0, 16_000) } : {}),
+          ...(thinkingSeconds !== undefined ? { thinkingSeconds } : {}),
+          ...(streamHandle.isStoppedByUser() ? { stoppedByUser: true } : {}),
+        },
+      });
+      return;
+    }
+
     const isPolicyOff =
       error instanceof AiInternalClientError &&
       (error.code === 'AI_APP_DISABLED' || error.code === 'AI_NOT_CONFIGURED');
@@ -378,81 +451,15 @@ export async function maybeTriggerConversationAgent(params: {
       status: isPolicyOff || isQuota ? 'complete' : 'failed',
     });
   } finally {
-    eventBus.publishEphemeral({
-      type: 'agent.status',
-      conversationId,
-      agentId: agentUserId,
-      agentDisplayName,
-      phase: 'idle',
-    });
-  }
-}
-
-export function registerAgentConversationRoutes(
-  app: FastifyInstance,
-  pool: Pool,
-  config: MessageApiConfig,
-  platformClient: PlatformAuthClient
-): void {
-  const typedApp = app.withTypeProvider<ZodTypeProvider>();
-
-  typedApp.post(
-    '/api/v1/agents/:slug/conversation',
-    {
-      schema: {
-        params: z.object({
-          slug: z.string().trim().min(2).max(64).regex(/^[a-z][a-z0-9-]{1,63}$/),
-        }),
-        body: z
-          .object({
-            title: z.string().trim().min(1).max(80).optional(),
-          })
-          .optional(),
-      },
-    },
-    async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
-      if (!session) return;
-
-      const slug = normalizeAgentSlug(request.params.slug);
-      const agentUserId = deriveAgentUserId(slug);
-      const title = request.body?.title?.trim() || resolveAgentDisplayName(slug);
-      const pairKey = buildAgentDirectPairKey(session.userId, slug);
-
-      const { conv, created } = await runInTransaction(pool, async (db) => {
-        const existing = await db.query<ConversationRow>(
-          `SELECT * FROM msg_conversations WHERE direct_pair_key = $1`,
-          [pairKey]
-        );
-        if (existing.rows[0]) {
-          return { conv: existing.rows[0], created: false };
-        }
-        const { rows } = await db.query<ConversationRow>(
-          `INSERT INTO msg_conversations (kind, title, project_id, created_by_user_id, direct_pair_key)
-           VALUES ('direct', $1, NULL, $2, $3)
-           ON CONFLICT (direct_pair_key) WHERE direct_pair_key IS NOT NULL
-           DO UPDATE SET updated_at = msg_conversations.updated_at
-           RETURNING *`,
-          [title, session.userId, pairKey]
-        );
-        const inserted = rows[0]!;
-        await db.query(
-          `INSERT INTO msg_conversation_members (conversation_id, user_id, role, member_kind, visible_from_seq)
-           VALUES ($1, $2, 'owner', 'user', 0), ($1, $3, 'member', 'agent', 0)
-           ON CONFLICT (conversation_id, user_id) DO NOTHING`,
-          [inserted.id, session.userId, agentUserId]
-        );
-        return { conv: inserted, created: true };
-      });
-
-      return reply.code(created ? 201 : 200).send({
-        item: mapConversationRow({
-          ...conv,
-          peer_user_id: agentUserId,
-          member_count: 2,
-          unread_count: 0,
-        }),
+    const hasRemainingStreams = clearActiveAgentStream(conversationId, replyMessageId);
+    if (!hasRemainingStreams) {
+      eventBus.publishEphemeral({
+        type: 'agent.status',
+        conversationId,
+        agentId: agentUserId,
+        agentDisplayName,
+        phase: 'idle',
       });
     }
-  );
+  }
 }

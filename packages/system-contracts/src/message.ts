@@ -244,6 +244,10 @@ export const MessageDeltaEventSchema = z.object({
   messageId: z.string().uuid(),
   seq: z.number().int().nonnegative(),
   deltaText: z.string().max(8000),
+  reasoningDelta: z.string().max(8000).optional(),
+  senderUserId: z.string().uuid().optional(),
+  senderDisplayName: z.string().trim().max(120).optional(),
+  agentSlug: z.string().trim().max(64).optional(),
   status: MessageStatusSchema,
 });
 export type MessageDeltaEvent = z.infer<typeof MessageDeltaEventSchema>;

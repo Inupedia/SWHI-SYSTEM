@@ -7,7 +7,11 @@ import type {
   MessageItem,
 } from '@swhi/system-contracts';
 import { notify } from '@swhi/system-ui';
-import { openOrCreateAgentConversation, type ConversationMemberItem } from './api';
+import {
+  openOrCreateAgentConversation,
+  stopAgentConversation,
+  type ConversationMemberItem,
+} from './api';
 import {
   buildAvatarByUserId,
   fileRefKey,
@@ -245,12 +249,17 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     canMarkReadNow,
     onMessageCreated: (convId, msg, summary) => {
       presence.clearPeerTyping(convId, msg.senderUserId);
-      setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
+      let stillHasStreaming = false;
+      setMessagesByConv((prev) => {
+        const merged = mergeById(prev[convId] ?? [], [msg]);
+        stillHasStreaming = merged.some((m) => m.status === 'streaming');
+        return { ...prev, [convId]: merged };
+      });
       syncedSeqByConvRef.current[convId] = Math.max(
         syncedSeqByConvRef.current[convId] ?? 0,
         msg.seq
       );
-      if (msg.senderKind === 'agent') {
+      if (msg.senderKind === 'agent' && !stillHasStreaming) {
         setAgentStatusByConv((prev) => (prev[convId] ? { ...prev, [convId]: null } : prev));
       }
       if (convId === activeConvRef.current) {
@@ -280,6 +289,16 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
         ...prev,
         [status.conversationId]: status.phase === 'idle' ? null : status,
       }));
+      if (status.phase === 'idle') {
+        setMessagesByConv((prev) => {
+          const cur = prev[status.conversationId];
+          if (!cur || !cur.some((m) => m.status === 'streaming')) return prev;
+          const healed = cur
+            .filter((m) => m.status !== 'streaming' || m.body.trim().length > 0 || Boolean(m.metadata?.reasoningContent))
+            .map((m) => (m.status === 'streaming' ? { ...m, status: 'complete' as const } : m));
+          return { ...prev, [status.conversationId]: healed };
+        });
+      }
     },
     onConversationUpdated: (payload) => {
       setConversations((prev) =>
@@ -288,12 +307,8 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
             ? {
                 ...c,
                 ...(payload.title !== undefined ? { title: payload.title } : {}),
-                ...(payload.announcement !== undefined
-                  ? { announcement: payload.announcement }
-                  : {}),
-                ...(payload.announcementUpdatedAt !== undefined
-                  ? { announcementUpdatedAt: payload.announcementUpdatedAt }
-                  : {}),
+                ...(payload.announcement !== undefined ? { announcement: payload.announcement } : {}),
+                ...(payload.announcementUpdatedAt !== undefined ? { announcementUpdatedAt: payload.announcementUpdatedAt } : {}),
               }
             : c
         )
@@ -302,9 +317,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     onTaskLinked: (convId, msgId, taskId) => {
       setMessagesByConv((prev) => ({
         ...prev,
-        [convId]: (prev[convId] ?? []).map((m) =>
-          m.id === msgId ? { ...m, linkedTaskId: taskId } : m
-        ),
+        [convId]: (prev[convId] ?? []).map((m) => (m.id === msgId ? { ...m, linkedTaskId: taskId } : m)),
       }));
     },
     onRefreshConversations: () => void refreshConversations(),
@@ -347,6 +360,22 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
   const activeMembers = activeConvId ? (membersByConv[activeConvId] ?? []) : [];
   const activeUnseenBelow = activeConvId ? (unseenBelowByConv[activeConvId] ?? 0) : 0;
   const activeAgentStatus = activeConvId ? (agentStatusByConv[activeConvId] ?? null) : null;
+  const isActiveAgentGenerating = useMemo(
+    () =>
+      Boolean(activeAgentStatus && activeAgentStatus.phase !== 'idle') ||
+      activeMessages.some((m) => m.senderKind === 'agent' && m.status === 'streaming'),
+    [activeAgentStatus, activeMessages]
+  );
+
+  const stopActiveAgent = useCallback(async () => {
+    if (!activeConvId) return;
+    try {
+      await stopAgentConversation(activeConvId);
+      setAgentStatusByConv((prev) => ({ ...prev, [activeConvId]: null }));
+    } catch (err) {
+      notifyStatus(err instanceof Error ? err.message : '停止智能体生成失败');
+    }
+  }, [activeConvId, notifyStatus]);
 
   const canSend = useMemo(() => {
     if (!activeConvId) return false;
@@ -418,10 +447,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     (att: FileRef) => {
       if (!activeConvId) return;
       const targetKey = fileRefKey(att);
-      updateDraft(activeConvId, (prev) => ({
-        ...prev,
-        attachments: prev.attachments.filter((x) => fileRefKey(x) !== targetKey),
-      }));
+      updateDraft(activeConvId, (prev) => ({ ...prev, attachments: prev.attachments.filter((x) => fileRefKey(x) !== targetKey) }));
     },
     [activeConvId, updateDraft]
   );
@@ -433,8 +459,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
 
   const syncWindowTitle = useCallback(
     (unreadTotal: number) => {
-      const title =
-        unreadTotal > 0 ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})` : '即时通讯';
+      const title = unreadTotal > 0 ? `即时通讯 (${unreadTotal > 99 ? '99+' : unreadTotal})` : '即时通讯';
       void boot.sdkRef.current?.window.setTitle(title).catch(() => {});
     },
     [boot.sdkRef]
@@ -443,48 +468,17 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
   const clearPendingJumpMsgId = useCallback(() => setPendingJumpMsgId(null), []);
 
   return {
-    sdkRef: boot.sdkRef,
-    sdkConnected: boot.sdkConnected,
-    bootState: boot.bootState,
-    bootError: boot.bootError,
-    authSession: boot.authSession,
-    hostUser: boot.hostUser,
-    avatarByUserId,
-    bootstrapSession: boot.bootstrapSession,
-    conversations,
-    activeConvId,
-    setActiveConvId,
-    pendingJumpMsgId,
-    clearPendingJumpMsgId,
-    activeConversation,
-    activeConfirmed,
-    activeMessages,
-    activeHasMore,
-    activeDraft,
-    activeMembers,
-    membersByConv,
-    membersLoading,
-    activeUnseenBelow,
-    activeAgentStatus,
-    activeTypingUsers: presence.activeTypingUsers,
-    notifyTypingActivity: presence.notifyTypingActivity,
-    stopComposerTyping: presence.stopComposerTyping,
-    draftPreviewsByConv: draftSync.draftPreviewsByConv,
-    canSend,
-    editorSyncNonce,
-    reactionsByMsg,
-    refreshConversations,
-    removeLocalConversation,
-    loadMembersForConversation,
-    updateDraft,
-    removeAttachment,
-    handleLoadOlder,
-    handleJumpToConversationMessage,
-    handleNearBottomChange,
-    handleReachedBottom,
-    syncWindowTitle,
-    openAgentConv,
-    ...dispatch,
-    ...convActions,
+    sdkRef: boot.sdkRef, sdkConnected: boot.sdkConnected, bootState: boot.bootState, bootError: boot.bootError,
+    authSession: boot.authSession, hostUser: boot.hostUser, avatarByUserId, bootstrapSession: boot.bootstrapSession,
+    conversations, activeConvId, setActiveConvId, pendingJumpMsgId, clearPendingJumpMsgId,
+    activeConversation, activeConfirmed, activeMessages, activeHasMore, activeDraft, activeMembers,
+    membersByConv, membersLoading, activeUnseenBelow, activeAgentStatus,
+    isActiveAgentGenerating, stopActiveAgent,
+    activeTypingUsers: presence.activeTypingUsers, notifyTypingActivity: presence.notifyTypingActivity,
+    stopComposerTyping: presence.stopComposerTyping, draftPreviewsByConv: draftSync.draftPreviewsByConv,
+    canSend, editorSyncNonce, reactionsByMsg, refreshConversations, removeLocalConversation,
+    loadMembersForConversation, updateDraft, removeAttachment, handleLoadOlder,
+    handleJumpToConversationMessage, handleNearBottomChange, handleReachedBottom, syncWindowTitle, openAgentConv,
+    ...dispatch, ...convActions,
   };
 }

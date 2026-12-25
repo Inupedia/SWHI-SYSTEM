@@ -15,6 +15,7 @@ import { requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { executeChatCompletion, UpstreamInferenceError } from '../inference/upstream.js';
 import { ModelKeyDecryptionError, readDecryptedAiModelSettings } from '../models/settings.js';
+import { registerAiPlaygroundStreamRoutes } from './playground-stream.js';
 import {
   appendPlaygroundExchange,
   createPlaygroundThread,
@@ -286,4 +287,6 @@ export function registerAiPlaygroundRoutes(
       }
     }
   );
+
+  registerAiPlaygroundStreamRoutes(app, deps);
 }

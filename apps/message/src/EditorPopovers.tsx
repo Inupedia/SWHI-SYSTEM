@@ -69,6 +69,7 @@ export interface EditorPopoversProps {
   pickIndex: number;
   onHoverIndex: (idx: number) => void;
   onChooseMember: (member: ConversationMemberItem) => void;
+  onChooseAgentMention?: (mentionPrefix: string) => void;
   onChooseSlashCommand?: (cmd: SlashCommandDefinition) => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
   onRemoveToken: (el: HTMLElement) => void;
@@ -83,6 +84,7 @@ export function EditorPopovers({
   pickIndex,
   onHoverIndex,
   onChooseMember,
+  onChooseAgentMention,
   onChooseSlashCommand,
   onInspectResource,
   onRemoveToken,
@@ -231,19 +233,22 @@ export function EditorPopovers({
           </ScrollArea>
 
           <div className="mt-1 border-t border-border/70 pt-1">
-            <div
-              aria-disabled="true"
-              data-testid="reserved-agent-mention-slot"
-              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-md px-2.5 py-1.5 opacity-60"
+            <button
+              type="button"
+              data-ui-surface="custom-trigger"
+              data-testid="agent-mention-shortcut"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onChooseAgentMention?.('@智能体 ')}
+              className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted/70"
             >
-              <span className="flex items-center gap-2 text-supporting text-muted-foreground">
-                <span className="flex size-6 items-center justify-center rounded-full bg-muted">
+              <span className="flex items-center gap-2 text-supporting font-medium text-foreground">
+                <span className="flex size-6 items-center justify-center rounded-full bg-primary/12 text-primary">
                   <Bot className="size-3.5" />
                 </span>
                 <span>@智能体</span>
               </span>
-              <ToneBadge tone="neutral">即将开放</ToneBadge>
-            </div>
+              <ToneBadge tone="brand">流式对话</ToneBadge>
+            </button>
           </div>
         </div>
       ) : null}

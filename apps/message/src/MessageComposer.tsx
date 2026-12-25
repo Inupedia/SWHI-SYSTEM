@@ -20,7 +20,6 @@ import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-
 import {
   ArrowDown,
   AtSignAnimatedIcon,
-  Bot,
   CheckSquareAnimatedIcon,
   Code2,
   Forward,
@@ -29,8 +28,10 @@ import {
   Reply,
   SendAnimatedIcon,
   SmileAnimatedIcon,
+  Square,
   X,
 } from '@swhi/system-ui/icons';
+import { AgentMentionToolbarMenu } from './agent-catalog';
 import { ResourceInsertMenu } from './ResourceInsertMenu';
 import type { ConversationMemberItem } from './api';
 import { fileRefKey, formatMessageSummary } from './chat-format';
@@ -95,6 +96,9 @@ export interface MessageComposerProps {
   onSend: () => void;
   onScrollToLatest: () => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
+  isAgentGenerating?: boolean;
+  onStopAgent?: () => void;
+  onOpenAgentConversation?: (slug: string) => void;
 }
 
 export function MessageComposer({
@@ -135,6 +139,9 @@ export function MessageComposer({
   onSend,
   onScrollToLatest,
   onInspectResource,
+  isAgentGenerating = false,
+  onStopAgent,
+  onOpenAgentConversation,
 }: MessageComposerProps) {
   const emojiOpen = activePopover?.kind === 'emoji';
   const emojiTriggerRef = React.useRef<HTMLButtonElement>(null);
@@ -448,29 +455,38 @@ export function MessageComposer({
               <CheckSquareAnimatedIcon className="size-[19px]" />
             </IconButton>
           ) : null}
-          <IconButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="提及智能体（即将开放）"
-            tooltip="@智能体（即将开放）"
-            disabled
-          >
-            <Bot className="size-[19px]" />
-          </IconButton>
+          {!editingTarget ? (
+            <AgentMentionToolbarMenu
+              disabled={disabled}
+              onBeforeOpen={() => onSetPopover(null)}
+              onInsertMention={(prefix) => {
+                editorRef.current?.insertText(prefix);
+                editorRef.current?.focus();
+              }}
+              onOpenAgentConversation={onOpenAgentConversation}
+            />
+          ) : null}
 
           <div className="flex-1" />
 
           <span className="mr-2 hidden text-caption text-muted-foreground sm:inline">
             Shift + Enter 换行
           </span>
-          <Button
-            type="button"
-            size="sm"
-            onClick={onSend}
-            disabled={!canSend}
-            className="px-4"
-          >
+          {isAgentGenerating && onStopAgent && !editingTarget ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              data-testid="message-stop-agent"
+              tooltip="停止当前智能体流式生成"
+              onClick={onStopAgent}
+              className="gap-1.5 border border-border/80 px-3"
+            >
+              <Square className="size-3 fill-current text-destructive" aria-hidden="true" />
+              <span>停止</span>
+            </Button>
+          ) : null}
+          <Button type="button" size="sm" onClick={onSend} disabled={!canSend} className="px-4">
             {editingTarget ? '保存' : '发送'}
             <SendAnimatedIcon className="ml-1.5 size-3.5" />
           </Button>

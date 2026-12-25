@@ -190,11 +190,19 @@ export async function executeChatCompletionStream(
     model: route.model,
     messages: toOpenAiMessages(options.messages),
     stream: true,
+    ...(options.settings.provider !== 'custom'
+      ? { stream_options: { include_usage: true } }
+      : {}),
   };
   const openAiTools = toOpenAiTools(options.tools);
   if (openAiTools) body.tools = openAiTools;
   if (options.temperature !== undefined) body.temperature = options.temperature;
   if (options.maxTokens !== undefined) body.max_tokens = options.maxTokens;
+
+  const timeoutSignal = AbortSignal.timeout(120_000);
+  const effectiveSignal = options.signal
+    ? AbortSignal.any([options.signal, timeoutSignal])
+    : timeoutSignal;
 
   let res: Response;
   try {
@@ -207,9 +215,17 @@ export async function executeChatCompletionStream(
       },
       body: JSON.stringify(body),
       redirect: 'error',
-      signal: options.signal ?? AbortSignal.timeout(120_000),
+      signal: effectiveSignal,
     });
   } catch (error) {
+    if (options.signal?.aborted) {
+      throw error instanceof Error
+        ? error
+        : Object.assign(new Error('Upstream stream aborted'), { name: 'AbortError' });
+    }
+    if (timeoutSignal.aborted) {
+      throw new UpstreamInferenceError(504, 'AI_UPSTREAM_TIMEOUT', '模型流式服务响应超时');
+    }
     throw new UpstreamInferenceError(
       502,
       'AI_UPSTREAM_UNAVAILABLE',
@@ -310,6 +326,10 @@ export async function executeChatCompletionStream(
 
   try {
     while (true) {
+      if (options.signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        throw Object.assign(new Error('Upstream stream aborted'), { name: 'AbortError' });
+      }
       const { value, done } = await reader.read();
       if (done) break;
       if (!value) continue;
@@ -320,6 +340,18 @@ export async function executeChatCompletionStream(
     }
     lineBuf += decoder.decode();
     if (lineBuf.trim()) processLine(lineBuf);
+  } catch (error) {
+    if (options.signal?.aborted) {
+      await reader.cancel().catch(() => {});
+      throw error instanceof Error
+        ? error
+        : Object.assign(new Error('Upstream stream aborted'), { name: 'AbortError' });
+    }
+    if (timeoutSignal.aborted) {
+      await reader.cancel().catch(() => {});
+      throw new UpstreamInferenceError(504, 'AI_UPSTREAM_TIMEOUT', '模型流式服务响应超时');
+    }
+    throw error;
   } finally {
     reader.releaseLock();
   }

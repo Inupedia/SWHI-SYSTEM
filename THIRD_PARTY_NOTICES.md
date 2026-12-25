@@ -42,6 +42,7 @@ SOFTWARE.
 - **OS.js / osjs-common** (`0aa874455e1ca5a31e7be193b3be14080300c2c1`, `45d60ea1fdd8dba765a1e74bc861e1ff741c8d33`) — BSD 2-Clause License, Copyright (c) Anders Evenrud. Referenced for Service Provider lifecycle concepts (`initialize` / `start` / `dispose` dependency ordering).
 - **AspectOS** (`99c0e09a1891693818bfbe96fcdcea11b88d70ff`) — Referenced conceptually for headless window/app core separation. No source code copied.
 - **shadcn/ui** (MIT License) — Component primitives structure on top of Radix UI and Tailwind CSS.
+- **Vercel AI Elements** (`https://github.com/vercel/ai-elements`, Apache License 2.0, Copyright (c) Vercel, Inc.) — Compound Agent Chat component patterns (`Conversation`, `Message`, `Reasoning`, `Tool`, `Suggestions`, `PromptInput`, `Shimmer`) adapted to SWHI `@swhi/system-ui` tokens and pure React AST Markdown rendering (`packages/system-ui/src/ai-elements/`).
 
 ---
 

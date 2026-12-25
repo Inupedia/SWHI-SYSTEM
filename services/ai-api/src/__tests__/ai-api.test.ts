@@ -40,6 +40,23 @@ describe('@swhi/ai-api standalone service (ADR-035)', () => {
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
       upstreamCalls.push({ url: target, auth, body });
 
+      if (body.stream === true) {
+        const ssePayload = [
+          `data: ${JSON.stringify({ id: 'chat-stream-1', model: body.model, choices: [{ delta: { reasoning_content: '正在校核溢洪道规范…' } }] })}`,
+          '',
+          `data: ${JSON.stringify({ id: 'chat-stream-1', model: body.model, choices: [{ delta: { content: '流式水利校审结论：' } }] })}`,
+          '',
+          `data: ${JSON.stringify({ id: 'chat-stream-1', model: body.model, choices: [{ finish_reason: 'stop', delta: { content: '消能防冲满足要求。' } }], usage: { prompt_tokens: 120, completion_tokens: 40, total_tokens: 160 } })}`,
+          '',
+          'data: [DONE]',
+          '',
+        ].join('\n');
+        return new Response(ssePayload, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+
       // Simulate Spotlight intent JSON response when structured prompt is detected
       const firstMsg = Array.isArray(body.messages) ? (body.messages[0] as { content?: string }) : null;
       if (firstMsg?.content?.includes('Spotlight (⌘K) 意图路由器')) {
@@ -426,6 +443,19 @@ describe('@swhi/ai-api standalone service (ADR-035)', () => {
     });
     expect(msgRes.statusCode).toBe(200);
     expect(msgRes.json().assistantMessage.content).toContain('水利工程回复');
+
+    const streamMsgRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/ai/threads/${threadId}/messages/stream`,
+      headers: adminHeaders,
+      payload: { content: '流式输出消能防冲复核意见' },
+    });
+    expect(streamMsgRes.statusCode).toBe(200);
+    expect(streamMsgRes.headers['content-type']).toContain('text/event-stream');
+    expect(streamMsgRes.body).toContain('"type":"reasoning.delta"');
+    expect(streamMsgRes.body).toContain('"type":"text.delta"');
+    expect(streamMsgRes.body).toContain('"type":"done"');
+    expect(streamMsgRes.body).toContain('消能防冲满足要求');
 
     const usageRes = await app.inject({
       method: 'GET',

@@ -201,7 +201,10 @@ export function useMessageSync(params: {
         if (cancelled) return;
         setMessagesByConv((prev) => ({
           ...prev,
-          [targetConvId]: mergeById(prev[targetConvId] ?? [], res.items),
+          [targetConvId]: mergeById(
+            (prev[targetConvId] ?? []).filter((m) => m.status !== 'streaming'),
+            res.items
+          ),
         }));
         setHasMoreByConv((prev) => ({ ...prev, [targetConvId]: res.hasMore }));
         const last = res.items[res.items.length - 1];

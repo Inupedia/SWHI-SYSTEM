@@ -311,6 +311,8 @@ export function registerAiInternalInferenceRoutes(
         ? [{ role: 'system' as const, content: agentSystemPrompt }, ...data.messages]
         : [...data.messages];
 
+      if (request.raw.aborted || reply.raw.destroyed) return;
+
       reply.hijack();
       reply.raw.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -319,8 +321,25 @@ export function registerAiInternalInferenceRoutes(
         'X-Accel-Buffering': 'no',
       });
 
+      const abortController = new AbortController();
+      const onDisconnect = () => {
+        if (!reply.raw.writableFinished) {
+          abortController.abort();
+        }
+      };
+      reply.raw.once('close', onDisconnect);
+      if (reply.raw.destroyed) {
+        abortController.abort();
+      }
+
+      let partialChars = 0;
       const writeEvent = (ev: AiStreamEvent) => {
-        reply.raw.write(`data: ${JSON.stringify(ev)}\n\n`);
+        if (ev.type === 'text.delta' || ev.type === 'reasoning.delta') {
+          partialChars += ev.delta.length;
+        }
+        if (!reply.raw.writableEnded && !abortController.signal.aborted) {
+          reply.raw.write(`data: ${JSON.stringify(ev)}\n\n`);
+        }
       };
 
       try {
@@ -333,6 +352,7 @@ export function registerAiInternalInferenceRoutes(
           maxTokens: data.maxTokens,
           allowedOrigins: config.allowedModelOrigins,
           fetchImpl,
+          signal: abortController.signal,
           onEvent: writeEvent,
         });
         await recordAiUsage(db, {
@@ -345,29 +365,52 @@ export function registerAiInternalInferenceRoutes(
           ...finalRes.usage,
           durationMs: Date.now() - startedAt,
           outcome: 'success',
-        }).catch(() => {});
+        }).catch((err) => request.log.warn({ err }, 'recordAiUsage failed after stream success'));
       } catch (error) {
-        const err =
-          error instanceof UpstreamInferenceError
-            ? error
-            : new UpstreamInferenceError(502, 'AI_UPSTREAM_UNAVAILABLE', '模型流式生成失败');
-        writeEvent({ type: 'error', code: err.code, message: err.message });
-        await recordAiUsage(db, {
-          callerAppId: data.callerAppId,
-          actorUserId: data.actorUserId,
-          actorLogin: data.actorLogin ?? null,
-          correlationId: data.correlationId ?? null,
-          model: gate.settings.model,
-          role: resolvedRole,
-          inputTokens: 0,
-          outputTokens: 0,
-          totalTokens: 0,
-          durationMs: Date.now() - startedAt,
-          outcome: 'error',
-          errorCode: err.code,
-        }).catch(() => {});
+        if (abortController.signal.aborted) {
+          const estOut = Math.ceil(partialChars / 3);
+          await recordAiUsage(db, {
+            callerAppId: data.callerAppId,
+            actorUserId: data.actorUserId,
+            actorLogin: data.actorLogin ?? null,
+            correlationId: data.correlationId ?? null,
+            model: gate.settings.model,
+            role: resolvedRole,
+            inputTokens: 0,
+            outputTokens: estOut,
+            totalTokens: estOut,
+            durationMs: Date.now() - startedAt,
+            outcome: 'error',
+            errorCode: 'CLIENT_ABORTED',
+          }).catch((err) => request.log.warn({ err }, 'recordAiUsage failed after client abort'));
+        } else {
+          const err =
+            error instanceof UpstreamInferenceError
+              ? error
+              : new UpstreamInferenceError(502, 'AI_UPSTREAM_UNAVAILABLE', '模型流式生成失败');
+          writeEvent({ type: 'error', code: err.code, message: err.message });
+          await recordAiUsage(db, {
+            callerAppId: data.callerAppId,
+            actorUserId: data.actorUserId,
+            actorLogin: data.actorLogin ?? null,
+            correlationId: data.correlationId ?? null,
+            model: gate.settings.model,
+            role: resolvedRole,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            durationMs: Date.now() - startedAt,
+            outcome: 'error',
+            errorCode: err.code,
+          }).catch((logErr) =>
+            request.log.warn({ err: logErr }, 'recordAiUsage failed after stream error')
+          );
+        }
       } finally {
-        reply.raw.end();
+        reply.raw.off('close', onDisconnect);
+        if (!reply.raw.writableEnded) {
+          reply.raw.end();
+        }
       }
     }
   );

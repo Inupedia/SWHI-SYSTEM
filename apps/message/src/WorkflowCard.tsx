@@ -103,7 +103,7 @@ export function WorkflowCard({
                 size="xs"
                 variant={action.primary ? 'default' : 'outline'}
                 disabled={isReservedCallback}
-                tooltip={isReservedCallback ? '智能体回调通道即将开放' : undefined}
+                tooltip={isReservedCallback ? '请前往关联业务应用确认执行' : undefined}
                 onClick={() => handleAction(action)}
               >
                 {isReservedCallback ? (

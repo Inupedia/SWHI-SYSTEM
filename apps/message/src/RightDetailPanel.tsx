@@ -13,21 +13,20 @@ import {
   IconButton,
   ScrollArea,
   SearchInput,
-  SettingsGroup,
-  SettingsRow,
   Sheet,
   SheetContent,
   SheetTitle,
-  Switch,
   ToneBadge,
 } from '@swhi/system-ui';
 import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
+  ArrowUpRight,
   Bot,
-  ShieldAlert,
-  Terminal,
+  MessageSquarePlus,
+  Sparkles,
   X,
 } from '@swhi/system-ui/icons';
+import { MESSAGE_AGENT_CATALOG } from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import {
   fileRefKey,
@@ -64,54 +63,92 @@ export interface RightDetailPanelProps {
   onMembersChanged: () => void;
   onDirectMessageUser: (user: { id: string; label: string }) => void;
   onOpenAssetsHub?: (tab: ConversationAssetKind) => void;
+  onOpenAgentConversation?: (slug: string) => void;
+  onMentionAgentInChat?: (mentionPrefix: string) => void;
+  onOpenAiCenter?: () => void;
 }
 
-function AgentReservedPanelContent() {
+function AgentCompanionPanelContent({
+  onOpenAgentConversation,
+  onMentionAgentInChat,
+  onOpenAiCenter,
+}: {
+  onOpenAgentConversation?: (slug: string) => void;
+  onMentionAgentInChat?: (mentionPrefix: string) => void;
+  onOpenAiCenter?: () => void;
+}) {
   return (
     <ScrollArea className="flex-1 px-4 py-4">
-      <div className="space-y-4">
-        <div className="surface-frame flex items-start gap-3 p-4">
+      <div className="space-y-3">
+        <div className="surface-frame flex items-start gap-3 p-3.5">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
             <Bot className="size-5" />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-control font-semibold text-foreground">会话智能体协同</span>
-              <ToneBadge tone="neutral">即将开放</ToneBadge>
+              <ToneBadge tone="brand">实时流式</ToneBadge>
             </div>
-            <p className="text-supporting text-muted-foreground">
-              当前会话已预留智能体成员、流式消息与工具审批协议，待独立智能体服务启用后开放接入。
+            <p className="text-caption text-muted-foreground">
+              可在当前群聊使用 @智能体 唤起协同回答（严格遵循入群可见范围），或开启独立 1v1 专窗深度对话。
             </p>
           </div>
         </div>
 
-        <SettingsGroup title="预留协同槽位">
-          <SettingsRow
-            label="@智能体 入群响应"
-            hint="作为受控成员参与群聊上下文"
-            control={<Switch aria-label="智能体入群响应" checked={false} disabled />}
-          />
-          <SettingsRow
-            label="工具调用卡片"
-            hint="展示检索与工程资源查询记录"
-            control={
-              <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
-                <Terminal className="size-3.5" />
-                已就绪
-              </span>
-            }
-          />
-          <SettingsRow
-            label="人工审批门禁"
-            hint="关键写操作须经成员确认执行"
-            control={
-              <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
-                <ShieldAlert className="size-3.5" />
-                已就绪
-              </span>
-            }
-          />
-        </SettingsGroup>
+        <div className="space-y-2">
+          {MESSAGE_AGENT_CATALOG.map((agent) => (
+            <div
+              key={agent.slug}
+              className="rounded-lg border border-border/80 bg-card p-3 shadow-soft"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-control font-semibold text-foreground">
+                  <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                  <span>{agent.name}</span>
+                </span>
+                <ToneBadge tone="neutral">{agent.roleLabel}</ToneBadge>
+              </div>
+              <p className="mt-1 text-caption text-muted-foreground">{agent.description}</p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {onMentionAgentInChat ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => onMentionAgentInChat(agent.mentionPrefix)}
+                  >
+                    <MessageSquarePlus className="mr-1 size-3.5" aria-hidden="true" />
+                    在当前会话提问
+                  </Button>
+                ) : null}
+                {onOpenAgentConversation ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => onOpenAgentConversation(agent.slug)}
+                  >
+                    开启专窗
+                    <ArrowUpRight className="ml-0.5 size-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {onOpenAiCenter ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOpenAiCenter}
+            className="w-full justify-between"
+          >
+            <span>前往 AI 中心调试沙盒与策略管理</span>
+            <ArrowUpRight className="size-4 text-muted-foreground" aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
     </ScrollArea>
   );
@@ -135,6 +172,9 @@ export function RightDetailPanel({
   onMembersChanged,
   onDirectMessageUser,
   onOpenAssetsHub,
+  onOpenAgentConversation,
+  onMentionAgentInChat,
+  onOpenAiCenter,
 }: RightDetailPanelProps) {
   const [query, setQuery] = useState('');
 
@@ -230,7 +270,20 @@ export function RightDetailPanel({
           />
         ) : null
       ) : pane.kind === 'agents' ? (
-        <AgentReservedPanelContent />
+        <AgentCompanionPanelContent
+          onOpenAgentConversation={(slug) => {
+            onClose();
+            onOpenAgentConversation?.(slug);
+          }}
+          onMentionAgentInChat={(prefix) => {
+            onClose();
+            onMentionAgentInChat?.(prefix);
+          }}
+          onOpenAiCenter={() => {
+            onClose();
+            onOpenAiCenter?.();
+          }}
+        />
       ) : pane.kind === 'history' ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="border-b border-border p-3.5">

@@ -1,10 +1,6 @@
 import React, { useMemo, useRef } from 'react';
-import type { MessageItem } from '@swhi/system-contracts';
-import {
-  AppShell,
-  IconButton,
-  useConfirm,
-} from '@swhi/system-ui';
+import { AI_WORKSPACE_APP_ID, type MessageItem } from '@swhi/system-contracts';
+import { AppShell, IconButton, useConfirm } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
 import { computeEffectiveUnreadTotal, resolveConversationPeerAvatar } from './chat-format';
 import {
@@ -211,6 +207,14 @@ export function App() {
     if (ok) await ws.handleRecallMessage(msg);
   };
 
+  const fillComposerPrompt = (promptText: string) => {
+    if (!activeConv) return;
+    const segments = [{ kind: 'text' as const, text: promptText }];
+    ws.updateDraft(activeConv.id, (prev) => ({ ...prev, segments }));
+    editorRef.current?.loadSegments(segments);
+    editorRef.current?.focus();
+  };
+
   const detailPanelProps = {
     pane: ui.rightPane,
     conversation: activeConv,
@@ -228,19 +232,13 @@ export function App() {
     },
     onPreviewFile: ws.previewFile,
     onReloadMembers: () => (activeConv ? ws.loadMembersForConversation(activeConv.id) : Promise.resolve()),
-    onLeftGroup: (cid: string) => {
-      ui.setRightPane(null);
-      ws.removeLocalConversation(cid);
-    },
+    onLeftGroup: (cid: string) => { ui.setRightPane(null); ws.removeLocalConversation(cid); },
     onMembersChanged: () => void ws.refreshConversations(),
-    onDirectMessageUser: (u: { id: string; label: string }) => {
-      ui.setRightPane(null);
-      void ws.handleDirectMessageUser(u);
-    },
-    onOpenAssetsHub: (tab: Parameters<typeof ui.openAssetsHub>[0]) => {
-      ui.setRightPane(null);
-      ui.openAssetsHub(tab);
-    },
+    onDirectMessageUser: (u: { id: string; label: string }) => { ui.setRightPane(null); void ws.handleDirectMessageUser(u); },
+    onOpenAssetsHub: (tab: Parameters<typeof ui.openAssetsHub>[0]) => { ui.setRightPane(null); ui.openAssetsHub(tab); },
+    onOpenAgentConversation: (slug: string) => void ws.openAgentConv(slug),
+    onMentionAgentInChat: (prefix: string) => { editorRef.current?.insertText(prefix); editorRef.current?.focus(); },
+    onOpenAiCenter: () => ws.openApp(AI_WORKSPACE_APP_ID, '/playground'),
   };
 
   return (
@@ -397,20 +395,12 @@ export function App() {
                   onEditFailed={ws.handleEditFailedMessage}
                   onDiscardFailed={ws.handleDiscardFailedMessage}
                   onMentionUser={(u) => {
-                    editorRef.current?.insertResource({
-                      v: 1,
-                      type: 'user',
-                      id: u.id,
-                      provider: 'system.platform',
-                      label: u.label,
-                    });
+                    editorRef.current?.insertResource({ v: 1, type: 'user', id: u.id, provider: 'system.platform', label: u.label });
                     editorRef.current?.focus();
                   }}
                   onDirectMessageUser={(u) => void ws.handleDirectMessageUser(u)}
-                  onNearBottomChange={(near) => {
-                    ui.setShowScrollLatest(!near);
-                    ws.handleNearBottomChange(near);
-                  }}
+                  onSelectPromptSuggestion={fillComposerPrompt}
+                  onNearBottomChange={(near) => { ui.setShowScrollLatest(!near); ws.handleNearBottomChange(near); }}
                   onReachedBottom={ws.handleReachedBottom}
                 />
 
@@ -455,6 +445,9 @@ export function App() {
                   onSend={handleSubmitComposer}
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
                   onInspectResource={(resource) => inspectComposerResource({ resource, setRightPane: ui.setRightPane, openApp: ws.openApp, previewFile: ws.previewFile })}
+                  isAgentGenerating={ws.isActiveAgentGenerating}
+                  onStopAgent={() => void ws.stopActiveAgent()}
+                  onOpenAgentConversation={(slug) => void ws.openAgentConv(slug)}
                 />
               </>
             ) : (

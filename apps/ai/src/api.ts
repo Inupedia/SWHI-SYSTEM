@@ -130,17 +130,132 @@ export async function deletePlaygroundThreadApi(threadId: string): Promise<void>
   });
 }
 
-export async function sendPlaygroundMessageApi(
+export type PlaygroundStreamEvent =
+  | { type: 'reasoning.delta'; delta: string }
+  | { type: 'text.delta'; delta: string }
+  | {
+      type: 'done';
+      userMessage: AiPlaygroundMessage;
+      assistantMessage: AiPlaygroundMessage;
+    }
+  | { type: 'error'; code: string; message: string };
+
+function drainSseFrames(buffer: string, onData: (json: string) => void): string {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  let cursor = 0;
+  while (true) {
+    const boundary = normalized.indexOf('\n\n', cursor);
+    if (boundary === -1) break;
+    const frame = normalized.slice(cursor, boundary);
+    cursor = boundary + 2;
+    const lines: string[] = [];
+    for (const line of frame.split('\n')) {
+      if (line.startsWith('data:')) {
+        lines.push(line.slice(5).trimStart());
+      }
+    }
+    if (lines.length > 0) {
+      const payload = lines.join('\n').trim();
+      if (payload && payload !== '[DONE]') onData(payload);
+    }
+  }
+  return normalized.slice(cursor);
+}
+
+export async function stopPlaygroundStreamApi(
+  threadId: string
+): Promise<{ ok: true; stopped: boolean }> {
+  return aiHttpClient.requestJson(
+    `/api/v1/ai/threads/${encodeURIComponent(threadId)}/stop`,
+    {
+      method: 'POST',
+      body: {},
+    }
+  );
+}
+
+export async function streamPlaygroundMessageApi(
   threadId: string,
-  content: string
-): Promise<{
-  userMessage: AiPlaygroundMessage;
-  assistantMessage: AiPlaygroundMessage;
-}> {
-  return aiHttpClient.requestJson(`/api/v1/ai/threads/${encodeURIComponent(threadId)}/messages`, {
-    method: 'POST',
-    body: { content },
-  });
+  content: string,
+  options: {
+    signal?: AbortSignal;
+    onEvent: (event: PlaygroundStreamEvent) => void;
+  }
+): Promise<void> {
+  const csrf = aiHttpClient.getCsrfToken();
+  const res = await globalThis.fetch(
+    `/api/v1/ai/threads/${encodeURIComponent(threadId)}/messages/stream`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'x-csrf-token': csrf } : {}),
+      },
+      body: JSON.stringify({ content }),
+      signal: options.signal,
+    }
+  );
+
+  if (!res.ok) {
+    let message = `请求失败 (${res.status})`;
+    let code = 'AI_STREAM_FAILED';
+    try {
+      const parsed = (await res.json()) as {
+        error?: { code?: string; message?: string };
+      };
+      if (parsed.error?.message) message = parsed.error.message;
+      if (parsed.error?.code) code = parsed.error.code;
+    } catch {
+      // ignore non-json error body
+    }
+    throw new BusinessSessionHttpError({ status: res.status, code, message });
+  }
+
+  if (!res.body) {
+    throw new Error('模型流式响应通道不可用');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let streamError: Error | null = null;
+
+  const dispatchFrame = (rawJson: string) => {
+    try {
+      const ev = JSON.parse(rawJson) as PlaygroundStreamEvent;
+      options.onEvent(ev);
+      if (ev.type === 'error') {
+        streamError = new BusinessSessionHttpError({
+          status: 502,
+          code: ev.code || 'AI_STREAM_FAILED',
+          message: ev.message || '模型流式生成失败',
+        });
+      }
+    } catch {
+      // ignore malformed SSE frame
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        buffer += decoder.decode(value, { stream: true });
+        buffer = drainSseFrames(buffer, dispatchFrame);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      drainSseFrames(`${buffer}\n\n`, dispatchFrame);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (streamError) throw streamError;
 }
 
 export async function fetchAdminModelSettings(): Promise<AiModelSettingsResponse> {

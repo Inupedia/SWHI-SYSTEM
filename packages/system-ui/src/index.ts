@@ -479,3 +479,4 @@ export {
   type WidgetSizeMeta, type CalendarWidgetRendererProps, type CalendarWidgetTodoItem, type ClockWidgetRendererProps,
   type StandardWidgetRendererProps, type WidgetHeaderActionProps,
 } from './widgets/index';
+export * from './ai-elements/index';

@@ -32,6 +32,7 @@
 | `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
 | `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | 外盒精确 `32/36/40px`（`SegmentedControl` 内部选项恒 `h-full`，无 `min-h-` 溢出）；全部自动继承 `ControlSizeContext` |
 | `Combobox` / `PeoplePicker` | `@swhi/system-ui` | 基于 `@base-ui/react/combobox` 的标准异步检索组合框（含多选芯片 `ComboboxChips` 与毛玻璃弹层）；`PeoplePicker` 为跨应用统一选人组件（芯片输入 + 骨架加载 + 错误重试 + 降级提示 + 键盘导航） |
+| `AiConversation` / `AiMessage` / `AiReasoning` / `AiMarkdownResponse` / `AiTool` / `AiSuggestions` / `AiPromptInput` | `@swhi/system-ui` | 适配自 Vercel shadcn AI Elements 的统一智能体流式对话组件集：自动贴底滚动、推理链计时与自动折叠、无 `dangerouslySetInnerHTML` 的流式 GFM Markdown 与代码块、工具状态卡、提示词芯片及发送/停止双态输入框 |
 
 ## 领域组件
 

@@ -10,6 +10,7 @@ import {
   maybeTriggerConversationAgent,
   resolveAgentDisplayName,
 } from './routes/agent-runtime.js';
+import { stopActiveAgentStream } from './routes/agent-stream-registry.js';
 import type { MessageApiConfig } from './config/env.js';
 
 function makeTestMessageConfig(): MessageApiConfig {
@@ -151,12 +152,14 @@ describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
     const aiClient = {
       stream: vi.fn(async (input, opts) => {
         capturedMessages = input.messages;
+        opts.onEvent({ type: 'reasoning.delta', delta: '先校核地质剖面参数…' });
         opts.onEvent({ type: 'text.delta', delta: '建议优先核验' });
         opts.onEvent({ type: 'text.delta', delta: '围岩分级与喷锚厚度。' });
         const finalRes = {
           requestId: 'req-1',
           model: 'deepseek-chat',
           content: '建议优先核验围岩分级与喷锚厚度。',
+          reasoningContent: '先校核地质剖面参数…',
           toolCalls: [],
           finishReason: 'stop',
           usage: { modelCalls: 1, inputTokens: 30, outputTokens: 16, totalTokens: 46 },
@@ -188,10 +191,134 @@ describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
     expect(types).toEqual([
       'agent.status',
       'message.delta',
+      'agent.status',
+      'message.delta',
       'message.delta',
       'message.created',
       'agent.status',
     ]);
+
+    const firstDelta = observed[1]?.event;
+    expect(firstDelta?.type).toBe('message.delta');
+    if (firstDelta?.type === 'message.delta') {
+      expect(firstDelta.reasoningDelta).toBe('先校核地质剖面参数…');
+      expect(firstDelta.senderDisplayName).toBe('SWHI 智能助手');
+    }
+
+    const createdEvt = observed.find((e) => e.event.type === 'message.created')?.event;
+    if (createdEvt?.type === 'message.created') {
+      expect(createdEvt.message.metadata).toMatchObject({
+        agentSlug: 'swhi-assistant',
+        model: 'deepseek-chat',
+        reasoningContent: '先校核地质剖面参数…',
+        totalTokens: 46,
+      });
+    }
+  });
+
+  it('aborts active agent stream via stopActiveAgentStream and persists partial text cleanly', async () => {
+    const conversationId = '99999999-9999-4999-8999-999999999999';
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const triggerMsg: MessageItem = {
+      id: '33333333-3333-4333-8333-333333333333',
+      seq: 1,
+      conversationId,
+      senderUserId: userId,
+      senderDisplayName: '张工',
+      senderKind: 'user',
+      body: '@智能体 生成长篇技术大纲',
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 2,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: params?.[8] ?? 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '99' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: null, project_id: null }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return { rows: [{ visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return { rows: [{ id: triggerMsg.id, sender_kind: 'user', body: triggerMsg.body }] };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    const aiClient = {
+      stream: vi.fn(async (_input, opts) => {
+        opts.onEvent({ type: 'text.delta', delta: '第一章：工程概况（部分已输出）' });
+        expect(stopActiveAgentStream(conversationId)).toBe(true);
+        expect(opts.signal?.aborted).toBe(true);
+        throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient,
+      conversationId,
+      actorUserId: userId,
+      actorLogin: 'zhanggong',
+      triggerMessage: triggerMsg,
+    });
+
+    const createdEvt = observed.find((e) => e.event.type === 'message.created')?.event;
+    expect(createdEvt?.type).toBe('message.created');
+    if (createdEvt?.type === 'message.created') {
+      expect(createdEvt.message.status).toBe('complete');
+      expect(createdEvt.message.body).toBe('第一章：工程概况（部分已输出）');
+      expect(createdEvt.message.metadata).toMatchObject({
+        agentSlug: 'swhi-assistant',
+        stoppedByUser: true,
+      });
+    }
   });
 
   it('persists approval_request card when disabled and marks status=failed on upstream runtime failure', async () => {
@@ -325,5 +452,147 @@ describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
       triggerMessage: triggerMsg,
     });
     expect(persistedStatuses).toEqual(['complete', 'failed']);
+  });
+
+  it('allows concurrent group-chat agent streams without aborting sibling replies prematurely', async () => {
+    const conversationId = '77777777-7777-4777-8777-777777777777';
+    const userA = '11111111-1111-4111-8111-111111111111';
+    const userB = '22222222-2222-4222-8222-222222222222';
+    const makeTrigger = (id: string, seq: number, sender: string, body: string): MessageItem => ({
+      id,
+      seq,
+      conversationId,
+      senderUserId: sender,
+      senderDisplayName: '工程师',
+      senderKind: 'user',
+      body,
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    });
+
+    const persistedBodies: string[] = [];
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          persistedBodies.push(String(params?.[4] ?? ''));
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 10 + persistedBodies.length,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '88' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: null, project_id: null }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return { rows: [{ visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return { rows: [] };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    let releaseFirst = () => {};
+    const firstGate = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
+    let callIdx = 0;
+    const aiClient = {
+      stream: vi.fn(async (_input, opts) => {
+        callIdx += 1;
+        const myIdx = callIdx;
+        if (myIdx === 1) {
+          await firstGate;
+        }
+        expect(opts.signal?.aborted).toBe(false);
+        const content = `并发智能体回复 #${myIdx}`;
+        opts.onEvent({ type: 'text.delta', delta: content });
+        const res = {
+          requestId: `req-${myIdx}`,
+          model: 'deepseek-chat',
+          content,
+          toolCalls: [],
+          finishReason: 'stop',
+          usage: { modelCalls: 1, inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+        };
+        opts.onEvent({ type: 'done', response: res });
+        return res;
+      }),
+    } as unknown as AiInternalClient;
+
+    const p1 = maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient,
+      conversationId,
+      actorUserId: userA,
+      actorLogin: 'a',
+      triggerMessage: makeTrigger('44444444-4444-4444-8444-444444444444', 1, userA, '@智能体 任务一'),
+    });
+    const p2 = maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient,
+      conversationId,
+      actorUserId: userB,
+      actorLogin: 'b',
+      triggerMessage: makeTrigger('55555555-5555-4555-8555-555555555555', 2, userB, '@agent:project-pmo-copilot 任务二'),
+    });
+
+    await p2;
+    // Stream #1 is still active, so agent.status idle MUST NOT have fired yet!
+    const idleBeforeFirstDone = observed.filter(
+      (e) => e.event.type === 'agent.status' && e.event.phase === 'idle'
+    );
+    expect(idleBeforeFirstDone).toHaveLength(0);
+
+    releaseFirst();
+    await p1;
+
+    expect(persistedBodies.sort()).toEqual(['并发智能体回复 #1', '并发智能体回复 #2']);
+    const idleAfterAllDone = observed.filter(
+      (e) => e.event.type === 'agent.status' && e.event.phase === 'idle'
+    );
+    expect(idleAfterAllDone).toHaveLength(1);
   });
 });

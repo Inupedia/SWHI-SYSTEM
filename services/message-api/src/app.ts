@@ -17,7 +17,10 @@ import { registerAuthRoutes } from './auth/routes.js';
 import { sendError } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus } from './events/bus.js';
-import { registerAgentConversationRoutes } from './routes/agent-runtime.js';
+import {
+  registerAgentConversationRoutes,
+  registerAgentStopRoute,
+} from './routes/agent-stream-registry.js';
 import { registerCollabActionRoutes } from './routes/collab-actions.js';
 import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
 import { registerConversationSettingsRoutes } from './routes/conversation-settings.js';
@@ -99,7 +102,8 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   });
 
   registerAuthRoutes(app, pool, config, platformClient);
-  registerAgentConversationRoutes(app, pool, config, platformClient);
+  registerAgentConversationRoutes(app, pool, config, platformClient, eventBus);
+  registerAgentStopRoute(app, pool, config, platformClient);
   registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerConversationSettingsRoutes(app, pool, config, platformClient, eventBus);
   registerMessageForwardingRoutes(app, pool, config, platformClient, eventBus);

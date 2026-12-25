@@ -216,8 +216,21 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     expect(isMessageEditable(userCodeMsg, 'u-self')).toBe(true);
     expect(isMessageEditable(streamingAgentMsg, 'a-1')).toBe(false);
 
-    // Pure streaming delta merge helper
-    const afterDelta = applyMessageDelta([streamingAgentMsg as MessageItem], {
+    // Pure streaming delta merge helper (accumulating both reasoningDelta and deltaText)
+    const afterReasoningDelta = applyMessageDelta([streamingAgentMsg as MessageItem], {
+      type: 'message.delta',
+      conversationId: '33333333-3333-4333-8333-333333333333',
+      messageId: 'm-agent-stream',
+      seq: 2,
+      deltaText: '',
+      reasoningDelta: '先检索水利规范章节…',
+      status: 'streaming',
+    });
+    expect(afterReasoningDelta[0]!.metadata).toMatchObject({
+      reasoningContent: '先检索水利规范章节…',
+    });
+
+    const afterDelta = applyMessageDelta(afterReasoningDelta, {
       type: 'message.delta',
       conversationId: '33333333-3333-4333-8333-333333333333',
       messageId: 'm-agent-stream',
@@ -231,35 +244,44 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     root = createRoot(container);
     act(() => {
       root!.render(
-        <MessageTimeline
-          conversationId="conv-1"
-          conversationName="青溪水库设计群"
-          currentUserId="u-self"
-          messages={[userCodeMsg, streamingAgentMsg, approvalCardMsg]}
-          hasMore={false}
-          agentStatus={{
-            type: 'agent.status',
-            conversationId: '33333333-3333-4333-8333-333333333333',
-            agentId: 'a-1',
-            agentDisplayName: '水工规范助手',
-            phase: 'calling_tool',
-          }}
-          fileMetaByKey={{}}
-          reactionsByMsg={{}}
-          onToggleReaction={() => {}}
-          onLoadOlder={() => {}}
-          onReply={() => {}}
-          onConvertToTask={() => {}}
-          onOpenTask={() => {}}
-          onPreviewFile={() => {}}
-          onRetrySend={() => {}}
-          onEditFailed={() => {}}
-          onDiscardFailed={() => {}}
-          onMentionUser={() => {}}
-          onDirectMessageUser={() => {}}
-          onNearBottomChange={() => {}}
-          onReachedBottom={() => {}}
-        />
+        <SystemUIProvider toaster={false}>
+          <MessageTimeline
+            conversationId="conv-1"
+            conversationName="青溪水库设计群"
+            currentUserId="u-self"
+            messages={[
+              userCodeMsg,
+              {
+                ...streamingAgentMsg,
+                metadata: { reasoningContent: '正在校核水力半径与弗劳德数…' },
+              },
+              approvalCardMsg,
+            ]}
+            hasMore={false}
+            agentStatus={{
+              type: 'agent.status',
+              conversationId: '33333333-3333-4333-8333-333333333333',
+              agentId: 'a-1',
+              agentDisplayName: '水工规范助手',
+              phase: 'calling_tool',
+            }}
+            fileMetaByKey={{}}
+            reactionsByMsg={{}}
+            onToggleReaction={() => {}}
+            onLoadOlder={() => {}}
+            onReply={() => {}}
+            onConvertToTask={() => {}}
+            onOpenTask={() => {}}
+            onPreviewFile={() => {}}
+            onRetrySend={() => {}}
+            onEditFailed={() => {}}
+            onDiscardFailed={() => {}}
+            onMentionUser={() => {}}
+            onDirectMessageUser={() => {}}
+            onNearBottomChange={() => {}}
+            onReachedBottom={() => {}}
+          />
+        </SystemUIProvider>
       );
     });
 
@@ -271,6 +293,13 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     expect(container.textContent).toContain('(已编辑)');
     expect(container.textContent).toContain('转发自 水文监测群 · 林知夏');
     expect(container.textContent).toContain('智能体');
+    expect(container.querySelector('[data-ai-role="assistant"]')).toBeTruthy();
+    const reasoningEl = container.querySelector('[data-testid="ai-reasoning"]')!;
+    expect(reasoningEl.textContent).toContain('思考过程');
+    act(() => {
+      reasoningEl.querySelector<HTMLButtonElement>('button')?.click();
+    });
+    expect(reasoningEl.textContent).toContain('正在校核水力半径与弗劳德数');
     expect(container.querySelector('[data-testid="agent-streaming-indicator"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="agent-status-indicator"]')).toBeTruthy();
 
@@ -280,13 +309,13 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     expect(approveBtn.disabled).toBe(true);
   });
 
-  it('exposes @所有人 for group owner and renders greyed "即将开放" placeholders for @智能体 and Agent detail panel', () => {
+  it('exposes @所有人 for group owner, activates live @智能体 mention & toolbar picker, Stop button, and live Agent companion panel', () => {
     const editorRef = React.createRef<RichMessageEditorHandle>();
 
     root = createRoot(container);
     act(() => {
       root!.render(
-        <SystemUIProvider>
+        <SystemUIProvider toaster={false}>
           <div>
             <MessageComposer
               editorRef={editorRef}
@@ -321,6 +350,8 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
               onPickFiles={() => {}}
               onSend={() => {}}
               onScrollToLatest={() => {}}
+              isAgentGenerating
+              onStopAgent={() => {}}
             />
             <RightDetailPanel
               pane={{ kind: 'agents' }}
@@ -346,6 +377,8 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
               onLeftGroup={() => {}}
               onMembersChanged={() => {}}
               onDirectMessageUser={() => {}}
+              onOpenAgentConversation={() => {}}
+              onMentionAgentInChat={() => {}}
             />
           </div>
         </SystemUIProvider>
@@ -354,12 +387,16 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
 
     expect(document.body.textContent).toContain('所有人');
     expect(
-      document.body.querySelector('[data-testid="reserved-agent-mention-slot"]')?.textContent
-    ).toContain('即将开放');
+      document.body.querySelector('[data-testid="agent-mention-shortcut"]')?.textContent
+    ).toContain('@智能体');
     const toolbarAgentBtn = container.querySelector<HTMLButtonElement>(
-      '[aria-label="提及智能体（即将开放）"]'
+      '[aria-label="提及智能体"]'
     )!;
-    expect(toolbarAgentBtn.disabled).toBe(true);
-    expect(container.textContent).toContain('会话智能体协同');
+    expect(toolbarAgentBtn.disabled).toBe(false);
+    expect(container.querySelector('[data-testid="message-stop-agent"]')?.textContent).toContain(
+      '停止'
+    );
+    expect(container.textContent).toContain('水利校审与提资助手');
+    expect(container.textContent).not.toContain('即将开放');
   });
 });
