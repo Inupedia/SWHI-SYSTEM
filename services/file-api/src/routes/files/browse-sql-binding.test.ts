@@ -7,7 +7,9 @@ import type { PlatformAuthClient } from '../../auth/platform-client.js';
 import { sha256Hex } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import { encodeNodesCursor } from '../cursor.js';
+import type { FileRouteAdapters } from '../../storage/registry.js';
 import { registerNodeBrowseRoutes } from './browse.js';
+import { registerLocationRoutes } from './locations.js';
 import { formatDisplayName } from './shared.js';
 import { registerNodeSourcesRoutes } from './sources.js';
 
@@ -132,7 +134,14 @@ function buildBrowseTestApp(locationMode: {
   void app.register(cookie);
   registerNodeBrowseRoutes(app, pool, CONFIG, platformClient);
   registerNodeSourcesRoutes(app, pool, CONFIG, platformClient);
-  return app;
+  registerLocationRoutes(
+    app,
+    pool,
+    CONFIG,
+    platformClient,
+    { mounts: new Map() } as unknown as FileRouteAdapters
+  );
+  return { app, pool };
 }
 
 describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across spaces & smart views', () => {
@@ -147,19 +156,19 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
   });
 
   it('binds exact contiguous $1..$N parameters for personal space browse (cursor & offset), admin space browse, member space browse, and all smart views', async () => {
-    const personalApp = buildBrowseTestApp({
+    const { app: personalApp, pool: personalPool } = buildBrowseTestApp({
       id: 'space.personal',
       name: '个人空间',
       category: 'personal',
       permission: 'write',
     });
-    const adminProjectApp = buildBrowseTestApp({
+    const { app: adminProjectApp } = buildBrowseTestApp({
       id: 'space.project.p1',
       name: '引大济岷项目空间',
       category: 'project',
       permission: 'admin',
     });
-    const memberDeptApp = buildBrowseTestApp({
+    const { app: memberDeptApp } = buildBrowseTestApp({
       id: 'space.dept.hyd',
       name: '水工设计处',
       category: 'department',
@@ -282,7 +291,18 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
         expect(res.statusCode, `${url} -> ${res.body}`).toBe(200);
       }
 
-      // 6. formatDisplayName never exposes opaque enterprise.<hex> logins when a real display name exists
+      // 6. GET /api/v1/locations strictly counts active files only (excludes folders from item_count)
+      const locRes = await personalApp.inject({ method: 'GET', url: '/api/v1/locations', headers: cookieHeader });
+      expect(locRes.statusCode, locRes.body).toBe(200);
+      const locQueryCall = (personalPool.query as ReturnType<typeof vi.fn>).mock.calls.find(
+        (call: unknown[]) => typeof call[0] === 'string' && call[0].includes('AS item_count')
+      );
+      expect(locQueryCall).toBeTruthy();
+      const locSql = String(locQueryCall![0]);
+      const itemCountBlock = locSql.split('AS item_count')[0]?.split('SELECT COUNT(*) FROM fs_nodes n')[1] ?? '';
+      expect(itemCountBlock).toContain("n.kind = 'file'");
+
+      // 7. formatDisplayName never exposes opaque enterprise.<hex> logins when a real display name exists
       expect(formatDisplayName('超级管理员', 'enterprise.6cabad6c7fa8d06fe4ef35f82d9ba682')).toBe('超级管理员');
       expect(formatDisplayName(null, 'enterprise.24bd719e03220f0765e539bb86aabb11')).toBe('企业成员');
       expect(formatDisplayName('', 'alice')).toBe('alice');

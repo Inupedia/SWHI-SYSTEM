@@ -86,7 +86,7 @@ export function registerLocationRoutes(
                 ))) AS can_create,
                 (
                   SELECT COUNT(*) FROM fs_nodes n
-                  WHERE n.location_id = l.id AND n.status = 'active'
+                  WHERE n.location_id = l.id AND n.kind = 'file' AND n.status = 'active'
                     AND NOT fs_hidden_by_parent(n.parent_id)
                     AND (l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$1', '$2')})
                 )::text AS item_count,
