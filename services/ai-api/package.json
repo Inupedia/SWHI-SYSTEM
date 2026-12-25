@@ -14,6 +14,8 @@
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
     "@fastify/swagger": "^9.10.0",
+    "@langchain/core": "^1.5.7",
+    "@langchain/langgraph": "^1.8.2",
     "@swhi/service-kit": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
     "fastify": "^5.3.3",

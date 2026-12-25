@@ -33,6 +33,7 @@ import { registerInternalCollaborationRoutes } from './routes/internal-collabora
 import { registerInternalFilesBridgeRoutes } from './routes/internal-files-bridge.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerProductionAiToolRoutes } from './routes/ai-tools.js';
 import { registerWorkflowRoutes } from './routes/workflow.js';
 import { HealthDegradedResponseSchema, HealthLiveResponseSchema } from './schemas.js';
 
@@ -259,6 +260,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerWorkflowRoutes(app, pool, config, platformClient, tokenCache);
   registerInternalCollaborationRoutes(app, pool, config);
   registerProviderRoutes(app, pool, config);
+  registerProductionAiToolRoutes(app, pool, config);
   registerDiagnosticsRoutes(app, config, platformClient, tokenCache, traceBuffer);
   registerInternalFilesBridgeRoutes(app, pool, config);
   await registerFilesBridgeRoutes(app, pool, config, platformClient, tokenCache);

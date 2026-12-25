@@ -18,6 +18,7 @@ import { sendError } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus } from './events/bus.js';
 import {
+  registerAgentCallbackRoute,
   registerAgentConversationRoutes,
   registerAgentStopRoute,
 } from './routes/agent-stream-registry.js';
@@ -104,6 +105,7 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   registerAuthRoutes(app, pool, config, platformClient);
   registerAgentConversationRoutes(app, pool, config, platformClient, eventBus);
   registerAgentStopRoute(app, pool, config, platformClient);
+  registerAgentCallbackRoute(app, pool, config, platformClient, eventBus);
   registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerConversationSettingsRoutes(app, pool, config, platformClient, eventBus);
   registerMessageForwardingRoutes(app, pool, config, platformClient, eventBus);

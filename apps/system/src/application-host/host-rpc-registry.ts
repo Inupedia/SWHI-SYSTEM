@@ -1,4 +1,5 @@
 import {
+  AiClientToolResultPayloadSchema,
   BootInfoSchema,
   RPC_VERSION,
   SdkNotificationPayloadSchema,
@@ -7,6 +8,7 @@ import {
   SetTitlePayloadSchema,
   SpotlightCommandResultPayloadSchema,
   WorkspaceContextRefSchema,
+  type AiClientToolResultPayload,
   type AppCapability,
   type BootInfo,
   type GrantedApp,
@@ -34,6 +36,7 @@ export interface HostRpcDispatchContext {
   canInvokeFactoryHandler(): boolean;
   canInvokeFilesBrokerHandler(): boolean;
   completeSpotlightInvocation(result: SpotlightCommandResultPayload): boolean;
+  completeClientAiToolInvocation(result: AiClientToolResultPayload): boolean;
   replyOk(requestId: string, result?: unknown): void;
   replyError(requestId: string, code: RpcErrorCode, message: string): void;
 }
@@ -225,6 +228,19 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
       ctx.grantedCaps.has('ai:assist') || ctx.grantedCaps.has('navigation:open-app'),
       ctx.handlers.onOpenApp
     );
+  });
+
+  registry.register('ai.clientToolResult', (ctx, requestId, payload) => {
+    const parsed = AiClientToolResultPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid client AI tool result payload');
+      return;
+    }
+    if (!ctx.completeClientAiToolInvocation(parsed.data)) {
+      ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Unknown or expired client AI tool invocation');
+      return;
+    }
+    ctx.replyOk(requestId, { ok: true });
   });
 
   registry.register('factory.refreshCatalog', async (ctx, requestId) => {

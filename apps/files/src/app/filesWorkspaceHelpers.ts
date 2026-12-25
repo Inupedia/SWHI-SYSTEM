@@ -1,4 +1,10 @@
-import type { FilesPickPurpose, StorageLocation } from '@swhi/system-contracts';
+import { useEffect, useRef } from 'react';
+import type {
+  FileNode,
+  FilesPickPurpose,
+  StorageLocation,
+  WorkspaceContextRef,
+} from '@swhi/system-contracts';
 import type { Directory, smartViewLabels } from '../features/navigator/useFilesNavigation';
 import type { LocalMountState } from '../local-fs';
 
@@ -70,4 +76,115 @@ export function resolvePickerIneligibleHint(
       : 'NAS 只读来源暂不支持生成跨应用引用，请切换到企业托管空间。';
   }
   return null;
+}
+
+export function buildFilesWorkspaceContextRef(params: {
+  section: Directory;
+  currentLocation: StorageLocation | null;
+  breadcrumbs: ReadonlyArray<{ id: string | null; name: string }>;
+  canWriteHere: boolean;
+  selectedNodes: ReadonlyArray<FileNode>;
+}): WorkspaceContextRef | null {
+  const { section, currentLocation, breadcrumbs, canWriteHere, selectedNodes } = params;
+  if (section.kind === 'local') return null;
+
+  const locationId = section.kind === 'location' ? section.locationId : selectedNodes[0]?.locationId;
+  const locationName = (currentLocation?.name ?? '').slice(0, 80);
+  const folderId = section.kind === 'location' ? section.parentId ?? null : null;
+  const folderPath = breadcrumbs
+    .map((b) => b.name)
+    .filter(Boolean)
+    .join(' / ')
+    .slice(0, 150);
+
+  if (selectedNodes.length > 0) {
+    const first = selectedNodes[0]!;
+    const label =
+      selectedNodes.length === 1
+        ? first.name.slice(0, 110)
+        : `已选 ${selectedNodes.length} 项（${first.name.slice(0, 48)} 等）`;
+    const attrs: Record<string, string | number | boolean> = {
+      selectedCount: selectedNodes.length,
+      selectedIds: selectedNodes
+        .slice(0, 4)
+        .map((n) => n.id)
+        .join(','),
+      selectedNames: selectedNodes
+        .slice(0, 4)
+        .map((n) => n.name)
+        .join('、')
+        .slice(0, 150),
+      canWrite: canWriteHere,
+    };
+    if (locationId) attrs.locationId = locationId.slice(0, 64);
+    if (locationName) attrs.locationName = locationName;
+    if (folderId) attrs.folderId = folderId;
+    if (folderPath) attrs.folderPath = folderPath;
+
+    return {
+      type: 'files.selection',
+      id: first.id,
+      label,
+      attributes: attrs,
+    };
+  }
+
+  if (section.kind === 'location') {
+    const attrs: Record<string, string | number | boolean> = {
+      locationId: section.locationId.slice(0, 64),
+      canWrite: canWriteHere,
+      selectedCount: 0,
+    };
+    if (locationName) attrs.locationName = locationName;
+    if (folderId) attrs.folderId = folderId;
+    if (folderPath) attrs.folderPath = folderPath;
+    return {
+      type: 'files.folder',
+      id: folderId ?? section.locationId,
+      label: (folderPath || locationName || section.locationId).slice(0, 110),
+      attributes: attrs,
+    };
+  }
+
+  return {
+    type: 'files.smart-view',
+    id: `view:${section.view}`,
+    label: section.label.slice(0, 110),
+    attributes: {
+      view: section.view,
+      selectedCount: 0,
+    },
+  };
+}
+
+export function useFilesContextPublisher(params: {
+  authenticated: boolean;
+  section: Directory;
+  currentLocation: StorageLocation | null;
+  breadcrumbs: ReadonlyArray<{ id: string | null; name: string }>;
+  canWriteHere: boolean;
+  selectedNodes: ReadonlyArray<FileNode>;
+  publish: (ctx: WorkspaceContextRef) => void;
+}): void {
+  const { authenticated, section, currentLocation, breadcrumbs, canWriteHere, selectedNodes, publish } = params;
+  const lastPublishedRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!authenticated) {
+      lastPublishedRef.current = '';
+      return;
+    }
+    const ctx = buildFilesWorkspaceContextRef({
+      section,
+      currentLocation,
+      breadcrumbs,
+      canWriteHere,
+      selectedNodes,
+    });
+    if (!ctx) return;
+    const serialized = JSON.stringify(ctx);
+    if (serialized === lastPublishedRef.current) return;
+    lastPublishedRef.current = serialized;
+    publish(ctx);
+  }, [authenticated, breadcrumbs, canWriteHere, currentLocation, publish, section, selectedNodes]);
 }

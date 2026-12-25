@@ -30,7 +30,7 @@ import {
   createCollaborationClient,
 } from '@swhi/system-sdk/http';
 
-const httpClient = createBusinessSessionHttpClient({
+export const httpClient = createBusinessSessionHttpClient({
   csrfHeaderName: 'x-csrf-token',
 });
 

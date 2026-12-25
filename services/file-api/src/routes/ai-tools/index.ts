@@ -1,0 +1,46 @@
+import { defineBackendAiTool, registerAppAiToolRoutes } from '@swhi/service-kit';
+import type { FastifyInstance } from 'fastify';
+import type { Pool } from 'pg';
+import type { FileApiConfig } from '../../config/env.js';
+import type { FileEventBus } from '../../events/node-events.js';
+import type { FileRouteAdapters } from '../../storage/registry.js';
+import { handleFilesConvertTool } from './convert-handler.js';
+import {
+  FILES_AI_TOOL_DECLARATIONS,
+  FILES_CONVERT_TOOL,
+  FILES_ORGANIZE_TOOL,
+  FILES_PREVIEW_TOOL,
+  FILES_SEARCH_TOOL,
+  FILES_STATS_TOOL,
+} from './declarations.js';
+import { handleFilesOrganizeTool } from './organize-handler.js';
+import {
+  handleFilesPreviewOrOpenTool,
+  handleFilesSearchTool,
+  handleFilesStatsTool,
+} from './query-handlers.js';
+
+export { FILES_AI_TOOL_DECLARATIONS };
+
+export function registerFilesAiToolRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  config: FileApiConfig,
+  adapters: FileRouteAdapters,
+  eventBus?: FileEventBus
+): void {
+  registerAppAiToolRoutes(app, {
+    providerToken: config.providerToken,
+    tools: [
+      defineBackendAiTool(FILES_SEARCH_TOOL, (ctx) => handleFilesSearchTool(pool, ctx)),
+      defineBackendAiTool(FILES_STATS_TOOL, (ctx) => handleFilesStatsTool(pool, ctx)),
+      defineBackendAiTool(FILES_PREVIEW_TOOL, (ctx) => handleFilesPreviewOrOpenTool(pool, ctx)),
+      defineBackendAiTool(FILES_ORGANIZE_TOOL, (ctx) =>
+        handleFilesOrganizeTool(pool, eventBus, ctx)
+      ),
+      defineBackendAiTool(FILES_CONVERT_TOOL, (ctx) =>
+        handleFilesConvertTool(pool, config, adapters, eventBus, ctx)
+      ),
+    ],
+  });
+}

@@ -1,7 +1,10 @@
 import {
+  AiAgentRunResponseSchema,
+  AiAgentStreamEventSchema,
   AiCompleteLeaseRequestSchema,
   AiCompletionResponseSchema,
   AiCreateLeaseRequestSchema,
+  AiInternalAgentRunRequestSchema,
   AiInternalCompletionRequestSchema,
   AiLeaseResponseSchema,
   AiServiceStatusResponseSchema,
@@ -9,10 +12,13 @@ import {
   AiTopupLeaseRequestSchema,
   SpotlightAiIntentRequestSchema,
   SpotlightAiIntentResponseSchema,
+  type AiAgentRunResponse,
+  type AiAgentStreamEvent,
   type AiCallerId,
   type AiCompleteLeaseRequest,
   type AiCompletionResponse,
   type AiCreateLeaseRequest,
+  type AiInternalAgentRunRequest,
   type AiInternalCompletionRequest,
   type AiLeaseResponse,
   type AiServiceStatusResponse,
@@ -72,6 +78,14 @@ export interface AiInternalClient {
     input: SpotlightAiIntentRequest & { actorUserId: string; actorLogin?: string },
     options?: { signal?: AbortSignal }
   ): Promise<SpotlightAiIntentResponse>;
+  runAgent(
+    input: Omit<AiInternalAgentRunRequest, 'callerAppId'>,
+    options?: { signal?: AbortSignal }
+  ): Promise<AiAgentRunResponse>;
+  streamAgent(
+    input: Omit<AiInternalAgentRunRequest, 'callerAppId'>,
+    options: { onEvent: (event: AiAgentStreamEvent) => void; signal?: AbortSignal }
+  ): Promise<AiAgentRunResponse>;
 }
 
 function parseSseFrames(buffer: string, onFrame: (data: string) => void): string {
@@ -139,7 +153,8 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
     init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
     parser?: { parse(data: unknown): T }
   ): Promise<T> {
-    const signal = init.signal ?? AbortSignal.timeout(init.timeoutMs ?? defaultTimeoutMs);
+    const timeoutSig = AbortSignal.timeout(init.timeoutMs ?? defaultTimeoutMs);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeoutSig]) : timeoutSig;
     let res: Response;
     try {
       res = await fetchFn(`${baseUrl}${path}`, {
@@ -165,6 +180,140 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
     if (!parser) return undefined as T;
     const parsed = text ? JSON.parse(text) : null;
     return parser.parse(parsed);
+  }
+
+  async function requestSseStream<TEvent, TFinal>(params: {
+    path: string;
+    body: unknown;
+    timeoutMs: number;
+    signal?: AbortSignal;
+    parseEvent: (raw: unknown) => TEvent | null;
+    onEvent: (event: TEvent) => void;
+    extractFinal: (event: TEvent) => TFinal | null;
+    extractError: (event: TEvent) => { code: string; message: string } | null;
+  }): Promise<TFinal> {
+    const timeoutSignal = AbortSignal.timeout(params.timeoutMs);
+    const effectiveSignal = params.signal
+      ? AbortSignal.any([params.signal, timeoutSignal])
+      : timeoutSignal;
+    let res: Response;
+    try {
+      res = await fetchFn(`${baseUrl}${params.path}`, {
+        method: 'POST',
+        headers: buildHeaders('text/event-stream'),
+        redirect: 'manual',
+        body: JSON.stringify(params.body),
+        signal: effectiveSignal,
+      });
+    } catch (error) {
+      if (params.signal?.aborted) {
+        throw error instanceof Error
+          ? error
+          : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
+      }
+      if (timeoutSignal.aborted) {
+        throw new AiInternalClientError({
+          statusCode: 504,
+          code: 'AI_UPSTREAM_TIMEOUT',
+          message: 'AI stream timed out',
+          retryable: true,
+        });
+      }
+      throw new AiInternalClientError({
+        statusCode: 503,
+        code: 'AI_UPSTREAM_UNAVAILABLE',
+        message: error instanceof Error ? error.message : 'AI stream unreachable',
+        retryable: true,
+      });
+    }
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw decodeError(res.status, text);
+    }
+    if (!res.body) {
+      throw new AiInternalClientError({
+        statusCode: 502,
+        code: 'AI_UPSTREAM_UNAVAILABLE',
+        message: 'AI stream body missing',
+      });
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResponse: TFinal | null = null;
+    let streamErr: AiInternalClientError | null = null;
+
+    const handleData = (jsonText: string) => {
+      let obj: unknown;
+      try {
+        obj = JSON.parse(jsonText);
+      } catch {
+        return;
+      }
+      const ev = params.parseEvent(obj);
+      if (!ev) return;
+      params.onEvent(ev);
+      const maybeFinal = params.extractFinal(ev);
+      if (maybeFinal !== null) {
+        finalResponse = maybeFinal;
+      }
+      const maybeErr = params.extractError(ev);
+      if (maybeErr) {
+        streamErr = new AiInternalClientError({
+          statusCode: maybeErr.code === 'AI_BUDGET_EXHAUSTED' ? 429 : 502,
+          code: maybeErr.code,
+          message: maybeErr.message,
+        });
+      }
+    };
+
+    try {
+      while (true) {
+        if (params.signal?.aborted) {
+          await reader.cancel().catch(() => {});
+          throw Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
+        }
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        buffer = parseSseFrames(buffer, handleData);
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        parseSseFrames(`${buffer}\n\n`, handleData);
+      }
+    } catch (error) {
+      if (params.signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        throw error instanceof Error
+          ? error
+          : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
+      }
+      if (timeoutSignal.aborted) {
+        await reader.cancel().catch(() => {});
+        throw new AiInternalClientError({
+          statusCode: 504,
+          code: 'AI_UPSTREAM_TIMEOUT',
+          message: 'AI stream timed out',
+          retryable: true,
+        });
+      }
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
+
+    if (streamErr) throw streamErr;
+    if (!finalResponse) {
+      throw new AiInternalClientError({
+        statusCode: 502,
+        code: 'AI_UPSTREAM_UNAVAILABLE',
+        message: 'AI stream ended without final completion frame',
+      });
+    }
+    return finalResponse;
   }
 
   return {
@@ -225,126 +374,19 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         ...input,
         callerAppId: config.callerAppId,
       });
-      const timeoutSignal = AbortSignal.timeout(120_000);
-      const effectiveSignal = options.signal
-        ? AbortSignal.any([options.signal, timeoutSignal])
-        : timeoutSignal;
-      let res: Response;
-      try {
-        res = await fetchFn(`${baseUrl}/api/v1/internal/ai/stream`, {
-          method: 'POST',
-          headers: buildHeaders('text/event-stream'),
-          redirect: 'manual',
-          body: JSON.stringify(payload),
-          signal: effectiveSignal,
-        });
-      } catch (error) {
-        if (options.signal?.aborted) {
-          throw error instanceof Error
-            ? error
-            : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
-        }
-        if (timeoutSignal.aborted) {
-          throw new AiInternalClientError({
-            statusCode: 504,
-            code: 'AI_UPSTREAM_TIMEOUT',
-            message: 'AI stream timed out',
-            retryable: true,
-          });
-        }
-        throw new AiInternalClientError({
-          statusCode: 503,
-          code: 'AI_UPSTREAM_UNAVAILABLE',
-          message: error instanceof Error ? error.message : 'AI stream unreachable',
-          retryable: true,
-        });
-      }
-
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw decodeError(res.status, text);
-      }
-      if (!res.body) {
-        throw new AiInternalClientError({
-          statusCode: 502,
-          code: 'AI_UPSTREAM_UNAVAILABLE',
-          message: 'AI stream body missing',
-        });
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let finalResponse: AiCompletionResponse | null = null;
-      let streamErr: AiInternalClientError | null = null;
-
-      const handleData = (jsonText: string) => {
-        let obj: unknown;
-        try {
-          obj = JSON.parse(jsonText);
-        } catch {
-          return;
-        }
-        const parsed = AiStreamEventSchema.safeParse(obj);
-        if (!parsed.success) return;
-        const ev = parsed.data;
-        options.onEvent(ev);
-        if (ev.type === 'done') {
-          finalResponse = ev.response;
-        } else if (ev.type === 'error') {
-          streamErr = new AiInternalClientError({
-            statusCode: ev.code === 'AI_BUDGET_EXHAUSTED' ? 429 : 502,
-            code: ev.code,
-            message: ev.message,
-          });
-        }
-      };
-
-      try {
-        while (true) {
-          if (options.signal?.aborted) {
-            await reader.cancel().catch(() => {});
-            throw Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
-          }
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          buffer = parseSseFrames(buffer, handleData);
-        }
-        buffer += decoder.decode();
-        if (buffer.trim()) {
-          parseSseFrames(`${buffer}\n\n`, handleData);
-        }
-      } catch (error) {
-        if (options.signal?.aborted) {
-          await reader.cancel().catch(() => {});
-          throw error instanceof Error
-            ? error
-            : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
-        }
-        if (timeoutSignal.aborted) {
-          await reader.cancel().catch(() => {});
-          throw new AiInternalClientError({
-            statusCode: 504,
-            code: 'AI_UPSTREAM_TIMEOUT',
-            message: 'AI stream timed out',
-            retryable: true,
-          });
-        }
-        throw error;
-      } finally {
-        reader.releaseLock();
-      }
-
-      if (streamErr) throw streamErr;
-      if (!finalResponse) {
-        throw new AiInternalClientError({
-          statusCode: 502,
-          code: 'AI_UPSTREAM_UNAVAILABLE',
-          message: 'AI stream ended without final completion frame',
-        });
-      }
-      return finalResponse;
+      return requestSseStream<AiStreamEvent, AiCompletionResponse>({
+        path: '/api/v1/internal/ai/stream',
+        body: payload,
+        timeoutMs: 120_000,
+        signal: options.signal,
+        parseEvent: (raw) => {
+          const parsed = AiStreamEventSchema.safeParse(raw);
+          return parsed.success ? parsed.data : null;
+        },
+        onEvent: options.onEvent,
+        extractFinal: (ev) => (ev.type === 'done' ? ev.response : null),
+        extractError: (ev) => (ev.type === 'error' ? { code: ev.code, message: ev.message } : null),
+      });
     },
 
     async resolveSpotlightIntent(input, options) {
@@ -368,6 +410,38 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         },
         SpotlightAiIntentResponseSchema
       );
+    },
+
+    async runAgent(input, options) {
+      const payload = AiInternalAgentRunRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      return requestJson(
+        '/api/v1/internal/ai/agent/run',
+        { method: 'POST', body: payload, signal: options?.signal, timeoutMs: 90_000 },
+        AiAgentRunResponseSchema
+      );
+    },
+
+    async streamAgent(input, options) {
+      const payload = AiInternalAgentRunRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      return requestSseStream<AiAgentStreamEvent, AiAgentRunResponse>({
+        path: '/api/v1/internal/ai/agent/stream',
+        body: payload,
+        timeoutMs: 150_000,
+        signal: options.signal,
+        parseEvent: (raw) => {
+          const parsed = AiAgentStreamEventSchema.safeParse(raw);
+          return parsed.success ? parsed.data : null;
+        },
+        onEvent: options.onEvent,
+        extractFinal: (ev) => (ev.type === 'done' ? ev.response : null),
+        extractError: (ev) => (ev.type === 'error' ? { code: ev.code, message: ev.message } : null),
+      });
     },
   };
 }

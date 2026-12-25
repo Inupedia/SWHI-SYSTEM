@@ -161,6 +161,9 @@ export function createPlatformSdk(
         transport.request<paths["/health/ready"]["get"]['responses'][200]['content']["application/json"]>("get", "/health/ready", undefined, options),
     },
     me: {
+      /** Confirm and commit a signed two-phase cross-app AI mutation plan (POST /api/v1/me/ai-tools/commit) */
+      commitMeAiMutationPlan: (body: NonNullable<paths["/api/v1/me/ai-tools/commit"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/ai-tools/commit"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/ai-tools/commit", { body }, options),
       /** Issue a gateway access ticket for a granted generated application (POST /api/v1/me/apps/{appId}/access-ticket) */
       createGeneratedAppAccessTicket: (params: NonNullable<paths["/api/v1/me/apps/{appId}/access-ticket"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/apps/{appId}/access-ticket"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/apps/{appId}/access-ticket", { params: { path: params } }, options),
@@ -203,6 +206,9 @@ export function createPlatformSdk(
       /** Resolve a natural-language Spotlight query into an authorized app action preview (POST /api/v1/me/spotlight/ai-intent) */
       resolveMeSpotlightAiIntent: (body: NonNullable<paths["/api/v1/me/spotlight/ai-intent"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/spotlight/ai-intent"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/spotlight/ai-intent", { body }, options),
+      /** Execute a context-aware cross-app Spotlight AI query, statistics analysis, or dry-run mutation plan (POST /api/v1/me/spotlight/ai-run) */
+      runMeSpotlightAi: (body: NonNullable<paths["/api/v1/me/spotlight/ai-run"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/spotlight/ai-run"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/spotlight/ai-run", { body }, options),
       /** Update the current signed-in user avatar configuration (PATCH /api/v1/me/avatar) */
       updateMyAvatar: (body: NonNullable<paths["/api/v1/me/avatar"]["patch"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/avatar"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/avatar", { body }, options),

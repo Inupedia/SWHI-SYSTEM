@@ -278,7 +278,7 @@ export function createWorkspaceClientFromTransport(
     },
 
     files: filesModule,
-    ai: aiModule,
+    ai: aiModule.api,
     collaboration: collaborationModule,
 
     isConnected() {
@@ -287,6 +287,7 @@ export function createWorkspaceClientFromTransport(
 
     dispose() {
       spotlightModule.dispose();
+      aiModule.dispose();
       transport.dispose();
     },
   };

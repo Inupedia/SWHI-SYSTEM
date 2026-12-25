@@ -621,6 +621,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/ai-tools/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm and commit a signed two-phase cross-app AI mutation plan */
+        post: operations["commitMeAiMutationPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/ai/availability": {
         parameters: {
             query?: never;
@@ -794,6 +811,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/spotlight/ai-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute a context-aware cross-app Spotlight AI query, statistics analysis, or dry-run mutation plan */
+        post: operations["runMeSpotlightAi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/todos": {
         parameters: {
             query?: never;
@@ -912,6 +946,43 @@ export interface operations {
                             id: string;
                             manifest: {
                                 accentColor?: string;
+                                aiTools?: {
+                                    description: string;
+                                    examples?: string[];
+                                    /**
+                                     * @default backend
+                                     * @enum {string}
+                                     */
+                                    executionTarget: "backend" | "client";
+                                    id: string;
+                                    inputSchema: {
+                                        properties: {
+                                            [key: string]: {
+                                                default?: string | number | boolean;
+                                                description: string;
+                                                enum?: string[];
+                                                maximum?: number;
+                                                maxItems?: number;
+                                                maxLength?: number;
+                                                minimum?: number;
+                                                minLength?: number;
+                                                /** @enum {string} */
+                                                type: "string" | "number" | "integer" | "boolean" | "string_array";
+                                            };
+                                        };
+                                        /** @default [] */
+                                        required: string[];
+                                    };
+                                    /** @enum {string} */
+                                    kind: "query" | "mutation" | "ui_action";
+                                    requiredPermission?: string;
+                                    /**
+                                     * @default markdown
+                                     * @enum {string}
+                                     */
+                                    resultRenderer: "file-list" | "stats" | "mutation-plan" | "resource-list" | "markdown";
+                                    title: string;
+                                }[];
                                 /** @default [] */
                                 aliases: string[];
                                 allowedOrigins: string[];
@@ -1169,6 +1240,43 @@ export interface operations {
                     enabled?: boolean;
                     manifest: {
                         accentColor?: string;
+                        aiTools?: {
+                            description: string;
+                            examples?: string[];
+                            /**
+                             * @default backend
+                             * @enum {string}
+                             */
+                            executionTarget?: "backend" | "client";
+                            id: string;
+                            inputSchema: {
+                                properties: {
+                                    [key: string]: {
+                                        default?: string | number | boolean;
+                                        description: string;
+                                        enum?: string[];
+                                        maximum?: number;
+                                        maxItems?: number;
+                                        maxLength?: number;
+                                        minimum?: number;
+                                        minLength?: number;
+                                        /** @enum {string} */
+                                        type: "string" | "number" | "integer" | "boolean" | "string_array";
+                                    };
+                                };
+                                /** @default [] */
+                                required?: string[];
+                            };
+                            /** @enum {string} */
+                            kind: "query" | "mutation" | "ui_action";
+                            requiredPermission?: string;
+                            /**
+                             * @default markdown
+                             * @enum {string}
+                             */
+                            resultRenderer?: "file-list" | "stats" | "mutation-plan" | "resource-list" | "markdown";
+                            title: string;
+                        }[];
                         /** @default [] */
                         aliases?: string[];
                         allowedOrigins: string[];
@@ -1362,6 +1470,43 @@ export interface operations {
                         id: string;
                         manifest: {
                             accentColor?: string;
+                            aiTools?: {
+                                description: string;
+                                examples?: string[];
+                                /**
+                                 * @default backend
+                                 * @enum {string}
+                                 */
+                                executionTarget: "backend" | "client";
+                                id: string;
+                                inputSchema: {
+                                    properties: {
+                                        [key: string]: {
+                                            default?: string | number | boolean;
+                                            description: string;
+                                            enum?: string[];
+                                            maximum?: number;
+                                            maxItems?: number;
+                                            maxLength?: number;
+                                            minimum?: number;
+                                            minLength?: number;
+                                            /** @enum {string} */
+                                            type: "string" | "number" | "integer" | "boolean" | "string_array";
+                                        };
+                                    };
+                                    /** @default [] */
+                                    required: string[];
+                                };
+                                /** @enum {string} */
+                                kind: "query" | "mutation" | "ui_action";
+                                requiredPermission?: string;
+                                /**
+                                 * @default markdown
+                                 * @enum {string}
+                                 */
+                                resultRenderer: "file-list" | "stats" | "mutation-plan" | "resource-list" | "markdown";
+                                title: string;
+                            }[];
                             /** @default [] */
                             aliases: string[];
                             allowedOrigins: string[];
@@ -7468,6 +7613,357 @@ export interface operations {
             };
         };
     };
+    commitMeAiMutationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    planToken: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appId: string | "system";
+                        /** @default [] */
+                        clientActions: ({
+                            fileRef: {
+                                /** Format: uuid */
+                                resourceId: string;
+                                revision: {
+                                    /** @enum {string} */
+                                    mode: "latest";
+                                } | {
+                                    /** @enum {string} */
+                                    mode: "pinned";
+                                    /** Format: uuid */
+                                    versionId: string;
+                                };
+                                /** @enum {number} */
+                                v: 1;
+                            };
+                            title?: string;
+                            /** @enum {string} */
+                            type: "files.preview";
+                        } | {
+                            fileRef: {
+                                /** Format: uuid */
+                                resourceId: string;
+                                revision: {
+                                    /** @enum {string} */
+                                    mode: "latest";
+                                } | {
+                                    /** @enum {string} */
+                                    mode: "pinned";
+                                    /** Format: uuid */
+                                    versionId: string;
+                                };
+                                /** @enum {number} */
+                                v: 1;
+                            };
+                            title?: string;
+                            /** @enum {string} */
+                            type: "files.reveal";
+                        } | {
+                            folderId?: string | null;
+                            locationId: string;
+                            title?: string;
+                            /** @enum {string} */
+                            type: "files.open_directory";
+                        } | {
+                            appId: string;
+                            route?: string;
+                            title?: string;
+                            /** @enum {string} */
+                            type: "app.open";
+                        } | {
+                            appId: string;
+                            args: {
+                                [key: string]: unknown;
+                            };
+                            title?: string;
+                            toolId: string;
+                            /** @enum {string} */
+                            type: "client.tool";
+                        })[];
+                        ok: boolean;
+                        output?: {
+                            items: {
+                                extension?: string;
+                                fileRef?: {
+                                    /** Format: uuid */
+                                    resourceId: string;
+                                    revision: {
+                                        /** @enum {string} */
+                                        mode: "latest";
+                                    } | {
+                                        /** @enum {string} */
+                                        mode: "pinned";
+                                        /** Format: uuid */
+                                        versionId: string;
+                                    };
+                                    /** @enum {number} */
+                                    v: 1;
+                                };
+                                /** @enum {string} */
+                                kind: "file" | "folder";
+                                locationId: string;
+                                locationName?: string;
+                                name: string;
+                                /** Format: uuid */
+                                nodeId: string;
+                                sizeBytes: number;
+                                updatedAt?: string;
+                                virtualPath?: string;
+                            }[];
+                            /** @enum {string} */
+                            renderer: "file-list";
+                            summary?: string;
+                            title: string;
+                            totalCount: number;
+                        } | {
+                            breakdown?: {
+                                count: number;
+                                label: string;
+                                percent: number;
+                                sizeBytes?: number;
+                                sizeLabel?: string;
+                            }[];
+                            metrics: {
+                                hint?: string;
+                                label: string;
+                                /** @enum {string} */
+                                tone?: "neutral" | "brand" | "success" | "warning" | "danger";
+                                value: string;
+                            }[];
+                            /** @enum {string} */
+                            renderer: "stats";
+                            summary?: string;
+                            title: string;
+                            topFiles?: {
+                                extension?: string;
+                                fileRef?: {
+                                    /** Format: uuid */
+                                    resourceId: string;
+                                    revision: {
+                                        /** @enum {string} */
+                                        mode: "latest";
+                                    } | {
+                                        /** @enum {string} */
+                                        mode: "pinned";
+                                        /** Format: uuid */
+                                        versionId: string;
+                                    };
+                                    /** @enum {number} */
+                                    v: 1;
+                                };
+                                /** @enum {string} */
+                                kind: "file" | "folder";
+                                locationId: string;
+                                locationName?: string;
+                                name: string;
+                                /** Format: uuid */
+                                nodeId: string;
+                                sizeBytes: number;
+                                updatedAt?: string;
+                                virtualPath?: string;
+                            }[];
+                        } | {
+                            appId: string;
+                            changes: {
+                                action: string;
+                                detail?: string;
+                                sourceLabel: string;
+                                targetLabel?: string;
+                            }[];
+                            commitPayload?: {
+                                [key: string]: unknown;
+                            };
+                            /** @default 确认执行 */
+                            confirmLabel: string;
+                            /** Format: date-time */
+                            expiresAt?: string;
+                            planToken?: string;
+                            /** @enum {string} */
+                            renderer: "mutation-plan";
+                            /**
+                             * @default warning
+                             * @enum {string}
+                             */
+                            riskTone: "neutral" | "warning" | "danger";
+                            summary: string;
+                            title: string;
+                            toolId: string;
+                            totalAffected: number;
+                        } | {
+                            items: {
+                                appId: string;
+                                badge?: string;
+                                fileRef?: {
+                                    /** Format: uuid */
+                                    resourceId: string;
+                                    revision: {
+                                        /** @enum {string} */
+                                        mode: "latest";
+                                    } | {
+                                        /** @enum {string} */
+                                        mode: "pinned";
+                                        /** Format: uuid */
+                                        versionId: string;
+                                    };
+                                    /** @enum {number} */
+                                    v: 1;
+                                };
+                                id: string;
+                                route?: string;
+                                /** @enum {string} */
+                                statusTone?: "neutral" | "brand" | "success" | "warning" | "danger";
+                                subtitle?: string;
+                                title: string;
+                            }[];
+                            /** @enum {string} */
+                            renderer: "resource-list";
+                            summary?: string;
+                            title: string;
+                            totalCount: number;
+                        } | {
+                            markdown: string;
+                            /** @enum {string} */
+                            renderer: "markdown";
+                            title?: string;
+                        };
+                        summary: string;
+                        toolId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getMeAiAvailability: {
         parameters: {
             query?: {
@@ -7780,6 +8276,43 @@ export interface operations {
                             grantedPermissions?: string[];
                             manifest: {
                                 accentColor?: string;
+                                aiTools?: {
+                                    description: string;
+                                    examples?: string[];
+                                    /**
+                                     * @default backend
+                                     * @enum {string}
+                                     */
+                                    executionTarget: "backend" | "client";
+                                    id: string;
+                                    inputSchema: {
+                                        properties: {
+                                            [key: string]: {
+                                                default?: string | number | boolean;
+                                                description: string;
+                                                enum?: string[];
+                                                maximum?: number;
+                                                maxItems?: number;
+                                                maxLength?: number;
+                                                minimum?: number;
+                                                minLength?: number;
+                                                /** @enum {string} */
+                                                type: "string" | "number" | "integer" | "boolean" | "string_array";
+                                            };
+                                        };
+                                        /** @default [] */
+                                        required: string[];
+                                    };
+                                    /** @enum {string} */
+                                    kind: "query" | "mutation" | "ui_action";
+                                    requiredPermission?: string;
+                                    /**
+                                     * @default markdown
+                                     * @enum {string}
+                                     */
+                                    resultRenderer: "file-list" | "stats" | "mutation-plan" | "resource-list" | "markdown";
+                                    title: string;
+                                }[];
                                 /** @default [] */
                                 aliases: string[];
                                 allowedOrigins: string[];
@@ -9723,6 +10256,443 @@ export interface operations {
                         confidence: "high" | "medium" | "low";
                         matched: boolean;
                         summary: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    runMeSpotlightAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    activeContext?: {
+                        appId: string;
+                        context: {
+                            attributes?: {
+                                [key: string]: string | number | boolean;
+                            };
+                            id: string;
+                            label?: string;
+                            type: string;
+                        };
+                    } | null;
+                    /** @default [] */
+                    availableActions?: {
+                        appId: string;
+                        appName: string;
+                        commandId: string;
+                        description?: string;
+                        instanceId?: string;
+                        /** @enum {string} */
+                        mode: "navigate" | "draft";
+                        paramsSchema?: {
+                            [key: string]: {
+                                description?: string;
+                                enumValues?: string[];
+                                required?: boolean;
+                                /**
+                                 * @default string
+                                 * @enum {string}
+                                 */
+                                type?: "string" | "number" | "boolean" | "enum";
+                            };
+                        };
+                        route?: string;
+                        /** @enum {string} */
+                        source: "manifest" | "instance" | "system" | "provider";
+                        subtitle?: string;
+                        title: string;
+                        windowId?: string;
+                    }[];
+                    /** @default [] */
+                    history?: {
+                        content: string;
+                        /** @enum {string} */
+                        role: "user" | "assistant";
+                    }[];
+                    query: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        clientActions: ({
+                            fileRef: {
+                                /** Format: uuid */
+                                resourceId: string;
+                                revision: {
+                                    /** @enum {string} */
+                                    mode: "latest";
+                                } | {
+                                    /** @enum {string} */
+                                    mode: "pinned";
+                                    /** Format: uuid */
+                                    versionId: string;
+                                };
+                                /** @enum {number} */
+                                v: 1;
+                            };
+                            title?: string;
+                            /** @enum {string} */
+                            type: "files.preview";
+                        } | {
+                            fileRef: {
+                                /** Format: uuid */
+                                resourceId: string;
+                                revision: {
+                                    /** @enum {string} */
+                                    mode: "latest";
+                                } | {
+                                    /** @enum {string} */
+                                    mode: "pinned";
+                                    /** Format: uuid */
+                                    versionId: string;
+                                };
+                                /** @enum {number} */
+                                v: 1;
+                            };
+                            title?: string;
+                            /** @enum {string} */
+                            type: "files.reveal";
+                        } | {
+                            folderId?: string | null;
+                            locationId: string;
+                            title?: string;
+                            /** @enum {string} */
+                            type: "files.open_directory";
+                        } | {
+                            appId: string;
+                            route?: string;
+                            title?: string;
+                            /** @enum {string} */
+                            type: "app.open";
+                        } | {
+                            appId: string;
+                            args: {
+                                [key: string]: unknown;
+                            };
+                            title?: string;
+                            toolId: string;
+                            /** @enum {string} */
+                            type: "client.tool";
+                        })[];
+                        content: string;
+                        legacyAction?: {
+                            appId: string;
+                            appName: string;
+                            commandId: string;
+                            inputText?: string;
+                            instanceId?: string;
+                            /** @enum {string} */
+                            mode: "navigate" | "draft";
+                            params?: {
+                                [key: string]: string | number | boolean;
+                            };
+                            route?: string;
+                            /** @enum {string} */
+                            source: "manifest" | "instance" | "system" | "provider";
+                            title: string;
+                            windowId?: string;
+                        } | null;
+                        model: string;
+                        /** @default [] */
+                        outputs: ({
+                            items: {
+                                extension?: string;
+                                fileRef?: {
+                                    /** Format: uuid */
+                                    resourceId: string;
+                                    revision: {
+                                        /** @enum {string} */
+                                        mode: "latest";
+                                    } | {
+                                        /** @enum {string} */
+                                        mode: "pinned";
+                                        /** Format: uuid */
+                                        versionId: string;
+                                    };
+                                    /** @enum {number} */
+                                    v: 1;
+                                };
+                                /** @enum {string} */
+                                kind: "file" | "folder";
+                                locationId: string;
+                                locationName?: string;
+                                name: string;
+                                /** Format: uuid */
+                                nodeId: string;
+                                sizeBytes: number;
+                                updatedAt?: string;
+                                virtualPath?: string;
+                            }[];
+                            /** @enum {string} */
+                            renderer: "file-list";
+                            summary?: string;
+                            title: string;
+                            totalCount: number;
+                        } | {
+                            breakdown?: {
+                                count: number;
+                                label: string;
+                                percent: number;
+                                sizeBytes?: number;
+                                sizeLabel?: string;
+                            }[];
+                            metrics: {
+                                hint?: string;
+                                label: string;
+                                /** @enum {string} */
+                                tone?: "neutral" | "brand" | "success" | "warning" | "danger";
+                                value: string;
+                            }[];
+                            /** @enum {string} */
+                            renderer: "stats";
+                            summary?: string;
+                            title: string;
+                            topFiles?: {
+                                extension?: string;
+                                fileRef?: {
+                                    /** Format: uuid */
+                                    resourceId: string;
+                                    revision: {
+                                        /** @enum {string} */
+                                        mode: "latest";
+                                    } | {
+                                        /** @enum {string} */
+                                        mode: "pinned";
+                                        /** Format: uuid */
+                                        versionId: string;
+                                    };
+                                    /** @enum {number} */
+                                    v: 1;
+                                };
+                                /** @enum {string} */
+                                kind: "file" | "folder";
+                                locationId: string;
+                                locationName?: string;
+                                name: string;
+                                /** Format: uuid */
+                                nodeId: string;
+                                sizeBytes: number;
+                                updatedAt?: string;
+                                virtualPath?: string;
+                            }[];
+                        } | {
+                            appId: string;
+                            changes: {
+                                action: string;
+                                detail?: string;
+                                sourceLabel: string;
+                                targetLabel?: string;
+                            }[];
+                            commitPayload?: {
+                                [key: string]: unknown;
+                            };
+                            /** @default 确认执行 */
+                            confirmLabel: string;
+                            /** Format: date-time */
+                            expiresAt?: string;
+                            planToken?: string;
+                            /** @enum {string} */
+                            renderer: "mutation-plan";
+                            /**
+                             * @default warning
+                             * @enum {string}
+                             */
+                            riskTone: "neutral" | "warning" | "danger";
+                            summary: string;
+                            title: string;
+                            toolId: string;
+                            totalAffected: number;
+                        } | {
+                            items: {
+                                appId: string;
+                                badge?: string;
+                                fileRef?: {
+                                    /** Format: uuid */
+                                    resourceId: string;
+                                    revision: {
+                                        /** @enum {string} */
+                                        mode: "latest";
+                                    } | {
+                                        /** @enum {string} */
+                                        mode: "pinned";
+                                        /** Format: uuid */
+                                        versionId: string;
+                                    };
+                                    /** @enum {number} */
+                                    v: 1;
+                                };
+                                id: string;
+                                route?: string;
+                                /** @enum {string} */
+                                statusTone?: "neutral" | "brand" | "success" | "warning" | "danger";
+                                subtitle?: string;
+                                title: string;
+                            }[];
+                            /** @enum {string} */
+                            renderer: "resource-list";
+                            summary?: string;
+                            title: string;
+                            totalCount: number;
+                        } | {
+                            markdown: string;
+                            /** @enum {string} */
+                            renderer: "markdown";
+                            title?: string;
+                        })[];
+                        reasoningContent?: string;
+                        requestId: string;
+                        /** @default [] */
+                        steps: {
+                            appId: string | "system";
+                            appName: string;
+                            callId: string;
+                            /** @enum {string} */
+                            kind: "query" | "mutation" | "ui_action";
+                            /** @enum {string} */
+                            status: "running" | "completed" | "awaiting_confirmation" | "error";
+                            summary?: string;
+                            title: string;
+                            toolId: string;
+                        }[];
+                        usage: {
+                            /** @default 0 */
+                            inputTokens: number;
+                            /** @default 0 */
+                            modelCalls: number;
+                            /** @default 0 */
+                            outputTokens: number;
+                            /** @default 0 */
+                            totalTokens: number;
+                        };
                     };
                 };
             };

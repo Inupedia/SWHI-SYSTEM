@@ -4,6 +4,8 @@ import {
   RPC_VERSION,
   RpcPongMessageSchema,
   type AppCapability,
+  type AiClientToolResultPayload,
+  type AiExecuteClientToolEvent,
   type RpcErrorCode,
   type RpcEventName,
   type SpotlightCommandResultPayload,
@@ -25,6 +27,7 @@ import {
   type HostRpcMethodRegistry,
 } from './host-rpc-registry';
 import { SpotlightInvocationTracker } from './host-rpc-spotlight';
+import { ClientAiToolInvocationTracker } from './host-rpc-ai-tools';
 import type {
   HostBridgeConnectionState,
   HostRpcBridgeOptions,
@@ -68,6 +71,7 @@ export class HostRpcBridge {
   private readonly requestTimestamps: number[] = [];
   private readonly queuedRoutes: string[] = [];
   private readonly spotlightTracker = new SpotlightInvocationTracker();
+  private readonly clientAiToolTracker = new ClientAiToolInvocationTracker();
   private readonly livenessController = new LivenessProbeController();
   private readonly livenessHostAdapter: LivenessProbeHostAdapter;
 
@@ -155,11 +159,11 @@ export class HostRpcBridge {
   }
 
   private canInvokeFilesBrokerHandler(): boolean {
-    return (
-      !this.disposed &&
-      !this.frozen &&
-      this.opts.grantedApp.manifest.id === FILES_WORKSPACE_APP_ID
-    );
+    return !this.disposed && !this.frozen && this.opts.grantedApp.manifest.id === FILES_WORKSPACE_APP_ID;
+  }
+
+  isClientAiToolReady(): boolean {
+    return !this.disposed && !this.frozen && this.connectionState === 'READY' && this.handshakeCompleted && this.readyReceived && Boolean(this.channel);
   }
 
   armHandshakeTimeout(): void {
@@ -325,6 +329,22 @@ export class HostRpcBridge {
     );
   }
 
+  invokeClientAiTool(invocation: AiExecuteClientToolEvent, timeoutMs = 8_000): Promise<AiClientToolResultPayload> {
+    return this.clientAiToolTracker.invoke(
+      {
+        disposed: this.disposed,
+        frozen: this.frozen,
+        connectionState: this.connectionState,
+        handshakeCompleted: this.handshakeCompleted,
+        readyReceived: this.readyReceived,
+        hasChannel: Boolean(this.channel),
+        sendEvent: (event, payload) => this.sendEvent(event, payload),
+      },
+      invocation,
+      timeoutMs
+    );
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -337,6 +357,7 @@ export class HostRpcBridge {
       'INSTANCE_CLOSED',
       '应用连接已关闭，命令等待已中止（如应用已收到请求，请以应用内状态为准）'
     );
+    this.clientAiToolTracker.settleAll('应用连接已关闭，客户端 AI 工具等待已中止');
     this.queuedRoutes.length = 0;
     closeChannelPort(this.channel);
     this.channel = null;
@@ -385,6 +406,7 @@ export class HostRpcBridge {
       isInactive: () => this.disposed || this.frozen,
       markAppReady: () => {
         this.readyReceived = true;
+        this.opts.handlers.onConnectionStateChange?.(this.connectionState);
         while (this.queuedRoutes.length > 0 && !this.disposed) {
           const nextRoute = this.queuedRoutes.shift()!;
           this.sendEvent('navigation.openRoute', { route: nextRoute });
@@ -393,6 +415,7 @@ export class HostRpcBridge {
       canInvokeFactoryHandler: () => this.canInvokeFactoryHandler(),
       canInvokeFilesBrokerHandler: () => this.canInvokeFilesBrokerHandler(),
       completeSpotlightInvocation: (result) => this.spotlightTracker.completeFromApp(result),
+      completeClientAiToolInvocation: (result) => this.clientAiToolTracker.completeFromApp(result),
       replyOk: (id, result) => this.replyOk(id, result),
       replyError: (id, code, message) => this.replyError(id, code, message),
     };

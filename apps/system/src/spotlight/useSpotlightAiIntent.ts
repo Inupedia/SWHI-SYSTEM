@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiAvailability,
+  AiMutationCommitResponse,
   AppId,
   SpotlightActionDescriptor,
   SpotlightAiIntentResponse,
   SpotlightAiResolvedAction,
+  SpotlightAiRunResponse,
   WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import type { SpotlightExecutionRequest } from '@swhi/system-core';
@@ -16,6 +18,9 @@ export interface ActiveSpotlightContext {
   context: WorkspaceContextRef;
 }
 
+export type SpotlightAiApiSurface = Pick<PlatformApiClient, 'getAiAvailability'> &
+  Partial<Pick<PlatformApiClient, 'resolveSpotlightAiIntent' | 'runSpotlightAi' | 'commitAiMutationPlan'>>;
+
 export interface UseSpotlightAiIntentOptions {
   open: boolean;
   authenticated: boolean;
@@ -24,7 +29,7 @@ export interface UseSpotlightAiIntentOptions {
   activeContext: ActiveSpotlightContext | null;
   dynamicEntries: SpotlightAppCommandEntry[];
   staticEntries: SpotlightAppCommandEntry[];
-  api: Pick<PlatformApiClient, 'getAiAvailability' | 'resolveSpotlightAiIntent'>;
+  api: SpotlightAiApiSurface;
 }
 
 export function buildSpotlightActionDescriptors(
@@ -127,16 +132,21 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
   const [availability, setAvailability] = useState<AiAvailability | null>(null);
   const [resolving, setResolving] = useState(false);
   const [intent, setIntent] = useState<SpotlightAiIntentResponse | null>(null);
+  const [runResult, setRunResult] = useState<SpotlightAiRunResponse | null>(null);
   const [intentError, setIntentError] = useState<string | null>(null);
+  const [committingPlanToken, setCommittingPlanToken] = useState<string | null>(null);
+  const [committedPlanTokens, setCommittedPlanTokens] = useState<Set<string>>(() => new Set());
   const abortRef = useRef<AbortController | null>(null);
   const lastResolvedQueryRef = useRef<string>('');
+  const inflightCommitRef = useRef<string | null>(null);
+  const committedSetRef = useRef<Set<string>>(new Set());
+  const panelGenerationRef = useRef<number>(0);
 
   const availableActions = useMemo(
     () => buildSpotlightActionDescriptors(dynamicEntries, staticEntries),
     [dynamicEntries, staticEntries]
   );
 
-  // Check `system.spotlight` AI policy availability once whenever Spotlight opens.
   useEffect(() => {
     if (!open || !authenticated || typeof api?.getAiAvailability !== 'function') {
       setAvailability(null);
@@ -154,38 +164,49 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     return () => controller.abort();
   }, [open, authenticated, api]);
 
+  const hasRunCapability =
+    typeof api?.runSpotlightAi === 'function' ||
+    (typeof api?.resolveSpotlightAiIntent === 'function' && availableActions.length > 0);
   const aiEnabled = Boolean(
-    availability?.configured && availability?.appEnabled && availableActions.length > 0
+    availability?.configured && availability?.appEnabled && hasRunCapability
   );
 
   const clearIntent = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
     setResolving(false);
+    panelGenerationRef.current += 1;
+    inflightCommitRef.current = null;
+    committedSetRef.current = new Set();
     setIntent(null);
+    setRunResult(null);
     setIntentError(null);
+    setCommittingPlanToken(null);
+    setCommittedPlanTokens(new Set());
     lastResolvedQueryRef.current = '';
   }, []);
 
-  // Reset resolved intent card when query changes or Spotlight closes.
   useEffect(() => {
     if (!open || !query.trim()) {
       clearIntent();
       return;
     }
     if (query.trim() !== lastResolvedQueryRef.current) {
+      panelGenerationRef.current += 1;
+      inflightCommitRef.current = null;
       abortRef.current?.abort();
       abortRef.current = null;
       setResolving(false);
       setIntent(null);
+      setRunResult(null);
       setIntentError(null);
+      setCommittingPlanToken(null);
     }
   }, [open, query, clearIntent]);
 
   const triggerResolve = useCallback(async (): Promise<SpotlightAiResolvedAction | null> => {
     const trimmed = query.trim();
     if (!open || !authenticated || !aiEnabled || trimmed.length < 2) return null;
-    if (typeof api?.resolveSpotlightAiIntent !== 'function') return null;
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -194,30 +215,112 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     setResolving(true);
     setIntentError(null);
 
+    const ctxPayload = activeContext
+      ? { appId: activeContext.appId, context: activeContext.context }
+      : null;
+
     try {
-      const response = await api.resolveSpotlightAiIntent(
-        {
-          query: trimmed,
-          activeContext: activeContext
-            ? { appId: activeContext.appId, context: activeContext.context }
-            : null,
-          availableActions,
-        },
-        controller.signal
-      );
-      if (controller.signal.aborted) return null;
+      if (typeof api?.runSpotlightAi === 'function') {
+        const agentRes = await api.runSpotlightAi(
+          {
+            query: trimmed,
+            activeContext: ctxPayload,
+            availableActions,
+            history: [],
+          },
+          controller.signal
+        );
+        if (controller.signal.aborted) return null;
+        setResolving(false);
+        setRunResult(agentRes);
+        const mappedIntent: SpotlightAiIntentResponse = {
+          matched: Boolean(agentRes.legacyAction),
+          summary: agentRes.content,
+          confidence: 'high',
+          action: agentRes.legacyAction ?? null,
+        };
+        setIntent(mappedIntent);
+        return agentRes.legacyAction ?? null;
+      }
+
+      if (typeof api?.resolveSpotlightAiIntent === 'function') {
+        const response = await api.resolveSpotlightAiIntent(
+          {
+            query: trimmed,
+            activeContext: ctxPayload,
+            availableActions,
+          },
+          controller.signal
+        );
+        if (controller.signal.aborted) return null;
+        setResolving(false);
+        setRunResult(null);
+        setIntent(response);
+        return response.matched ? response.action : null;
+      }
+
       setResolving(false);
-      setIntent(response);
-      return response.matched ? response.action : null;
+      return null;
     } catch (err) {
       if (controller.signal.aborted) return null;
       setResolving(false);
-      setIntentError(err instanceof Error ? err.message : 'AI 意图解析暂不可用');
+      setIntentError(err instanceof Error ? err.message : 'Spotlight AI 执行暂不可用');
       return null;
     }
   }, [open, authenticated, aiEnabled, query, api, activeContext, availableActions]);
 
-  // Dual-speed tier 2: auto-trigger with 500ms debounce ONLY when local keyword search returns 0 matches.
+  const commitPlan = useCallback(
+    async (planToken: string): Promise<AiMutationCommitResponse | null> => {
+      if (
+        !planToken ||
+        committingPlanToken ||
+        inflightCommitRef.current ||
+        committedSetRef.current.has(planToken) ||
+        typeof api?.commitAiMutationPlan !== 'function'
+      ) {
+        return null;
+      }
+      const capturedGen = panelGenerationRef.current;
+      inflightCommitRef.current = planToken;
+      setCommittingPlanToken(planToken);
+      setIntentError(null);
+      try {
+        const res = await api.commitAiMutationPlan({ planToken });
+        if (panelGenerationRef.current !== capturedGen) return null;
+        if (res.ok) {
+          committedSetRef.current.add(planToken);
+          setCommittedPlanTokens(new Set(committedSetRef.current));
+          setRunResult((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  content: res.summary,
+                  outputs: res.output ? [...prev.outputs, res.output] : prev.outputs,
+                  clientActions: res.clientActions,
+                }
+              : prev
+          );
+        } else {
+          setIntentError(res.summary);
+        }
+        return res;
+      } catch (err) {
+        if (panelGenerationRef.current === capturedGen) {
+          setIntentError(err instanceof Error ? err.message : '确认执行失败，请重试');
+        }
+        return null;
+      } finally {
+        if (inflightCommitRef.current === planToken) {
+          inflightCommitRef.current = null;
+        }
+        if (panelGenerationRef.current === capturedGen) {
+          setCommittingPlanToken(null);
+        }
+      }
+    },
+    [api, committingPlanToken]
+  );
+
   useEffect(() => {
     const trimmed = query.trim();
     if (
@@ -240,8 +343,12 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     aiEnabled,
     resolving,
     intent,
+    runResult,
     intentError,
+    committingPlanToken,
+    committedPlanTokens,
     triggerResolve,
+    commitPlan,
     clearIntent,
   };
 }

@@ -10,6 +10,7 @@ import { insertOutboxStreamEvent } from '../events/outbox.js';
 import {
   buildAgentDirectPairKey,
   deriveAgentUserId,
+  executeMessageAgentCallback,
   normalizeAgentSlug,
   resolveAgentDisplayName,
 } from './agent-runtime.js';
@@ -217,6 +218,67 @@ export function registerAgentStopRoute(
 
       const stopped = stopActiveAgentStream(request.params.id);
       return reply.code(200).send({ ok: true, stopped });
+    }
+  );
+}
+
+export function registerAgentCallbackRoute(
+  app: FastifyInstance,
+  pool: Pool,
+  config: MessageApiConfig,
+  platformClient: PlatformAuthClient,
+  eventBus: MessageEventBus,
+  fetchImpl?: typeof fetch
+): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.post(
+    '/api/v1/conversations/:id/messages/:messageId/agent-callback',
+    {
+      schema: {
+        params: z.object({
+          id: z.string().uuid(),
+          messageId: z.string().uuid(),
+        }),
+        body: z.object({
+          planToken: z.string().trim().min(16).max(16_384),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(
+        request,
+        reply,
+        pool,
+        config,
+        true,
+        platformClient
+      );
+      if (!session) return;
+
+      const outcome = await executeMessageAgentCallback({
+        pool,
+        config,
+        eventBus,
+        conversationId: request.params.id,
+        messageId: request.params.messageId,
+        actorUserId: session.userId,
+        planToken: request.body.planToken,
+        fetchImpl,
+      });
+      if (!outcome.ok) {
+        return sendError(
+          reply,
+          outcome.statusCode,
+          outcome.code,
+          outcome.message,
+          request.id
+        );
+      }
+      return reply.code(200).send({
+        item: outcome.item,
+        commit: outcome.commit,
+      });
     }
   );
 }

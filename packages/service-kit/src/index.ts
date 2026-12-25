@@ -45,3 +45,15 @@ export {
   type AiInternalClient,
   type AiInternalClientConfig,
 } from './ai-client.js';
+export {
+  defineBackendAiTool,
+  registerAppAiToolRoutes,
+  signAiMutationPlanToken,
+  validateAiToolInput,
+  verifyAiMutationPlanToken,
+  type BackendAiToolExecutionContext,
+  type BackendAiToolHandler,
+  type RegisterAppAiToolRoutesOptions,
+  type RegisteredBackendAiTool,
+  type SignedAiMutationPlanPayload,
+} from './ai-tools-kit.js';

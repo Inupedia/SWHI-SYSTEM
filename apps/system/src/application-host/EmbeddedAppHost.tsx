@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   RPC_PROTOCOL,
   RPC_VERSION,
-  isAllowedFileActionAppId,
   type GrantedApp,
   type WindowInstance,
 } from '@swhi/system-contracts';
+import { selectGrantedApps } from '@swhi/system-core';
 import { AppIcon, Button } from '@swhi/system-ui';
 import { AlertCircle, ExternalLink, Loader2, Lock, RotateCcw } from '@swhi/system-ui/icons';
 import { useSystemCore } from '../bindings/useSystemCore';
@@ -16,11 +16,22 @@ import {
   unregisterSpotlightWindowExecutor,
 } from '../spotlight/command-dispatcher';
 import {
+  invokeRegisteredClientAiTool,
+  notifyClientAiToolBridgeStateChanged,
+  registerClientAiToolExecutor,
+  unregisterClientAiToolExecutor,
+} from '../spotlight/client-ai-tool-registry';
+import {
   HostRpcBridge,
   resolveHandshakeReadyAction,
   resolveIframeLoadTransition,
 } from './host-rpc-bridge';
 import { FilesIntentError } from './files-intent-router';
+import {
+  assertAuthorizedClientAiTool,
+  buildIframeSrc,
+  buildSandboxAttribute,
+} from './iframe-sandbox';
 
 export interface EmbeddedAppHostProps {
   win: WindowInstance;
@@ -28,41 +39,6 @@ export interface EmbeddedAppHostProps {
 }
 
 const HOST_BOOT_NONCE = String(Date.now());
-
-function buildIframeSrc(entry: string, route: string, cacheBust?: string): string {
-  const url = new URL(entry);
-  if (route && route !== '/') {
-    // Preserve entry path while passing initial route cleanly via query without breaking origin
-    url.searchParams.set('swhi_route', route);
-  }
-  if (cacheBust) {
-    url.searchParams.set('_swhi_v', cacheBust);
-  }
-  return url.toString();
-}
-
-function buildSandboxAttribute(grantedApp: GrantedApp): string {
-  const tokens = ['allow-scripts'];
-  if (grantedApp.manifest.sandbox.allowForms) {
-    tokens.push('allow-forms');
-  }
-  // P0-03: allow-same-origin is permitted ONLY for audited `trusted_internal` cross-origin apps
-  // (browser SOP still isolates cross-origin iframe from Host cookies/DOM).
-  const entryOrigin = new URL(grantedApp.manifest.entry).origin;
-  const hostOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-  if (
-    grantedApp.manifest.trustMode === 'trusted_internal' &&
-    grantedApp.manifest.sandbox.allowSameOrigin &&
-    entryOrigin !== hostOrigin
-  ) {
-    tokens.push('allow-same-origin');
-    if (isAllowedFileActionAppId(grantedApp.manifest.id) && grantedApp.manifest.sandbox.allowFileActions) {
-      tokens.push('allow-downloads', 'allow-modals');
-    }
-  }
-  // Navigation and popups remain blocked. Downloads and print are explicitly enabled by the audited Files manifest.
-  return tokens.join(' ');
-}
 
 /**
  * Single launch splash for both launch phases (access credential -> controlled connection).
@@ -328,10 +304,22 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (isStale()) return;
             core.setOverlay('spotlight');
           },
-          onOpenApp: ({ appId, route }) => {
+          onOpenApp: async ({ appId, route, clientTool }) => {
             if (isStale()) throw new Error('Stale window generation or session epoch');
+            if (clientTool) {
+              assertAuthorizedClientAiTool(selectGrantedApps(core.getState()), appId, clientTool.toolId);
+            }
             const res = workspace.openDeepLink(appId, route ?? '/');
             if (!res.ok) throw new Error(res.error ?? '无法打开目标应用');
+            if (clientTool) {
+              const ctx = core.getState().activeContext;
+              await invokeRegisteredClientAiTool({
+                appId,
+                toolId: clientTool.toolId,
+                args: clientTool.args,
+                activeContext: ctx?.appId === appId ? ctx.context : null,
+              });
+            }
           },
           onGetAiAvailability: () => {
             if (isStale()) throw new Error('Stale window generation or session epoch');
@@ -340,6 +328,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           onConnectionStateChange: () => {
             if (isStale()) return;
             notifySpotlightBridgeStateChanged(win.id, bridge.bridgeToken);
+            notifyClientAiToolBridgeStateChanged();
           },
           onLivenessRecovered: () => {
             if (isStale() || bridgeRef.current !== bridge || bridge.isDisposed()) return;
@@ -425,6 +414,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             bridge.sendEvent('navigation.openRoute', { route }, { allowUnverified: true }),
         }
       );
+      registerClientAiToolExecutor(
+        currentApp.manifest.id,
+        win.id,
+        (inv, t) => bridge.invokeClientAiTool(inv, t),
+        () => bridge.isClientAiToolReady()
+      );
       bridge.armHandshakeTimeout();
       return bridge;
     };
@@ -506,6 +501,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       loadSeenForCurrentBridgeRef.current = false;
       const previousToken = bridgeRef.current?.bridgeToken;
       unregisterSpotlightWindowExecutor(win.id, previousToken ?? generationRef.current);
+      unregisterClientAiToolExecutor(win.id);
       core.clearWindowCommands(win.id);
       workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_unmounted');
       generationRef.current += 1;

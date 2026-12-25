@@ -27,12 +27,15 @@ import { registerAiInternalInferenceRoutes } from './inference/routes.js';
 import { registerAiLeaseProxyRoutes } from './leases/proxy-routes.js';
 import { registerAiInternalLeaseRoutes } from './leases/routes.js';
 import { registerAiModelSettingsRoutes } from './models/routes.js';
+import { registerAiOrchestratorRoutes } from './orchestrator/routes.js';
+import type { AiToolBrokerAdapter } from './orchestrator/tool-broker-client.js';
 import { registerAiPolicyRoutes } from './policies/routes.js';
 
 export interface BuildAiAppOptions {
   pool: QueryableDb;
   config: AiApiConfig;
   platformClient?: BasePlatformAuthClient;
+  toolBroker?: AiToolBrokerAdapter;
   fetchImpl?: typeof fetch;
   logger?: boolean;
 }
@@ -229,6 +232,7 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
   registerAiInternalLeaseRoutes(app, { db: pool, config });
   registerAiLeaseProxyRoutes(app, { db: pool, config, fetchImpl });
   registerAiInternalInferenceRoutes(app, { db: pool, config, fetchImpl });
+  registerAiOrchestratorRoutes(app, { db: pool, config, toolBroker: options.toolBroker, fetchImpl });
 
   return app;
 }

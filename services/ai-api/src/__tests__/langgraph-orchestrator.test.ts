@@ -1,0 +1,226 @@
+import type { AiToolCatalogResponse } from '@swhi/system-contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
+import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
+
+describe('LangGraph multi-step cross-app Agent orchestrator', () => {
+  const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
+  const FILE_ID = '22222222-2222-4222-8222-222222222222';
+
+  it('executes query tools in a loop and pauses mutation tools in plan phase awaiting human confirmation', async () => {
+    const executedPhases: Array<{ toolId: string; phase: string; input: Record<string, unknown> }> = [];
+
+    const mockBroker: AiToolBrokerAdapter = {
+      async fetchCatalog(): Promise<AiToolCatalogResponse> {
+        return {
+          actor: {
+            userId: ACTOR_ID,
+            login: 'alice',
+            displayName: '张工',
+            roles: ['employee'],
+          },
+          tools: [
+            {
+              appId: 'files.workspace',
+              appName: '文件中心',
+              tool: {
+                id: 'files.workspace.stats',
+                title: '目录文件统计',
+                description: '统计目录文件数量与体积',
+                kind: 'query',
+                executionTarget: 'backend',
+                resultRenderer: 'stats',
+                inputSchema: {
+                  properties: {
+                    locationId: { type: 'string', description: '空间 ID' },
+                  },
+                  required: [],
+                },
+              },
+            },
+            {
+              appId: 'files.workspace',
+              appName: '文件中心',
+              tool: {
+                id: 'files.workspace.organize',
+                title: '智能整理目录',
+                description: '按文件类别归档整理',
+                kind: 'mutation',
+                executionTarget: 'backend',
+                resultRenderer: 'mutation-plan',
+                inputSchema: {
+                  properties: {
+                    strategy: { type: 'string', description: '策略', enum: ['by_category'] },
+                  },
+                  required: ['strategy'],
+                },
+              },
+            },
+          ],
+        };
+      },
+      async executeTool({ toolId, phase, input }) {
+        executedPhases.push({ toolId, phase, input });
+        if (toolId === 'files.workspace.stats') {
+          return {
+            ok: true,
+            summary: '当前目录共 12 个文件（48.5 MB）',
+            output: {
+              renderer: 'stats',
+              title: '目录统计',
+              metrics: [{ label: '文件总数', value: '12' }],
+            },
+            clientActions: [],
+          };
+        }
+        return {
+          ok: true,
+          summary: '将新建 2 个文件夹并归档 12 个文件',
+          output: {
+            renderer: 'mutation-plan',
+            title: '按文件类型智能归类',
+            summary: '将新建「图纸」「文档」目录并移动 12 个文件',
+            appId: 'files.workspace',
+            toolId: 'files.workspace.organize',
+            confirmLabel: '确认整理',
+            riskTone: 'warning',
+            totalAffected: 12,
+            changes: [{ action: '移动', sourceLabel: '总平面图.dwg', targetLabel: '图纸/总平面图.dwg' }],
+            planToken: 'v1.mockPayload.mockSig',
+            expiresAt: new Date(Date.now() + 600_000).toISOString(),
+          },
+          clientActions: [
+            {
+              type: 'files.preview',
+              fileRef: { v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } },
+              title: '预览总平面图.dwg',
+            },
+          ],
+        };
+      },
+    };
+
+    let llmStep = 0;
+    const mockFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      llmStep += 1;
+      const body = JSON.parse(String(init?.body ?? '{}')) as { tools?: unknown[] };
+      if (llmStep === 1) {
+        expect(Array.isArray(body.tools)).toBe(true);
+        return new Response(
+          JSON.stringify({
+            id: 'cmpl-1',
+            model: 'deepseek-chat',
+            choices: [
+              {
+                finish_reason: 'tool_calls',
+                message: {
+                  content: '',
+                  tool_calls: [
+                    {
+                      id: 'call_1',
+                      function: {
+                        name: 'files__workspace__stats',
+                        arguments: JSON.stringify({ locationId: 'space.personal' }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (llmStep === 2) {
+        expect(Array.isArray(body.tools)).toBe(true);
+        return new Response(
+          JSON.stringify({
+            id: 'cmpl-2',
+            model: 'deepseek-chat',
+            choices: [
+              {
+                finish_reason: 'tool_calls',
+                message: {
+                  content: '',
+                  tool_calls: [
+                    {
+                      id: 'call_2',
+                      function: {
+                        name: 'files__workspace__organize',
+                        arguments: JSON.stringify({ strategy: 'by_category' }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 140, completion_tokens: 25, total_tokens: 165 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      // Step 3: After a mutation-plan is generated, tools MUST be disabled on the summary turn so no second mutation fires!
+      expect(body.tools).toBeUndefined();
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-3',
+          model: 'deepseek-chat',
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: {
+                content: '当前目录共 12 个文件（48.5 MB），已为您生成按类型归类的预览方案，请点击「确认整理」完成归档。',
+              },
+            },
+          ],
+          usage: { prompt_tokens: 180, completion_tokens: 35, total_tokens: 215 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const res = await runLangGraphAgent({
+      settings: {
+        connectionId: 'primary',
+        provider: 'deepseek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-test',
+        model: 'deepseek-chat',
+        visualModel: 'deepseek-chat',
+        reasoningModel: null,
+        supportsVision: false,
+        supportsReasoning: true,
+        visualConnection: null,
+        updatedAt: new Date().toISOString(),
+      },
+      role: 'chat',
+      actorUserId: ACTOR_ID,
+      actorLogin: 'alice',
+      messages: [{ role: 'user', content: '先统计当前目录，再帮我按类型整理好' }],
+      activeContext: {
+        appId: 'files.workspace',
+        context: {
+          type: 'files.folder',
+          id: 'space.personal',
+          label: '个人空间',
+          attributes: { locationId: 'space.personal' },
+        },
+      },
+      allowedOrigins: [],
+      toolBroker: mockBroker,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(executedPhases).toEqual([
+      { toolId: 'files.workspace.stats', phase: 'query', input: { locationId: 'space.personal' } },
+      { toolId: 'files.workspace.organize', phase: 'plan', input: { strategy: 'by_category' } },
+    ]);
+    expect(res.steps.map((s) => s.status)).toEqual(['completed', 'awaiting_confirmation']);
+    expect(res.outputs.map((o) => o.renderer)).toEqual(['stats', 'mutation-plan']);
+    expect(res.clientActions).toHaveLength(1);
+    expect(res.usage.modelCalls).toBe(3);
+    expect(res.usage.totalTokens).toBe(500);
+    expect(res.content).toContain('确认整理');
+  });
+});

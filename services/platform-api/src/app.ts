@@ -53,6 +53,7 @@ import { ProviderRunner } from './providers/provider-runner.js';
 import { registerRemoteProviders } from './providers/remote-providers.js';
 import { HealthResponseSchema } from './schemas.js';
 import { registerSpotlightAiRoutes } from './spotlight/ai-routes.js';
+import { registerAiToolBrokerRoutes } from './spotlight/ai-tool-broker.js';
 import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
 import { registerMeProfileRoutes } from './users/me-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
@@ -69,6 +70,7 @@ export interface BuildPlatformApiOptions {
   authProvider?: AuthProvider;
   widgetProviders?: ServerWidgetProviderRegistry;
   todoAggregator?: TodoAggregatorService;
+  fetchImpl?: typeof fetch;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -352,10 +354,11 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerSystemFilesRoutes(scopedApp, config, pool);
     registerDirectoryPrincipalSyncRoutes(scopedApp, pool, config);
 
-    // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox, Spotlight AI)
+    // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox, Spotlight AI & App Tool Broker)
     registerCollaborationRoutes(scopedApp, pool, config);
     registerInternalCollaborationRoutes(scopedApp, pool, config);
     registerSpotlightAiRoutes(scopedApp, pool, config);
+    registerAiToolBrokerRoutes(scopedApp, pool, config, todoAggregator, options.fetchImpl);
 
     // Layer 3: App Federation (widgets, todos, App Factory publishing)
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);

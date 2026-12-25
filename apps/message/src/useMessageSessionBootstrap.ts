@@ -6,6 +6,7 @@ import {
   bindWorkspaceTheme,
   shadcnAdapter,
 } from '@swhi/system-theme-adapters';
+import { setActiveMessageWorkspaceSdk } from './agent-actions-client';
 import {
   getAuthSession,
   logoutMessageSession,
@@ -61,6 +62,7 @@ export function useMessageSessionBootstrap(params: {
           }
           sdk = created;
           sdkRef.current = sdk;
+          setActiveMessageWorkspaceSdk(sdk);
           setSdkConnected(true);
           themeUnsubRef.current?.();
           themeUnsubRef.current = bindWorkspaceTheme(sdk, { adapter: shadcnAdapter() });
@@ -206,6 +208,7 @@ export function useMessageSessionBootstrap(params: {
       themeUnsubRef.current = null;
       sdkRef.current?.dispose();
       sdkRef.current = null;
+      setActiveMessageWorkspaceSdk(null);
       setSdkConnected(false);
     };
   }, [bootstrapSession]);

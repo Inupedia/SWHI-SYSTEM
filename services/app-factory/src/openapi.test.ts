@@ -129,6 +129,12 @@ function makeFailClosedAiClient(): AiInternalClient {
     resolveSpotlightIntent: vi.fn(async () => {
       throw new Error('AiInternalClient.resolveSpotlightIntent must not be called');
     }),
+    runAgent: vi.fn(async () => {
+      throw new Error('AiInternalClient.runAgent must not be called');
+    }),
+    streamAgent: vi.fn(async () => {
+      throw new Error('AiInternalClient.streamAgent must not be called');
+    }),
   };
 }
 

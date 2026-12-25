@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AppAiToolIdSchema } from './ai-tool-primitives.js';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
 import { UserAvatarSpecSchema } from './avatar.js';
 import { FontScaleSchema } from './preferences.js';
@@ -67,6 +68,7 @@ export const RpcMethodSchema = z.enum([
   'files.intent.cancel',
   'ai.getAvailability',
   'ai.openHub',
+  'ai.clientToolResult',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -79,6 +81,7 @@ export const RpcEventNameSchema = z.enum([
   'lifecycle.stateChanged',
   'spotlight.executeCommand',
   'spotlight.cancelCommand',
+  'ai.executeClientTool',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
 
@@ -252,6 +255,12 @@ export const NavigationOpenRouteEventSchema = z.object({
 export const NavigationOpenAppPayloadSchema = z.object({
   appId: AppIdSchema,
   route: SafeRelativeRouteSchema.optional(),
+  clientTool: z
+    .object({
+      toolId: AppAiToolIdSchema,
+      args: z.record(z.string().max(64), z.unknown()).default({}),
+    })
+    .optional(),
 });
 export type NavigationOpenAppPayload = z.infer<typeof NavigationOpenAppPayloadSchema>;
 

@@ -6,6 +6,16 @@ export {
   type DefineWidgetInput,
 } from './widgets.js';
 export {
+  defineAiTool,
+  defineAppAiTools,
+  type DefineAiToolInput,
+} from './ai-tools.js';
+export type {
+  ClientAiToolExecutionContext,
+  ClientAiToolExecutionOutcome,
+  ClientAiToolHandler,
+} from './modules/ai-module.js';
+export {
   createWorkspaceClient,
   createWorkspaceClientFromTransport,
   type AiSdk,
@@ -76,6 +86,23 @@ export {
   type AiStreamEvent,
   type AiToolCall,
   type AiToolDefinition,
+  type AiToolExecutionPhase,
+  type AiToolExecutionRequest,
+  type AiToolExecutionResult,
+  type AiToolFileListItem,
+  type AiToolMutationChangeItem,
+  type AiToolResourceListItem,
+  type AiToolRichOutput,
+  type AiToolStatsBreakdownItem,
+  type AiToolStatsMetric,
+  type AiClientAction,
+  type AppAiToolDeclaration,
+  type AppAiToolExecutionTarget,
+  type AppAiToolId,
+  type AppAiToolInputSchema,
+  type AppAiToolKind,
+  type AppAiToolParamProperty,
+  type AppAiToolResultRenderer,
   type AppCapability,
   type AppManifest,
   type AppRuntimeState,

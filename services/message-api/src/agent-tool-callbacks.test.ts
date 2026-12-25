@@ -1,0 +1,430 @@
+import type { Pool, PoolClient } from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import type { AiInternalClient } from '@swhi/service-kit';
+import type { AiAgentRunResponse, MessageItem } from '@swhi/system-contracts';
+import type { MessageApiConfig } from './config/env.js';
+import { MessageEventBus, type MessageStreamEnvelope } from './events/bus.js';
+import {
+  buildAgentDirectPairKey,
+  executeMessageAgentCallback,
+  maybeTriggerConversationAgent,
+} from './routes/agent-runtime.js';
+
+function makeTestConfig(): MessageApiConfig {
+  return {
+    nodeEnv: 'test',
+    host: '127.0.0.1',
+    port: 3005,
+    databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/test',
+    platformApiInternalUrl: 'http://127.0.0.1:3001',
+    serviceId: 'system.message',
+    serviceSecret: 'a'.repeat(32),
+    providerToken: 'b'.repeat(32),
+    appId: 'system.message',
+    audienceOrigin: 'http://127.0.0.1:5179',
+    sessionCookieName: 'swhi_message_session',
+    csrfSecret: 'c'.repeat(32),
+    trustedOrigins: ['http://127.0.0.1:5179'],
+    statusRevalidateMs: 60_000,
+    fileApi: null,
+    aiApi: {
+      internalUrl: 'http://127.0.0.1:3006',
+      internalToken: 'd'.repeat(32),
+    },
+  };
+}
+
+describe('message-api multi-step tool orchestration & two-phase agent_callback', () => {
+  it('streams multi-step tool status via streamAgent, marks autoExecuteClientActions only in 1v1 direct chat, and builds approval_request card for mutation plans', async () => {
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const conversationId = '22222222-2222-4222-8222-222222222222';
+    const fileId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const planToken = 'signed-hmac-plan-token-0001-organize-files';
+
+    const triggerMsg: MessageItem = {
+      id: '33333333-3333-4333-8333-333333333333',
+      seq: 3,
+      conversationId,
+      senderUserId: userId,
+      senderDisplayName: '李工',
+      senderKind: 'user',
+      body: '帮我打开大坝设计总说明预览，并把散落文件按扩展名归档',
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 4,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: params?.[5] ? JSON.parse(String(params[5])) : null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: params?.[8] ?? 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '50' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return {
+            rows: [
+              {
+                direct_pair_key: buildAgentDirectPairKey(userId, 'swhi-assistant'),
+                project_id: null,
+              },
+            ],
+          };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return { rows: [{ visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return { rows: [{ id: triggerMsg.id, sender_kind: 'user', body: triggerMsg.body }] };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    const agentResponse: AiAgentRunResponse = {
+      requestId: 'req-agent-1',
+      model: 'deepseek-chat',
+      content: '已为您定位《大坝设计总说明.pdf》并生成整理预览方案，请确认后执行归档。',
+      steps: [
+        {
+          callId: 'c-1',
+          toolId: 'files.workspace.preview_or_open',
+          title: '定位并打开文件预览',
+          appId: 'files.workspace',
+          appName: '文件管理',
+          kind: 'ui_action',
+          status: 'completed',
+        },
+        {
+          callId: 'c-2',
+          toolId: 'files.workspace.organize',
+          title: '智能整理目录文件',
+          appId: 'files.workspace',
+          appName: '文件管理',
+          kind: 'mutation',
+          status: 'awaiting_confirmation',
+        },
+      ],
+      outputs: [
+        {
+          renderer: 'mutation-plan',
+          title: '按文件类型智能归档预览',
+          summary: '将 3 个散落文档归入对应分类文件夹（尚未落盘）',
+          appId: 'files.workspace',
+          toolId: 'files.workspace.organize',
+          confirmLabel: '确认归档',
+          riskTone: 'warning',
+          totalAffected: 3,
+          changes: [
+            {
+              action: '移动',
+              sourceLabel: '大坝设计总说明.pdf',
+              targetLabel: 'PDF 文档/大坝设计总说明.pdf',
+            },
+          ],
+          planToken,
+        },
+      ],
+      clientActions: [
+        {
+          type: 'files.preview',
+          fileRef: { v: 1, resourceId: fileId, revision: { mode: 'latest' } },
+          title: '预览 大坝设计总说明.pdf',
+        },
+      ],
+      usage: { modelCalls: 2, inputTokens: 120, outputTokens: 80, totalTokens: 200 },
+    };
+
+    const aiClient = {
+      streamAgent: vi.fn(async (_input, opts) => {
+        opts.onEvent({ type: 'tool.start', step: agentResponse.steps[0]! });
+        opts.onEvent({ type: 'tool.result', step: agentResponse.steps[0]! });
+        opts.onEvent({ type: 'text.delta', delta: agentResponse.content });
+        opts.onEvent({ type: 'done', response: agentResponse });
+        return agentResponse;
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestConfig(),
+      eventBus,
+      aiClient,
+      conversationId,
+      actorUserId: userId,
+      actorLogin: 'ligong',
+      triggerMessage: triggerMsg,
+    });
+
+    const createdEvt = observed.find((e) => e.event.type === 'message.created')?.event;
+    expect(createdEvt?.type).toBe('message.created');
+    if (createdEvt?.type === 'message.created') {
+      expect(createdEvt.message.card).toMatchObject({
+        kind: 'approval_request',
+        title: '按文件类型智能归档预览',
+        statusLabel: '待确认执行',
+      });
+      expect(createdEvt.message.card?.actions?.[0]).toMatchObject({
+        kind: 'agent_callback',
+        label: '确认归档',
+        callbackPayload: { planToken, appId: 'files.workspace', toolId: 'files.workspace.organize' },
+      });
+      expect(createdEvt.message.metadata).toMatchObject({
+        triggerActorUserId: userId,
+        autoExecuteClientActions: true,
+        committedPlanTokens: [],
+      });
+    }
+  });
+
+  it('commits signed planToken via platform broker, blocks non-initiator & duplicate commits, and broadcasts message.updated', async () => {
+    const ownerUserId = '11111111-1111-4111-8111-111111111111';
+    const otherUserId = '99999999-9999-4999-8999-999999999999';
+    const conversationId = '22222222-2222-4222-8222-222222222222';
+    const messageId = '44444444-4444-4444-8444-444444444444';
+    const planToken = 'signed-hmac-plan-token-0002-convert-pdf';
+    const convertedFileId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    let storedRow = {
+      id: messageId,
+      seq: 8,
+      conversation_id: conversationId,
+      sender_user_id: '55555555-5555-4555-8555-555555555555',
+      sender_display_name: 'SWHI 智能助手',
+      body: '已生成 Word 转 PDF 方案，请确认执行。',
+      segments: null,
+      mentions: [],
+      attachments: [],
+      card: {
+        kind: 'approval_request',
+        title: '批量文档格式转换预览',
+        statusLabel: '待确认执行',
+        statusTone: 'warning',
+        actions: [
+          {
+            id: 'confirm-plan',
+            label: '确认转换',
+            kind: 'agent_callback',
+            primary: true,
+            callbackPayload: { planToken },
+          },
+        ],
+      },
+      metadata: {
+        agentSlug: 'swhi-assistant',
+        triggerActorUserId: ownerUserId,
+        committedPlanTokens: [] as string[],
+        toolOutputs: [
+          {
+            renderer: 'mutation-plan',
+            title: '批量文档格式转换预览',
+            summary: '将 1 份 DOCX 转换为 PDF',
+            appId: 'files.workspace',
+            toolId: 'files.workspace.convert',
+            confirmLabel: '确认转换',
+            riskTone: 'warning',
+            totalAffected: 1,
+            changes: [{ action: '转换', sourceLabel: '报告.docx', targetLabel: '报告.pdf' }],
+            planToken,
+          },
+        ],
+      },
+      reply_to_message_id: null,
+      sender_kind: 'agent',
+      status: 'complete',
+      linked_task_id: null,
+      client_message_id: null,
+      recalled_at: null,
+      edited_at: null,
+      forwarded_from: null,
+      created_at: new Date(),
+    };
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FOR UPDATE')) {
+          return { rows: [storedRow] };
+        }
+        if (sql.includes('UPDATE msg_messages SET card')) {
+          storedRow = {
+            ...storedRow,
+            card: params?.[2] ? JSON.parse(String(params[2])) : null,
+            metadata: params?.[3] ? JSON.parse(String(params[3])) : storedRow.metadata,
+          };
+          return { rows: [storedRow] };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '77' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM msg_conversation_members')) return { rows: [{ '?column?': 1 }] };
+        if (sql.includes('FROM msg_messages WHERE id')) return { rows: [storedRow] };
+        if (sql.includes('SELECT project_id FROM msg_conversations')) {
+          return { rows: [{ project_id: null }] };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    // Other member cannot hijack ownerUserId's mutation plan
+    const hijackAttempt = await executeMessageAgentCallback({
+      pool,
+      config: makeTestConfig(),
+      eventBus,
+      conversationId,
+      messageId,
+      actorUserId: otherUserId,
+      planToken,
+    });
+    expect(hijackAttempt).toMatchObject({ ok: false, statusCode: 403, code: 'FORBIDDEN' });
+
+    // Upstream business failure (HTTP 200 with ok: false) MUST return 422 without locking card to success!
+    const failedFetchImpl = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          appId: 'files.workspace',
+          toolId: 'files.workspace.convert',
+          summary: '转换沙箱暂未就绪',
+          clientActions: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch;
+
+    const failedCommit = await executeMessageAgentCallback({
+      pool,
+      config: makeTestConfig(),
+      eventBus,
+      conversationId,
+      messageId,
+      actorUserId: ownerUserId,
+      planToken,
+      fetchImpl: failedFetchImpl,
+    });
+    expect(failedCommit).toMatchObject({
+      ok: false,
+      statusCode: 422,
+      code: 'PLAN_EXECUTION_FAILED',
+      message: '转换沙箱暂未就绪',
+    });
+    expect(storedRow.card.statusLabel).toBe('待确认执行');
+    expect(storedRow.metadata.committedPlanTokens).toEqual([]);
+
+    const fetchImpl = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          appId: 'files.workspace',
+          toolId: 'files.workspace.convert',
+          summary: '已完成转换，生成 1 份 PDF 文件',
+          output: {
+            renderer: 'file-list',
+            title: '转换输出文件',
+            totalCount: 1,
+            items: [
+              {
+                nodeId: convertedFileId,
+                name: '报告.pdf',
+                kind: 'file',
+                sizeBytes: 20480,
+                locationId: 'personal',
+                fileRef: { v: 1, resourceId: convertedFileId, revision: { mode: 'latest' } },
+              },
+            ],
+          },
+          clientActions: [
+            {
+              type: 'files.open_directory',
+              locationId: 'personal',
+              folderId: null,
+              title: '查看输出目录',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch;
+
+    const committed = await executeMessageAgentCallback({
+      pool,
+      config: makeTestConfig(),
+      eventBus,
+      conversationId,
+      messageId,
+      actorUserId: ownerUserId,
+      planToken,
+      fetchImpl,
+    });
+
+    expect(committed.ok).toBe(true);
+    if (committed.ok) {
+      expect(committed.item.card?.statusLabel).toBe('已执行');
+      expect(committed.item.card?.statusTone).toBe('success');
+      expect(committed.item.metadata?.committedPlanTokens).toEqual([planToken]);
+      expect((committed.item.metadata?.toolOutputs as unknown[]).length).toBe(2);
+    }
+
+    expect(observed.some((e) => e.event.type === 'message.updated')).toBe(true);
+
+    // Duplicate replay must return 409 without re-calling broker
+    const replay = await executeMessageAgentCallback({
+      pool,
+      config: makeTestConfig(),
+      eventBus,
+      conversationId,
+      messageId,
+      actorUserId: ownerUserId,
+      planToken,
+      fetchImpl,
+    });
+    expect(replay).toMatchObject({ ok: false, statusCode: 409, code: 'PLAN_ALREADY_COMMITTED' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});

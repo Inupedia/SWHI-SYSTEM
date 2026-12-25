@@ -14,6 +14,8 @@ import {
   serializeWidgetConfigParam,
   type AiAvailability,
   type AiCallerId,
+  type AiMutationCommitRequest,
+  type AiMutationCommitResponse,
   type CreateLaunchTicketResponse,
   type CreateNotificationRequest,
   type GrantedApp,
@@ -22,6 +24,8 @@ import {
   type SessionInfo,
   type SpotlightAiIntentRequest,
   type SpotlightAiIntentResponse,
+  type SpotlightAiRunRequest,
+  type SpotlightAiRunResponse,
   type TodoListResponse,
   type UserAvatarSpec,
   type UserPreferences,
@@ -316,5 +320,21 @@ export class PlatformApiClient {
     signal?: AbortSignal
   ): Promise<SpotlightAiIntentResponse> {
     return this.sdk.me.resolveMeSpotlightAiIntent(payload, { signal });
+  }
+
+  /** Execute a context-aware multi-step cross-app Spotlight AI query, stats analysis, or dry-run plan. */
+  async runSpotlightAi(
+    payload: SpotlightAiRunRequest,
+    signal?: AbortSignal
+  ): Promise<SpotlightAiRunResponse> {
+    return this.sdk.me.runMeSpotlightAi(payload, { signal });
+  }
+
+  /** Confirm and commit a signed two-phase cross-app AI mutation plan. */
+  async commitAiMutationPlan(
+    payload: AiMutationCommitRequest,
+    signal?: AbortSignal
+  ): Promise<AiMutationCommitResponse> {
+    return this.sdk.me.commitMeAiMutationPlan(payload, { signal });
   }
 }

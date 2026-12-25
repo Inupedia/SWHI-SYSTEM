@@ -96,6 +96,54 @@ export const widgets = defineAppWidgets('files.workspace', [recentFilesWidget]);
 
 > 标准网格规格：`sm` 为 `1×1`（`164×164`）、`md` 为 `2×1`（`344×164`）、`lg` 为 `2×2`（`344×344`），格距 `16px`。支持 `metric`、`list`、`timeline`、`progress`、`file-list`、`chart`、`calendar`、`activity`、`quick-actions` 等标准模板；详情参见 [ADR-024](../adr/ADR-024-desktop-widget-system-v2.md)。
 
+### 2.2 使用 `@swhi/system-sdk/ai-tools` 与 `@swhi/service-kit` 零硬编码接入系统 AI
+
+所有平铺业务应用无需各自开发聊天窗口或对接模型密钥，只需通过**三步标准 SDK**即可同时接入 `Spotlight (⌘K)` 上下文 AI 与 `Message` 多步编排智能体（[ADR-035](../adr/ADR-035-unified-ai-platform-and-ioc-actions.md)）：
+
+1. **Manifest 工具声明（`@swhi/system-sdk/ai-tools`）**：声明查询（`query`）、两阶段变更（`mutation`）或客户端界面动作（`ui_action`）及标准卡片渲染器（`file-list` / `stats` / `mutation-plan` / `resource-list` / `markdown`）：
+
+```ts
+import { defineAiTool, defineAppAiTools } from '@swhi/system-sdk/ai-tools';
+
+export const myAppAiTools = defineAppAiTools('archive.management', [
+  defineAiTool({
+    id: 'archive.management.stats',
+    title: '案卷归档统计',
+    description: '按项目或年度统计已归档与待校审案卷数量及占比',
+    kind: 'query',
+    requiredPermission: 'archive:read',
+    resultRenderer: 'stats',
+    parameters: {
+      year: { type: 'integer', description: '统计年份' },
+    },
+  }),
+]);
+```
+
+2. **后端受控执行与两阶段变更确认（`@swhi/service-kit`）**：在业务服务挂载 `registerAppAiToolRoutes`（自动提供 `/api/v1/internal/ai-tools/execute`、Bearer 校验、Schema 校验、触发者身份透传及 `plan -> planToken -> commit` 写操作双阶段防护）：
+
+```ts
+import { defineBackendAiTool, registerAppAiToolRoutes } from '@swhi/service-kit';
+
+registerAppAiToolRoutes(app, {
+  providerToken: config.providerToken,
+  tools: [
+    defineBackendAiTool(myAppAiTools[0]!, async ({ actor, input }) => ({
+      ok: true,
+      summary: `已按 ${actor.login} 权限汇总案卷统计`,
+      output: {
+        renderer: 'stats',
+        title: '案卷归档统计',
+        metrics: [{ label: '已归档案卷', value: '128 卷', tone: 'brand' }],
+      },
+      clientActions: [],
+    })),
+  ],
+});
+```
+
+3. **前端实时上下文与客户端工具注册（`@swhi/system-sdk`）**：打开应用时调用 `client.context.publish(ref)` 发布当前目录/选中项/项目上下文，按需调用 `client.ai.registerTools({ ... })` 响应宿主转发的客户端界面操作（参考现役样板 `services/file-api/src/routes/ai-tools/index.ts` 与 `services/production-api/src/routes/ai-tools.ts`）。
+
 ## 3. 快速接入示例（含主题适配器与 React StrictMode 兼容）
 
 ```ts
@@ -165,7 +213,7 @@ window.addEventListener('beforeunload', () => {
 | `session.getLaunchTicket()` | `session:summary` | 申请 30 秒一次性 Launch Assertion Ticket，仅用于交由本应用 BFF 向 Platform API 原子核销建立隔离业务会话 |
 | `session.getPermissions()` | `session:summary` | 读取当前用户在本应用内获授的细粒度权限码数组（来自企业菜单同步的 `app_grants.granted_permissions`，见 ADR-022），仅作 UI 引导，服务端必须复验 |
 | `spotlight.setCommands(items) / open() / onExecuteCommand(fn) / onCancelCommand(fn)` | `navigation:receive` | 向系统全局 Spotlight (`⌘K`) 注册/更新本应用可检索命令（支持 `description`、结构化 `paramsSchema` 及静态 Manifest `mode: 'draft'` 冷启动草稿唤醒），供关键词检索、Spotlight AI 意图解析与 Message 智能体统一调度，始终要求草稿确认回执 `draft_ready`（[ADR-035](../adr/ADR-035-unified-ai-platform-and-ioc-actions.md)） |
-| `ai.getAvailability() / openHub({ route? })` | `ai:assist`（或 `ai:invoke` / `navigation:open-app`） | 查询统一 AI 中心（`ai.workspace`）的模型配置与当前应用策略开关状态，或一键唤起 AI 中心指定路由 |
+| `ai.getAvailability() / openHub({ route? }) / registerTools(handlers)` | `ai:assist`（`registerTools` 仅响应已获授权窗口的宿主 `MessagePort` 调用） | 查询统一 AI 中心（`ai.workspace`）可用态、唤起 AI 中心指定路由，或注册 `executionTarget: 'client'` 的客户端界面 AI 工具处理器 |
 | `ai.complete / stream / listAgents`（`createAiBridgeClient`） | 同源业务会话 + CSRF + `ai:invoke` | 由 `transport/http-ai-transport.ts` 经同源业务 BFF `/api/v1/ai-bridge/*` 受控转发至 `services/ai-api`，按应用配额与角色策略执行文本/推理/多模态/结构化调用（浏览器永不直连模型供应商） |
 | `files.pick(input)` | `files:pick` | 经 Host 路由至 `files.workspace` 打开受控文件选择器（支持 `projectId` + `category` 直达项目分类目录）并返回 `FileRef[]`；`purpose: 'submission'` 时执行不可变提资版本暂挂并返回精确 `holds`（`holdId` 锁定凭据，零二进制经 `MessagePort`） |
 | `files.open(input)` | `files:open` | 经 Host 路由至 `files.workspace` 打开指定 `FileRef` |

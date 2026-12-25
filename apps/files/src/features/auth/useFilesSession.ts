@@ -3,6 +3,7 @@ import type {
   FilesIntentCancelPayload,
   FilesIntentResolvePayload,
   StorageLocation,
+  WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import {
   createWorkspaceClient,
@@ -64,6 +65,7 @@ export function useFilesSession({
   const [hostConnected, setHostConnected] = useState(false);
 
   const sdkClientRef = useRef<WorkspaceClient | null>(null);
+  const canPublishContextRef = useRef(false);
   const routeRequestRef = useRef<AbortController | null>(null);
   const authStateRef = useRef(authState);
   const userSummaryRef = useRef(userSummary);
@@ -231,6 +233,7 @@ export function useFilesSession({
           );
 
           const boot = await client.app.getBootInfo();
+          canPublishContextRef.current = boot.capabilities.includes('context:write');
           unsubTheme = bindWorkspaceTheme(client, {
             adapter: shadcnAdapter(),
           });
@@ -341,6 +344,7 @@ export function useFilesSession({
       unsubSpotlightExecute?.();
       unsubSpotlightCancel?.();
       const client = sdkClientRef.current;
+      canPublishContextRef.current = false;
       if (client) {
         if (client.isConnected()) {
           void client.spotlight.setCommands([]).catch(() => {});
@@ -460,6 +464,12 @@ export function useFilesSession({
     return true;
   }, []);
 
+  const publishWorkspaceContext = useCallback((ctx: WorkspaceContextRef) => {
+    const client = sdkClientRef.current;
+    if (!client || !client.isConnected() || !canPublishContextRef.current) return;
+    void client.context.publish(ctx).catch(() => {});
+  }, []);
+
   return {
     authState,
     authMessage,
@@ -469,5 +479,6 @@ export function useFilesSession({
     resolveIntent,
     cancelIntent,
     openApp,
+    publishWorkspaceContext,
   };
 }

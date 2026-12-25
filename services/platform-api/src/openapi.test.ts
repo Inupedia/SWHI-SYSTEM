@@ -48,7 +48,7 @@ function makeSyntheticConfig(overrides: Partial<PlatformApiConfig> = {}): Platfo
 }
 
 describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 59 public operations, 0 internal paths, and 0 DB queries', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 61 public operations, 0 internal paths, and 0 DB queries', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -135,6 +135,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/diagnostics/overview',
         '/api/v1/diagnostics/probes/run',
         '/api/v1/diagnostics/traces',
+        '/api/v1/me/ai-tools/commit',
         '/api/v1/me/ai/availability',
         '/api/v1/me/app-factory/previews/{previewId}',
         '/api/v1/me/apps',
@@ -145,6 +146,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/me/notifications/{id}',
         '/api/v1/me/preferences',
         '/api/v1/me/spotlight/ai-intent',
+        '/api/v1/me/spotlight/ai-run',
         '/api/v1/me/todos',
         '/api/v1/me/widgets/catalog',
         '/api/v1/me/widgets/{widgetId}/data',
@@ -156,7 +158,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(59);
+      expect(operations).toHaveLength(61);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -167,6 +169,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operationIds = operations.map((op) => op.operationId).sort();
       expect(operationIds).toEqual([
         'changePassword',
+        'commitMeAiMutationPlan',
         'createAdminNasLocation',
         'createAdminUser',
         'createAppLaunchTicket',
@@ -213,6 +216,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'revokeAdminGrant',
         'runDiagnosticsConnectivityCheck',
         'runDiagnosticsProbe',
+        'runMeSpotlightAi',
         'searchCollaborationResources',
         'testAdminNasLocation',
         'testAdminStorageBackend',

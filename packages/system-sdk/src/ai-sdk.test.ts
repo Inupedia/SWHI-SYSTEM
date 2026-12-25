@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  AppManifestSchema,
   WorkspaceSdkError,
   createWorkspaceClientFromTransport,
+  defineAiTool,
+  defineAppAiTools,
   type AiStreamEvent,
   type RpcTransport,
 } from './index.js';
@@ -122,5 +125,98 @@ describe('@swhi/system-sdk client.ai (control plane + HTTP/SSE data plane)', () 
     await expect(
       client.ai.generate({ messages: [{ role: 'user', content: '未授权调用' }] })
     ).rejects.toMatchObject({ code: 'CAPABILITY_DENIED' });
+  });
+
+  it('validates defineAppAiTools namespace and executes client.ai.registerTools over MessagePort RPC', async () => {
+    const tools = defineAppAiTools('files.workspace', [
+      defineAiTool({
+        id: 'files.workspace.search',
+        title: '搜索文件',
+        description: '按多维条件搜索授权文件',
+        kind: 'query',
+        resultRenderer: 'file-list',
+        parameters: {
+          query: { type: 'string', description: '关键词', maxLength: 120 },
+        },
+      }),
+      defineAiTool({
+        id: 'files.workspace.filter_view',
+        title: '前端筛选当前视图',
+        description: '在已打开窗口应用筛选器',
+        kind: 'ui_action',
+        executionTarget: 'client',
+        parameters: {
+          ext: { type: 'string', description: '扩展名' },
+        },
+      }),
+    ]);
+    expect(tools).toHaveLength(2);
+    expect(tools[0]?.resultRenderer).toBe('file-list');
+
+    expect(() =>
+      defineAppAiTools('files.workspace', [
+        {
+          id: 'other.app.search',
+          title: '越界工具',
+          description: '命名空间错误',
+          kind: 'query',
+        },
+      ])
+    ).toThrow(/must be namespaced under "files\.workspace\.<tool_name>"/);
+
+    const manifestParsed = AppManifestSchema.safeParse({
+      schemaVersion: 1,
+      id: 'files.workspace',
+      version: '1.0.0',
+      name: '文件中心',
+      icon: 'icon:folder',
+      entry: 'https://files.example.internal/',
+      allowedOrigins: ['https://files.example.internal'],
+      sdkVersion: { min: 1, max: 1 },
+      aiTools: [...tools],
+    });
+    expect(manifestParsed.success).toBe(true);
+
+    let eventListener: ((payload: unknown) => void) | null = null;
+    const sentResults: unknown[] = [];
+    const transport: RpcTransport = {
+      async request<T = unknown>(method: string, payload?: unknown): Promise<T> {
+        if (method === 'ai.clientToolResult') sentResults.push(payload);
+        return { ok: true } as T;
+      },
+      onEvent(event, cb) {
+        if (event === 'ai.executeClientTool') eventListener = cb;
+        return () => {
+          eventListener = null;
+        };
+      },
+      isConnected: () => true,
+      dispose() {},
+    };
+
+    const client = createWorkspaceClientFromTransport(transport);
+    const unsub = client.ai.registerTools({
+      'files.workspace.filter_view': async (args) => ({
+        summary: `已筛选 .${String(args.ext)}`,
+        data: { appliedExt: args.ext },
+      }),
+    });
+
+    eventListener?.({
+      invocationId: 'inv-12345678',
+      toolId: 'files.workspace.filter_view',
+      args: { ext: 'dwg' },
+      activeContext: null,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    expect(sentResults[0]).toEqual({
+      invocationId: 'inv-12345678',
+      ok: true,
+      summary: '已筛选 .dwg',
+      data: { appliedExt: 'dwg' },
+    });
+
+    unsub();
+    client.dispose();
   });
 });

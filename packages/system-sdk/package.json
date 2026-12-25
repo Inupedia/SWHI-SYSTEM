@@ -14,6 +14,10 @@
       "types": "./dist/widgets.d.ts",
       "import": "./dist/widgets.js"
     },
+    "./ai-tools": {
+      "types": "./dist/ai-tools.d.ts",
+      "import": "./dist/ai-tools.js"
+    },
     "./http": {
       "types": "./dist/http.d.ts",
       "import": "./dist/http.js"

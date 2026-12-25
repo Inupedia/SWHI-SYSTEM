@@ -1,7 +1,32 @@
 import React from 'react';
-import type { SpotlightAiIntentResponse, SpotlightAiResolvedAction } from '@swhi/system-contracts';
-import { Button } from '@swhi/system-ui';
-import { ArrowRight, Loader2, Sparkles } from '@swhi/system-ui/icons';
+import type {
+  AiClientAction,
+  FileRef,
+  SpotlightAiIntentResponse,
+  SpotlightAiResolvedAction,
+  SpotlightAiRunResponse,
+} from '@swhi/system-contracts';
+import {
+  AiMarkdownResponse,
+  AiToolOutputCard,
+  AppIcon,
+  Button,
+  REDUCED_OPACITY_TRANSITION,
+  ToneBadge,
+  motionTransitions,
+} from '@swhi/system-ui';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Compass,
+  Eye,
+  FolderOpen,
+  Loader2,
+  ShieldAlert,
+  Sparkles,
+} from '@swhi/system-ui/icons';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import type { ActiveSpotlightContext } from './useSpotlightAiIntent';
 
 export const SpotlightContextBar: React.FC<{
@@ -10,6 +35,10 @@ export const SpotlightContextBar: React.FC<{
 }> = ({ activeContext, appName }) => {
   if (!activeContext) return null;
   const { appId, context } = activeContext;
+  const selectedCount =
+    typeof context.attributes?.selectedCount === 'number'
+      ? context.attributes.selectedCount
+      : 0;
 
   return (
     <div
@@ -20,32 +49,141 @@ export const SpotlightContextBar: React.FC<{
       <span className="rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 text-foreground">
         {appName || appId}
       </span>
-      <span>{context.type}</span>
       <span className="font-mono text-foreground">{context.id}</span>
-      {context.label && <span className="truncate text-foreground">· {context.label}</span>}
+      {context.label && (
+        <span className="truncate font-medium text-foreground">· {context.label}</span>
+      )}
+      {selectedCount > 0 && <ToneBadge tone="brand">已选 {selectedCount} 项</ToneBadge>}
     </div>
+  );
+};
+
+export interface SpotlightQuickLookItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  section: string;
+  iconToken?: string;
+  accentColor?: string;
+  Icon?: React.ComponentType<{ className?: string }>;
+  actionHint?: string;
+  actionLabel?: string;
+}
+
+export const SpotlightQuickLookPane: React.FC<{
+  activeItem: SpotlightQuickLookItem | null;
+  reduceMotion: boolean;
+  onExecute: () => void;
+}> = ({ activeItem, reduceMotion, onExecute }) => {
+  if (!activeItem) return null;
+
+  return (
+    <aside
+      aria-label="选中项预览"
+      data-testid="spotlight-preview"
+      className="hidden w-64 shrink-0 flex-col justify-between border-l border-foreground/10 bg-foreground/[0.03] p-5 md:flex"
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeItem.id}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.tooltip,
+          }}
+          exit={
+            reduceMotion
+              ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+              : { opacity: 0, y: -4, transition: motionTransitions.dismiss }
+          }
+          className="flex flex-col items-center text-center"
+        >
+          <div className="mt-2 flex size-16 items-center justify-center">
+            {activeItem.iconToken ? (
+              <AppIcon
+                icon={activeItem.iconToken}
+                name={activeItem.title}
+                size={60}
+                accentColor={activeItem.accentColor}
+              />
+            ) : activeItem.Icon ? (
+              <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
+                <activeItem.Icon className="size-7" />
+              </div>
+            ) : (
+              <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
+                <Compass className="size-7" />
+              </div>
+            )}
+          </div>
+          <h3 className="mt-3 w-full truncate text-section-title font-semibold text-foreground">
+            {activeItem.title}
+          </h3>
+          <span className="mt-1 rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-caption text-muted-foreground">
+            {activeItem.section}
+          </span>
+          <p className="mt-3 break-words text-supporting leading-relaxed text-muted-foreground">
+            {activeItem.subtitle}
+          </p>
+        </motion.div>
+      </AnimatePresence>
+      <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-caption text-muted-foreground">
+        <span>{activeItem.actionHint ?? '按 Enter 执行'}</span>
+        <Button type="button" size="xs" onClick={onExecute}>
+          {activeItem.actionLabel ?? '立即打开'}
+        </Button>
+      </div>
+    </aside>
   );
 };
 
 export const SpotlightAiIntentCard: React.FC<{
   resolving: boolean;
   intent: SpotlightAiIntentResponse | null;
+  runResult?: SpotlightAiRunResponse | null;
   intentError: string | null;
   executing: boolean;
+  committingPlanToken?: string | null;
+  committedPlanTokens?: ReadonlySet<string>;
   onConfirmAction: (action: SpotlightAiResolvedAction) => void;
+  onConfirmPlan?: (planToken: string) => void;
+  onPreviewFile?: (ref: FileRef) => void;
+  onRevealFile?: (ref: FileRef) => void;
+  onOpenDirectory?: (locationId: string, folderId?: string | null) => void;
+  onOpenApp?: (appId: string, route?: string) => void;
+  onRunClientAction?: (action: AiClientAction) => void;
   onDismiss: () => void;
-}> = ({ resolving, intent, intentError, executing, onConfirmAction, onDismiss }) => {
-  if (!resolving && !intent && !intentError) return null;
+}> = ({
+  resolving,
+  intent,
+  runResult,
+  intentError,
+  executing,
+  committingPlanToken,
+  committedPlanTokens,
+  onConfirmAction,
+  onConfirmPlan,
+  onPreviewFile,
+  onRevealFile,
+  onOpenDirectory,
+  onOpenApp,
+  onRunClientAction,
+  onDismiss,
+}) => {
+  if (!resolving && !intent && !runResult && !intentError) return null;
+
+  const resolvedAction = runResult?.legacyAction ?? (intent?.matched ? intent.action : null);
 
   return (
     <div
       data-testid="spotlight-ai-intent-card"
-      className="border-t border-foreground/10 bg-primary/[0.05] px-5 py-3"
+      className="max-h-[60vh] overflow-y-auto border-t border-foreground/10 bg-primary/[0.04] px-5 py-3.5"
     >
       {resolving ? (
         <div className="flex items-center gap-2 text-supporting text-muted-foreground">
           <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-          <span>AI 正在结合授权应用功能解析意图…</span>
+          <span>AI 正在结合当前窗口上下文与已授权应用工具执行分析…</span>
         </div>
       ) : intentError ? (
         <div className="flex items-center justify-between gap-2 text-supporting text-destructive">
@@ -53,6 +191,104 @@ export const SpotlightAiIntentCard: React.FC<{
           <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
             关闭
           </Button>
+        </div>
+      ) : runResult ? (
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                <Sparkles className="size-3.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1.5">
+                {runResult.steps.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {runResult.steps.map((step) => (
+                      <span
+                        key={step.callId}
+                        className="inline-flex items-center gap-1 rounded-full border border-border bg-card/85 px-2 py-0.5 text-caption text-muted-foreground"
+                      >
+                        {step.status === 'error' ? (
+                          <AlertCircle className="size-3 text-destructive" aria-hidden="true" />
+                        ) : step.status === 'awaiting_confirmation' ? (
+                          <ShieldAlert className="size-3 text-primary" aria-hidden="true" />
+                        ) : (
+                          <Check className="size-3 text-primary" aria-hidden="true" />
+                        )}
+                        <span>
+                          {step.appName} · {step.title}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="text-supporting text-foreground">
+                  <AiMarkdownResponse content={runResult.content} />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {runResult.clientActions.map((act, idx) => {
+                if (!onRunClientAction) return null;
+                const label =
+                  act.title ||
+                  (act.type === 'files.preview'
+                    ? '打开预览'
+                    : act.type === 'files.reveal' || act.type === 'files.open_directory'
+                      ? '前往目录'
+                      : '打开页面');
+                return (
+                  <Button
+                    key={`${act.type}-${idx}`}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => onRunClientAction(act)}
+                  >
+                    {act.type === 'files.preview' ? (
+                      <Eye className="mr-1 size-3.5" aria-hidden="true" />
+                    ) : (
+                      <FolderOpen className="mr-1 size-3.5" aria-hidden="true" />
+                    )}
+                    {label}
+                  </Button>
+                );
+              })}
+              {resolvedAction && (
+                <Button
+                  type="button"
+                  size="xs"
+                  data-testid="spotlight-ai-confirm"
+                  disabled={executing}
+                  onClick={() => onConfirmAction(resolvedAction)}
+                >
+                  {executing ? '执行中…' : '确认执行'}
+                  <ArrowRight className="ml-1 size-3.5" aria-hidden="true" />
+                </Button>
+              )}
+              <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
+                关闭
+              </Button>
+            </div>
+          </div>
+
+          {runResult.outputs.length > 0 && (
+            <div className="space-y-2.5 pl-8">
+              {runResult.outputs.map((output, idx) => (
+                <AiToolOutputCard
+                  key={`${output.renderer}-${idx}`}
+                  output={output}
+                  onPreviewFile={onPreviewFile}
+                  onRevealFile={onRevealFile}
+                  onOpenDirectory={onOpenDirectory}
+                  onOpenApp={onOpenApp}
+                  onConfirmPlan={onConfirmPlan}
+                  committingPlanToken={committingPlanToken}
+                  committedPlanTokens={committedPlanTokens}
+                />
+              ))}
+            </div>
+          )}
         </div>
       ) : intent ? (
         <div className="space-y-2.5">

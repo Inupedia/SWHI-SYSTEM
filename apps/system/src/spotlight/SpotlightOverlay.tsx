@@ -10,7 +10,7 @@ import {
   ArrowRight, Compass, LayoutGrid, Lock, LogOut,
   Minimize2, Moon, RefreshCw, Search, Send, Settings, Sparkles, Sun, X,
 } from '@swhi/system-ui/icons';
-import type { SpotlightAiResolvedAction } from '@swhi/system-contracts';
+import type { AiClientAction, SpotlightAiResolvedAction } from '@swhi/system-contracts';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
@@ -19,8 +19,13 @@ import {
   executeSpotlightCommand,
   type SpotlightCommandRecoveryAction,
 } from './command-dispatcher';
+import { invokeRegisteredClientAiTool } from './client-ai-tool-registry';
 import { collectSpotlightHits, type SpotlightProviderId } from './providers';
-import { SpotlightAiIntentCard, SpotlightContextBar } from './SpotlightAiIntentPanel';
+import {
+  SpotlightAiIntentCard,
+  SpotlightContextBar,
+  SpotlightQuickLookPane,
+} from './SpotlightAiIntentPanel';
 import { SpotlightDraftComposer } from './SpotlightDraftComposer';
 import { useCollaborationSpotlightHits } from './useCollaborationSpotlightHits';
 import { buildAiResolvedExecutionRequest, useSpotlightAiIntent } from './useSpotlightAiIntent';
@@ -688,6 +693,34 @@ export const SpotlightOverlay: React.FC = () => {
     [abortInFlightSubmission, aiIntent, core, dynamicEntries, getSessionStatus, isSessionLocked, query, rememberQuery, staticEntries, submitting]
   );
 
+  const runSpotlightClientAction = useCallback(
+    (act: AiClientAction) => {
+      executedActionRef.current = true;
+      core.setOverlay('none');
+      if (act.type === 'files.preview') {
+        void workspace.filesIntentRouter.openReference('preview', act.fileRef);
+      } else if (act.type === 'files.reveal') {
+        void workspace.filesIntentRouter.openReference('reveal', act.fileRef);
+      } else if (act.type === 'files.open_directory') {
+        const route = act.folderId
+          ? `/location/${encodeURIComponent(act.locationId)}?node=${encodeURIComponent(act.folderId)}`
+          : `/location/${encodeURIComponent(act.locationId)}`;
+        workspace.openDeepLink('files.workspace', route);
+      } else if (act.type === 'app.open') {
+        workspace.openDeepLink(act.appId, act.route ?? '/');
+      } else if (act.type === 'client.tool') {
+        core.launchApp(act.appId);
+        void invokeRegisteredClientAiTool({
+          appId: act.appId,
+          toolId: act.toolId,
+          args: act.args,
+          activeContext: activeContext?.appId === act.appId ? activeContext.context : null,
+        });
+      }
+    },
+    [core, workspace]
+  );
+
   useEffect(() => {
     return () => {
       activeSessionIdRef.current = null;
@@ -832,6 +865,9 @@ export const SpotlightOverlay: React.FC = () => {
       } else if (e.key === 'Enter' && results[activeIndex]) {
         e.preventDefault();
         executeItem(results[activeIndex]!);
+      } else if (e.key === 'Enter' && results.length === 0 && aiIntent.aiEnabled && query.trim().length >= 2) {
+        e.preventDefault();
+        void aiIntent.triggerResolve();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1034,11 +1070,20 @@ export const SpotlightOverlay: React.FC = () => {
                 <SpotlightAiIntentCard
                   resolving={aiIntent.resolving}
                   intent={aiIntent.intent}
+                  runResult={aiIntent.runResult}
                   intentError={aiIntent.intentError}
                   executing={submitting}
-                  onConfirmAction={(action) => {
-                    void handleConfirmAiAction(action);
-                  }}
+                  committingPlanToken={aiIntent.committingPlanToken}
+                  committedPlanTokens={aiIntent.committedPlanTokens}
+                  onConfirmAction={(action) => void handleConfirmAiAction(action)}
+                  onConfirmPlan={(token) => void aiIntent.commitPlan(token)}
+                  onPreviewFile={(fileRef) => runSpotlightClientAction({ type: 'files.preview', fileRef })}
+                  onRevealFile={(fileRef) => runSpotlightClientAction({ type: 'files.reveal', fileRef })}
+                  onOpenDirectory={(locationId, folderId) =>
+                    runSpotlightClientAction({ type: 'files.open_directory', locationId, folderId })
+                  }
+                  onOpenApp={(appId, route) => runSpotlightClientAction({ type: 'app.open', appId, route })}
+                  onRunClientAction={runSpotlightClientAction}
                   onDismiss={aiIntent.clearIntent}
                 />
 
@@ -1241,72 +1286,13 @@ export const SpotlightOverlay: React.FC = () => {
                     </LayoutGroup>
                   </ScrollArea>
 
-                  {/* macOS Spotlight Quick Look Preview Pane */}
-                  {activeItem && (
-                    <aside
-                      aria-label="选中项预览"
-                      data-testid="spotlight-preview"
-                      className="hidden w-64 shrink-0 flex-col justify-between border-l border-foreground/10 bg-foreground/[0.03] p-5 md:flex"
-                    >
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={activeItem.id}
-                          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                          animate={{
-                            opacity: 1,
-                            y: 0,
-                            transition: reduceMotion
-                              ? REDUCED_OPACITY_TRANSITION
-                              : motionTransitions.tooltip,
-                          }}
-                          exit={
-                            reduceMotion
-                              ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
-                              : { opacity: 0, y: -4, transition: motionTransitions.dismiss }
-                          }
-                          className="flex flex-col items-center text-center"
-                        >
-                          <div className="mt-2 flex size-16 items-center justify-center">
-                            {activeItem.iconToken ? (
-                              <AppIcon
-                                icon={activeItem.iconToken}
-                                name={activeItem.title}
-                                size={60}
-                                accentColor={activeItem.accentColor}
-                              />
-                            ) : activeItem.Icon ? (
-                              <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
-                                <activeItem.Icon className="size-7" />
-                              </div>
-                            ) : (
-                              <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
-                                <Compass className="size-7" />
-                              </div>
-                            )}
-                          </div>
-                          <h3 className="mt-3 w-full truncate text-section-title font-semibold text-foreground">
-                            {activeItem.title}
-                          </h3>
-                          <span className="mt-1 rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-caption text-muted-foreground">
-                            {activeItem.section}
-                          </span>
-                          <p className="mt-3 break-words text-supporting leading-relaxed text-muted-foreground">
-                            {activeItem.subtitle}
-                          </p>
-                        </motion.div>
-                      </AnimatePresence>
-                      <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-caption text-muted-foreground">
-                        <span>{activeItem.actionHint ?? '按 Enter 执行'}</span>
-                        <Button
-                          type="button"
-                          size="xs"
-                          onClick={() => executeItem(activeItem)}
-                        >
-                          {activeItem.actionLabel ?? '立即打开'}
-                        </Button>
-                      </div>
-                    </aside>
-                  )}
+                  <SpotlightQuickLookPane
+                    activeItem={activeItem}
+                    reduceMotion={reduceMotion}
+                    onExecute={() => {
+                      if (activeItem) executeItem(activeItem);
+                    }}
+                  />
                 </div>
               </>
             )}

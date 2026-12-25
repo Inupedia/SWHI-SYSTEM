@@ -4,10 +4,12 @@ import { Button, ToneBadge } from '@swhi/system-ui';
 import {
   ArrowUpRight,
   Bot,
+  Check,
   CheckSquare,
   Eye,
   FolderKanban,
   FolderOpen,
+  Loader2,
   PackageCheck,
   Send,
   ShieldAlert,
@@ -32,6 +34,9 @@ export interface WorkflowCardProps {
   onOpenApp: (appId: string, route?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
   onRevealFile: (ref: FileRef) => void;
+  onAgentCallback?: (payload: Record<string, unknown>) => void;
+  committingPlanToken?: string | null;
+  committedPlanTokens?: ReadonlySet<string>;
 }
 
 export function WorkflowCard({
@@ -39,12 +44,20 @@ export function WorkflowCard({
   onOpenApp,
   onPreviewFile,
   onRevealFile,
+  onAgentCallback,
+  committingPlanToken,
+  committedPlanTokens,
 }: WorkflowCardProps) {
   const { label: kindLabel, Icon, agentSlot } = KIND_META[card.kind] ?? KIND_META.task_assigned;
   const tone = card.statusTone ?? (card.kind === 'approval_request' ? 'warning' : 'neutral');
 
   const handleAction = (action: MessageCardAction) => {
-    if (action.kind === 'agent_callback') return;
+    if (action.kind === 'agent_callback') {
+      if (action.callbackPayload && onAgentCallback) {
+        onAgentCallback(action.callbackPayload);
+      }
+      return;
+    }
     if (action.kind === 'open_app' && action.appId) {
       onOpenApp(action.appId, action.route);
       return;
@@ -95,18 +108,36 @@ export function WorkflowCard({
       {card.actions && card.actions.length > 0 ? (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2.5">
           {card.actions.map((action) => {
-            const isReservedCallback = action.kind === 'agent_callback';
+            const callbackPlanToken =
+              action.kind === 'agent_callback' &&
+              typeof action.callbackPayload?.planToken === 'string'
+                ? action.callbackPayload.planToken
+                : '';
+            const isReservedCallback =
+              action.kind === 'agent_callback' && (!callbackPlanToken || !onAgentCallback);
+            const isCommitted = Boolean(
+              callbackPlanToken &&
+                (committedPlanTokens?.has(callbackPlanToken) || card.statusTone === 'success')
+            );
+            const isCommitting = Boolean(
+              callbackPlanToken && committingPlanToken === callbackPlanToken
+            );
+
             return (
               <Button
                 key={action.id}
                 type="button"
                 size="xs"
-                variant={action.primary ? 'default' : 'outline'}
-                disabled={isReservedCallback}
+                variant={action.primary && !isCommitted ? 'default' : 'outline'}
+                disabled={isReservedCallback || isCommitted || Boolean(committingPlanToken)}
                 tooltip={isReservedCallback ? '请前往关联业务应用确认执行' : undefined}
                 onClick={() => handleAction(action)}
               >
-                {isReservedCallback ? (
+                {isCommitting ? (
+                  <Loader2 className="mr-1 size-3.5 animate-spin" />
+                ) : isCommitted ? (
+                  <Check className="mr-1 size-3.5 text-primary" />
+                ) : action.kind === 'agent_callback' ? (
                   <Bot className="mr-1 size-3.5" />
                 ) : action.kind === 'preview_file' ? (
                   <Eye className="mr-1 size-3.5" />
@@ -115,7 +146,7 @@ export function WorkflowCard({
                 ) : (
                   <ArrowUpRight className="mr-1 size-3.5" />
                 )}
-                {action.label}
+                {isCommitting ? '执行中…' : isCommitted ? '已确认执行' : action.label}
               </Button>
             );
           })}

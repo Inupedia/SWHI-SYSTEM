@@ -403,6 +403,7 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
           defaultModel: null,
         }),
         openHub: vi.fn().mockResolvedValue(undefined),
+        registerTools: vi.fn().mockReturnValue(() => {}),
       },
       files: {
         ...sdk.createFilesBridgeClient(),

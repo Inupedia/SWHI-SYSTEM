@@ -39,6 +39,7 @@ import {
   resolveCurrentPageTitle,
   resolvePickerIneligibleHint,
   triggerDirectDownload,
+  useFilesContextPublisher,
 } from './filesWorkspaceHelpers';
 
 export { triggerDirectDownload };
@@ -192,29 +193,12 @@ export function useFilesWorkspace() {
     setSearchDialogOpen(false);
   }, [navigate]);
 
-  const {
-    authState,
-    authMessage,
-    userSummary,
-    abortRouteRequest,
-    setWindowDirty,
-    resolveIntent,
-    cancelIntent,
-    openApp,
-  } = useFilesSession({
-    section,
-    locations: locationsState.items,
-    locationsOwner: locationsState.owner,
-    currentLocation,
-    localMount,
-    onNavigate: navigate,
-    onIntentRoute: (intent) => handleIntentRouteRef.current(intent),
-    onOpenTransfers: () => setTransfersOpen(true),
-    onCloseTransfers: () => setTransfersOpen(false),
-    onOpenSearch: () => setSearchDialogOpen(true),
-    onCloseSearch: () => setSearchDialogOpen(false),
-    onSearchQuery: handleSpotlightSearchQuery,
-    onNotify: showToast,
+  const { authState, authMessage, userSummary, abortRouteRequest, setWindowDirty, resolveIntent, cancelIntent, openApp, publishWorkspaceContext } = useFilesSession({
+    section, locations: locationsState.items, locationsOwner: locationsState.owner, currentLocation, localMount,
+    onNavigate: navigate, onIntentRoute: (intent) => handleIntentRouteRef.current(intent),
+    onOpenTransfers: () => setTransfersOpen(true), onCloseTransfers: () => setTransfersOpen(false),
+    onOpenSearch: () => setSearchDialogOpen(true), onCloseSearch: () => setSearchDialogOpen(false),
+    onSearchQuery: handleSpotlightSearchQuery, onNotify: showToast,
   });
   abortRouteRef.current = abortRouteRequest;
 
@@ -526,6 +510,16 @@ export function useFilesWorkspace() {
       ),
     [allSelectedNodes, nodes, selectedSet]
   );
+
+  useFilesContextPublisher({
+    authenticated: authState === 'authenticated',
+    section,
+    currentLocation,
+    breadcrumbs,
+    canWriteHere,
+    selectedNodes,
+    publish: publishWorkspaceContext,
+  });
 
   const selectCurrentDirectory = useCallback(async () => {
     if (section.kind === 'local') {

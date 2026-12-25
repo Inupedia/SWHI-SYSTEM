@@ -55,3 +55,7 @@ export {
   type AiPromptInputTextareaProps,
   type AiPromptInputSubmitProps,
 } from './conversation-and-input';
+export {
+  AiToolOutputCard,
+  type AiToolOutputCardProps,
+} from './tool-output-cards';

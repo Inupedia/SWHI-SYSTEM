@@ -31,7 +31,7 @@ import {
   UpstreamInferenceError,
 } from './upstream.js';
 
-async function checkCallerPolicyAndSettings(
+export async function checkCallerPolicyAndSettings(
   db: QueryableDb,
   config: AiApiConfig,
   callerAppId: AiCallerId,

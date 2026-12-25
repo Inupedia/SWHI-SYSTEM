@@ -28,6 +28,11 @@ import {
   RotateCcw,
 } from '@swhi/system-ui/icons';
 import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-emoji';
+import {
+  AgentTurnToolOutputsSection,
+  AgentTurnToolStepsBar,
+  useAgentTurnToolExecution,
+} from './AgentTurnToolPanel';
 import { AttachmentButton } from './AttachmentButton';
 import {
   fileRefKey,
@@ -84,6 +89,14 @@ export function AgentTurnRow({
   const isFailed = msg.status === 'failed';
   const isRecalled = Boolean(msg.recalledAt);
   const canSelectForForward = selectionMode && !isRecalled && !msg.id.startsWith('pending:');
+
+  const toolExec = useAgentTurnToolExecution({
+    msg,
+    isRecalled,
+    onPreviewFile,
+    onRevealFile,
+    onOpenApp,
+  });
 
   const meta = (msg.metadata ?? null) as Record<string, unknown> | null;
   const reasoningContent =
@@ -163,10 +176,7 @@ export function AgentTurnRow({
         </div>
       ) : null}
 
-      <AiAssistantAvatar
-        streaming={isStreaming}
-        aria-label={msg.senderDisplayName}
-      />
+      <AiAssistantAvatar streaming={isStreaming} aria-label={msg.senderDisplayName} />
 
       <AiMessageContent from="assistant" className="gap-2">
         <AiMessageHeader
@@ -217,7 +227,9 @@ export function AgentTurnRow({
           </AiReasoning>
         ) : null}
 
-        {msg.card ? (
+        {!isRecalled ? <AgentTurnToolStepsBar steps={toolExec.toolSteps} /> : null}
+
+        {msg.card && !(msg.card.kind === 'approval_request' && toolExec.hasRichMutationPlanCard) ? (
           msg.card.kind === 'tool_call' && (!msg.card.actions || msg.card.actions.length === 0) ? (
             <AiTool
               title={msg.card.title}
@@ -252,6 +264,13 @@ export function AgentTurnRow({
               onOpenApp={(appId, route) => onOpenApp?.(appId, route)}
               onPreviewFile={onPreviewFile}
               onRevealFile={(r) => onRevealFile?.(r)}
+              onAgentCallback={(payload) => {
+                if (typeof payload.planToken === 'string') {
+                  void toolExec.handleConfirmPlan(payload.planToken);
+                }
+              }}
+              committingPlanToken={toolExec.committingPlanToken}
+              committedPlanTokens={toolExec.committedPlanTokens}
             />
           )
         ) : null}
@@ -283,6 +302,15 @@ export function AgentTurnRow({
               }
             />
           </div>
+        ) : null}
+
+        {!isRecalled ? (
+          <AgentTurnToolOutputsSection
+            state={toolExec}
+            onPreviewFile={onPreviewFile}
+            onRevealFile={onRevealFile}
+            onOpenApp={onOpenApp}
+          />
         ) : null}
 
         {msg.attachments.length > 0 && !isRecalled ? (
@@ -350,11 +378,7 @@ export function AgentTurnRow({
                   handleCopy();
                 }}
               >
-                {copied ? (
-                  <Check className="size-3.5 text-primary" aria-hidden="true" />
-                ) : (
-                  <Copy className="size-3.5" aria-hidden="true" />
-                )}
+                {copied ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
               </AiMessageAction>
             ) : null}
 
@@ -366,7 +390,7 @@ export function AgentTurnRow({
                   onReaskPrompt(quoted.body);
                 }}
               >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
+                <RotateCcw className="size-3.5" />
               </AiMessageAction>
             ) : null}
 
@@ -377,7 +401,7 @@ export function AgentTurnRow({
                 onReply(msg);
               }}
             >
-              <Reply className="size-3.5" aria-hidden="true" />
+              <Reply className="size-3.5" />
             </AiMessageAction>
 
             {!msg.linkedTaskId && msg.body.trim().length > 0 ? (
@@ -388,7 +412,7 @@ export function AgentTurnRow({
                   onConvertToTask(msg);
                 }}
               >
-                <ListTodo className="size-3.5" aria-hidden="true" />
+                <ListTodo className="size-3.5" />
               </AiMessageAction>
             ) : null}
 

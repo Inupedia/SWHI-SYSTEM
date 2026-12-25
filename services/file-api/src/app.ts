@@ -20,6 +20,7 @@ import { registerFileRoutes } from './routes/files.js';
 import { registerAttributeRoutes } from './routes/attributes.js';
 import { registerResumableUploads } from './routes/resumable.js';
 import { registerInstantUploadRoutes } from './routes/uploads-instant.js';
+import { registerFilesAiToolRoutes } from './routes/ai-tools/index.js';
 import { registerOfficePreview } from './routes/previews.js';
 import { registerMoveRoutes } from './routes/moves.js';
 import { registerFolderShortcuts } from './routes/shortcuts.js';
@@ -428,6 +429,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerInternalBridgeRoutes(app, pool, config, adapters, eventBus);
   registerInternalOutboxRoutes(app, pool, config);
   registerInstantUploadRoutes(app, pool, config, platformClient, eventBus);
+  registerFilesAiToolRoutes(app, pool, config, adapters, eventBus);
   registerResumableUploads(app, pool, config, platformClient, adapters, eventBus);
   registerEventRoutes(app, pool, config, platformClient, eventBus, options.eventRoutesOptions);
 

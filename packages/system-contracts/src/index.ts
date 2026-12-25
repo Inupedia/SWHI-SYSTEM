@@ -27,3 +27,5 @@ export * from './file-clipboard.js';
 export * from './storage-admin.js';
 export * from './files-platform.js';
 export * from './ai.js';
+export * from './ai-tool-primitives.js';
+export * from './ai-tools.js';

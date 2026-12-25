@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AppAiToolDeclarationSchema, isAppAiToolId } from './ai-tool-primitives.js';
 import { AppAppearanceCapabilitySchema } from './theme.js';
 import {
   AppWidgetRendererKindSchema,
@@ -259,6 +260,7 @@ export const AppManifestSchema = z
     capabilities: z.array(AppCapabilitySchema).max(20).default([]),
     widgets: z.array(AppWidgetDeclarationSchema).max(6).default([]),
     spotlightCommands: z.array(AppSpotlightCommandDeclarationSchema).max(16).optional(),
+    aiTools: z.array(AppAiToolDeclarationSchema).max(24).optional(),
     sdkVersion: z
       .object({
         min: z.number().int().min(1).max(1),
@@ -327,6 +329,13 @@ export const AppManifestSchema = z
           path: ['spotlightCommands'],
         });
       }
+      if (manifest.aiTools && manifest.aiTools.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'restricted_external apps cannot declare AI tools',
+          path: ['aiTools'],
+        });
+      }
     }
 
     if (manifest.trustMode === 'external_link') {
@@ -344,6 +353,34 @@ export const AppManifestSchema = z
           path: ['spotlightCommands'],
         });
       }
+      if (manifest.aiTools && manifest.aiTools.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'external_link apps cannot declare AI tools',
+          path: ['aiTools'],
+        });
+      }
+    }
+
+    if (manifest.aiTools && manifest.aiTools.length > 0) {
+      const seenTools = new Set<string>();
+      manifest.aiTools.forEach((tool, index) => {
+        if (!isAppAiToolId(manifest.id, tool.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `AI tool "${tool.id}" must be namespaced under "${manifest.id}.<tool_name>"`,
+            path: ['aiTools', index, 'id'],
+          });
+        }
+        if (seenTools.has(tool.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Duplicate AI tool id "${tool.id}"`,
+            path: ['aiTools', index, 'id'],
+          });
+        }
+        seenTools.add(tool.id);
+      });
     }
 
     if (manifest.spotlightCommands && manifest.spotlightCommands.length > 0) {
