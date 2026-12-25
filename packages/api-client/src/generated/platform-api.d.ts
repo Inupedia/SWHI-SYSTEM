@@ -1793,6 +1793,23 @@ export interface operations {
                             wgOssConfigured: boolean;
                             wgOssEndpointHost: string | null;
                         };
+                        backendRuntime?: {
+                            availableBytes?: number;
+                            backendType?: string | null;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3" | "wg_oss";
+                            capacityBytes?: number;
+                            clusterObjectBytes?: number;
+                            offlineDisks?: number;
+                            onlineDisks?: number;
+                            serverVersion?: string | null;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                            totalBuckets?: number;
+                            totalObjects?: number;
+                            usagePercent?: number;
+                            usedBytes?: number;
+                        };
                         blobMetrics?: {
                             activeBlobBytes: number;
                             activeBlobs: number;
@@ -2059,9 +2076,14 @@ export interface operations {
                         availableBytes?: number;
                         capacityBytes?: number;
                         message: string;
+                        offlineDisks?: number;
                         ok: boolean;
+                        onlineDisks?: number;
+                        serverVersion?: string | null;
                         /** @enum {string} */
                         status: "online" | "degraded" | "offline";
+                        usagePercent?: number;
+                        usedBytes?: number;
                     };
                 };
             };
@@ -2900,6 +2922,23 @@ export interface operations {
                             wgOssConfigured: boolean;
                             wgOssEndpointHost: string | null;
                         };
+                        backendRuntime?: {
+                            availableBytes?: number;
+                            backendType?: string | null;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3" | "wg_oss";
+                            capacityBytes?: number;
+                            clusterObjectBytes?: number;
+                            offlineDisks?: number;
+                            onlineDisks?: number;
+                            serverVersion?: string | null;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                            totalBuckets?: number;
+                            totalObjects?: number;
+                            usagePercent?: number;
+                            usedBytes?: number;
+                        };
                         blobMetrics?: {
                             activeBlobBytes: number;
                             activeBlobs: number;
@@ -3727,9 +3766,14 @@ export interface operations {
                         availableBytes?: number;
                         capacityBytes?: number;
                         message: string;
+                        offlineDisks?: number;
                         ok: boolean;
+                        onlineDisks?: number;
+                        serverVersion?: string | null;
                         /** @enum {string} */
                         status: "online" | "degraded" | "offline";
+                        usagePercent?: number;
+                        usedBytes?: number;
                     };
                 };
             };

@@ -6,7 +6,16 @@ export interface StorageHealth {
   status: 'online' | 'degraded' | 'offline';
   backing: 'directory' | 'mount' | 's3' | 'wg_oss';
   capacityBytes?: number;
+  usedBytes?: number;
   availableBytes?: number;
+  usagePercent?: number;
+  serverVersion?: string | null;
+  backendType?: string | null;
+  onlineDisks?: number;
+  offlineDisks?: number;
+  totalBuckets?: number;
+  totalObjects?: number;
+  clusterObjectBytes?: number;
 }
 
 export async function isMountPoint(root: string): Promise<boolean> {
@@ -30,11 +39,21 @@ export async function inspectStorageRoot(root: string, writable: boolean, requir
     if (!(await fsp.stat(canonical)).isDirectory()) return { status: 'offline', backing };
     await fsp.access(canonical, fs.constants.R_OK | fs.constants.X_OK | (writable ? fs.constants.W_OK : 0));
     const stats = await fsp.statfs(canonical);
+    const capacityBytes = Math.min(Number.MAX_SAFE_INTEGER, stats.blocks * stats.bsize);
+    const availableBytes = Math.min(Number.MAX_SAFE_INTEGER, stats.bavail * stats.bsize);
+    const freeBytes = Math.min(capacityBytes, stats.bfree * stats.bsize);
+    const usedBytes = Math.max(0, capacityBytes - freeBytes);
+    const usagePercent =
+      capacityBytes > 0
+        ? Math.min(100, Math.max(0, Number(((usedBytes / capacityBytes) * 100).toFixed(2))))
+        : 0;
     return {
       status: 'online',
       backing,
-      capacityBytes: Math.min(Number.MAX_SAFE_INTEGER, stats.blocks * stats.bsize),
-      availableBytes: Math.min(Number.MAX_SAFE_INTEGER, stats.bavail * stats.bsize),
+      capacityBytes,
+      usedBytes,
+      availableBytes,
+      usagePercent,
     };
   } catch (error) {
     return {
@@ -58,7 +77,7 @@ export function storageHealth(adapter: { health(): Promise<StorageHealth> } | un
   const backing = cached?.backing ?? 'directory';
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<StorageHealth>((resolve) => {
-    timeout = setTimeout(() => resolve({ status: 'degraded', backing }), 1400);
+    timeout = setTimeout(() => resolve({ status: 'degraded', backing }), 2500);
   });
   const probe = Promise.resolve().then(() => adapter.health()).catch((): StorageHealth => ({ status: 'offline', backing }));
   const result = Promise.race([probe, deadline]).finally(() => clearTimeout(timeout));

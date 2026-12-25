@@ -13,6 +13,7 @@ import {
 } from './files-intent.js';
 import {
   AdminNasLocationSchema,
+  ManagedBackendRuntimeInfoSchema,
   ManagedStorageBackendConfigSchema,
   ManagedStorageBackendKindSchema,
   RegisteredStorageBackendSummarySchema,
@@ -230,6 +231,7 @@ export const StorageAdminOverviewSchema = z.object({
   s3EndpointHost: z.string().nullable().optional(),
   s3Bucket: z.string().nullable().optional(),
   backendConfig: ManagedStorageBackendConfigSchema.optional(),
+  backendRuntime: ManagedBackendRuntimeInfoSchema.optional(),
   remoteLocations: z.array(AdminNasLocationSchema).default([]),
   maxUploadBytes: z.number().int().positive(),
   totalActiveFiles: z.number().int().nonnegative(),

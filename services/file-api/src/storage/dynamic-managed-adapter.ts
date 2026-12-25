@@ -256,6 +256,13 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
           h.status === 'online'
             ? `S3 兼容存储桶 "${candidateCfg.bucket}" 连通校验通过`
             : `无法访问 S3 存储桶 "${candidateCfg.bucket}"，请检查 Endpoint、Bucket 名称与 AK/SK 权限`,
+        ...(h.capacityBytes !== undefined ? { capacityBytes: h.capacityBytes } : {}),
+        ...(h.usedBytes !== undefined ? { usedBytes: h.usedBytes } : {}),
+        ...(h.availableBytes !== undefined ? { availableBytes: h.availableBytes } : {}),
+        ...(h.usagePercent !== undefined ? { usagePercent: h.usagePercent } : {}),
+        ...(h.onlineDisks !== undefined ? { onlineDisks: h.onlineDisks } : {}),
+        ...(h.offlineDisks !== undefined ? { offlineDisks: h.offlineDisks } : {}),
+        ...(h.serverVersion !== undefined ? { serverVersion: h.serverVersion } : {}),
       };
     }
 
@@ -266,7 +273,9 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
       message:
         h.status === 'online' ? '服务器本地托管持久卷读写正常' : '本地托管目录不可写或离线',
       ...(h.capacityBytes !== undefined ? { capacityBytes: h.capacityBytes } : {}),
+      ...(h.usedBytes !== undefined ? { usedBytes: h.usedBytes } : {}),
       ...(h.availableBytes !== undefined ? { availableBytes: h.availableBytes } : {}),
+      ...(h.usagePercent !== undefined ? { usagePercent: h.usagePercent } : {}),
     };
   }
 

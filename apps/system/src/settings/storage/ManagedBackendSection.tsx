@@ -15,6 +15,7 @@ import {
   notify,
 } from '@swhi/system-ui';
 import { CheckCircle2, Cloud, Database, HardDrive, Play } from '@swhi/system-ui/icons';
+import { StorageRuntimeOverviewCard } from './StorageRuntimeOverviewCard';
 import { formatStorageBytes } from './storage-format';
 
 export interface ManagedBackendSectionProps {
@@ -104,9 +105,11 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
     setTesting(true);
     try {
       const res = await sdk.admin.testAdminStorageBackend(buildPayload());
+      const pctText =
+        typeof res.usagePercent === 'number' ? ` · 使用率 ${res.usagePercent.toFixed(2)}%` : '';
       const description =
         res.capacityBytes !== undefined
-          ? `可用 ${formatStorageBytes(res.availableBytes)} / 总计 ${formatStorageBytes(res.capacityBytes)}`
+          ? `可用 ${formatStorageBytes(res.availableBytes)} / 总计 ${formatStorageBytes(res.capacityBytes)}${pctText}`
           : undefined;
       if (res.ok) notify.success(res.message, description ? { description } : undefined);
       else notify.error(res.message, description ? { description } : undefined);
@@ -131,8 +134,9 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   };
 
   return (
-    <SettingsGroup title="系统托管存储引擎" description="选择新上传文件的存储位置，支持在线切换。">
+    <SettingsGroup title="系统托管存储引擎" description="选择新上传文件的存储位置，支持在线切换并实时查看存储容量与使用率。">
       <div className="space-y-3 p-3">
+        <StorageRuntimeOverviewCard overview={overview} />
         <div className="grid grid-cols-1 gap-2.5 @[58rem]/settings:grid-cols-3">
           {BACKEND_OPTIONS.map((opt) => {
             const Icon = opt.icon;

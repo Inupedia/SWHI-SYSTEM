@@ -3268,6 +3268,86 @@
                       ],
                       "type": "object"
                     },
+                    "backendRuntime": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "availableBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "backendType": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "backing": {
+                          "enum": [
+                            "directory",
+                            "mount",
+                            "s3",
+                            "wg_oss"
+                          ],
+                          "type": "string"
+                        },
+                        "capacityBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "clusterObjectBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "offlineDisks": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "onlineDisks": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "serverVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "online",
+                            "degraded",
+                            "offline"
+                          ],
+                          "type": "string"
+                        },
+                        "totalBuckets": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totalObjects": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "usagePercent": {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "usedBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "backing"
+                      ],
+                      "type": "object"
+                    },
                     "blobMetrics": {
                       "additionalProperties": false,
                       "properties": {
@@ -4200,8 +4280,24 @@
                     "message": {
                       "type": "string"
                     },
+                    "offlineDisks": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "ok": {
                       "type": "boolean"
+                    },
+                    "onlineDisks": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "serverVersion": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -4210,6 +4306,15 @@
                         "offline"
                       ],
                       "type": "string"
+                    },
+                    "usagePercent": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "usedBytes": {
+                      "minimum": 0,
+                      "type": "number"
                     }
                   },
                   "required": [
@@ -6740,6 +6845,86 @@
                       ],
                       "type": "object"
                     },
+                    "backendRuntime": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "availableBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "backendType": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "backing": {
+                          "enum": [
+                            "directory",
+                            "mount",
+                            "s3",
+                            "wg_oss"
+                          ],
+                          "type": "string"
+                        },
+                        "capacityBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "clusterObjectBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "offlineDisks": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "onlineDisks": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "serverVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "online",
+                            "degraded",
+                            "offline"
+                          ],
+                          "type": "string"
+                        },
+                        "totalBuckets": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totalObjects": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "usagePercent": {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "usedBytes": {
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "backing"
+                      ],
+                      "type": "object"
+                    },
                     "blobMetrics": {
                       "additionalProperties": false,
                       "properties": {
@@ -8222,8 +8407,24 @@
                     "message": {
                       "type": "string"
                     },
+                    "offlineDisks": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "ok": {
                       "type": "boolean"
+                    },
+                    "onlineDisks": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "serverVersion": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -8232,6 +8433,15 @@
                         "offline"
                       ],
                       "type": "string"
+                    },
+                    "usagePercent": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "usedBytes": {
+                      "minimum": 0,
+                      "type": "number"
                     }
                   },
                   "required": [

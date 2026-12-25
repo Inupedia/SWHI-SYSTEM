@@ -107,12 +107,34 @@ export type UpdateManagedStorageBackendInput = z.infer<
 export const TestManagedStorageBackendInputSchema = UpdateManagedStorageBackendInputSchema;
 export type TestManagedStorageBackendInput = z.infer<typeof TestManagedStorageBackendInputSchema>;
 
+export const ManagedBackendRuntimeInfoSchema = z.object({
+  status: z.enum(['online', 'degraded', 'offline']),
+  backing: z.enum(['directory', 'mount', 's3', 'wg_oss']),
+  capacityBytes: z.number().nonnegative().optional(),
+  usedBytes: z.number().nonnegative().optional(),
+  availableBytes: z.number().nonnegative().optional(),
+  usagePercent: z.number().min(0).max(100).optional(),
+  serverVersion: z.string().nullable().optional(),
+  backendType: z.string().nullable().optional(),
+  onlineDisks: z.number().int().nonnegative().optional(),
+  offlineDisks: z.number().int().nonnegative().optional(),
+  totalBuckets: z.number().int().nonnegative().optional(),
+  totalObjects: z.number().int().nonnegative().optional(),
+  clusterObjectBytes: z.number().nonnegative().optional(),
+});
+export type ManagedBackendRuntimeInfo = z.infer<typeof ManagedBackendRuntimeInfoSchema>;
+
 export const StorageConnectionTestResultSchema = z.object({
   ok: z.boolean(),
   status: z.enum(['online', 'degraded', 'offline']),
   message: z.string(),
   capacityBytes: z.number().nonnegative().optional(),
+  usedBytes: z.number().nonnegative().optional(),
   availableBytes: z.number().nonnegative().optional(),
+  usagePercent: z.number().min(0).max(100).optional(),
+  onlineDisks: z.number().int().nonnegative().optional(),
+  offlineDisks: z.number().int().nonnegative().optional(),
+  serverVersion: z.string().nullable().optional(),
 });
 export type StorageConnectionTestResult = z.infer<typeof StorageConnectionTestResultSchema>;
 

@@ -17,6 +17,7 @@ import {
   type UploadedPartResult,
 } from './adapter.js';
 import type { StorageHealth } from './health.js';
+import { probeMinioAdminInfo } from './s3-admin-info.js';
 import {
   abortS3MultipartUpload,
   completeS3MultipartUpload,
@@ -148,14 +149,25 @@ export class S3StorageAdapter implements ManagedStorageAdapter {
   async health(): Promise<StorageHealth> {
     try {
       const signed = this.sign({ method: 'HEAD', payloadHash: EMPTY_SHA256 });
-      const res = await fetchWithS3Timeout(
-        this.fetchImpl,
-        signed.url,
-        { method: 'HEAD', headers: signed.headers },
-        Math.min(this.requestTimeoutMs, DEFAULT_S3_HEALTH_TIMEOUT_MS),
-        'S3 HeadBucket'
-      );
-      if (res.ok) return { status: 'online', backing: 's3' };
+      const timeoutMs = Math.min(this.requestTimeoutMs, DEFAULT_S3_HEALTH_TIMEOUT_MS);
+      const [res, telemetry] = await Promise.all([
+        fetchWithS3Timeout(
+          this.fetchImpl,
+          signed.url,
+          { method: 'HEAD', headers: signed.headers },
+          timeoutMs,
+          'S3 HeadBucket'
+        ),
+        probeMinioAdminInfo({
+          endpoint: this.endpoint,
+          region: this.region,
+          accessKeyId: this.accessKeyId,
+          secretAccessKey: this.secretAccessKey,
+          fetchImpl: this.fetchImpl,
+          timeoutMs,
+        }),
+      ]);
+      if (res.ok) return { status: 'online', backing: 's3', ...(telemetry ?? {}) };
       if (res.status === 403) return { status: 'degraded', backing: 's3' };
       return { status: 'offline', backing: 's3' };
     } catch {

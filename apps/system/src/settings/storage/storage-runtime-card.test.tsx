@@ -1,0 +1,59 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { StorageAdminOverview } from '@swhi/system-contracts';
+import { describe, expect, it } from 'vitest';
+import { StorageRuntimeOverviewCard } from './StorageRuntimeOverviewCard';
+
+describe('StorageRuntimeOverviewCard', () => {
+  it('renders MinIO / S3 21.83 TB capacity, available space, usage percentage meter, disk status, and bucket info', () => {
+    const overview: StorageAdminOverview = {
+      serviceAvailable: true,
+      managedBackend: 's3',
+      wgOssEndpointHost: '10.20.124.11:30030',
+      s3EndpointHost: '10.20.124.11:9000',
+      s3Bucket: 'swhi-files',
+      backendRuntime: {
+        status: 'online',
+        backing: 's3',
+        capacityBytes: 24_000_925_270_016,
+        usedBytes: 167_387_451_392,
+        availableBytes: 23_833_537_818_624,
+        usagePercent: 0.7,
+        serverVersion: '2025-04-08T15:41:24Z',
+        backendType: 'Erasure',
+        onlineDisks: 1,
+        offlineDisks: 0,
+        totalBuckets: 8,
+        totalObjects: 29,
+        clusterObjectBytes: 12_820_291,
+      },
+      remoteLocations: [],
+      maxUploadBytes: 5 * 1024 * 1024 * 1024,
+      totalActiveFiles: 12,
+      totalManagedBytes: 104_857_600,
+      trashedFiles: 1,
+      projectSpaceCount: 2,
+      retentionCounts: {
+        standard: 12,
+        pendingSubmission: 0,
+        pinnedSubmission: 0,
+        archived: 0,
+      },
+      activeResourceLinks: 0,
+      activeEditLocks: 0,
+      locations: [],
+      checkedAt: '2026-12-25T01:30:00.000Z',
+      errorMessage: null,
+    };
+
+    const html = renderToStaticMarkup(<StorageRuntimeOverviewCard overview={overview} />);
+    expect(html).toContain('data-testid="storage-runtime-overview-card"');
+    expect(html).toContain('10.20.124.11:9000');
+    expect(html).toContain('桶 swhi-files');
+    expect(html).toContain('0.70%');
+    expect(html).toContain('21.83 TB');
+    expect(html).toContain('21.68 TB');
+    expect(html).toContain('磁盘 1 在线');
+    expect(html).toContain('8 桶 · 29 对象');
+  });
+});

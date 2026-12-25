@@ -141,36 +141,39 @@ export async function buildStorageAdminOverview(
     trashedFiles += s.trashedFiles;
   }
 
-  const locations: StorageLocationAdminStatus[] = await Promise.all(
-    locRes.rows.map(async (loc) => {
-      const targetAdapter =
-        loc.adapter_kind === 'managed_posix'
-          ? adapters.managed
-          : getMountAdapter(adapters, loc.id);
-      const health = loc.enabled
-        ? await storageHealth(targetAdapter)
-        : { status: 'offline' as const, backing: 'directory' as const };
-      const st = statsByLoc.get(loc.id) ?? { activeFileCount: 0, activeBytes: 0, trashedFiles: 0 };
-      if (loc.adapter_kind === 'managed_posix') {
-        totalManagedBytes += st.activeBytes;
-      }
-      return {
-        id: loc.id,
-        name: loc.name,
-        category: loc.category,
-        mode: loc.mode,
-        adapterKind: loc.adapter_kind,
-        readOnly: loc.read_only,
-        enabled: loc.enabled,
-        status: health.status,
-        backing: health.backing,
-        ...(health.capacityBytes !== undefined ? { capacityBytes: health.capacityBytes } : {}),
-        ...(health.availableBytes !== undefined ? { availableBytes: health.availableBytes } : {}),
-        activeFileCount: st.activeFileCount,
-        activeBytes: st.activeBytes,
-      };
-    })
-  );
+  const [locations, activeHealth] = await Promise.all([
+    Promise.all(
+      locRes.rows.map(async (loc): Promise<StorageLocationAdminStatus> => {
+        const targetAdapter =
+          loc.adapter_kind === 'managed_posix'
+            ? adapters.managed
+            : getMountAdapter(adapters, loc.id);
+        const health = loc.enabled
+          ? await storageHealth(targetAdapter)
+          : { status: 'offline' as const, backing: 'directory' as const };
+        const st = statsByLoc.get(loc.id) ?? { activeFileCount: 0, activeBytes: 0, trashedFiles: 0 };
+        if (loc.adapter_kind === 'managed_posix') {
+          totalManagedBytes += st.activeBytes;
+        }
+        return {
+          id: loc.id,
+          name: loc.name,
+          category: loc.category,
+          mode: loc.mode,
+          adapterKind: loc.adapter_kind,
+          readOnly: loc.read_only,
+          enabled: loc.enabled,
+          status: health.status,
+          backing: health.backing,
+          ...(health.capacityBytes !== undefined ? { capacityBytes: health.capacityBytes } : {}),
+          ...(health.availableBytes !== undefined ? { availableBytes: health.availableBytes } : {}),
+          activeFileCount: st.activeFileCount,
+          activeBytes: st.activeBytes,
+        };
+      })
+    ),
+    storageHealth(adapters.managed),
+  ]);
 
   const retMap = new Map(retentionRes.rows.map((r) => [r.retention_state, Number(r.total ?? 0)]));
   const extra = extraCountsRes.rows[0];
@@ -247,6 +250,7 @@ export async function buildStorageAdminOverview(
     s3EndpointHost,
     s3Bucket: backendConfig.activeBackend === 's3' ? backendConfig.s3Bucket : null,
     backendConfig,
+    backendRuntime: activeHealth,
     remoteLocations,
     maxUploadBytes: config.maxUploadBytes,
     totalActiveFiles,

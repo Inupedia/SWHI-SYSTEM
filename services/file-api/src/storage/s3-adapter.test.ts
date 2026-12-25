@@ -517,4 +517,79 @@ describe('S3StorageAdapter (SigV4, streaming, Range 206/416, Multipart, fail-clo
       statusCode: 504,
     });
   });
+
+  it('extracts MinIO cluster disk capacity and usage telemetry via SigV4 /minio/admin/v3/info when available', async () => {
+    const seenUrls: string[] = [];
+    const minioFetch: typeof fetch = async (input, init) => {
+      const reqUrl = String(input);
+      seenUrls.push(reqUrl);
+      const auth = new Headers(init?.headers).get('authorization') ?? '';
+      expect(auth).toContain(`AWS4-HMAC-SHA256 Credential=${ACCESS_KEY}/`);
+
+      if (reqUrl.includes('/minio/admin/v3/info?metrics=false')) {
+        return new Response(
+          JSON.stringify({
+            status: 'success',
+            info: {
+              mode: 'online',
+              buckets: { count: 8 },
+              objects: { count: 29 },
+              usage: { size: 12_820_291 },
+              backend: {
+                backendType: 'Erasure',
+                onlineDisks: 1,
+                offlineDisks: 0,
+              },
+              servers: [
+                {
+                  state: 'online',
+                  endpoint: '10.20.124.11:9000',
+                  version: '2025-04-08T15:41:24Z',
+                  drives: [
+                    {
+                      uuid: '56a44031-bb64-4052-b0f2-eb3f2e87450d',
+                      path: '/data',
+                      state: 'ok',
+                      totalspace: 24_000_925_270_016,
+                      usedspace: 167_387_451_392,
+                      availspace: 23_833_537_818_624,
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(null, { status: 200 });
+    };
+
+    const adapter = new S3StorageAdapter({
+      endpoint: 'http://10.20.124.11:9000',
+      bucket: 'swhi-files',
+      region: REGION,
+      accessKeyId: ACCESS_KEY,
+      secretAccessKey: SECRET_KEY,
+      fetchImpl: minioFetch,
+    });
+
+    const health = await adapter.health();
+    expect(seenUrls.some((u) => u.includes('/minio/admin/v3/info?metrics=false'))).toBe(true);
+    expect(health).toEqual({
+      status: 'online',
+      backing: 's3',
+      capacityBytes: 24_000_925_270_016,
+      usedBytes: 167_387_451_392,
+      availableBytes: 23_833_537_818_624,
+      usagePercent: 0.7,
+      serverVersion: '2025-04-08T15:41:24Z',
+      backendType: 'Erasure',
+      onlineDisks: 1,
+      offlineDisks: 0,
+      totalBuckets: 8,
+      totalObjects: 29,
+      clusterObjectBytes: 12_820_291,
+    });
+  });
 });
