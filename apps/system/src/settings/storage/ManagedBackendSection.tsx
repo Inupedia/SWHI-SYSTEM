@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { PlatformSdk } from '@swhi/api-client/platform';
 import type {
-  ManagedStorageBackendKind,
   StorageAdminOverview,
+  UpdateManagedStorageBackendInput,
 } from '@swhi/system-contracts';
 import {
   Button,
@@ -14,7 +14,7 @@ import {
   messageOf,
   notify,
 } from '@swhi/system-ui';
-import { CheckCircle2, Cloud, Database, HardDrive, Play } from '@swhi/system-ui/icons';
+import { CheckCircle2, Cloud, Database, HardDrive, Play, Server } from '@swhi/system-ui/icons';
 import { StorageRuntimeOverviewCard } from './StorageRuntimeOverviewCard';
 import { formatStorageBytes } from './storage-format';
 
@@ -24,35 +24,28 @@ export interface ManagedBackendSectionProps {
   onUpdated: (next: StorageAdminOverview) => void;
 }
 
-const BACKEND_OPTIONS: Array<{
-  kind: ManagedStorageBackendKind;
-  title: string;
-  tag: string;
-  description: string;
-  icon: typeof Cloud;
-}> = [
-  {
-    kind: 'wg_oss',
-    title: '企业对象存储 (wg-api)',
-    tag: '推荐默认',
-    description: '连接院内 wg-api 对象存储网关，新上传文件统一归集至企业存储并与项目管理共享附件标识。',
-    icon: Cloud,
-  },
-  {
-    kind: 's3',
-    title: '直连 S3 兼容对象存储',
-    tag: '独立桶',
-    description: '直连院内独立 S3 / SeaweedFS / Ceph / MinIO 存储桶，访问密钥加密保存且支持一键无缝切回。',
-    icon: Database,
-  },
-  {
-    kind: 'posix',
-    title: '本机持久卷 (POSIX)',
-    tag: '仅应急兜底',
-    description: '写入当前服务器本地托管目录，适用于单机开发或内网网关维护期间的临时兜底。',
-    icon: HardDrive,
-  },
-];
+type StorageOptionKey = 'primary_s3' | 'wg_oss' | 'custom_s3' | 'posix';
+
+function resolveActiveOptionKey(overview: StorageAdminOverview): StorageOptionKey {
+  const cfg = overview.backendConfig;
+  if (overview.managedBackend === 'wg_oss') return 'wg_oss';
+  if (overview.managedBackend === 's3') {
+    if (cfg?.primaryS3Configured && (cfg.activeS3Profile ?? 'primary') === 'primary') {
+      return 'primary_s3';
+    }
+    return 'custom_s3';
+  }
+  return 'posix';
+}
+
+function hostFromUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    return new URL(raw).host;
+  } catch {
+    return raw;
+  }
+}
 
 export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   sdk,
@@ -60,13 +53,15 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   onUpdated,
 }) => {
   const cfg = overview.backendConfig;
-  const activeBackend = overview.managedBackend;
-  const hasSavedS3 = Boolean(
+  const primaryConfigured = Boolean(cfg?.primaryS3Configured);
+  const activeOption = resolveActiveOptionKey(overview);
+  const hasSavedCustomS3 = Boolean(
     cfg?.s3Configured && cfg.s3Endpoint && cfg.s3Bucket && cfg.s3HasSecretAccessKey
   );
+  const customS3Host = hostFromUrl(cfg?.s3Endpoint);
 
-  const [selected, setSelected] = useState<ManagedStorageBackendKind>(activeBackend);
-  const [editingS3Form, setEditingS3Form] = useState(!hasSavedS3);
+  const [selected, setSelected] = useState<StorageOptionKey>(activeOption);
+  const [editingS3Form, setEditingS3Form] = useState(!hasSavedCustomS3);
   const [s3Endpoint, setS3Endpoint] = useState(cfg?.s3Endpoint ?? '');
   const [s3Bucket, setS3Bucket] = useState(cfg?.s3Bucket ?? '');
   const [s3Region, setS3Region] = useState(cfg?.s3Region ?? 'us-east-1');
@@ -78,7 +73,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setSelected(overview.managedBackend);
+    setSelected(resolveActiveOptionKey(overview));
     if (overview.backendConfig) {
       setS3Endpoint(overview.backendConfig.s3Endpoint ?? '');
       setS3Bucket(overview.backendConfig.s3Bucket ?? '');
@@ -95,26 +90,102 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
         )
       );
     }
-  }, [overview.managedBackend, overview.backendConfig]);
+  }, [overview]);
 
-  const buildPayload = () => {
-    if (selected === 's3' && hasSavedS3 && !editingS3Form) {
-      return { activeBackend: 's3' as const };
+  const visibleOptions = useMemo(() => {
+    const items: Array<{
+      key: StorageOptionKey;
+      testId: string;
+      title: string;
+      tag: string;
+      tagTone: 'info' | 'warning' | 'neutral';
+      description: string;
+      meta: string;
+      icon: typeof Cloud;
+      disabled?: boolean;
+    }> = [];
+
+    if (primaryConfigured) {
+      items.push({
+        key: 'primary_s3',
+        testId: 'storage-backend-option-primary_s3',
+        title: '平台默认主存储 (9000)',
+        tag: '推荐默认',
+        tagTone: 'info',
+        description:
+          '全院默认云盘与项目文件主存储池（21.83 TB），内置服务凭据，无需重填密钥即可一键切回。',
+        meta: `主节点：${cfg?.primaryS3EndpointHost ?? '10.20.124.11:9000'} · 桶 ${cfg?.primaryS3Bucket ?? 'swhi-files'}`,
+        icon: Database,
+      });
+    }
+
+    items.push({
+      key: 'wg_oss',
+      testId: 'storage-backend-option-wg_oss',
+      title: '企业网关存储 (wg-api)',
+      tag: '应急备用',
+      tagTone: 'warning',
+      description:
+        '连接院内 wg-api 对象存储网关，仅在默认 9000 主存储维护或网络故障期间作为应急切换兜底。',
+      meta: `应急网关：${cfg?.wgOssEndpointHost ?? '未配置 ENTERPRISE_BASE_URL'}`,
+      icon: Cloud,
+      disabled: Boolean(cfg && !cfg.wgOssConfigured),
+    });
+
+    items.push({
+      key: 'custom_s3',
+      testId: 'storage-backend-option-s3',
+      title: '直连 S3（部门独立服务器）',
+      tag: hasSavedCustomS3 ? '已保存配置' : '部门扩展',
+      tagTone: hasSavedCustomS3 ? 'info' : 'neutral',
+      description:
+        '供接入其他部门自建的 S3 / MinIO 存储服务器；独立槽位加密保存参数，不会覆盖默认 9000 主存储。',
+      meta: hasSavedCustomS3
+        ? `已绑定：${customS3Host} · 桶 ${cfg?.s3Bucket}`
+        : '独立槽位：支持接入其他部门自有存储服务器',
+      icon: Server,
+    });
+
+    if (!primaryConfigured || activeOption === 'posix') {
+      items.push({
+        key: 'posix',
+        testId: 'storage-backend-option-posix',
+        title: '本机持久卷 (POSIX)',
+        tag: '开发本地卷',
+        tagTone: 'neutral',
+        description: '写入当前应用服务器本地目录，仅用于本地离线开发调试。',
+        meta: '本地容器持久卷',
+        icon: HardDrive,
+      });
+    }
+
+    return items;
+  }, [activeOption, cfg, customS3Host, hasSavedCustomS3, primaryConfigured]);
+
+  const buildPayload = (): UpdateManagedStorageBackendInput => {
+    if (selected === 'primary_s3') {
+      return { activeBackend: 's3', s3Profile: 'primary' };
+    }
+    if (selected === 'wg_oss') {
+      return { activeBackend: 'wg_oss' };
+    }
+    if (selected === 'posix') {
+      return { activeBackend: 'posix' };
+    }
+    if (hasSavedCustomS3 && !editingS3Form) {
+      return { activeBackend: 's3', s3Profile: 'custom' };
     }
     return {
-      activeBackend: selected,
-      ...(selected === 's3'
-        ? {
-            s3: {
-              endpoint: s3Endpoint.trim(),
-              bucket: s3Bucket.trim(),
-              region: s3Region.trim() || 'us-east-1',
-              accessKeyId: s3AccessKeyId.trim(),
-              ...(s3SecretAccessKey.trim() ? { secretAccessKey: s3SecretAccessKey.trim() } : {}),
-              forcePathStyle: s3ForcePathStyle,
-            },
-          }
-        : {}),
+      activeBackend: 's3',
+      s3Profile: 'custom',
+      s3: {
+        endpoint: s3Endpoint.trim(),
+        bucket: s3Bucket.trim(),
+        region: s3Region.trim() || 'us-east-1',
+        accessKeyId: s3AccessKeyId.trim(),
+        ...(s3SecretAccessKey.trim() ? { secretAccessKey: s3SecretAccessKey.trim() } : {}),
+        forcePathStyle: s3ForcePathStyle,
+      },
     };
   };
 
@@ -153,32 +224,34 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   return (
     <SettingsGroup
       title="系统托管存储引擎"
-      description="选择新上传文件的存储位置，支持在线切换并实时查看存储容量与使用率。"
+      description="默认走 10.20.124.11:9000 主存储（21.83 TB），wg-api 仅作应急兜底，同时保留独立直连 S3 槽位供接入其他部门自有服务器。"
     >
       <div className="space-y-3 p-3">
         <StorageRuntimeOverviewCard overview={overview} />
-        <div className="grid grid-cols-1 gap-2.5 @[58rem]/settings:grid-cols-3">
-          {BACKEND_OPTIONS.map((opt) => {
+        <div
+          className={cn(
+            'grid grid-cols-1 gap-2.5',
+            visibleOptions.length === 4 ? '@[58rem]/settings:grid-cols-2' : '@[58rem]/settings:grid-cols-3'
+          )}
+        >
+          {visibleOptions.map((opt) => {
             const Icon = opt.icon;
-            const isSelected = selected === opt.kind;
-            const isActive = activeBackend === opt.kind;
-            const wgUnavailable = opt.kind === 'wg_oss' && cfg && !cfg.wgOssConfigured;
+            const isSelected = selected === opt.key;
+            const isActive = activeOption === opt.key;
             return (
               <button
-                key={opt.kind}
+                key={opt.key}
                 type="button"
                 aria-pressed={isSelected}
-                disabled={Boolean(wgUnavailable)}
-                onClick={() => {
-                  setSelected(opt.kind);
-                }}
-                data-testid={`storage-backend-option-${opt.kind}`}
+                disabled={Boolean(opt.disabled)}
+                onClick={() => setSelected(opt.key)}
+                data-testid={opt.testId}
                 className={cn(
                   'flex min-w-0 flex-col items-start gap-2 rounded-xl border p-3.5 [overflow-wrap:anywhere] text-left transition-colors',
                   isSelected
                     ? 'border-primary bg-primary/8'
                     : 'border-border/70 bg-surface-secondary/40 hover:border-border',
-                  wgUnavailable && 'cursor-not-allowed opacity-55'
+                  opt.disabled && 'cursor-not-allowed opacity-55'
                 )}
               >
                 <div className="flex w-full flex-col items-start gap-2 @[21rem]/settings:flex-row @[21rem]/settings:flex-wrap @[21rem]/settings:items-center @[21rem]/settings:justify-between">
@@ -188,40 +261,29 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                   </span>
                   {isActive ? (
                     <ToneBadge tone="success">当前生效</ToneBadge>
-                  ) : opt.kind === 's3' && hasSavedS3 ? (
-                    <ToneBadge tone="info">已保存配置</ToneBadge>
                   ) : (
-                    <ToneBadge tone="neutral">{opt.tag}</ToneBadge>
+                    <ToneBadge tone={opt.tagTone}>{opt.tag}</ToneBadge>
                   )}
                 </div>
                 <p className="text-caption text-muted-foreground">{opt.description}</p>
-                {opt.kind === 'wg_oss' && (
-                  <span className="text-caption text-foreground/80">
-                    网关：{cfg?.wgOssEndpointHost ?? '未配置 ENTERPRISE_BASE_URL'}
-                  </span>
-                )}
-                {opt.kind === 's3' && hasSavedS3 && (
-                  <span className="text-caption text-foreground/80">
-                    已绑定：{overview.s3EndpointHost ?? cfg?.s3Endpoint} · 桶 {cfg?.s3Bucket}
-                  </span>
-                )}
+                <span className="text-caption text-foreground/80">{opt.meta}</span>
               </button>
             );
           })}
         </div>
 
-        {selected === 's3' && hasSavedS3 && !editingS3Form && (
+        {selected === 'custom_s3' && hasSavedCustomS3 && !editingS3Form && (
           <div
             data-testid="saved-s3-summary-bar"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface-secondary/35 px-3.5 py-2.5"
           >
             <div className="space-y-0.5 text-caption">
               <div className="font-medium text-foreground">
-                已保存 S3 / MinIO 存储：{cfg?.s3Endpoint} · 桶{' '}
+                已保存部门直连 S3：{cfg?.s3Endpoint} · 桶{' '}
                 <span className="font-semibold">{cfg?.s3Bucket}</span>
               </div>
               <div className="text-muted-foreground">
-                账号 {cfg?.s3AccessKeyId} · 访问私钥已加密保存，无需重填可直接点击右下角「切换并生效」切回
+                账号 {cfg?.s3AccessKeyId} · 私钥已独立加密保存（不影响默认 9000 主存储），可直接测试或切换
               </div>
             </div>
             <Button
@@ -235,13 +297,13 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
           </div>
         )}
 
-        {selected === 's3' && (!hasSavedS3 || editingS3Form) && (
+        {selected === 'custom_s3' && (!hasSavedCustomS3 || editingS3Form) && (
           <div className="space-y-3 rounded-xl border border-border/70 bg-surface-secondary/30 p-3.5">
-            {hasSavedS3 && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-caption text-muted-foreground">
-                  如无需更换节点或存储桶，保留私钥留空即可直接复用已保存的加密密钥。
-                </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-caption text-muted-foreground">
+                填写其他部门自有 S3 / MinIO 服务器的连接参数；该配置存储在独立扩展槽位，不会覆盖平台默认 9000 主存储。
+              </span>
+              {hasSavedCustomS3 && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -258,15 +320,15 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                 >
                   使用已保存配置
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
             <div className="grid grid-cols-1 gap-3 @[32rem]/settings:grid-cols-2">
               <label className="space-y-1">
-                <span className="text-caption font-medium text-foreground">S3 Endpoint 地址</span>
+                <span className="text-caption font-medium text-foreground">部门 S3 Endpoint 地址</span>
                 <Input
                   value={s3Endpoint}
                   onChange={(e) => setS3Endpoint(e.target.value)}
-                  placeholder="http://10.20.x.x:9000"
+                  placeholder="http://10.20.x.x:9000（其他部门自有服务器）"
                 />
               </label>
               <label className="space-y-1">
@@ -274,7 +336,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                 <Input
                   value={s3Bucket}
                   onChange={(e) => setS3Bucket(e.target.value)}
-                  placeholder="swhi-files"
+                  placeholder="dept-files"
                 />
               </label>
               <label className="space-y-1">
@@ -282,7 +344,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                 <Input
                   value={s3AccessKeyId}
                   onChange={(e) => setS3AccessKeyId(e.target.value)}
-                  placeholder="输入访问公钥"
+                  placeholder="输入部门服务器访问公钥"
                 />
               </label>
               <label className="space-y-1">
@@ -293,7 +355,9 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                   type="password"
                   value={s3SecretAccessKey}
                   onChange={(e) => setS3SecretAccessKey(e.target.value)}
-                  placeholder={cfg?.s3HasSecretAccessKey ? '已加密保存（留空自动复用）' : '输入访问私钥'}
+                  placeholder={
+                    cfg?.s3HasSecretAccessKey ? '已加密保存（留空自动复用）' : '输入部门服务器访问私钥'
+                  }
                 />
               </label>
               <label className="space-y-1">
@@ -339,7 +403,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
               data-testid="btn-apply-storage-backend"
             >
               <CheckCircle2 size={14} aria-hidden="true" />
-              {saving ? '保存中…' : selected === activeBackend ? '保存当前配置' : '切换并生效'}
+              {saving ? '保存中…' : selected === activeOption ? '保存当前配置' : '切换并生效'}
             </Button>
           </div>
         </div>

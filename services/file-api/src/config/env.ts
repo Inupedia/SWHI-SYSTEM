@@ -141,7 +141,9 @@ export function loadFileApiConfig(): FileApiConfig {
   }
 
   const explicitBackendRaw = process.env.FILE_MANAGED_BACKEND?.trim().toLowerCase() || '';
-  const rawBackend = explicitBackendRaw || (enterprise ? 'wg_oss' : 'posix');
+  const hasPrimaryS3Env = Boolean(process.env.S3_ENDPOINT?.trim());
+  const rawBackend =
+    explicitBackendRaw || (hasPrimaryS3Env ? 's3' : enterprise ? 'wg_oss' : 'posix');
   if (rawBackend !== 'posix' && rawBackend !== 's3' && rawBackend !== 'wg_oss') {
     throw new Error(
       `Invalid FILE_MANAGED_BACKEND "${rawBackend}" (expected "wg_oss", "s3", or "posix")`
@@ -150,7 +152,7 @@ export function loadFileApiConfig(): FileApiConfig {
   const managedBackend: 'posix' | 's3' | 'wg_oss' = rawBackend;
 
   let s3: S3StorageConfig | undefined;
-  if (managedBackend === 's3') {
+  if (managedBackend === 's3' || hasPrimaryS3Env) {
     const endpoint = requiredEnv('S3_ENDPOINT');
     try {
       new URL(endpoint);

@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const ManagedStorageBackendKindSchema = z.enum(['wg_oss', 's3', 'posix']);
 export type ManagedStorageBackendKind = z.infer<typeof ManagedStorageBackendKindSchema>;
 
+export const ManagedS3ProfileSchema = z.enum(['primary', 'custom']);
+export type ManagedS3Profile = z.infer<typeof ManagedS3ProfileSchema>;
+
 export const AdminNasLocationProtocolSchema = z.enum(['synology', 'smb']);
 export type AdminNasLocationProtocol = z.infer<typeof AdminNasLocationProtocolSchema>;
 
@@ -74,6 +77,10 @@ export type TestAdminNasLocationInput = z.infer<typeof TestAdminNasLocationInput
 
 export const ManagedStorageBackendConfigSchema = z.object({
   activeBackend: ManagedStorageBackendKindSchema,
+  activeS3Profile: ManagedS3ProfileSchema.optional(),
+  primaryS3Configured: z.boolean().optional(),
+  primaryS3EndpointHost: z.string().nullable().optional(),
+  primaryS3Bucket: z.string().nullable().optional(),
   wgOssConfigured: z.boolean(),
   wgOssEndpointHost: z.string().nullable(),
   s3Configured: z.boolean(),
@@ -98,6 +105,7 @@ export type S3BackendSettingsInput = z.infer<typeof S3BackendSettingsInputSchema
 
 export const UpdateManagedStorageBackendInputSchema = z.object({
   activeBackend: ManagedStorageBackendKindSchema,
+  s3Profile: ManagedS3ProfileSchema.optional(),
   backendId: z.string().uuid().optional(),
   s3: S3BackendSettingsInputSchema.optional(),
 });

@@ -1,11 +1,10 @@
 import type {
+  ManagedS3Profile,
   ManagedStorageBackendConfig,
   ManagedStorageBackendKind,
-  UpdateManagedStorageBackendInput,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
-import { StorageError } from './adapter.js';
 import {
   buildBackendIdentityKey,
   buildDefaultBackendLabel,
@@ -14,7 +13,6 @@ import {
   type DbQueryable,
   type StorageBackendRecord,
 } from './blobs.js';
-import { assertSafeResolvedStorageUrl } from './endpoint-guard.js';
 import { decryptNasSecret, encryptNasSecret } from './remote/crypto.js';
 import { S3StorageAdapter, type S3StorageConfig } from './s3-adapter.js';
 
@@ -25,6 +23,7 @@ export const LEGACY_S3_SECRET_AAD = Buffer.from(
 
 export interface StorageSettingsRow {
   active_backend: ManagedStorageBackendKind;
+  active_s3_profile?: ManagedS3Profile | null;
   s3_endpoint: string | null;
   s3_bucket: string | null;
   s3_region: string | null;
@@ -106,13 +105,16 @@ export function decryptS3ConfigFromBackendRecord(
 
 export async function loadPersistedStorageState(
   pool: Pool,
-  encryptionKey: Buffer
+  encryptionKey: Buffer,
+  primaryS3Config?: S3StorageConfig | null
 ): Promise<{
   activeBackend?: ManagedStorageBackendKind;
-  s3Config?: S3StorageConfig;
+  activeS3Profile?: ManagedS3Profile;
+  customS3Config?: S3StorageConfig;
   hydratedS3Adapters: Map<string, S3StorageAdapter>;
 }> {
   const hydratedS3Adapters = new Map<string, S3StorageAdapter>();
+  const primaryIdKey = primaryS3Config ? buildBackendIdentityKey('s3', primaryS3Config) : null;
 
   const registered = await listStorageBackends(pool).catch(() => [] as StorageBackendRecord[]);
   for (const row of registered) {
@@ -131,7 +133,7 @@ export async function loadPersistedStorageState(
     return { hydratedS3Adapters };
   }
 
-  let s3Config: S3StorageConfig | undefined;
+  let decryptedRowS3: S3StorageConfig | undefined;
   if (
     row.s3_endpoint &&
     row.s3_bucket &&
@@ -152,7 +154,7 @@ export async function loadPersistedStorageState(
         encryptionKey,
         LEGACY_S3_SECRET_AAD
       );
-      s3Config = {
+      decryptedRowS3 = {
         endpoint: row.s3_endpoint,
         bucket: row.s3_bucket,
         region: row.s3_region,
@@ -160,16 +162,30 @@ export async function loadPersistedStorageState(
         secretAccessKey,
         forcePathStyle: row.s3_force_path_style,
       };
-      const idKey = buildBackendIdentityKey('s3', s3Config);
-      hydratedS3Adapters.set(idKey, new S3StorageAdapter(s3Config));
+      const idKey = buildBackendIdentityKey('s3', decryptedRowS3);
+      hydratedS3Adapters.set(idKey, new S3StorageAdapter(decryptedRowS3));
     } catch {
-      // Keep boot S3 config if persisted ciphertext cannot be decrypted
+      // Ignore corrupt legacy ciphertext
     }
   }
 
+  const rowMatchesPrimary =
+    Boolean(primaryIdKey && decryptedRowS3) &&
+    buildBackendIdentityKey('s3', decryptedRowS3!) === primaryIdKey;
+
+  const customS3Config = rowMatchesPrimary ? undefined : decryptedRowS3;
+  const activeS3Profile: ManagedS3Profile = rowMatchesPrimary
+    ? 'primary'
+    : row.active_s3_profile === 'custom' && customS3Config
+      ? 'custom'
+      : primaryS3Config
+        ? 'primary'
+        : 'custom';
+
   return {
     activeBackend: row.active_backend,
-    ...(s3Config ? { s3Config } : {}),
+    activeS3Profile,
+    ...(customS3Config ? { customS3Config } : {}),
     hydratedS3Adapters,
   };
 }
@@ -178,24 +194,34 @@ export async function persistStorageSettingsSnapshot(
   pool: Pool,
   params: {
     activeBackend: ManagedStorageBackendKind;
-    s3Config: S3StorageConfig | null;
+    activeS3Profile: ManagedS3Profile;
+    primaryS3Config: S3StorageConfig | null;
+    customS3Config: S3StorageConfig | null;
     encryptionKey: Buffer;
     actorUserId?: string | null;
   }
 ): Promise<StorageBackendRecord | null> {
-  const encrypted = params.s3Config
-    ? encryptNasSecret(params.s3Config.secretAccessKey, params.encryptionKey, LEGACY_S3_SECRET_AAD)
+  const encryptedCustom = params.customS3Config
+    ? encryptNasSecret(
+        params.customS3Config.secretAccessKey,
+        params.encryptionKey,
+        LEGACY_S3_SECRET_AAD
+      )
     : null;
+
+  const effectiveActiveS3 =
+    params.activeS3Profile === 'primary' ? params.primaryS3Config : params.customS3Config;
 
   const runSnapshotWrites = async (db: DbQueryable) => {
     await db.query(
       `INSERT INTO fs_storage_settings (
-         singleton_id, active_backend, s3_endpoint, s3_bucket, s3_region,
+         singleton_id, active_backend, active_s3_profile, s3_endpoint, s3_bucket, s3_region,
          s3_access_key_id, s3_secret_ciphertext, s3_secret_iv, s3_secret_tag,
          s3_force_path_style, updated_by_user_id, updated_at
-       ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, now())
+       ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid, now())
        ON CONFLICT (singleton_id) DO UPDATE SET
          active_backend = EXCLUDED.active_backend,
+         active_s3_profile = EXCLUDED.active_s3_profile,
          s3_endpoint = EXCLUDED.s3_endpoint,
          s3_bucket = EXCLUDED.s3_bucket,
          s3_region = EXCLUDED.s3_region,
@@ -208,21 +234,23 @@ export async function persistStorageSettingsSnapshot(
          updated_at = now()`,
       [
         params.activeBackend,
-        params.s3Config?.endpoint ?? null,
-        params.s3Config?.bucket ?? null,
-        params.s3Config?.region ?? null,
-        params.s3Config?.accessKeyId ?? null,
-        encrypted?.ciphertext ?? null,
-        encrypted?.iv ?? null,
-        encrypted?.tag ?? null,
-        params.s3Config?.forcePathStyle ?? true,
+        params.activeS3Profile,
+        params.customS3Config?.endpoint ?? null,
+        params.customS3Config?.bucket ?? null,
+        params.customS3Config?.region ?? null,
+        params.customS3Config?.accessKeyId ?? null,
+        encryptedCustom?.ciphertext ?? null,
+        encryptedCustom?.iv ?? null,
+        encryptedCustom?.tag ?? null,
+        params.customS3Config?.forcePathStyle ?? true,
         params.actorUserId ?? null,
       ]
     );
 
     return syncActiveBackendToRegistry(db, {
       kind: params.activeBackend,
-      s3: params.s3Config,
+      s3: effectiveActiveS3,
+      isPrimaryS3: params.activeS3Profile === 'primary' && Boolean(params.primaryS3Config),
       encryptionKey: params.encryptionKey,
       actorUserId: params.actorUserId ?? null,
     });
@@ -251,13 +279,17 @@ export async function syncActiveBackendToRegistry(
   params: {
     kind: ManagedStorageBackendKind;
     s3?: S3StorageConfig | null;
+    isPrimaryS3?: boolean;
+    activate?: boolean;
     encryptionKey: Buffer;
     actorUserId?: string | null;
   }
 ): Promise<StorageBackendRecord | null> {
   if (params.kind === 's3' && !params.s3) return null;
   const identityKey = buildBackendIdentityKey(params.kind, params.s3);
-  const label = buildDefaultBackendLabel(params.kind, params.s3);
+  const label = buildDefaultBackendLabel(params.kind, params.s3, {
+    isPrimaryS3: params.isPrimaryS3,
+  });
   const configRef =
     params.kind === 's3' && params.s3
       ? buildEncryptedS3ConfigRef(params.s3, params.encryptionKey, identityKey)
@@ -268,16 +300,18 @@ export async function syncActiveBackendToRegistry(
     identityKey,
     label,
     configRef,
-    activate: true,
+    activate: params.activate ?? true,
     actorUserId: params.actorUserId ?? null,
   });
 }
 
 export function buildManagedBackendConfigSnapshot(params: {
   activeBackend: ManagedStorageBackendKind;
+  activeS3Profile: ManagedS3Profile;
   config: FileApiConfig;
   wgOssConfigured: boolean;
-  s3Config: S3StorageConfig | null;
+  primaryS3Config: S3StorageConfig | null;
+  customS3Config: S3StorageConfig | null;
 }): ManagedStorageBackendConfig {
   let wgOssEndpointHost: string | null = null;
   if (params.config.enterprise?.resourceBaseUrl) {
@@ -288,88 +322,28 @@ export function buildManagedBackendConfigSnapshot(params: {
       wgOssEndpointHost = params.config.enterprise.resourceBaseUrl;
     }
   }
+  let primaryS3EndpointHost: string | null = null;
+  if (params.primaryS3Config?.endpoint) {
+    try {
+      primaryS3EndpointHost = new URL(params.primaryS3Config.endpoint).host;
+    } catch {
+      primaryS3EndpointHost = params.primaryS3Config.endpoint;
+    }
+  }
   return {
     activeBackend: params.activeBackend,
+    activeS3Profile: params.activeS3Profile,
+    primaryS3Configured: Boolean(params.primaryS3Config),
+    primaryS3EndpointHost,
+    primaryS3Bucket: params.primaryS3Config?.bucket ?? null,
     wgOssConfigured: params.wgOssConfigured,
     wgOssEndpointHost,
-    s3Configured: Boolean(params.s3Config),
-    s3Endpoint: params.s3Config?.endpoint ?? null,
-    s3Bucket: params.s3Config?.bucket ?? null,
-    s3Region: params.s3Config?.region ?? null,
-    s3AccessKeyId: params.s3Config?.accessKeyId ?? null,
-    s3HasSecretAccessKey: Boolean(params.s3Config?.secretAccessKey),
-    s3ForcePathStyle: params.s3Config?.forcePathStyle ?? true,
-  };
-}
-
-export async function resolveCandidateS3Config(params: {
-  pool: Pool;
-  encryptionKey: Buffer;
-  currentS3Config: S3StorageConfig | null;
-  backendId?: string;
-  input?: UpdateManagedStorageBackendInput['s3'];
-}): Promise<S3StorageConfig> {
-  const registered = await listStorageBackends(params.pool).catch(
-    () => [] as StorageBackendRecord[]
-  );
-
-  if (params.backendId) {
-    const target = registered.find((r) => r.id === params.backendId && r.kind === 's3');
-    if (target) {
-      const decrypted = decryptS3ConfigFromBackendRecord(target, params.encryptionKey);
-      if (decrypted) return decrypted;
-    }
-  }
-
-  if (!params.input) {
-    if (params.currentS3Config) return params.currentS3Config;
-    for (const row of registered) {
-      if (row.kind !== 's3') continue;
-      const decrypted = decryptS3ConfigFromBackendRecord(row, params.encryptionKey);
-      if (decrypted) return decrypted;
-    }
-    throw new StorageError(
-      'STORAGE_ERROR',
-      '切换到 S3 对象存储前请填写完整的 Endpoint、Bucket 与访问密钥',
-      400
-    );
-  }
-
-  const cleanEndpoint = await assertSafeResolvedStorageUrl(params.input.endpoint, 'S3 Endpoint');
-  const bucket = params.input.bucket.trim();
-  const region = params.input.region.trim() || 'us-east-1';
-  const accessKeyId = params.input.accessKeyId.trim();
-  const targetIdentityKey = buildBackendIdentityKey('s3', { endpoint: cleanEndpoint, bucket });
-
-  let savedSecret: string | undefined;
-  const matchedRegistered = registered.find(
-    (r) => r.kind === 's3' && r.identityKey === targetIdentityKey
-  );
-  if (matchedRegistered) {
-    const decrypted = decryptS3ConfigFromBackendRecord(matchedRegistered, params.encryptionKey);
-    if (decrypted && (!accessKeyId || decrypted.accessKeyId === accessKeyId)) {
-      savedSecret = decrypted.secretAccessKey;
-    }
-  }
-  if (!savedSecret && params.currentS3Config) {
-    savedSecret = params.currentS3Config.secretAccessKey;
-  }
-
-  const secretAccessKey = params.input.secretAccessKey?.trim() || savedSecret;
-  if (!secretAccessKey) {
-    throw new StorageError(
-      'STORAGE_ERROR',
-      '首次配置该 S3 对象存储必须提供 Secret Access Key',
-      400
-    );
-  }
-
-  return {
-    endpoint: cleanEndpoint,
-    bucket,
-    region,
-    accessKeyId,
-    secretAccessKey,
-    forcePathStyle: params.input.forcePathStyle,
+    s3Configured: Boolean(params.customS3Config),
+    s3Endpoint: params.customS3Config?.endpoint ?? null,
+    s3Bucket: params.customS3Config?.bucket ?? null,
+    s3Region: params.customS3Config?.region ?? null,
+    s3AccessKeyId: params.customS3Config?.accessKeyId ?? null,
+    s3HasSecretAccessKey: Boolean(params.customS3Config?.secretAccessKey),
+    s3ForcePathStyle: params.customS3Config?.forcePathStyle ?? true,
   };
 }

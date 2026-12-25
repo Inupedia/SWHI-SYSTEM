@@ -8,10 +8,33 @@ export interface StorageRuntimeOverviewCardProps {
   overview: StorageAdminOverview;
 }
 
-function backendDisplayTitle(kind: StorageAdminOverview['managedBackend']): string {
-  if (kind === 's3') return 'S3 / MinIO 独立对象存储';
-  if (kind === 'wg_oss') return '企业对象存储网关 (wg-api)';
-  return '服务器本机持久卷 (POSIX)';
+function backendDisplayMeta(overview: StorageAdminOverview): {
+  title: string;
+  roleTag?: { label: string; tone: 'info' | 'warning' | 'neutral' };
+} {
+  if (overview.managedBackend === 's3') {
+    const cfg = overview.backendConfig;
+    if (cfg?.primaryS3Configured && (cfg.activeS3Profile ?? 'primary') === 'primary') {
+      return {
+        title: '平台默认主存储 (9000)',
+        roleTag: { label: '默认主用', tone: 'info' },
+      };
+    }
+    if (cfg?.primaryS3Configured) {
+      return {
+        title: '部门直连 S3 对象存储',
+        roleTag: { label: '部门服务器', tone: 'neutral' },
+      };
+    }
+    return { title: 'S3 / MinIO 独立对象存储' };
+  }
+  if (overview.managedBackend === 'wg_oss') {
+    return {
+      title: '企业对象存储网关 (wg-api)',
+      roleTag: { label: '应急备用', tone: 'warning' },
+    };
+  }
+  return { title: '服务器本机持久卷 (POSIX)' };
 }
 
 export const StorageRuntimeOverviewCard: React.FC<StorageRuntimeOverviewCardProps> = ({
@@ -48,6 +71,8 @@ export const StorageRuntimeOverviewCard: React.FC<StorageRuntimeOverviewCardProp
         ? Cloud
         : HardDrive;
 
+  const meta = backendDisplayMeta(overview);
+
   return (
     <div
       data-testid="storage-runtime-overview-card"
@@ -57,9 +82,10 @@ export const StorageRuntimeOverviewCard: React.FC<StorageRuntimeOverviewCardProp
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-control font-semibold text-foreground">
             <EngineIcon size={15} className="shrink-0 text-primary" aria-hidden="true" />
-            {backendDisplayTitle(overview.managedBackend)}
+            {meta.title}
           </span>
           {renderStorageStatusBadge(rt.status)}
+          {meta.roleTag && <ToneBadge tone={meta.roleTag.tone}>{meta.roleTag.label}</ToneBadge>}
           {overview.managedBackend === 's3' && overview.s3EndpointHost && (
             <ToneBadge tone="neutral">{overview.s3EndpointHost}</ToneBadge>
           )}

@@ -182,25 +182,45 @@ export async function buildStorageAdminOverview(
     ? adapters.dynamicManaged.getBackendConfigSnapshot()
     : {
         activeBackend: (adapters.managed.backendKind ?? config.managedBackend ?? 'posix') as ManagedStorageBackendKind,
+        activeS3Profile: 'primary',
+        primaryS3Configured: Boolean(config.s3),
+        primaryS3EndpointHost: config.s3 ? new URL(config.s3.endpoint).host : null,
+        primaryS3Bucket: config.s3?.bucket ?? null,
         wgOssConfigured: Boolean(config.enterprise),
         wgOssEndpointHost: config.enterprise ? new URL(config.enterprise.resourceBaseUrl).host : null,
-        s3Configured: Boolean(config.s3),
-        s3Endpoint: config.s3?.endpoint ?? null,
-        s3Bucket: config.s3?.bucket ?? null,
-        s3Region: config.s3?.region ?? null,
-        s3AccessKeyId: config.s3?.accessKeyId ?? null,
-        s3HasSecretAccessKey: Boolean(config.s3?.secretAccessKey),
-        s3ForcePathStyle: config.s3?.forcePathStyle ?? true,
+        s3Configured: false,
+        s3Endpoint: null,
+        s3Bucket: null,
+        s3Region: null,
+        s3AccessKeyId: null,
+        s3HasSecretAccessKey: false,
+        s3ForcePathStyle: true,
       };
 
+  const isPrimaryS3Active =
+    backendConfig.activeBackend === 's3' &&
+    Boolean(backendConfig.primaryS3Configured) &&
+    (backendConfig.activeS3Profile ?? 'primary') === 'primary';
+
   let s3EndpointHost: string | null = null;
-  if (backendConfig.s3Endpoint) {
+  if (isPrimaryS3Active) {
+    s3EndpointHost = backendConfig.primaryS3EndpointHost ?? null;
+  } else if (backendConfig.s3Endpoint) {
     try {
       s3EndpointHost = new URL(backendConfig.s3Endpoint).host;
     } catch {
       s3EndpointHost = null;
     }
+  } else if (backendConfig.primaryS3EndpointHost) {
+    s3EndpointHost = backendConfig.primaryS3EndpointHost;
   }
+
+  const activeS3Bucket =
+    backendConfig.activeBackend === 's3'
+      ? isPrimaryS3Active
+        ? backendConfig.primaryS3Bucket ?? null
+        : backendConfig.s3Bucket
+      : null;
 
   const registeredBackends: RegisteredStorageBackendSummary[] = backendRowsRes.rows.map((row) => {
     const ref = row.config_ref ?? {};
@@ -248,7 +268,7 @@ export async function buildStorageAdminOverview(
     managedBackend: backendConfig.activeBackend,
     wgOssEndpointHost: backendConfig.wgOssEndpointHost,
     s3EndpointHost,
-    s3Bucket: backendConfig.activeBackend === 's3' ? backendConfig.s3Bucket : null,
+    s3Bucket: activeS3Bucket,
     backendConfig,
     backendRuntime: activeHealth,
     remoteLocations,

@@ -3177,6 +3177,13 @@
                       "accessKeyId"
                     ],
                     "type": "object"
+                  },
+                  "s3Profile": {
+                    "enum": [
+                      "primary",
+                      "custom"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3215,6 +3222,28 @@
                             "posix"
                           ],
                           "type": "string"
+                        },
+                        "activeS3Profile": {
+                          "enum": [
+                            "primary",
+                            "custom"
+                          ],
+                          "type": "string"
+                        },
+                        "primaryS3Bucket": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "primaryS3Configured": {
+                          "type": "boolean"
+                        },
+                        "primaryS3EndpointHost": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "s3AccessKeyId": {
                           "type": [
@@ -4261,6 +4290,13 @@
                       "accessKeyId"
                     ],
                     "type": "object"
+                  },
+                  "s3Profile": {
+                    "enum": [
+                      "primary",
+                      "custom"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -6797,6 +6833,28 @@
                             "posix"
                           ],
                           "type": "string"
+                        },
+                        "activeS3Profile": {
+                          "enum": [
+                            "primary",
+                            "custom"
+                          ],
+                          "type": "string"
+                        },
+                        "primaryS3Bucket": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "primaryS3Configured": {
+                          "type": "boolean"
+                        },
+                        "primaryS3EndpointHost": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "s3AccessKeyId": {
                           "type": [

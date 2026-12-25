@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import type {
+  ManagedS3Profile,
   ManagedStorageBackendConfig,
   ManagedStorageBackendKind,
   StorageConnectionTestResult,
@@ -27,13 +28,16 @@ import {
   decryptS3ConfigFromBackendRecord,
   loadPersistedStorageState,
   persistStorageSettingsSnapshot,
-  resolveCandidateS3Config,
   syncActiveBackendToRegistry,
 } from './backend-registry.js';
 import { buildBackendIdentityKey, type StorageBackendRecord } from './blobs.js';
 import { invalidateStorageHealth, type StorageHealth } from './health.js';
 import { deriveNasEncryptionKey } from './remote/crypto.js';
 import { S3StorageAdapter, type S3StorageConfig } from './s3-adapter.js';
+import {
+  probeCandidateManagedBackend,
+  resolveCandidateS3Selection,
+} from './s3-profile-resolver.js';
 import { WG_OSS_KEY_PREFIX, WgOssStorageAdapter } from './wg-oss-adapter.js';
 
 export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
@@ -41,9 +45,12 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
   readonly readOnly = false as const;
 
   private currentKind: ManagedStorageBackendKind;
+  private activeS3Profile: ManagedS3Profile;
   private activeBackendId: string | null = null;
-  private s3Config: S3StorageConfig | null;
-  private s3Adapter: S3StorageAdapter | null;
+  private readonly primaryS3Config: S3StorageConfig | null;
+  private readonly primaryS3Adapter: S3StorageAdapter | null;
+  private customS3Config: S3StorageConfig | null = null;
+  private customS3Adapter: S3StorageAdapter | null = null;
   private readonly s3AdaptersByIdentity = new Map<string, S3StorageAdapter>();
   private readonly posixAdapter: ManagedPosixStorageAdapter;
   private readonly wgOssAdapter: WgOssStorageAdapter | null;
@@ -63,15 +70,19 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
           tempDir: path.join(config.managedStorageRoot, 'tmp', 'wg-oss'),
         })
       : null;
-    this.s3Config = config.s3 ?? null;
-    this.s3Adapter = this.s3Config ? new S3StorageAdapter(this.s3Config) : null;
-    if (this.s3Config && this.s3Adapter) {
-      this.s3AdaptersByIdentity.set(buildBackendIdentityKey('s3', this.s3Config), this.s3Adapter);
+    this.primaryS3Config = config.s3 ?? null;
+    this.primaryS3Adapter = this.primaryS3Config ? new S3StorageAdapter(this.primaryS3Config) : null;
+    this.activeS3Profile = this.primaryS3Config ? 'primary' : 'custom';
+    if (this.primaryS3Config && this.primaryS3Adapter) {
+      this.s3AdaptersByIdentity.set(
+        buildBackendIdentityKey('s3', this.primaryS3Config),
+        this.primaryS3Adapter
+      );
     }
 
     if (config.managedBackend === 'wg_oss' && this.wgOssAdapter) {
       this.currentKind = 'wg_oss';
-    } else if (config.managedBackend === 's3' && this.s3Adapter) {
+    } else if (config.managedBackend === 's3' && this.primaryS3Adapter) {
       this.currentKind = 's3';
     } else {
       this.currentKind = 'posix';
@@ -86,9 +97,17 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     return this.activeBackendId;
   }
 
+  private get activeS3Config(): S3StorageConfig | null {
+    return this.activeS3Profile === 'primary' ? this.primaryS3Config : this.customS3Config;
+  }
+
+  private get activeS3Adapter(): S3StorageAdapter | null {
+    return this.activeS3Profile === 'primary' ? this.primaryS3Adapter : this.customS3Adapter;
+  }
+
   private get activeAdapter(): ManagedStorageAdapter {
     if (this.currentKind === 'wg_oss' && this.wgOssAdapter) return this.wgOssAdapter;
-    if (this.currentKind === 's3' && this.s3Adapter) return this.s3Adapter;
+    if (this.currentKind === 's3' && this.activeS3Adapter) return this.activeS3Adapter;
     return this.posixAdapter;
   }
 
@@ -107,14 +126,6 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
       this.s3AdaptersByIdentity.set(backend.identityKey, inst);
       return inst;
     }
-
-    if (
-      this.s3Config &&
-      this.s3Adapter &&
-      backend.identityKey === buildBackendIdentityKey('s3', this.s3Config)
-    ) {
-      return this.s3Adapter;
-    }
     return null;
   }
 
@@ -132,7 +143,7 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
       }
       return this.wgOssAdapter;
     }
-    if (storageUploadId && this.s3Adapter) return this.s3Adapter;
+    if (storageUploadId && this.activeS3Adapter) return this.activeS3Adapter;
     return this.posixAdapter;
   }
 
@@ -148,35 +159,47 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
       return [this.wgOssAdapter];
     }
     const s3Candidates = [...this.s3AdaptersByIdentity.values()];
-    if (this.s3Adapter && !s3Candidates.includes(this.s3Adapter)) {
-      s3Candidates.unshift(this.s3Adapter);
+    const activeS3 = this.activeS3Adapter;
+    if (activeS3 && !s3Candidates.includes(activeS3)) {
+      s3Candidates.unshift(activeS3);
     }
-    if (this.currentKind === 's3' && this.s3Adapter) {
-      const ordered = [
-        this.s3Adapter,
-        ...s3Candidates.filter((a) => a !== this.s3Adapter),
-        this.posixAdapter,
-      ];
-      return ordered;
+    if (this.currentKind === 's3' && activeS3) {
+      return [activeS3, ...s3Candidates.filter((a) => a !== activeS3), this.posixAdapter];
     }
     return [this.posixAdapter, ...s3Candidates];
   }
 
   async loadPersistedSettings(): Promise<void> {
-    const loaded = await loadPersistedStorageState(this.pool, this.encryptionKey);
+    const loaded = await loadPersistedStorageState(
+      this.pool,
+      this.encryptionKey,
+      this.primaryS3Config
+    );
     for (const [idKey, inst] of loaded.hydratedS3Adapters.entries()) {
       this.s3AdaptersByIdentity.set(idKey, inst);
     }
-    if (loaded.s3Config) {
-      this.s3Config = loaded.s3Config;
-      const idKey = buildBackendIdentityKey('s3', loaded.s3Config);
-      this.s3Adapter = this.s3AdaptersByIdentity.get(idKey) ?? new S3StorageAdapter(loaded.s3Config);
-      this.s3AdaptersByIdentity.set(idKey, this.s3Adapter);
+    if (loaded.customS3Config) {
+      this.customS3Config = loaded.customS3Config;
+      const idKey = buildBackendIdentityKey('s3', loaded.customS3Config);
+      this.customS3Adapter =
+        this.s3AdaptersByIdentity.get(idKey) ?? new S3StorageAdapter(loaded.customS3Config);
+      this.s3AdaptersByIdentity.set(idKey, this.customS3Adapter);
+    }
+    if (loaded.activeS3Profile) {
+      this.activeS3Profile = loaded.activeS3Profile;
     }
     if (loaded.activeBackend === 'wg_oss' && this.wgOssAdapter) {
       this.currentKind = 'wg_oss';
-    } else if (loaded.activeBackend === 's3' && this.s3Adapter) {
-      this.currentKind = 's3';
+    } else if (loaded.activeBackend === 's3') {
+      if (this.activeS3Profile === 'custom' && this.customS3Adapter) {
+        this.currentKind = 's3';
+      } else if (this.primaryS3Adapter) {
+        this.activeS3Profile = 'primary';
+        this.currentKind = 's3';
+      } else if (this.customS3Adapter) {
+        this.activeS3Profile = 'custom';
+        this.currentKind = 's3';
+      }
     } else if (loaded.activeBackend === 'posix') {
       this.currentKind = 'posix';
     }
@@ -186,80 +209,26 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
   getBackendConfigSnapshot(): ManagedStorageBackendConfig {
     return buildManagedBackendConfigSnapshot({
       activeBackend: this.currentKind,
+      activeS3Profile: this.activeS3Profile,
       config: this.config,
       wgOssConfigured: Boolean(this.wgOssAdapter),
-      s3Config: this.s3Config,
+      primaryS3Config: this.primaryS3Config,
+      customS3Config: this.customS3Config,
     });
   }
 
-  private buildCandidateS3Config(
-    input?: UpdateManagedStorageBackendInput['s3'],
-    backendId?: string
-  ): Promise<S3StorageConfig> {
-    return resolveCandidateS3Config({
+  testCandidateBackend(input: TestManagedStorageBackendInput): Promise<StorageConnectionTestResult> {
+    return probeCandidateManagedBackend({
+      input,
+      config: this.config,
       pool: this.pool,
       encryptionKey: this.encryptionKey,
-      currentS3Config: this.s3Config,
-      backendId,
-      input,
+      wgOssAdapter: this.wgOssAdapter,
+      posixAdapter: this.posixAdapter,
+      primaryS3Config: this.primaryS3Config,
+      currentCustomS3Config: this.customS3Config,
+      currentActiveS3Profile: this.activeS3Profile,
     });
-  }
-
-  async testCandidateBackend(
-    input: TestManagedStorageBackendInput
-  ): Promise<StorageConnectionTestResult> {
-    if (input.activeBackend === 'wg_oss') {
-      if (!this.wgOssAdapter) {
-        return {
-          ok: false,
-          status: 'offline',
-          message:
-            '当前环境未配置 ENTERPRISE_BASE_URL（wg-api 网关地址），无法启用企业对象存储。',
-        };
-      }
-      const h = await this.wgOssAdapter.health();
-      return {
-        ok: h.status === 'online',
-        status: h.status,
-        message:
-          h.status === 'online'
-            ? `已连通企业 wg-api 对象存储网关（${this.config.enterprise?.resourceBaseUrl}）`
-            : '无法连通企业 wg-api 对象存储网关，请检查内网路由或服务状态。',
-      };
-    }
-
-    if (input.activeBackend === 's3') {
-      const candidateCfg = await this.buildCandidateS3Config(input.s3, input.backendId);
-      const candidate = new S3StorageAdapter(candidateCfg);
-      const h = await candidate.health();
-      return {
-        ok: h.status === 'online',
-        status: h.status,
-        message:
-          h.status === 'online'
-            ? `S3 兼容存储桶 "${candidateCfg.bucket}" 连通校验通过`
-            : `无法访问 S3 存储桶 "${candidateCfg.bucket}"，请检查 Endpoint、Bucket 名称与 AK/SK 权限`,
-        ...(h.capacityBytes !== undefined ? { capacityBytes: h.capacityBytes } : {}),
-        ...(h.usedBytes !== undefined ? { usedBytes: h.usedBytes } : {}),
-        ...(h.availableBytes !== undefined ? { availableBytes: h.availableBytes } : {}),
-        ...(h.usagePercent !== undefined ? { usagePercent: h.usagePercent } : {}),
-        ...(h.onlineDisks !== undefined ? { onlineDisks: h.onlineDisks } : {}),
-        ...(h.offlineDisks !== undefined ? { offlineDisks: h.offlineDisks } : {}),
-        ...(h.serverVersion !== undefined ? { serverVersion: h.serverVersion } : {}),
-      };
-    }
-
-    const h = await this.posixAdapter.health();
-    return {
-      ok: h.status === 'online',
-      status: h.status,
-      message:
-        h.status === 'online' ? '服务器本地托管持久卷读写正常' : '本地托管目录不可写或离线',
-      ...(h.capacityBytes !== undefined ? { capacityBytes: h.capacityBytes } : {}),
-      ...(h.usedBytes !== undefined ? { usedBytes: h.usedBytes } : {}),
-      ...(h.availableBytes !== undefined ? { availableBytes: h.availableBytes } : {}),
-      ...(h.usagePercent !== undefined ? { usagePercent: h.usagePercent } : {}),
-    };
   }
 
   async updateBackendSettings(
@@ -269,49 +238,71 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     if (input.activeBackend === 'wg_oss' && !this.wgOssAdapter) {
       throw new StorageError(
         'STORAGE_ERROR',
-        '当前环境未配置企业 wg-api 网关地址，无法切换到 wg-api 存储',
+        '当前环境未配置企业 wg-api 网关地址，无法切换到应急存储',
         400
       );
     }
 
-    let nextS3 = this.s3Config;
-    let nextS3Adapter = this.s3Adapter;
-    if (input.s3 || input.backendId || input.activeBackend === 's3') {
-      nextS3 = await this.buildCandidateS3Config(input.s3, input.backendId);
-      const candidate = new S3StorageAdapter(nextS3);
+    let nextProfile = this.activeS3Profile;
+    let nextCustomCfg = this.customS3Config;
+    let nextCustomAdapter = this.customS3Adapter;
+
+    if (input.s3 || input.backendId || input.s3Profile || input.activeBackend === 's3') {
+      const resolved = await resolveCandidateS3Selection({
+        pool: this.pool,
+        encryptionKey: this.encryptionKey,
+        primaryS3Config: this.primaryS3Config,
+        currentCustomS3Config: this.customS3Config,
+        currentActiveS3Profile: this.activeS3Profile,
+        s3Profile: input.s3Profile,
+        backendId: input.backendId,
+        input: input.s3,
+      });
+      nextProfile = resolved.profile;
+      nextCustomCfg = resolved.nextCustomConfig;
+      const candidate =
+        resolved.profile === 'primary' && this.primaryS3Adapter
+          ? this.primaryS3Adapter
+          : new S3StorageAdapter(resolved.targetConfig);
       if (input.activeBackend === 's3') {
         const h = await candidate.health();
         if (h.status !== 'online') {
           throw new StorageError(
             'MOUNT_UNAVAILABLE',
-            `S3 存储桶 "${nextS3.bucket}" 连通校验未通过，已阻止切换以免影响文件上传`,
+            `S3 存储桶 "${resolved.targetConfig.bucket}" 连通校验未通过，已阻止切换以免影响文件上传`,
             503
           );
         }
       }
       await candidate.ensureReady();
-      nextS3Adapter = candidate;
+      if (resolved.profile === 'custom') {
+        nextCustomAdapter = candidate;
+      }
     }
 
     if (input.activeBackend === 'wg_oss' && this.wgOssAdapter) {
       await this.wgOssAdapter.ensureReady();
     }
 
-    // Persist atomically to PostgreSQL BEFORE mutating in-memory active adapter to prevent split-brain
     const synced = await persistStorageSettingsSnapshot(this.pool, {
       activeBackend: input.activeBackend,
-      s3Config: nextS3,
+      activeS3Profile: nextProfile,
+      primaryS3Config: this.primaryS3Config,
+      customS3Config: nextCustomCfg,
       encryptionKey: this.encryptionKey,
       actorUserId: actorUserId ?? null,
     });
 
-    if (nextS3 && nextS3Adapter) {
-      this.s3Config = nextS3;
-      this.s3Adapter = nextS3Adapter;
-      this.s3AdaptersByIdentity.set(buildBackendIdentityKey('s3', nextS3), nextS3Adapter);
+    this.customS3Config = nextCustomCfg;
+    this.customS3Adapter = nextCustomAdapter;
+    if (nextCustomCfg && nextCustomAdapter) {
+      this.s3AdaptersByIdentity.set(
+        buildBackendIdentityKey('s3', nextCustomCfg),
+        nextCustomAdapter
+      );
     }
+    this.activeS3Profile = nextProfile;
     if (synced) this.activeBackendId = synced.id;
-
     this.currentKind = input.activeBackend;
     invalidateStorageHealth(this);
   }
@@ -320,16 +311,29 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     await this.posixAdapter.ensureReady();
     await this.loadPersistedSettings();
     if (this.wgOssAdapter) await this.wgOssAdapter.ensureReady();
-    if (this.currentKind === 's3' && this.s3Adapter) await this.s3Adapter.ensureReady();
+    if (this.currentKind === 's3' && this.activeS3Adapter) {
+      await this.activeS3Adapter.ensureReady();
+    }
+    if (this.primaryS3Config) {
+      const isPrimaryActive = this.currentKind === 's3' && this.activeS3Profile === 'primary';
+      await syncActiveBackendToRegistry(this.pool, {
+        kind: 's3',
+        s3: this.primaryS3Config,
+        isPrimaryS3: true,
+        activate: isPrimaryActive,
+        encryptionKey: this.encryptionKey,
+      }).catch((err: unknown) => {
+        if (err && typeof err === 'object' && 'code' in err && err.code === '42P01') return null;
+        throw err;
+      });
+    }
     const synced = await syncActiveBackendToRegistry(this.pool, {
       kind: this.currentKind,
-      s3: this.s3Config,
+      s3: this.activeS3Config,
+      isPrimaryS3: this.activeS3Profile === 'primary' && Boolean(this.primaryS3Config),
       encryptionKey: this.encryptionKey,
     }).catch((err: unknown) => {
-      // Allow boot in lightweight offline unit tests where fs_storage_backends is unmigrated (42P01)
-      if (err && typeof err === 'object' && 'code' in err && err.code === '42P01') {
-        return null;
-      }
+      if (err && typeof err === 'object' && 'code' in err && err.code === '42P01') return null;
       throw err;
     });
     if (synced) this.activeBackendId = synced.id;

@@ -388,4 +388,90 @@ describe('Dynamic storage switching, WgOssStorageAdapter, and SSRF endpoint guar
       )
     ).resolves.toBeUndefined();
   });
+
+  it('prioritizes built-in Primary S3 (9000) as default over wg_oss and isolates custom department S3 from overwriting Primary S3', async () => {
+    const prevEnv = { ...process.env };
+    try {
+      process.env.SWHI_AUDIENCE_ORIGIN = 'http://127.0.0.1:3083';
+      process.env.DATABASE_URL = 'postgresql://u:p@127.0.0.1:5432/swhi_files_test';
+      process.env.PLATFORM_API_INTERNAL_URL = 'http://127.0.0.1:3001';
+      process.env.SWHI_SERVICE_SECRET = 's'.repeat(40);
+      process.env.PROVIDER_TOKEN = 'p'.repeat(32);
+      process.env.ENTERPRISE_BASE_URL = 'http://10.20.124.11:30030/wg-api';
+      process.env.S3_ENDPOINT = 'http://10.20.124.11:9000';
+      process.env.S3_BUCKET = 'swhi-files';
+      process.env.S3_REGION = 'us-east-1';
+      process.env.S3_ACCESS_KEY_ID = 'swhi_files_svc';
+      process.env.S3_SECRET_ACCESS_KEY = 'secret-primary-key';
+      delete process.env.FILE_MANAGED_BACKEND;
+      delete process.env.MAX_UPLOAD_BYTES;
+
+      const cfg = loadFileApiConfig();
+      expect(cfg.managedBackend).toBe('s3');
+      expect(cfg.maxUploadBytes).toBe(5 * 1024 * 1024 * 1024);
+      expect(cfg.s3?.endpoint).toBe('http://10.20.124.11:9000');
+      expect(cfg.s3?.bucket).toBe('swhi-files');
+    } finally {
+      process.env = prevEnv;
+    }
+
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'swhi-primary-s3-'));
+    try {
+      const mockPool = { query: vi.fn(async () => ({ rows: [] })) } as unknown as Pool;
+      const tokens = new UpstreamOssTokenResolver({
+        redeemLaunchTicket: async () => null,
+        checkBusinessSessionStatus: async () => ({
+          status: 'active',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      });
+      const dynamic = new DynamicManagedStorageAdapter(
+        {
+          serviceSecret: 's'.repeat(40),
+          managedStorageRoot: tmpRoot,
+          managedBackend: 's3',
+          s3: {
+            endpoint: 'http://10.20.124.11:9000',
+            bucket: 'swhi-files',
+            region: 'us-east-1',
+            accessKeyId: 'swhi_files_svc',
+            secretAccessKey: 'secret-primary-key',
+            forcePathStyle: true,
+          },
+          enterprise: {
+            baseUrl: 'http://10.20.124.11:30030/wg-api',
+            resourceBaseUrl: 'http://10.20.124.11:30030/wg-api',
+            timeoutMs: 5000,
+          },
+        } as FileApiConfig,
+        mockPool,
+        tokens
+      );
+
+      const snap = dynamic.getBackendConfigSnapshot();
+      expect(snap.primaryS3Configured).toBe(true);
+      expect(snap.primaryS3EndpointHost).toBe('10.20.124.11:9000');
+      expect(snap.primaryS3Bucket).toBe('swhi-files');
+      expect(snap.activeS3Profile).toBe('primary');
+      expect(snap.s3Configured).toBe(false);
+
+      // Guardrail: entering primary 9000 endpoint+bucket into custom department S3 slot is blocked
+      await expect(
+        dynamic.testCandidateBackend({
+          activeBackend: 's3',
+          s3Profile: 'custom',
+          s3: {
+            endpoint: 'http://10.20.124.11:9000',
+            bucket: 'swhi-files',
+            region: 'us-east-1',
+            accessKeyId: 'dup_key',
+            secretAccessKey: 'dup_secret',
+            forcePathStyle: true,
+          },
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+    } finally {
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });

@@ -117,11 +117,24 @@ export function buildBackendIdentityKey(
 
 export function buildDefaultBackendLabel(
   kind: ManagedStorageBackendKind,
-  s3?: Pick<S3StorageConfig, 'bucket'> | null
+  s3?: Pick<S3StorageConfig, 'endpoint' | 'bucket'> | null,
+  options?: { isPrimaryS3?: boolean }
 ): string {
   if (kind === 'posix') return '本地托管持久卷 (POSIX)';
-  if (kind === 'wg_oss') return '企业 wg-api 对象存储';
-  return `S3 兼容对象存储 (${s3?.bucket?.trim() || 'default'})`;
+  if (kind === 'wg_oss') return '企业网关应急存储 (wg-api)';
+  let host = '';
+  if (s3?.endpoint) {
+    try {
+      host = new URL(s3.endpoint).host;
+    } catch {
+      host = '';
+    }
+  }
+  const bucket = s3?.bucket?.trim() || 'default';
+  if (options?.isPrimaryS3) {
+    return `平台默认主存储 (${host ? `${host} · ` : ''}${bucket})`;
+  }
+  return `部门直连 S3 (${host ? `${host} · ` : ''}${bucket})`;
 }
 
 export async function upsertStorageBackend(

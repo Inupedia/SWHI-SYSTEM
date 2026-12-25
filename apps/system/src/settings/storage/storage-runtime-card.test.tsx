@@ -111,4 +111,70 @@ describe('StorageRuntimeOverviewCard', () => {
     expect(html).toContain('已保存配置');
     expect(html).toContain('已绑定：10.20.124.11:9000 · 桶 swhi-files');
   });
+
+  it('renders the 3 separated managed storage slots: Primary 9000 (default), wg-api (emergency), and Custom Department S3', () => {
+    const overview: StorageAdminOverview = {
+      serviceAvailable: true,
+      managedBackend: 's3',
+      wgOssEndpointHost: '10.20.124.11:30030/wg-api',
+      s3EndpointHost: '10.20.124.11:9000',
+      s3Bucket: 'swhi-files',
+      backendConfig: {
+        activeBackend: 's3',
+        activeS3Profile: 'primary',
+        primaryS3Configured: true,
+        primaryS3EndpointHost: '10.20.124.11:9000',
+        primaryS3Bucket: 'swhi-files',
+        wgOssConfigured: true,
+        wgOssEndpointHost: '10.20.124.11:30030/wg-api',
+        s3Configured: true,
+        s3Endpoint: 'http://10.20.150.20:9000',
+        s3Bucket: 'bim-dept',
+        s3Region: 'us-east-1',
+        s3AccessKeyId: 'bim_svc',
+        s3HasSecretAccessKey: true,
+        s3ForcePathStyle: true,
+      },
+      backendRuntime: {
+        status: 'online',
+        backing: 's3',
+        capacityBytes: 24_000_925_270_016,
+        usedBytes: 167_387_451_392,
+        availableBytes: 23_833_537_818_624,
+        usagePercent: 0.7,
+      },
+      remoteLocations: [],
+      maxUploadBytes: 5 * 1024 * 1024 * 1024,
+      totalActiveFiles: 20,
+      totalManagedBytes: 2_906_514,
+      trashedFiles: 0,
+      projectSpaceCount: 2,
+      retentionCounts: {
+        standard: 17,
+        pendingSubmission: 0,
+        pinnedSubmission: 0,
+        archived: 0,
+      },
+      activeResourceLinks: 1,
+      activeEditLocks: 0,
+      locations: [],
+      checkedAt: '2026-12-25T03:15:00.000Z',
+      errorMessage: null,
+    };
+
+    const html = renderToStaticMarkup(
+      <ManagedBackendSection
+        sdk={{} as PlatformSdk}
+        overview={overview}
+        onUpdated={() => {}}
+      />
+    );
+    expect(html).toContain('平台默认主存储 (9000)');
+    expect(html).toContain('主节点：10.20.124.11:9000 · 桶 swhi-files');
+    expect(html).toContain('企业网关存储 (wg-api)');
+    expect(html).toContain('应急备用');
+    expect(html).toContain('直连 S3（部门独立服务器）');
+    expect(html).toContain('已绑定：10.20.150.20:9000 · 桶 bim-dept');
+    expect(html).not.toContain('storage-backend-option-posix');
+  });
 });

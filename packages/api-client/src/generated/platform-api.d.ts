@@ -1769,6 +1769,8 @@ export interface operations {
                         region?: string;
                         secretAccessKey?: string;
                     };
+                    /** @enum {string} */
+                    s3Profile?: "primary" | "custom";
                 };
             };
         };
@@ -1785,6 +1787,11 @@ export interface operations {
                         backendConfig?: {
                             /** @enum {string} */
                             activeBackend: "wg_oss" | "s3" | "posix";
+                            /** @enum {string} */
+                            activeS3Profile?: "primary" | "custom";
+                            primaryS3Bucket?: string | null;
+                            primaryS3Configured?: boolean;
+                            primaryS3EndpointHost?: string | null;
                             s3AccessKeyId: string | null;
                             s3Bucket: string | null;
                             s3Configured: boolean;
@@ -2066,6 +2073,8 @@ export interface operations {
                         region?: string;
                         secretAccessKey?: string;
                     };
+                    /** @enum {string} */
+                    s3Profile?: "primary" | "custom";
                 };
             };
         };
@@ -2916,6 +2925,11 @@ export interface operations {
                         backendConfig?: {
                             /** @enum {string} */
                             activeBackend: "wg_oss" | "s3" | "posix";
+                            /** @enum {string} */
+                            activeS3Profile?: "primary" | "custom";
+                            primaryS3Bucket?: string | null;
+                            primaryS3Configured?: boolean;
+                            primaryS3EndpointHost?: string | null;
                             s3AccessKeyId: string | null;
                             s3Bucket: string | null;
                             s3Configured: boolean;
