@@ -324,7 +324,6 @@ export function buildPreviewTargetFromResolvedReference(
       renderer === 'cad' || renderer === 'bim'
         ? `${metadata.id}:${metadata.versionId ?? metadata.etag ?? metadata.updatedAt}`
         : undefined,
-    resourceRefJson: JSON.stringify(ref, null, 2),
     sha256: metadata.sha256,
     versionId: metadata.versionId ?? undefined,
   };
@@ -375,15 +374,6 @@ export function buildPreviewTargetFromVersion(
         : undefined,
     thumbnailKey:
       renderer === 'cad' || renderer === 'bim' ? `${node.id}:${version.versionId}` : undefined,
-    resourceRefJson: JSON.stringify(
-      {
-        v: 1,
-        resourceId: node.id,
-        revision: { mode: 'pinned', versionId: version.versionId },
-      },
-      null,
-      2
-    ),
     sha256: version.sha256,
     versionId: version.versionId,
   };

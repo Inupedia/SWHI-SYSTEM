@@ -22,7 +22,6 @@ export interface PreviewTarget {
   thumbnailKey?: string;
   isLocalFile?: boolean;
   localFile?: File;
-  resourceRefJson?: string;
   sha256?: string | null;
   versionId?: string;
 }

@@ -19,16 +19,15 @@ export function buildSortOptions(
   defaultSortLabel: string | undefined,
   section: Directory
 ): { value: string; label: string }[] {
-  const opts: { value: string; label: string }[] = [];
+  const opts: { value: string; label: string }[] = [
+    { value: 'updated', label: '按更新时间' },
+    { value: 'name', label: '按名称' },
+    { value: 'size', label: '按大小' },
+  ];
   if (defaultSortLabel) opts.push({ value: 'view-default', label: defaultSortLabel });
   if (section.kind === 'smart' && section.view === 'search') {
     opts.push({ value: 'relevance', label: '相关性' });
   }
-  opts.push(
-    { value: 'name', label: '按名称' },
-    { value: 'updated', label: '按更新时间' },
-    { value: 'size', label: '按大小' }
-  );
   return opts;
 }
 

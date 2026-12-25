@@ -16,10 +16,8 @@ import {
   ToolbarGroup,
 } from '@swhi/system-ui';
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Download,
   FileWarning,
   X,
@@ -64,7 +62,6 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
   const [zoom, setZoom] = useState(1);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfNumPages, setPdfNumPages] = useState(1);
-  const [copiedRef, setCopiedRef] = useState(false);
   const [cachedTarget, setCachedTarget] = useState<PreviewTarget | null>(target);
 
   if (target && target !== cachedTarget) setCachedTarget(target);
@@ -95,7 +92,6 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
     setTextError(null);
     setImageError(false);
     setImageNaturalSize(null);
-    setCopiedRef(false);
   }, [target]);
 
   const handleModalKeyDown = useCallback(
@@ -183,17 +179,6 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
   const officePdf = activeTarget.officePreviewUrl ? {
     ...activeTarget, contentUrl: activeTarget.officePreviewUrl, extension: 'pdf', mimeType: 'application/pdf',
   } : activeTarget;
-
-  const handleCopyRef = async () => {
-    if (!activeTarget.resourceRefJson) return;
-    try {
-      await navigator.clipboard.writeText(activeTarget.resourceRefJson);
-      setCopiedRef(true);
-      window.setTimeout(() => setCopiedRef(false), 1800);
-    } catch {
-      // Clipboard may be unavailable in restricted iframe contexts
-    }
-  };
 
   const header = (
     <div className="no-print flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
@@ -342,18 +327,6 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
           </span>
         )}
       </div>
-      {activeTarget.resourceRefJson && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={() => void handleCopyRef()}
-          className="text-primary hover:bg-accent hover:text-accent-foreground"
-        >
-          {copiedRef ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copiedRef ? '已复制资源引用' : '复制资源引用'}
-        </Button>
-      )}
     </div>
   );
 

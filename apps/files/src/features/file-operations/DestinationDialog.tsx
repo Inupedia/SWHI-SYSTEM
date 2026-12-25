@@ -39,7 +39,7 @@ export function DestinationDialog({
   const [parentId, setParentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { listing, error, loading, loadNext } = useDirectoryListing(
-    locationId ? { view: 'browse', locationId, parentId, pageSize: 80, foldersOnly: true } : null
+    locationId ? { view: 'browse', locationId, parentId, sort: 'updated', pageSize: 80, foldersOnly: true } : null
   );
   useEffect(() => {
     if (error) notify.error(error);

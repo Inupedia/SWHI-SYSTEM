@@ -72,7 +72,7 @@ export function useFilesWorkspace() {
   const [shareDirectionFilter, setShareDirectionFilter] = useState<FilesShareDirectionFilter>('all');
   const [shareUserFilter, setShareUserFilter] = useState('');
   const [sourcesTarget, setSourcesTarget] = useState<FileNode | null>(null);
-  const [sortBy, setSortBy] = useState<FilesSortOrder>('view-default');
+  const [sortBy, setSortBy] = useState<FilesSortOrder>('updated');
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<FilesViewMode>('list');
   const [gridColumns, setGridColumns] = useState(2);
@@ -121,7 +121,7 @@ export function useFilesWorkspace() {
     setSearchQuery('');
     setShareDirectionFilter('all');
     setShareUserFilter('');
-    setSortBy((sort) => (sort === 'relevance' ? 'view-default' : sort));
+    setSortBy((sort) => (sort === 'relevance' || sort === 'view-default' ? 'updated' : sort));
   }, [clearSelection]);
 
   const navigate = useCallback(
@@ -155,7 +155,7 @@ export function useFilesWorkspace() {
       const nextQuery = section.query ?? '';
       setSearchInput(nextQuery);
       setSearchQuery(nextQuery);
-      setSortBy('relevance');
+      setSortBy('updated');
     }
   }, [section, setSelectedId]);
 
@@ -184,16 +184,13 @@ export function useFilesWorkspace() {
     [locations]
   );
 
-  const handleSpotlightSearchQuery = useCallback(
-    (query: string) => {
-      navigate({ kind: 'smart', view: 'search', label: smartViewLabels.search, query });
-      setSearchInput(query);
-      setSearchQuery(query);
-      setSortBy('relevance');
-      setSearchDialogOpen(false);
-    },
-    [navigate]
-  );
+  const handleSpotlightSearchQuery = useCallback((query: string) => {
+    navigate({ kind: 'smart', view: 'search', label: smartViewLabels.search, query });
+    setSearchInput(query);
+    setSearchQuery(query);
+    setSortBy('updated');
+    setSearchDialogOpen(false);
+  }, [navigate]);
 
   const {
     authState,
@@ -386,9 +383,7 @@ export function useFilesWorkspace() {
     const text = searchQuery.trim().toLowerCase();
     return (localLocations.listing?.entries ?? [])
       .filter((entry) => !text || entry.name.toLowerCase().includes(text))
-      .sort((a, b) =>
-        a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1
-      );
+      .sort((a, b) => a.kind === b.kind ? ((Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.name.localeCompare(b.name)) : (a.kind === 'folder' ? -1 : 1));
   }, [localLocations.listing, searchQuery]);
 
   const uploads = useUploads(
@@ -437,7 +432,7 @@ export function useFilesWorkspace() {
       setShareDirectionFilter('all');
       setShareUserFilter('');
       setSourcesTarget(null);
-      setSortBy('view-default');
+      setSortBy('updated');
       setInspectorTarget(null);
       picker.resetPickerState();
       preview.clearPreview();

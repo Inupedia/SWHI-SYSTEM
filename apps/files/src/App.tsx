@@ -33,7 +33,6 @@ import {
 import { FilesLoadingSkeleton } from './features/browser/FilesLoadingSkeleton';
 import { NodesBrowser } from './features/browser/NodesBrowser';
 import { FileContextMenu } from './features/file-operations/FileContextMenu';
-import { writeTextToSystemClipboard } from './features/file-operations/fileClipboard';
 import { FilesPickerBanner, FilesPickerFooter } from './features/intents/FilesPickerBar';
 import { LocalLocationsView } from './features/local-files/LocalLocationsView';
 import { FilesBreadcrumb } from './features/navigator/FilesBreadcrumb';
@@ -477,11 +476,6 @@ export const App: React.FC = () => {
                             onDuplicate={(items) => {
                               if (ws.currentDestination) void ws.ops.transferFiles({ mode: 'copy', items }, ws.currentDestination, 'keepBoth');
                             }}
-                            onCopyResourceRef={(target) => {
-                              void writeTextToSystemClipboard(JSON.stringify(target.resourceRef, null, 2)).then((ok) => {
-                                if (ok) ws.showToast('已复制资源引用');
-                              });
-                            }}
                             onShare={ws.ops.setShareTarget}
                             onDownload={ws.ops.downloadFiles}
                             onCompress={ws.ops.compressFiles}
@@ -552,7 +546,7 @@ export const App: React.FC = () => {
           ws.navigate({ kind: 'smart', view: 'search', label: smartViewLabels.search, filters, query: text });
           ws.setSearchInput(text);
           ws.setSearchQuery(text);
-          ws.setSortBy('relevance');
+          ws.setSortBy('updated');
         }}
         mountsOpen={ws.mountsOpen}
         onMountsOpenChange={ws.setMountsOpen}

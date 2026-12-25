@@ -65,7 +65,7 @@ export const FilesToolbarFilters: React.FC<FilesToolbarFiltersProps> = ({
       <SelectControl
         label="排序方式"
         width="compact"
-        value={sortBy === 'view-default' && !defaultSortLabel ? 'name' : sortBy}
+        value={sortBy === 'view-default' && !defaultSortLabel ? 'updated' : sortBy}
         onChange={(val) => onSortByChange(val as FilesSortOrder)}
         options={sortOptions}
       />

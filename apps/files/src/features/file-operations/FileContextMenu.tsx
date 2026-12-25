@@ -19,7 +19,6 @@ import {
   FolderOpen,
   FolderOutput,
   Info,
-  Link2,
   ListChecks,
   MapPin,
   Pencil,
@@ -58,7 +57,6 @@ export interface FileContextMenuProps {
   onMoveDialog: (items: FileNode[]) => void;
   onPasteInto: (destination: FileDestination, destinationPath?: string) => void;
   onDuplicate: (items: FileNode[]) => void;
-  onCopyResourceRef: (node: FileNode) => void;
   onShare: (node: FileNode) => void;
   onDownload: (items: FileNode[]) => void;
   onCompress: (items: FileNode[]) => void;
@@ -92,7 +90,6 @@ export function FileContextMenu({
   onMoveDialog,
   onPasteInto,
   onDuplicate,
-  onCopyResourceRef,
   onShare,
   onDownload,
   onCompress,
@@ -160,7 +157,7 @@ export function FileContextMenu({
       movableSelection.length > 0 ||
       canPasteIntoFolder ||
       canDuplicateHere ||
-      !inBatchContext ||
+      (!inBatchContext && node.capabilities.includes('share')) ||
       downloadableSelection.length > 0 ||
       canCompressHere
   );
@@ -292,12 +289,6 @@ export function FileContextMenu({
         <ContextMenuItem onSelect={() => onDuplicate(copyableSelection)} className="gap-2">
           <Files className="size-4" />
           创建副本
-        </ContextMenuItem>
-      )}
-      {!inBatchContext && (
-        <ContextMenuItem className="gap-2" onSelect={() => onCopyResourceRef(node)}>
-          <Link2 className="size-4" />
-          复制资源引用
         </ContextMenuItem>
       )}
       {!inBatchContext && node.capabilities.includes('share') && (

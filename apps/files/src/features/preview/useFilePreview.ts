@@ -132,7 +132,6 @@ export function useFilePreview({
               : getFilePreviewUrl(node.id, 'drawing')
             : undefined,
         thumbnailKey: renderer === 'cad' || renderer === 'bim' ? `${node.id}:${node.etag ?? node.updatedAt}` : undefined,
-        resourceRefJson: JSON.stringify(node.resourceRef, null, 2),
         sha256: node.sha256,
       });
     },

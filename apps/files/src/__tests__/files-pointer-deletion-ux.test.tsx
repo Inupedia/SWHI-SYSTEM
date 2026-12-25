@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileNode } from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import * as api from '../api';
+import { buildSortOptions } from '../app/filesWorkspaceHelpers';
 import { NodeListRowActions } from '../features/browser/NodeListRowActions';
 import { NodesBrowser } from '../features/browser/NodesBrowser';
 import { FileContextMenu } from '../features/file-operations/FileContextMenu';
@@ -249,7 +250,6 @@ describe('Files clean row actions, right-click batch operations, empty trash, an
                 onMoveDialog={() => {}}
                 onPasteInto={() => {}}
                 onDuplicate={() => {}}
-                onCopyResourceRef={() => {}}
                 onShare={() => {}}
                 onDownload={() => {}}
                 onCompress={() => {}}
@@ -366,7 +366,6 @@ describe('Files clean row actions, right-click batch operations, empty trash, an
                 onMoveDialog={() => {}}
                 onPasteInto={() => {}}
                 onDuplicate={() => {}}
-                onCopyResourceRef={() => {}}
                 onShare={() => {}}
                 onDownload={() => {}}
                 onCompress={() => {}}
@@ -402,11 +401,23 @@ describe('Files clean row actions, right-click batch operations, empty trash, an
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    // Single-file right-click exposes scrollable ScrollArea, "多选", and "移至回收站"
+    // Single-file right-click exposes scrollable ScrollArea, "多选", and "移至回收站", and omits redundant "复制资源引用"
     const singleTrash = document.querySelector<HTMLElement>('[data-testid="ctx-trash"]');
     const enterMulti = document.querySelector<HTMLElement>('[data-testid="ctx-enter-multiselect"]');
     expect(singleTrash?.textContent).toContain('移至回收站');
     expect(enterMulti?.textContent).toContain('多选');
+    expect(document.body.textContent).not.toContain('复制资源引用');
+
+    // Default sort order prioritizes update time newest-to-oldest across views
+    expect(buildSortOptions(undefined, { kind: 'location', locationId: 'space.personal' })[0]).toEqual({
+      value: 'updated',
+      label: '按更新时间',
+    });
+    const workspaceHookSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../app/useFilesWorkspace.ts'),
+      'utf8'
+    );
+    expect(workspaceHookSource).toContain("useState<FilesSortOrder>('updated')");
 
     await act(async () => {
       enterMulti!.click();
