@@ -9,6 +9,7 @@ import type { Directory } from '../features/navigator/useFilesNavigation';
 export interface UseFilesShortcutsOptions {
   disabled: boolean;
   pickerMode?: boolean;
+  multiSelectMode?: boolean;
   section: Directory;
   viewMode: 'list' | 'grid';
   gridColumns: number;
@@ -119,7 +120,7 @@ export function handleFilesShortcutKeyDown(
   }
 
   if (event.key === 'Escape') {
-    if (state.selectedId || state.selectedNodes.length) {
+    if (state.multiSelectMode || state.selectedId || state.selectedNodes.length) {
       event.preventDefault();
       state.onClearSelection();
     }

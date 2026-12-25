@@ -45,11 +45,31 @@ export function applySelectionToggle(
 
 export function useFileSelection() {
   const [selection, setSelection] = useState(emptySelection);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+
   const select = useCallback((id: string | null) => {
     setSelection(id ? { ids: [id], active: id, anchor: id } : emptySelection);
+    if (!id) setMultiSelectMode(false);
   }, []);
   const selectAll = useCallback((ids: string[]) => {
     setSelection({ ids, active: ids[0] ?? null, anchor: ids[0] ?? null });
+  }, []);
+  const selectMany = useCallback((ids: string[]) => {
+    setSelection((previous) => {
+      if (ids.length === 0) return emptySelection;
+      const last = ids.at(-1) ?? null;
+      return { ids, active: last, anchor: previous.anchor ?? ids[0] ?? null };
+    });
+  }, []);
+  const enterMultiSelect = useCallback((initialId?: string | null) => {
+    setMultiSelectMode(true);
+    if (initialId) {
+      setSelection((previous) =>
+        previous.ids.includes(initialId)
+          ? previous
+          : { ids: [...previous.ids, initialId], active: initialId, anchor: initialId }
+      );
+    }
   }, []);
   const remove = useCallback((removed: ReadonlySet<string>) => {
     setSelection((previous) => applySelectionRemove(previous, removed));
@@ -57,5 +77,14 @@ export function useFileSelection() {
   const toggle = useCallback((id: string, ordered: string[], extend: boolean, additive: boolean) => {
     setSelection((previous) => applySelectionToggle(previous, id, ordered, extend, additive));
   }, []);
-  return { ...selection, select, selectAll, remove, toggle };
+  return {
+    ...selection,
+    multiSelectMode,
+    select,
+    selectAll,
+    selectMany,
+    enterMultiSelect,
+    remove,
+    toggle,
+  };
 }

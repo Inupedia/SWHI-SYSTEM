@@ -19,6 +19,7 @@ import {
   FolderUp,
   HardDrive,
   KeyRound,
+  ListChecks,
   MoreHorizontal,
   RefreshCw,
   SlidersHorizontalAnimatedIcon,
@@ -37,6 +38,7 @@ export interface FilesHeaderActionsProps {
   clipboard: FileClipboard | null;
   currentDestination: { locationId: string; parentId: string | null } | null;
   hasSelectableItems: boolean;
+  multiSelectMode?: boolean;
   selectingAll: boolean;
   syncingNas: boolean;
   onNewFolder: () => void;
@@ -48,6 +50,7 @@ export interface FilesHeaderActionsProps {
     destination: { locationId: string; parentId: string | null }
   ) => void;
   onOpenSearch: () => void;
+  onToggleMultiSelect?: () => void;
   onSelectAll: () => void;
   onOpenMounts: () => void;
   onSyncNas: (locationId: string) => void;
@@ -64,6 +67,7 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
   clipboard,
   currentDestination,
   hasSelectableItems,
+  multiSelectMode = false,
   selectingAll,
   syncingNas,
   onNewFolder,
@@ -72,6 +76,7 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
   onOpenTransfers,
   onPasteClipboard,
   onOpenSearch,
+  onToggleMultiSelect,
   onSelectAll,
   onOpenMounts,
   onSyncNas,
@@ -169,6 +174,15 @@ export const FilesHeaderActions: React.FC<FilesHeaderActionsProps> = ({
           <SlidersHorizontalAnimatedIcon className="size-4" />
           高级搜索
         </DropdownMenuItem>
+        {hasSelectableItems && onToggleMultiSelect && (
+          <DropdownMenuItem
+            data-testid="menu-toggle-multiselect"
+            onSelect={onToggleMultiSelect}
+          >
+            <ListChecks className="size-4" />
+            {multiSelectMode ? '退出多选' : '多选文件'}
+          </DropdownMenuItem>
+        )}
         {hasSelectableItems && (
           <DropdownMenuItem
             disabled={selectingAll}

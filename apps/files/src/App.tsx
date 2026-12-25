@@ -48,10 +48,7 @@ import { FilesToolbarFilters } from './features/workspace/FilesToolbarFilters';
 
 export const App: React.FC = () => {
   const ws = useFilesWorkspace();
-  const purgeableTrashNodes =
-    ws.section.kind === 'smart' && ws.section.view === 'trash'
-      ? ws.nodes.filter((n) => n.capabilities.includes('purge'))
-      : [];
+  const purgeableTrashNodes = ws.section.kind === 'smart' && ws.section.view === 'trash' ? ws.nodes.filter((n) => n.capabilities.includes('purge')) : [];
 
   if (ws.authState === 'connecting') {
     return (
@@ -225,10 +222,8 @@ export const App: React.FC = () => {
                   activeTransfers={ws.activeTransfers}
                   clipboard={ws.ops.clipboard}
                   currentDestination={ws.currentDestination}
-                  hasSelectableItems={
-                    (ws.section.kind === 'local' && ws.localVisibleEntries.length > 0) ||
-                    (ws.section.kind !== 'local' && ws.nodes.length > 0)
-                  }
+                  hasSelectableItems={(ws.section.kind === 'local' ? ws.localVisibleEntries.length : ws.nodes.length) > 0}
+                  multiSelectMode={ws.multiSelectMode}
                   selectingAll={ws.selectingAll}
                   syncingNas={ws.ops.syncingNas}
                   onNewFolder={() => ws.ops.setFolderDialogOpen(true)}
@@ -237,6 +232,7 @@ export const App: React.FC = () => {
                   onOpenTransfers={() => ws.setTransfersOpen(true)}
                   onPasteClipboard={(clipboard, destination) => void ws.ops.transferFiles(clipboard, destination)}
                   onOpenSearch={() => ws.setSearchDialogOpen(true)}
+                  onToggleMultiSelect={ws.section.kind === 'local' || ws.picker.pickerSession ? undefined : () => (ws.multiSelectMode ? ws.clearSelection() : ws.enterMultiSelect())}
                   onSelectAll={() => void ws.selectCurrentDirectory()}
                   onOpenMounts={() => ws.setMountsOpen(true)}
                   onSyncNas={(id) => void ws.ops.handleSyncNas(id)}
@@ -427,6 +423,7 @@ export const App: React.FC = () => {
                         nodes={ws.nodes}
                         mode={ws.viewMode === 'grid' ? 'grid' : 'list'}
                         selected={ws.selectionIds}
+                        multiSelectMode={ws.multiSelectMode}
                         hasMore={ws.hasMore}
                         loadingMore={ws.loadingMore}
                         onLoadMore={ws.loadNext ? () => void ws.loadNext!() : undefined}
@@ -435,17 +432,16 @@ export const App: React.FC = () => {
                         focusNonce={ws.browserFocusNonce}
                         total={ws.total}
                         onSelect={ws.rowSelection}
+                        onToggleItem={ws.picker.pickerSession ? undefined : ws.toggleItemSelection}
+                        onSelectMany={ws.picker.pickerSession ? undefined : ws.selectMany}
                         onClearSelection={ws.picker.pickerSession ? undefined : ws.clearSelection}
                         onColumnsChange={ws.setGridColumns}
-                        onOpen={(node) => {
-                          if (ws.picker.pickerSession && node.kind === 'file') {
-                            ws.preview.openRemotePreview(node, 'quick');
-                            return;
-                          }
-                          ws.preview.openRemotePreview(node, 'document');
-                        }}
+                        onOpen={(node) => ws.preview.openRemotePreview(node, ws.picker.pickerSession && node.kind === 'file' ? 'quick' : 'document')}
                         onContextSelect={(node) => {
-                          if (!ws.selectionIds.includes(node.id)) ws.setSelectedId(node.id);
+                          if (!ws.selectionIds.includes(node.id)) {
+                            if (ws.multiSelectMode) ws.enterMultiSelect(node.id);
+                            else ws.setSelectedId(node.id);
+                          }
                         }}
                         onDragStart={ws.dragStart}
                         onDragEnd={ws.fileDrag.end}
@@ -460,6 +456,9 @@ export const App: React.FC = () => {
                             clipboard={ws.ops.clipboard}
                             currentDestination={ws.currentDestination}
                             canWriteHere={ws.canWriteHere}
+                            multiSelectMode={ws.multiSelectMode}
+                            onEnterMultiSelect={ws.picker.pickerSession ? undefined : (target) => ws.enterMultiSelect(target.id)}
+                            onSelectAll={ws.picker.pickerSession ? undefined : () => void ws.selectCurrentDirectory()}
                             onClearSelection={ws.picker.pickerSession ? undefined : ws.clearSelection}
                             onQuickLook={(target) => ws.preview.openRemotePreview(target, 'quick')}
                             onOpen={(target) => ws.preview.openRemotePreview(target, 'document')}
@@ -479,10 +478,9 @@ export const App: React.FC = () => {
                               if (ws.currentDestination) void ws.ops.transferFiles({ mode: 'copy', items }, ws.currentDestination, 'keepBoth');
                             }}
                             onCopyResourceRef={(target) => {
-                              void writeTextToSystemClipboard(JSON.stringify(target.resourceRef, null, 2))
-                                .then((ok) => {
-                                  if (ok) ws.showToast('已复制资源引用');
-                                });
+                              void writeTextToSystemClipboard(JSON.stringify(target.resourceRef, null, 2)).then((ok) => {
+                                if (ok) ws.showToast('已复制资源引用');
+                              });
                             }}
                             onShare={ws.ops.setShareTarget}
                             onDownload={ws.ops.downloadFiles}

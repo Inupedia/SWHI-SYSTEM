@@ -1,6 +1,40 @@
 import type { FileNode } from '@swhi/system-contracts';
 import { Button, cn } from '@swhi/system-ui';
-import { Eye, RotateCcw, Star, TrashAnimatedIcon } from '@swhi/system-ui/icons';
+import { Check, Eye, RotateCcw, Star, TrashAnimatedIcon } from '@swhi/system-ui/icons';
+
+export function SelectionCheckBadge({
+  nodeId,
+  selected,
+  className,
+  onToggle,
+}: {
+  nodeId: string;
+  selected: boolean;
+  className?: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid={`select-check-${nodeId}`}
+      onClick={(event) => {
+        if (onToggle) {
+          event.stopPropagation();
+          onToggle();
+        }
+      }}
+      className={cn(
+        'grid size-4 shrink-0 place-items-center rounded border transition-colors',
+        selected
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-muted-foreground/45 bg-background/90',
+        className
+      )}
+    >
+      {selected && <Check className="size-3" strokeWidth={3} />}
+    </span>
+  );
+}
 
 export interface NodeListRowActionsProps {
   node: FileNode;

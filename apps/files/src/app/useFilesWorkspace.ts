@@ -85,12 +85,9 @@ export function useFilesWorkspace() {
   const directoryMode = localDirectoryMode();
 
   const {
-    ids: selectionIds,
-    active: selectedId,
-    select: setSelectedId,
-    selectAll,
-    remove: removeFromSelection,
-    toggle: toggleSelection,
+    ids: selectionIds, active: selectedId, multiSelectMode,
+    select: setSelectedId, selectAll, selectMany, enterMultiSelect,
+    remove: removeFromSelection, toggle: toggleSelection,
   } = useFileSelection();
   const [allSelectedNodes, setAllSelectedNodes] = useState<FileNode[]>([]);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -534,10 +531,6 @@ export function useFilesWorkspace() {
       ),
     [allSelectedNodes, nodes, selectedSet]
   );
-  const selectedNode = useMemo(
-    () => (section.kind === 'local' ? null : nodes.find((n) => n.id === selectedId) ?? null),
-    [nodes, selectedId, section.kind]
-  );
 
   const selectCurrentDirectory = useCallback(async () => {
     if (section.kind === 'local') {
@@ -576,8 +569,9 @@ export function useFilesWorkspace() {
       }
       return;
     }
-    toggleSelection(node.id, nodes.map((item) => item.id), event.shiftKey, event.metaKey || event.ctrlKey);
+    toggleSelection(node.id, nodes.map((item) => item.id), event.shiftKey, multiSelectMode || event.metaKey || event.ctrlKey);
   };
+  const toggleItemSelection = (node: FileNode) => toggleSelection(node.id, nodes.map((item) => item.id), false, true);
 
   const dragStart = (node: FileNode, event: React.DragEvent) => {
     if (fileDrag.start(event, node, selectionFor(node)) && !selectedSet.has(node.id)) {
@@ -598,6 +592,7 @@ export function useFilesWorkspace() {
         Boolean(reference.referenceView)
     ),
     pickerMode: Boolean(picker.pickerSession),
+    multiSelectMode,
     section,
     viewMode,
     gridColumns,
@@ -717,9 +712,12 @@ export function useFilesWorkspace() {
     setTransfersOpen,
     selectionIds,
     selectedId,
+    multiSelectMode,
     setSelectedId,
+    enterMultiSelect,
+    selectMany,
+    toggleItemSelection,
     selectedNodes,
-    selectedNode,
     selectingAll,
     browserFocusNonce,
     toggleSelection,

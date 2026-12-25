@@ -5,6 +5,7 @@ import * as ContextMenuPrimitive from "@animate-ui/react/primitives/radix-ui/con
 import { Check, ChevronRight, Circle } from "lucide-react"
 
 import { cn } from "../lib/cn"
+import { ScrollArea } from "./scroll-area"
 
 const ContextMenu = ContextMenuPrimitive.Root
 
@@ -66,13 +67,12 @@ const ContextMenuContent = React.forwardRef<
       sideOffset={sideOffset}
       collisionPadding={collisionPadding}
       className={cn(
-        // Arke-like: cursor-anchored float; ActionRow stays outside any scroll region (callers compose).
-        "macos-popover-glass z-[var(--z-popover)] flex max-h-[min(24rem,var(--radix-context-menu-content-available-height))] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-context-menu-content-transform-origin)",
+        "macos-popover-glass relative z-[var(--z-popover)] flex max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-context-menu-content-transform-origin)",
         className
       )}
       {...props}
     >
-      {children}
+      <ScrollArea className="flex-1">{children}</ScrollArea>
     </ContextMenuPrimitive.Content>
   </ContextMenuPrimitive.Portal>
 ))

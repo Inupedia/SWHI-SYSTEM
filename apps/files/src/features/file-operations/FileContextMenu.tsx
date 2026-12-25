@@ -9,6 +9,7 @@ import {
 } from '@swhi/system-ui';
 import {
   ClipboardPaste,
+  CheckSquare,
   Copy,
   Download,
   Eye,
@@ -19,6 +20,7 @@ import {
   FolderOutput,
   Info,
   Link2,
+  ListChecks,
   MapPin,
   Pencil,
   Pin,
@@ -42,6 +44,9 @@ export interface FileContextMenuProps {
   clipboard: FileClipboard | null;
   currentDestination: FileDestination | null;
   canWriteHere: boolean;
+  multiSelectMode?: boolean;
+  onEnterMultiSelect?: (node: FileNode) => void;
+  onSelectAll?: () => void;
   onClearSelection?: () => void;
   onQuickLook: (node: FileNode) => void;
   onOpen: (node: FileNode) => void;
@@ -73,6 +78,9 @@ export function FileContextMenu({
   clipboard,
   currentDestination,
   canWriteHere,
+  multiSelectMode = false,
+  onEnterMultiSelect,
+  onSelectAll,
   onClearSelection,
   onQuickLook,
   onOpen,
@@ -98,6 +106,7 @@ export function FileContextMenu({
 }: FileContextMenuProps) {
   const hasShortcut = shortcuts.some((item) => item.id === node.id);
   const multiSelected = selection.length > 1;
+  const inBatchContext = multiSelected || multiSelectMode;
   const copyableSelection = selection.filter((item) => item.capabilities.includes('copy'));
   const movableSelection = selection.filter((item) => item.capabilities.includes('move'));
   const renameableSelection = selection.filter((item) => item.capabilities.includes('rename'));
@@ -120,7 +129,7 @@ export function FileContextMenu({
   );
 
   const canPasteIntoFolder = Boolean(
-    !multiSelected &&
+    !inBatchContext &&
       clipboard &&
       node.capabilities.includes('createChild') &&
       (clipboard.mode === 'copy' ||
@@ -136,22 +145,22 @@ export function FileContextMenu({
   const canCompressHere = Boolean(
     compressibleSelection.length > 0 && currentDestination && canWriteHere
   );
-  const canRename = multiSelected
+  const canRename = inBatchContext
     ? (renameableSelection.length > 1 && Boolean(onBatchRename)) || renameableSelection.length === 1
     : node.capabilities.includes('rename');
-  const canRestore = multiSelected
+  const canRestore = inBatchContext
     ? restorableSelection.length > 1
       ? Boolean(onRestoreMany)
       : restorableSelection.length === 1
     : node.capabilities.includes('restore');
 
-  const hasTopGroup = !multiSelected;
+  const hasTopGroup = !inBatchContext;
   const hasTransferGroup = Boolean(
     copyableSelection.length > 0 ||
       movableSelection.length > 0 ||
       canPasteIntoFolder ||
       canDuplicateHere ||
-      !multiSelected ||
+      !inBatchContext ||
       downloadableSelection.length > 0 ||
       canCompressHere
   );
@@ -164,11 +173,22 @@ export function FileContextMenu({
 
   return (
     <ContextMenuContent className="w-56">
-      {multiSelected && (
+      {inBatchContext && (
         <>
           <ContextMenuLabel className="text-caption text-muted-foreground">
             已选 {selection.length} 项
           </ContextMenuLabel>
+          {onSelectAll && (
+            <ContextMenuItem
+              data-testid="ctx-select-all"
+              onSelect={onSelectAll}
+              className="gap-2"
+            >
+              <CheckSquare className="size-4" />
+              全选当前目录
+              <ContextMenuShortcut>Ctrl/Cmd+A</ContextMenuShortcut>
+            </ContextMenuItem>
+          )}
           {onClearSelection && (
             <ContextMenuItem
               data-testid="ctx-clear-selection"
@@ -176,14 +196,14 @@ export function FileContextMenu({
               className="gap-2"
             >
               <X className="size-4" />
-              取消选择
+              {multiSelectMode ? '退出多选' : '取消选择'}
               <ContextMenuShortcut>Esc</ContextMenuShortcut>
             </ContextMenuItem>
           )}
           {(hasTopGroup || hasTransferGroup || hasBottomGroup) && <ContextMenuSeparator />}
         </>
       )}
-      {!multiSelected && (
+      {!inBatchContext && (
         <>
           {node.capabilities.includes('preview') && (
             <ContextMenuItem onSelect={() => onQuickLook(node)} className="gap-2">
@@ -203,6 +223,16 @@ export function FileContextMenu({
             <Info className="size-4" />
             显示简介与版本
           </ContextMenuItem>
+          {onEnterMultiSelect && (
+            <ContextMenuItem
+              data-testid="ctx-enter-multiselect"
+              onSelect={() => onEnterMultiSelect(node)}
+              className="gap-2"
+            >
+              <ListChecks className="size-4" />
+              多选
+            </ContextMenuItem>
+          )}
           {onViewSources && node.status === 'active' && (
             <ContextMenuItem
               data-testid="ctx-view-sources"
@@ -264,13 +294,13 @@ export function FileContextMenu({
           创建副本
         </ContextMenuItem>
       )}
-      {!multiSelected && (
+      {!inBatchContext && (
         <ContextMenuItem className="gap-2" onSelect={() => onCopyResourceRef(node)}>
           <Link2 className="size-4" />
           复制资源引用
         </ContextMenuItem>
       )}
-      {!multiSelected && node.capabilities.includes('share') && (
+      {!inBatchContext && node.capabilities.includes('share') && (
         <ContextMenuItem className="gap-2" onSelect={() => onShare(node)}>
           <Share2 className="size-4" />
           管理共享…
@@ -288,7 +318,7 @@ export function FileContextMenu({
             <FileArchive className="size-4" />
             压缩为 ZIP…
           </ContextMenuItem>
-          {!multiSelected && node.kind === 'file' && node.extension === 'zip' && (
+          {!inBatchContext && node.kind === 'file' && node.extension === 'zip' && (
             <ContextMenuItem onSelect={() => onExtract(node)} className="gap-2">
               <FolderOutput className="size-4" />
               解压 ZIP…
@@ -299,32 +329,32 @@ export function FileContextMenu({
       {hasBottomGroup && (
         <>
           {(hasTopGroup || hasTransferGroup) && <ContextMenuSeparator />}
-          {multiSelected && renameableSelection.length > 1 && onBatchRename ? (
+          {inBatchContext && renameableSelection.length > 1 && onBatchRename ? (
             <ContextMenuItem className="gap-2" onSelect={() => onBatchRename(renameableSelection)}>
               <Pencil className="size-4" />
               批量重命名（{renameableSelection.length} 项）…
             </ContextMenuItem>
           ) : (
-            (multiSelected ? renameableSelection.length === 1 : node.capabilities.includes('rename')) && (
+            (inBatchContext ? renameableSelection.length === 1 : node.capabilities.includes('rename')) && (
               <ContextMenuItem
                 className="gap-2"
-                onSelect={() => onRename(multiSelected ? renameableSelection[0]! : node)}
+                onSelect={() => onRename(inBatchContext ? renameableSelection[0]! : node)}
               >
                 <Pencil className="size-4" />
                 重命名…
               </ContextMenuItem>
             )
           )}
-          {multiSelected && restorableSelection.length > 1 && onRestoreMany ? (
+          {inBatchContext && restorableSelection.length > 1 && onRestoreMany ? (
             <ContextMenuItem className="gap-2" onSelect={() => onRestoreMany(restorableSelection)}>
               <RotateCcw className="size-4" />
               批量恢复（{restorableSelection.length} 项）
             </ContextMenuItem>
           ) : (
-            (multiSelected ? restorableSelection.length === 1 : node.capabilities.includes('restore')) && (
+            (inBatchContext ? restorableSelection.length === 1 : node.capabilities.includes('restore')) && (
               <ContextMenuItem
                 className="gap-2"
-                onSelect={() => onRestore(multiSelected ? restorableSelection[0]! : node)}
+                onSelect={() => onRestore(inBatchContext ? restorableSelection[0]! : node)}
               >
                 <RotateCcw className="size-4" />
                 恢复
@@ -333,6 +363,7 @@ export function FileContextMenu({
           )}
           {trashableSelection.length > 0 && (
             <ContextMenuItem
+              data-testid="ctx-trash"
               onSelect={() => onTrash(trashableSelection)}
               className="gap-2 text-danger focus:bg-danger-soft focus:text-danger"
             >
@@ -343,6 +374,7 @@ export function FileContextMenu({
           )}
           {purgeableSelection.length > 0 && (
             <ContextMenuItem
+              data-testid="ctx-purge"
               onSelect={() => onPurge(purgeableSelection)}
               className="gap-2 text-danger focus:bg-danger-soft focus:text-danger"
             >

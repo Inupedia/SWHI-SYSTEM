@@ -305,6 +305,175 @@ describe('Files clean row actions, right-click batch operations, empty trash, an
     expect(onTrash).toHaveBeenCalledWith([n1, n2]);
   });
 
+  it('renders unclipped scrollable right-click menu with single-file delete & multi-select entry, supports checkbox multi-select mode and marquee drag selection', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset?.testid === 'files-browser-viewport' ? 480 : 44;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
+
+    const contextMenuSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../../../../packages/system-ui/src/ui/context-menu.tsx'),
+      'utf8'
+    );
+    expect(contextMenuSource).not.toContain('24rem');
+    expect(contextMenuSource).toContain('<ScrollArea');
+
+    const n1 = makeNode({ id: 'n1', name: '文件A.pdf' });
+    const n2 = makeNode({ id: 'n2', name: '文件B.pdf' });
+    const onTrash = vi.fn();
+    const onEnterMultiSelect = vi.fn();
+    const onToggleItem = vi.fn();
+    const onSelectMany = vi.fn();
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <SystemUIProvider>
+          <NodesBrowser
+            mode="list"
+            nodes={[n1, n2]}
+            activeId={n1.id}
+            total={2}
+            selected={[n1.id]}
+            multiSelectMode={false}
+            onSelect={() => {}}
+            onToggleItem={onToggleItem}
+            onSelectMany={onSelectMany}
+            onClearSelection={() => {}}
+            onOpen={() => {}}
+            onContextSelect={() => {}}
+            onDragStart={() => {}}
+            onDragEnd={() => {}}
+            dropHandlers={() => ({ onDragOver: () => {}, onDrop: () => {} })}
+            renderMenu={(target) => (
+              <FileContextMenu
+                node={target}
+                selection={[target]}
+                shortcuts={[]}
+                clipboard={null}
+                currentDestination={{ locationId: 'space.personal', parentId: null }}
+                canWriteHere
+                multiSelectMode={false}
+                onEnterMultiSelect={onEnterMultiSelect}
+                onClearSelection={() => {}}
+                onQuickLook={() => {}}
+                onOpen={() => {}}
+                onInspect={() => {}}
+                onViewSources={() => {}}
+                onToggleFavorite={() => {}}
+                onToggleShortcut={() => {}}
+                onCopyOrCut={() => {}}
+                onMoveDialog={() => {}}
+                onPasteInto={() => {}}
+                onDuplicate={() => {}}
+                onCopyResourceRef={() => {}}
+                onShare={() => {}}
+                onDownload={() => {}}
+                onCompress={() => {}}
+                onExtract={() => {}}
+                onRename={() => {}}
+                onBatchRename={() => {}}
+                onTrash={onTrash}
+                onRestore={() => {}}
+                onRestoreMany={() => {}}
+                onPurge={() => {}}
+              />
+            )}
+            onPreview={() => {}}
+            onFavorite={() => {}}
+            onPurge={() => {}}
+            onRestore={() => {}}
+          />
+        </SystemUIProvider>
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Idle single-select mode hides checkboxes completely
+    expect(container.querySelector('[data-testid="select-check-n1"]')).toBeNull();
+
+    const row1 = container.querySelector<HTMLElement>('[data-node-id="n1"]');
+    expect(row1).toBeTruthy();
+
+    await act(async () => {
+      row1!.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Single-file right-click exposes scrollable ScrollArea, "多选", and "移至回收站"
+    const singleTrash = document.querySelector<HTMLElement>('[data-testid="ctx-trash"]');
+    const enterMulti = document.querySelector<HTMLElement>('[data-testid="ctx-enter-multiselect"]');
+    expect(singleTrash?.textContent).toContain('移至回收站');
+    expect(enterMulti?.textContent).toContain('多选');
+
+    await act(async () => {
+      enterMulti!.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(onEnterMultiSelect).toHaveBeenCalledWith(n1);
+
+    // Re-render in multiSelectMode: checkboxes appear and clicking toggle badge toggles item
+    await act(async () => {
+      root!.render(
+        <SystemUIProvider>
+          <NodesBrowser
+            mode="list"
+            nodes={[n1, n2]}
+            activeId={n1.id}
+            total={2}
+            selected={[n1.id]}
+            multiSelectMode
+            onSelect={() => {}}
+            onToggleItem={onToggleItem}
+            onSelectMany={onSelectMany}
+            onClearSelection={() => {}}
+            onOpen={() => {}}
+            onContextSelect={() => {}}
+            onDragStart={() => {}}
+            onDragEnd={() => {}}
+            dropHandlers={() => ({ onDragOver: () => {}, onDrop: () => {} })}
+            renderMenu={() => null}
+            onPreview={() => {}}
+            onFavorite={() => {}}
+            onPurge={() => {}}
+            onRestore={() => {}}
+          />
+        </SystemUIProvider>
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const check2 = container.querySelector<HTMLElement>('[data-testid="select-check-n2"]');
+    expect(check2).toBeTruthy();
+    await act(async () => {
+      check2!.click();
+    });
+    expect(onToggleItem).toHaveBeenCalledWith(n2);
+
+    // Marquee drag from empty viewport space selects intersecting rows
+    const viewport = container.querySelector<HTMLElement>('[data-testid="files-browser-viewport"]')!;
+    Object.defineProperty(viewport, 'scrollWidth', { configurable: true, value: 960 });
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 480 });
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 960, bottom: 480, width: 960, height: 480, x: 0, y: 0, toJSON: () => ({}),
+    });
+    const mountedRows = viewport.querySelectorAll<HTMLElement>('[data-file-item="true"][data-node-id]');
+    mountedRows.forEach((el, idx) => {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 40 + idx * 44, right: 900, bottom: 84 + idx * 44, width: 900, height: 44, x: 0, y: 40 + idx * 44, toJSON: () => ({}),
+      });
+    });
+
+    await act(async () => {
+      viewport.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 20, clientY: 200 }));
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 400, clientY: 45 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 400, clientY: 45 }));
+    });
+    expect(onSelectMany).toHaveBeenCalledWith(['n1', 'n2']);
+  });
+
   it('allows deleting only non-current standard historical version pointers in FileInspectorDialog and never exposes revokeGrants in frontend api', async () => {
     fetchFileVersionsMock.mockResolvedValue([
       {

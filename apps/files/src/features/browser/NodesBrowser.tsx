@@ -19,13 +19,11 @@ import { Star } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';
-import {
-  formatAccessTierLabel,
-  formatUserDisplayName,
-} from '../preview/permission-labels';
+import { formatAccessTierLabel, formatUserDisplayName } from '../preview/permission-labels';
 import { FileGlyph } from './FileGlyph';
-import { NodeListRowActions } from './NodeListRowActions';
+import { NodeListRowActions, SelectionCheckBadge } from './NodeListRowActions';
 import type { FileDropHandlers } from './useFileDrag';
+import { useMarqueeSelection } from './useMarqueeSelection';
 
 export interface PickerItemVisualState {
   eligible: boolean;
@@ -40,11 +38,14 @@ export interface NodesBrowserProps {
   focusNonce?: number;
   total: number;
   selected: string[];
+  multiSelectMode?: boolean;
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
   pickerItemState?: (node: FileNode) => PickerItemVisualState;
   onSelect: (node: FileNode, event: MouseEvent) => void;
+  onToggleItem?: (node: FileNode) => void;
+  onSelectMany?: (ids: string[]) => void;
   onClearSelection?: () => void;
   onColumnsChange?: (columns: number) => void;
   onOpen: (node: FileNode) => void;
@@ -125,7 +126,14 @@ export function NodesBrowser(props: NodesBrowserProps) {
     onColumnsChange,
   } = props;
   const inPickerMode = Boolean(pickerItemState);
+  const showSelectionChecks = !inPickerMode && (Boolean(props.multiSelectMode) || selected.length > 1);
   const scroll = useRef<HTMLDivElement>(null);
+  const { marqueeRect, handleMouseDown, consumeSuppressedClick } = useMarqueeSelection({
+    viewportRef: scroll,
+    enabled: !inPickerMode,
+    selected,
+    onSelectMany: props.onSelectMany,
+  });
   const pendingFocusIdRef = useRef<string | null>(null);
   const lastFocusNonceRef = useRef<number>(focusNonce);
   const [columns, setColumns] = useState(2);
@@ -223,7 +231,8 @@ export function NodesBrowser(props: NodesBrowserProps) {
   };
 
   const handleViewportClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!onClearSelection || selected.length === 0) return;
+    if (consumeSuppressedClick()) return;
+    if (!onClearSelection || (selected.length === 0 && !props.multiSelectMode)) return;
     const target = event.target as HTMLElement | null;
     if (!target || !event.currentTarget.contains(target)) return;
     if (!target.closest('[data-file-item="true"], button, a, input, thead, [role="menuitem"]')) {
@@ -253,14 +262,24 @@ export function NodesBrowser(props: NodesBrowserProps) {
       scrollHeader={grid ? undefined : '[data-slot=table] > thead'}
       data-files-browser="true"
       className="min-h-0 flex-1"
+      contentClassName="relative min-h-full"
       viewportProps={{
         ref: scroll,
+        onMouseDown: handleMouseDown,
         onClick: handleViewportClick,
         onScroll: handleViewportScroll,
         className: 'overscroll-contain',
         ...({ 'data-testid': 'files-browser-viewport' } as Record<string, string>),
       }}
     >
+      {marqueeRect && (
+        <div
+          data-testid="files-marquee-box"
+          aria-hidden="true"
+          className="pointer-events-none absolute z-20 rounded border border-primary/60 bg-primary/12"
+          style={marqueeRect}
+        />
+      )}
       {grid ? (
         <div
           role="listbox"
@@ -291,11 +310,19 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         role="option"
                         data-testid={`file-item-${node.name}`}
                         className={cn(
-                          'app-lift flex min-w-0 select-none flex-col items-center rounded-lg border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
+                          'app-lift relative flex min-w-0 select-none flex-col items-center rounded-lg border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
                           isDisabledInPicker ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
                           isSelected ? 'border-primary bg-accent/60' : 'border-border bg-card hover:bg-surface-secondary/50'
                         )}
                       >
+                        {showSelectionChecks && (
+                          <SelectionCheckBadge
+                            nodeId={node.id}
+                            selected={isSelected}
+                            className="absolute left-2 top-2"
+                            onToggle={props.onToggleItem ? () => props.onToggleItem!(node) : undefined}
+                          />
+                        )}
                         {image ? (
                           <img src={image} alt="" className="mb-2 h-16 w-full rounded-md object-contain" />
                         ) : (
@@ -372,6 +399,13 @@ export function NodesBrowser(props: NodesBrowserProps) {
                     >
                       <TableCell className="max-w-0 truncate font-medium">
                         <div className="flex min-w-0 items-center gap-2">
+                          {showSelectionChecks && (
+                            <SelectionCheckBadge
+                              nodeId={node.id}
+                              selected={isSelected}
+                              onToggle={props.onToggleItem ? () => props.onToggleItem!(node) : undefined}
+                            />
+                          )}
                           <FileGlyph kind={node.kind} extension={node.extension} className="size-4 shrink-0" />
                           <MiddleTruncate text={node.name} className="min-w-0" />
                           {node.tags.length > 0 && (
