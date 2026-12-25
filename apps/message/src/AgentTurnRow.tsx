@@ -101,7 +101,7 @@ export function AgentTurnRow({
 
   const showReasoning =
     !isRecalled && (Boolean(reasoningContent) || (isStreaming && !msg.body && !msg.card));
-  const isReasoningStreaming = isStreaming && !msg.body;
+  const isReasoningStreaming = isStreaming && !msg.body && !msg.card;
 
   const persistedReactions = msg.reactions
     ? Object.entries(msg.reactions)

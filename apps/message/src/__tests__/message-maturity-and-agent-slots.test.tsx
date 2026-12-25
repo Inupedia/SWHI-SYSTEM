@@ -396,6 +396,7 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     expect(container.querySelector('[data-testid="message-stop-agent"]')?.textContent).toContain(
       '停止'
     );
+    expect(container.querySelector('[data-testid="message-composer-beam"]')).toBeTruthy();
     expect(container.textContent).toContain('水利校审与提资助手');
     expect(container.textContent).not.toContain('即将开放');
   });

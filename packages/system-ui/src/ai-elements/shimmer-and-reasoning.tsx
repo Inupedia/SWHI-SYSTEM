@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { Brain, ChevronDown } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { AiBorderBeam } from '../magicui/border-beam';
 import { useEffectiveReduceMotion } from '../provider';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 
@@ -180,10 +181,11 @@ export const AiReasoning = memo(function AiReasoning({
         onOpenChange={handleOpenChange}
         data-testid="ai-reasoning"
         className={cn(
-          'w-full rounded-lg border border-border/75 bg-muted/35 px-3 py-2',
+          'relative w-full overflow-hidden rounded-lg border border-border/75 bg-muted/35 px-3 py-2',
           className
         )}
       >
+        <AiBorderBeam active={isStreaming} preset="card" testId="ai-reasoning-beam" />
         {children}
       </Collapsible>
     </AiReasoningContext.Provider>

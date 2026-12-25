@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AiAssistantAvatar,
+  AiBorderBeam,
   AiConversation,
   AiConversationEmptyState,
   AiMarkdownResponse,
@@ -62,6 +63,7 @@ describe('@swhi/system-ui AI Elements (shadcn AI chat primitives)', () => {
   });
 
   afterEach(async () => {
+    delete document.documentElement.dataset.reduceMotion;
     vi.useRealTimers();
     await act(async () => {
       root.unmount();
@@ -271,5 +273,46 @@ describe('@swhi/system-ui AI Elements (shadcn AI chat primitives)', () => {
       stopBtn.click();
     });
     expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('illuminates <AiBorderBeam> across presets only when active and degrades to static ring under reduced motion', async () => {
+    await act(async () => {
+      root.render(
+        <SystemUIProvider toaster={false}>
+          <div>
+            <div className="relative rounded-xl">
+              <AiBorderBeam active={false} preset="composer" testId="idle-beam" />
+            </div>
+            <div className="relative rounded-2xl">
+              <AiBorderBeam active={true} preset="shell" testId="active-shell-beam" />
+            </div>
+            <AiReasoning isStreaming={true}>
+              <AiReasoningTrigger />
+              <AiReasoningContent>推理中</AiReasoningContent>
+            </AiReasoning>
+            <AiTool title="调用工具" state="running" />
+            <AiTool title="等待审批" state="approval-requested" />
+          </div>
+        </SystemUIProvider>
+      );
+    });
+
+    expect(container.querySelector('[data-testid="idle-beam"]')).toBeNull();
+    const shellBeam = container.querySelector('[data-testid="active-shell-beam"]');
+    expect(shellBeam?.getAttribute('data-preset')).toBe('shell');
+    expect(shellBeam?.querySelector('[data-slot="border-beam"]')).toBeTruthy();
+
+    // Active reasoning & running tool cards render card-preset beams; approval-requested does NOT
+    expect(container.querySelector('[data-testid="ai-reasoning-beam"]')).toBeTruthy();
+    expect(container.querySelectorAll('[data-testid="ai-tool-beam"]')).toHaveLength(1);
+
+    // Enable InupediaOS reduced-motion flag -> moving border-beam disappears, static steady ring remains
+    await act(async () => {
+      document.documentElement.dataset.reduceMotion = 'true';
+      await Promise.resolve();
+    });
+    const reducedBeam = container.querySelector('[data-testid="active-shell-beam"]');
+    expect(reducedBeam?.getAttribute('data-reduced-motion')).toBe('true');
+    expect(reducedBeam?.querySelector('[data-slot="border-beam"]')).toBeNull();
   });
 });

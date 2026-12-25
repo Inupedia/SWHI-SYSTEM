@@ -310,6 +310,8 @@ export function PlaygroundPanel({
   const isLiveOnActive = Boolean(
     liveTurn && activeThreadId && liveTurn.threadId === activeThreadId
   );
+  const subCardOwnsBeam = Boolean(isLiveOnActive && liveTurn && !liveTurn.contentText);
+  const isComposerBeamActive = streamStatus !== 'ready' && !subCardOwnsBeam;
   const effectiveRole = activeThread?.role ?? selectedRole;
   const starterPrompts =
     PLAYGROUND_SUGGESTIONS[selectedAgent] ?? PLAYGROUND_SUGGESTIONS['swhi-assistant']!;
@@ -418,7 +420,10 @@ export function PlaygroundPanel({
 
           <div className="border-t border-border/75 bg-background/95 px-4 py-3 sm:px-6">
             <div className="mx-auto max-w-3xl">
-              <AiPromptInput onSubmit={() => void submitPrompt()}>
+              <AiPromptInput
+                beamActive={isComposerBeamActive}
+                onSubmit={() => void submitPrompt()}
+              >
                 <AiPromptInputTextarea
                   data-testid="ai-playground-input"
                   value={input}

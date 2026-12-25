@@ -6,6 +6,7 @@ import {
   type AiModelSettingsResponse,
 } from '@swhi/system-contracts';
 import {
+  AiBorderBeam,
   AppPage,
   Button,
   Card,
@@ -214,7 +215,12 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
       ) : (
         <div className="space-y-4">
           {/* Primary Provider */}
-          <Card className="border-border/85 bg-card shadow-soft">
+          <Card className="relative overflow-hidden border-border/85 bg-card shadow-soft">
+            <AiBorderBeam
+              active={discovering === 'primary' || saving}
+              preset="card"
+              testId="ai-primary-model-beam"
+            />
             <CardContent className="space-y-4 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -319,7 +325,12 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
           </Card>
 
           {/* Visual Model Routing */}
-          <Card className="border-border/85 bg-card shadow-soft">
+          <Card className="relative overflow-hidden border-border/85 bg-card shadow-soft">
+            <AiBorderBeam
+              active={discovering === 'visual' || (saving && useSeparateVisual)}
+              preset="card"
+              testId="ai-visual-model-beam"
+            />
             <CardContent className="space-y-4 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">

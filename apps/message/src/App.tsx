@@ -446,6 +446,7 @@ export function App() {
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
                   onInspectResource={(resource) => inspectComposerResource({ resource, setRightPane: ui.setRightPane, openApp: ws.openApp, previewFile: ws.previewFile })}
                   isAgentGenerating={ws.isActiveAgentGenerating}
+                  isComposerBeamActive={ws.isComposerBeamActive}
                   onStopAgent={() => void ws.stopActiveAgent()}
                   onOpenAgentConversation={(slug) => void ws.openAgentConv(slug)}
                 />

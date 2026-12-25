@@ -1,4 +1,11 @@
 export {
+  BorderBeam,
+  AiBorderBeam,
+  type BorderBeamProps,
+  type AiBorderBeamPreset,
+  type AiBorderBeamProps,
+} from '../magicui/border-beam';
+export {
   AiShimmer,
   AiReasoning,
   AiReasoningTrigger,
