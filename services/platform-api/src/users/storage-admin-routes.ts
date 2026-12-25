@@ -1,6 +1,7 @@
 import {
   AdminNasLocationMutationResponseSchema,
   DeleteAdminNasLocationResponseSchema,
+  SYSTEM_STORAGE_PERMISSIONS,
   StorageAdminOverviewSchema,
   StorageConnectionTestResultSchema,
   TestAdminNasLocationInputSchema,
@@ -14,7 +15,10 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { PlatformApiConfig } from '../config/env.js';
-import { requireAdminSession } from '../middleware/session.js';
+import {
+  requireStorageViewSession,
+  requireSystemPermission,
+} from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import {
   buildUnavailableStorageOverview,
@@ -60,7 +64,7 @@ export function registerStorageAdminRoutes(
         },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, false)) return reply;
+        if (!requireStorageViewSession(request, reply, config)) return reply;
       },
     },
     async (_request, reply) => {
@@ -118,7 +122,16 @@ export function registerStorageAdminRoutes(
         response: { 200: StorageAdminOverviewSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.switchBackend
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -161,7 +174,16 @@ export function registerStorageAdminRoutes(
         response: { 200: StorageConnectionTestResultSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.switchBackend
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -191,7 +213,16 @@ export function registerStorageAdminRoutes(
         response: { 201: AdminNasLocationMutationResponseSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageNas
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -232,7 +263,16 @@ export function registerStorageAdminRoutes(
         response: { 200: AdminNasLocationMutationResponseSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageNas
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -277,7 +317,16 @@ export function registerStorageAdminRoutes(
         response: { 200: DeleteAdminNasLocationResponseSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageNas
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -316,7 +365,16 @@ export function registerStorageAdminRoutes(
         response: { 200: StorageConnectionTestResultSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageNas
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {

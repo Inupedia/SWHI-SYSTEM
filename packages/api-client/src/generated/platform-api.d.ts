@@ -4002,6 +4002,7 @@ export interface operations {
                             roles: ("platform_admin" | "employee")[];
                             /** @enum {string} */
                             status: "active" | "disabled";
+                            systemPermissions?: string[];
                         }[];
                     };
                 };
@@ -4164,6 +4165,7 @@ export interface operations {
                         roles: ("platform_admin" | "employee")[];
                         /** @enum {string} */
                         status: "active" | "disabled";
+                        systemPermissions?: string[];
                     };
                 };
             };
@@ -4881,6 +4883,7 @@ export interface operations {
                             roles: ("platform_admin" | "employee")[];
                             /** @enum {string} */
                             status: "active" | "disabled";
+                            systemPermissions?: string[];
                         } | null;
                     };
                 };
@@ -5027,6 +5030,7 @@ export interface operations {
                             roles: ("platform_admin" | "employee")[];
                             /** @enum {string} */
                             status: "active" | "disabled";
+                            systemPermissions?: string[];
                         } | null;
                     };
                 };
@@ -5265,6 +5269,7 @@ export interface operations {
                             roles: ("platform_admin" | "employee")[];
                             /** @enum {string} */
                             status: "active" | "disabled";
+                            systemPermissions?: string[];
                         } | null;
                     };
                 };
@@ -5391,6 +5396,7 @@ export interface operations {
                             roles: ("platform_admin" | "employee")[];
                             /** @enum {string} */
                             status: "active" | "disabled";
+                            systemPermissions?: string[];
                         } | null;
                     };
                 };
@@ -8127,6 +8133,7 @@ export interface operations {
                             roles: ("platform_admin" | "employee")[];
                             /** @enum {string} */
                             status: "active" | "disabled";
+                            systemPermissions?: string[];
                         };
                     };
                 };

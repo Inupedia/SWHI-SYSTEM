@@ -30,6 +30,7 @@ interface FakeDbState {
   upstreamTokenEnc: string | null;
   upstreamSyncedAt: Date | null;
   roles: Set<'employee' | 'platform_admin'>;
+  systemPermissions: string[] | null;
   appGrants: Map<string, string[]>;
   apps: Array<{ id: string; manifest: Record<string, unknown>; enabled: boolean; revision: number }>;
 }
@@ -41,6 +42,7 @@ function createFakePool(initial?: Partial<FakeDbState>): { pool: Pool; state: Fa
     upstreamTokenEnc: encryptUpstreamToken(CSRF_SECRET, 'upstream-jwt-valid-token'),
     upstreamSyncedAt: new Date(Date.now() - 60_000),
     roles: new Set(['employee', 'platform_admin']),
+    systemPermissions: ['swhi:admin:access', 'swhi:admin:storage:view', 'swhi:admin:storage:switch'],
     appGrants: new Map([
       ['production.management', ['pm:projects:list']],
       ['factory.workspace', ['factory:jobs:run']],
@@ -113,6 +115,7 @@ function createFakePool(initial?: Partial<FakeDbState>): { pool: Pool; state: Fa
             external_login: 'swhi_test',
             display_name: 'SWHI权限测试员',
             status: 'active',
+            system_permissions: state.systemPermissions,
             roles: [...state.roles].sort(),
           },
         ],
@@ -158,6 +161,10 @@ function createFakePool(initial?: Partial<FakeDbState>): { pool: Pool; state: Fa
 
     // Update users
     if (normalized.startsWith('UPDATE users SET display_name')) {
+      return { rows: [], rowCount: 1 } as unknown as QueryResult;
+    }
+    if (normalized.startsWith('UPDATE users SET system_permissions')) {
+      state.systemPermissions = (params[1] as string[]) ?? [];
       return { rows: [], rowCount: 1 } as unknown as QueryResult;
     }
 
@@ -211,6 +218,7 @@ function createFakePool(initial?: Partial<FakeDbState>): { pool: Pool; state: Fa
             enterpriseLogin: 'swhi_test',
             displayName: 'SWHI权限测试员',
             status: 'active',
+            system_permissions: state.systemPermissions,
             roles: [...state.roles].sort(),
           },
         ],

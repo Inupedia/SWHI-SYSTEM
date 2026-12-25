@@ -56,6 +56,7 @@ export function registerMeProfileRoutes(
         external_login: string | null;
         display_name: string;
         status: UserStatus;
+        system_permissions?: string[] | null;
         avatar_config: unknown;
         avatar_revision: number;
         roles: UserRole[] | null;
@@ -66,14 +67,14 @@ export function registerMeProfileRoutes(
                avatar_revision = COALESCE(avatar_revision, 0) + 1,
                updated_at = now()
            WHERE id = $2 AND status = 'active'
-           RETURNING id, login, external_login, display_name, status, avatar_config, avatar_revision
+           RETURNING id, login, external_login, display_name, status, system_permissions, avatar_config, avatar_revision
          )
          SELECT u.id, u.login, u.external_login, u.display_name, u.status,
-                u.avatar_config, u.avatar_revision,
+                u.system_permissions, u.avatar_config, u.avatar_revision,
                 COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
          FROM updated_user u
          LEFT JOIN user_roles ur ON ur.user_id = u.id
-         GROUP BY u.id, u.login, u.external_login, u.display_name, u.status, u.avatar_config, u.avatar_revision`,
+         GROUP BY u.id, u.login, u.external_login, u.display_name, u.status, u.system_permissions, u.avatar_config, u.avatar_revision`,
         [persistedAvatar ? JSON.stringify(persistedAvatar) : null, session.userId]
       );
 
@@ -104,6 +105,9 @@ export function registerMeProfileRoutes(
           displayName: row.display_name,
           status: row.status,
           roles: row.roles ?? [],
+          ...(Array.isArray(row.system_permissions)
+            ? { systemPermissions: row.system_permissions }
+            : {}),
           avatar: parsedAvatar,
           avatarRevision: Number(row.avatar_revision ?? 0),
         },

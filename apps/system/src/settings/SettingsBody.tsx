@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShellNavItem, Button, ScrollArea, SidebarContent, StageTransition } from '@swhi/system-ui';
-import type { MinimizeEffect } from '@swhi/system-contracts';
+import { canAccessSystemStorage, type MinimizeEffect } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
 import {
   Accessibility,
@@ -139,17 +139,17 @@ export function SettingsBody({
     });
   };
 
-  const isPlatformAdmin = Boolean(session?.user?.roles?.includes('platform_admin'));
+  const canAccessStorage = canAccessSystemStorage(session?.user);
   const visibleTabs = useMemo(
-    () => SETTINGS_TABS.filter((item) => !item.adminOnly || isPlatformAdmin),
-    [isPlatformAdmin]
+    () => SETTINGS_TABS.filter((item) => !item.adminOnly || canAccessStorage),
+    [canAccessStorage]
   );
 
   useEffect(() => {
-    if (!isPlatformAdmin && tab === 'storage') {
+    if (!canAccessStorage && tab === 'storage') {
       setTab('appearance');
     }
-  }, [isPlatformAdmin, tab]);
+  }, [canAccessStorage, tab]);
 
   const activeTabMeta = visibleTabs.find((item) => item.id === tab) ?? visibleTabs[0]!;
 
@@ -343,8 +343,8 @@ export function SettingsBody({
                 />
               )}
 
-              {tab === 'storage' && isPlatformAdmin && (
-                <StorageSettingsTab sdk={workspace.api.sdk} />
+              {tab === 'storage' && canAccessStorage && (
+                <StorageSettingsTab sdk={workspace.api.sdk} user={session?.user ?? null} />
               )}
 
               {tab === 'about' && (

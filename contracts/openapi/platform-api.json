@@ -10296,6 +10296,14 @@
                               "disabled"
                             ],
                             "type": "string"
+                          },
+                          "systemPermissions": {
+                            "items": {
+                              "maxLength": 100,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "array"
                           }
                         },
                         "required": [
@@ -10825,6 +10833,14 @@
                         "disabled"
                       ],
                       "type": "string"
+                    },
+                    "systemPermissions": {
+                      "items": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -12999,6 +13015,14 @@
                                 "disabled"
                               ],
                               "type": "string"
+                            },
+                            "systemPermissions": {
+                              "items": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
@@ -13521,6 +13545,14 @@
                                 "disabled"
                               ],
                               "type": "string"
+                            },
+                            "systemPermissions": {
+                              "items": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
@@ -14279,6 +14311,14 @@
                                 "disabled"
                               ],
                               "type": "string"
+                            },
+                            "systemPermissions": {
+                              "items": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
@@ -14737,6 +14777,14 @@
                                 "disabled"
                               ],
                               "type": "string"
+                            },
+                            "systemPermissions": {
+                              "items": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
@@ -24076,6 +24124,14 @@
                             "disabled"
                           ],
                           "type": "string"
+                        },
+                        "systemPermissions": {
+                          "items": {
+                            "maxLength": 100,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
                         }
                       },
                       "required": [

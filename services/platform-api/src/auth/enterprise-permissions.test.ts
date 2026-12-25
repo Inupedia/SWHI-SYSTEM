@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { hasPermission } from '@swhi/system-contracts';
+import {
+  SYSTEM_STORAGE_PERMISSIONS,
+  canAccessSystemStorage,
+  hasPermission,
+  hasSystemPermission,
+} from '@swhi/system-contracts';
 import { decryptUpstreamToken, encryptUpstreamToken } from './crypto.js';
 import { extractEnterpriseAuthorization } from './enterprise-client.js';
 
@@ -12,6 +17,7 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
         children: [
           { path: 'system/desktop', meta: { perms: 'swhi:desktop:view' } },
           { path: 'system/admin', meta: { perms: 'swhi:admin:access' } },
+          { path: 'system/storage', meta: { perms: 'swhi:admin:storage:view' } },
         ],
       },
       {
@@ -28,6 +34,12 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
 
     const summary = extractEnterpriseAuthorization(routers, ['*:*:*']);
     expect(summary.isPlatformAdmin).toBe(true);
+    expect(
+      hasSystemPermission(
+        { roles: ['employee', 'platform_admin'], systemPermissions: summary.systemPermissions },
+        SYSTEM_STORAGE_PERMISSIONS.switchBackend
+      )
+    ).toBe(true);
     expect(summary.appGrants).toEqual([
       { appId: 'production.management', permissions: ['*'] },
       { appId: 'files.workspace', permissions: ['*'] },
@@ -72,6 +84,13 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
 
     const summary = extractEnterpriseAuthorization(routers, getInfoPerms);
     expect(summary.isPlatformAdmin).toBe(false);
+    expect(summary.systemPermissions).toEqual(['swhi:desktop:view', 'swhi:system:access']);
+    expect(
+      canAccessSystemStorage({
+        roles: ['employee'],
+        systemPermissions: summary.systemPermissions,
+      })
+    ).toBe(false);
     expect(summary.appGrants).toEqual([
       {
         appId: 'production.management',
@@ -102,5 +121,53 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
     expect(decryptUpstreamToken('wrong-secret-value-at-least-32-chars', enc1)).toBeNull();
     expect(decryptUpstreamToken(secret, enc1.slice(0, -2) + 'xx')).toBeNull();
     expect(decryptUpstreamToken(secret, 'invalid')).toBeNull();
+  });
+
+  it('enforces granular system storage switch permission and strips storage buttons if storage menu is disabled', () => {
+    const adminRoutersWithStorage = [
+      {
+        path: '/system',
+        meta: { perms: 'swhi:system:access' },
+        children: [
+          { path: 'system/desktop', meta: { perms: 'swhi:desktop:view' } },
+          { path: 'system/admin', meta: { perms: 'swhi:admin:access' } },
+          { path: 'system/storage', meta: { perms: 'swhi:admin:storage:view' } },
+        ],
+      },
+    ];
+    const adminSummary = extractEnterpriseAuthorization(adminRoutersWithStorage, [
+      'swhi:admin:storage:switch',
+      'swhi:admin:storage:nas',
+    ]);
+    expect(
+      hasSystemPermission(
+        { roles: ['employee', 'platform_admin'], systemPermissions: adminSummary.systemPermissions },
+        SYSTEM_STORAGE_PERMISSIONS.switchBackend
+      )
+    ).toBe(true);
+    expect(
+      hasSystemPermission(
+        { roles: ['employee', 'platform_admin'], systemPermissions: adminSummary.systemPermissions },
+        SYSTEM_STORAGE_PERMISSIONS.manageBlobs
+      )
+    ).toBe(false);
+
+    // If system/storage menu is omitted from getRouters (unchecked or disabled), orphan button perms do not leak
+    const routersWithoutStorage = [
+      {
+        path: '/system',
+        meta: { perms: 'swhi:system:access' },
+        children: [{ path: 'system/admin', meta: { perms: 'swhi:admin:access' } }],
+      },
+    ];
+    const stripped = extractEnterpriseAuthorization(routersWithoutStorage, [
+      'swhi:admin:storage:switch',
+    ]);
+    expect(
+      canAccessSystemStorage({
+        roles: ['employee', 'platform_admin'],
+        systemPermissions: stripped.systemPermissions,
+      })
+    ).toBe(false);
   });
 });

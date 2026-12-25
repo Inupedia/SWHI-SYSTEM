@@ -7,6 +7,7 @@ import {
   AdminLocateBlobsResultSchema,
   AdminReconcileOrphansInputSchema,
   AdminReconcileOrphansResultSchema,
+  SYSTEM_STORAGE_PERMISSIONS,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -14,7 +15,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { PlatformApiConfig } from '../config/env.js';
-import { requireAdminSession } from '../middleware/session.js';
+import { requireSystemPermission } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { forwardFileAdminJson } from './storage-admin-proxy.js';
 
@@ -59,7 +60,16 @@ export function registerStorageBlobAdminRoutes(
         },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, false)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            false,
+            SYSTEM_STORAGE_PERMISSIONS.manageBlobs
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -90,7 +100,16 @@ export function registerStorageBlobAdminRoutes(
         response: { 200: AdminDestroyBlobResultSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageBlobs
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -139,7 +158,16 @@ export function registerStorageBlobAdminRoutes(
         response: { 200: AdminLocateBlobsResultSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageBlobs
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {
@@ -187,7 +215,16 @@ export function registerStorageBlobAdminRoutes(
         response: { 200: AdminReconcileOrphansResultSchema, ...adminMutationResponses },
       },
       preValidation: async (request, reply) => {
-        if (!requireAdminSession(request, reply, config, true)) return reply;
+        if (
+          !requireSystemPermission(
+            request,
+            reply,
+            config,
+            true,
+            SYSTEM_STORAGE_PERMISSIONS.manageBlobs
+          )
+        )
+          return reply;
       },
     },
     async (request, reply) => {

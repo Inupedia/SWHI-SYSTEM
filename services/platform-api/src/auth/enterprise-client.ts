@@ -81,6 +81,7 @@ interface EnterpriseRouterNode {
 const APP_PERM_PREFIX = 'swhi:app:';
 const APP_ID_PATTERN = /^[a-z][a-z0-9._-]{1,63}$/;
 const PLATFORM_ADMIN_MENU_PERM = 'swhi:admin:access';
+const STORAGE_VIEW_MENU_PERM = 'swhi:admin:storage:view';
 
 export interface EnterpriseAppGrant {
   appId: string;
@@ -89,6 +90,7 @@ export interface EnterpriseAppGrant {
 
 export interface EnterpriseAuthorizationSummary {
   isPlatformAdmin: boolean;
+  systemPermissions: string[];
   appGrants: EnterpriseAppGrant[];
 }
 
@@ -117,16 +119,25 @@ function resolveRouterAppId(node: EnterpriseRouterNode): string | null {
   return null;
 }
 
+function isSystemRouterNode(node: EnterpriseRouterNode, subtreePerms: ReadonlySet<string>): boolean {
+  const rawPath = typeof node.path === 'string' ? node.path.trim().replace(/^\/+/, '') : '';
+  if (rawPath === 'system' || rawPath.startsWith('system/')) return true;
+  for (const perm of subtreePerms) {
+    if (perm.startsWith('swhi:') && !perm.startsWith(APP_PERM_PREFIX)) return true;
+  }
+  return false;
+}
+
 /**
  * Translates an enterprise `GET /system/menu/getRouters` tree + `getInfo.permissions`
- * into SWHI's App-isolated permission grants without hardcoding any App IDs.
+ * into SWHI's host system permissions and App-isolated permission grants.
  */
 export function extractEnterpriseAuthorization(
   routers: unknown,
   allPermissions: readonly string[]
 ): EnterpriseAuthorizationSummary {
   if (!Array.isArray(routers)) {
-    return { isPlatformAdmin: false, appGrants: [] };
+    return { isPlatformAdmin: false, systemPermissions: [], appGrants: [] };
   }
 
   const normalizedAll = allPermissions
@@ -135,6 +146,8 @@ export function extractEnterpriseAuthorization(
   const hasWildcard = normalizedAll.includes('*:*:*') || normalizedAll.includes('*');
 
   let isPlatformAdmin = false;
+  let hasSystemRouter = false;
+  const systemMenuPerms = new Set<string>();
   const grantMap = new Map<string, Set<string>>();
 
   for (const raw of routers) {
@@ -147,7 +160,17 @@ export function extractEnterpriseAuthorization(
     }
 
     const appId = resolveRouterAppId(node);
-    if (!appId) continue;
+    if (!appId) {
+      if (isSystemRouterNode(node, subtreePerms)) {
+        hasSystemRouter = true;
+        for (const perm of subtreePerms) {
+          if (!perm.startsWith(APP_PERM_PREFIX)) {
+            systemMenuPerms.add(perm);
+          }
+        }
+      }
+      continue;
+    }
 
     const appPerms = grantMap.get(appId) ?? new Set<string>();
     if (hasWildcard) {
@@ -175,8 +198,40 @@ export function extractEnterpriseAuthorization(
     grantMap.set(appId, appPerms);
   }
 
+  const systemPerms = new Set<string>(systemMenuPerms);
+  const hasAdminMenu = systemMenuPerms.has(PLATFORM_ADMIN_MENU_PERM);
+  const hasStorageMenu = systemMenuPerms.has(STORAGE_VIEW_MENU_PERM);
+
+  if (hasWildcard) {
+    if (hasStorageMenu) {
+      systemPerms.add('swhi:admin:storage:*');
+    }
+    if (hasAdminMenu) {
+      systemPerms.add('swhi:admin:apps:*');
+      systemPerms.add('swhi:admin:users:*');
+      systemPerms.add('swhi:admin:audit:*');
+    }
+    if (systemMenuPerms.has('swhi:desktop:view')) {
+      systemPerms.add('swhi:preferences:*');
+      systemPerms.add('swhi:widgets:*');
+      systemPerms.add('swhi:notifications:*');
+    }
+  } else if (hasSystemRouter) {
+    for (const perm of normalizedAll) {
+      if (!perm.startsWith('swhi:') || perm.startsWith(APP_PERM_PREFIX)) continue;
+      if (perm.startsWith('swhi:admin:storage:')) {
+        if (hasStorageMenu) systemPerms.add(perm);
+      } else if (perm.startsWith('swhi:admin:')) {
+        if (hasAdminMenu) systemPerms.add(perm);
+      } else {
+        systemPerms.add(perm);
+      }
+    }
+  }
+
   return {
     isPlatformAdmin,
+    systemPermissions: [...systemPerms].sort(),
     appGrants: [...grantMap.entries()].map(([appId, perms]) => ({
       appId,
       permissions: [...perms].sort(),
@@ -232,6 +287,7 @@ export interface EnterpriseIdentitySnapshot {
   login: string;
   displayName: string;
   isPlatformAdmin: boolean;
+  systemPermissions: string[];
   appGrants: EnterpriseAppGrant[];
 }
 
@@ -268,6 +324,7 @@ export async function fetchEnterpriseAuthorization(
       login: user.userName,
       displayName: name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, ''),
       isPlatformAdmin: authorization.isPlatformAdmin,
+      systemPermissions: authorization.systemPermissions,
       appGrants: authorization.appGrants,
     };
   } catch {

@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import {
+  canAccessSystemStorage,
+  hasSystemPermission,
   parseUserAvatarSpec,
   type UserRole,
   type UserStatus,
@@ -58,12 +60,14 @@ export async function resolveActiveSession(
     external_login: string | null;
     display_name: string;
     status: UserStatus;
+    system_permissions?: string[] | null;
     avatar_config?: unknown;
     avatar_revision?: number | null;
     roles: UserRole[] | null;
   }>(
     `SELECT s.id AS session_id, s.family_id, s.user_id, s.csrf_hash, s.expires_at, s.locked_at,
-            u.login, u.external_login, u.display_name, u.status, u.avatar_config, u.avatar_revision,
+            u.login, u.external_login, u.display_name, u.status, u.system_permissions,
+            u.avatar_config, u.avatar_revision,
             COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
      FROM sessions s
      INNER JOIN session_families f ON f.id = s.family_id AND f.revoked_at IS NULL
@@ -107,6 +111,9 @@ export async function resolveActiveSession(
       displayName: row.display_name,
       status: row.status,
       roles: row.roles ?? [],
+      ...(Array.isArray(row.system_permissions)
+        ? { systemPermissions: row.system_permissions }
+        : {}),
       ...(avatar
         ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
         : avatarRevision && avatarRevision > 0
@@ -199,6 +206,42 @@ export function requireAdminSession(
   if (!session) return null;
   if (!session.user.roles.includes('platform_admin')) {
     sendApiError(reply, 403, 'FORBIDDEN', 'Platform administrator role required', request.id);
+    return null;
+  }
+  return session;
+}
+
+export function requireStorageViewSession(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  config: PlatformApiConfig
+): ActiveSessionRecord | null {
+  const session = requireUnlockedSession(request, reply, config, false);
+  if (!session) return null;
+  if (!canAccessSystemStorage(session.user)) {
+    sendApiError(reply, 403, 'FORBIDDEN', 'Storage management permission required', request.id);
+    return null;
+  }
+  return session;
+}
+
+export function requireSystemPermission(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  config: PlatformApiConfig,
+  isMutation: boolean,
+  requiredPermission: string
+): ActiveSessionRecord | null {
+  const session = requireUnlockedSession(request, reply, config, isMutation);
+  if (!session) return null;
+  if (!hasSystemPermission(session.user, requiredPermission)) {
+    sendApiError(
+      reply,
+      403,
+      'FORBIDDEN',
+      `Missing required system permission: ${requiredPermission}`,
+      request.id
+    );
     return null;
   }
   return session;

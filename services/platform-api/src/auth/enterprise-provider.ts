@@ -32,11 +32,12 @@ async function selectUserSummary(client: PoolClient, userId: string): Promise<Us
     displayName: string;
     status: UserStatus;
     roles: UserRole[];
+    system_permissions?: string[] | null;
     avatar_config?: unknown;
     avatar_revision?: number | null;
   }>(
     `SELECT u.id, u.login, u.external_login AS "enterpriseLogin", u.display_name AS "displayName",
-            u.status, u.avatar_config, u.avatar_revision,
+            u.status, u.system_permissions, u.avatar_config, u.avatar_revision,
             array_agg(r.role_name ORDER BY r.role_name) AS roles
      FROM users u JOIN user_roles r ON r.user_id = u.id WHERE u.id = $1 GROUP BY u.id`,
     [userId]
@@ -53,6 +54,9 @@ async function selectUserSummary(client: PoolClient, userId: string): Promise<Us
     displayName: row!.displayName,
     status: row!.status,
     roles: row!.roles ?? [],
+    ...(Array.isArray(row?.system_permissions)
+      ? { systemPermissions: row!.system_permissions }
+      : {}),
     ...(avatar
       ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
       : avatarRevision && avatarRevision > 0
@@ -64,8 +68,12 @@ async function selectUserSummary(client: PoolClient, userId: string): Promise<Us
 async function syncEnterpriseAuthorization(
   client: PoolClient,
   userId: string,
-  authz: { isPlatformAdmin: boolean; appGrants: EnterpriseAppGrant[] }
+  authz: { isPlatformAdmin: boolean; systemPermissions: string[]; appGrants: EnterpriseAppGrant[] }
 ): Promise<void> {
+  await client.query(
+    `UPDATE users SET system_permissions = $2::text[] WHERE id = $1`,
+    [userId, authz.systemPermissions]
+  );
   await client.query(
     `INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'employee') ON CONFLICT DO NOTHING`,
     [userId]

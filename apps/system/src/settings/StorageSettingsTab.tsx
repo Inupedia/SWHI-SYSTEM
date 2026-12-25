@@ -1,19 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { PlatformSdk } from '@swhi/api-client/platform';
-import { StorageAdminOverviewSchema, type StorageAdminOverview } from '@swhi/system-contracts';
+import {
+  SYSTEM_STORAGE_PERMISSIONS,
+  StorageAdminOverviewSchema,
+  hasSystemPermission,
+  type StorageAdminOverview,
+  type UserSummary,
+} from '@swhi/system-contracts';
 import { Button, SettingsGroup, SettingsRow, ToneBadge, messageOf, notify } from '@swhi/system-ui';
 import { RefreshCw } from '@swhi/system-ui/icons';
 import { BlobDestroySection } from './storage/BlobDestroySection';
 import { BlobMaintenanceSection } from './storage/BlobMaintenanceSection';
 import { ExternalNasSection } from './storage/ExternalNasSection';
 import { ManagedBackendSection } from './storage/ManagedBackendSection';
+import { StorageRuntimeOverviewCard } from './storage/StorageRuntimeOverviewCard';
 import { formatStorageBytes, renderStorageStatusBadge } from './storage/storage-format';
 
 export interface StorageSettingsTabProps {
   sdk: PlatformSdk;
+  user?: Pick<UserSummary, 'roles' | 'systemPermissions'> | null;
 }
 
-export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) => {
+export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk, user }) => {
+  const canSwitchBackend =
+    user === undefined ? true : hasSystemPermission(user, SYSTEM_STORAGE_PERMISSIONS.switchBackend);
+  const canManageNas =
+    user === undefined ? true : hasSystemPermission(user, SYSTEM_STORAGE_PERMISSIONS.manageNas);
+  const canManageBlobs =
+    user === undefined ? true : hasSystemPermission(user, SYSTEM_STORAGE_PERMISSIONS.manageBlobs);
   const [overview, setOverview] = useState<StorageAdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [switchingBackendId, setSwitchingBackendId] = useState<string | null>(null);
@@ -93,13 +107,26 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
 
       {overview && overview.serviceAvailable && (
         <>
-          <ManagedBackendSection sdk={sdk} overview={overview} onUpdated={setOverview} />
+          {canSwitchBackend ? (
+            <ManagedBackendSection sdk={sdk} overview={overview} onUpdated={setOverview} />
+          ) : (
+            <SettingsGroup
+              title="系统托管存储引擎（只读视图）"
+              description="当前账号仅拥有存储运行状态查看权限；切换默认托管存储引擎需由平台管理员授权。"
+            >
+              <div className="p-3">
+                <StorageRuntimeOverviewCard overview={overview} />
+              </div>
+            </SettingsGroup>
+          )}
 
-          <ExternalNasSection
-            sdk={sdk}
-            locations={overview.remoteLocations ?? []}
-            onChanged={loadOverview}
-          />
+          {canManageNas && (
+            <ExternalNasSection
+              sdk={sdk}
+              locations={overview.remoteLocations ?? []}
+              onChanged={loadOverview}
+            />
+          )}
 
           <SettingsGroup title="工作空间容量与协同提资指标">
             <SettingsRow
@@ -157,6 +184,7 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
               )}
               {overview.registeredBackends?.map((b) => {
                 const canQuickSwitch =
+                  canSwitchBackend &&
                   b.state === 'readonly' &&
                   (b.kind !== 'wg_oss' || Boolean(overview.backendConfig?.wgOssConfigured));
                 return (
@@ -217,13 +245,17 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
             ))}
           </SettingsGroup>
 
-          <BlobMaintenanceSection
-            sdk={sdk}
-            metrics={overview.blobMetrics}
-            onCompleted={loadOverview}
-          />
+          {canManageBlobs && (
+            <>
+              <BlobMaintenanceSection
+                sdk={sdk}
+                metrics={overview.blobMetrics}
+                onCompleted={loadOverview}
+              />
 
-          <BlobDestroySection sdk={sdk} onDestroyed={loadOverview} />
+              <BlobDestroySection sdk={sdk} onDestroyed={loadOverview} />
+            </>
+          )}
         </>
       )}
     </div>
