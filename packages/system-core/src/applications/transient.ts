@@ -10,7 +10,7 @@ import {
   type CommandResult,
   type CoreCommandContext,
 } from '../core-context.js';
-import { clampWindowBounds, getMaximizedBounds } from '../windows/bounds.js';
+import { resolveActiveWindowGeometry } from '../windows/bounds.js';
 import { createStartingAppWindow } from './window-factory.js';
 
 export interface OpenTransientAppOptions {
@@ -63,18 +63,14 @@ export function createTransientCommands(ctx: CoreCommandContext): TransientAppCo
             existingWin.mode === 'minimized'
               ? (existingWin.restoreMode ?? 'normal')
               : existingWin.mode;
-          const updatedBounds =
-            restoredMode === 'maximized'
-              ? getMaximizedBounds(state.workArea)
-              : clampWindowBounds(existingWin.bounds, state.workArea, {
-                  minWidth: existingWin.minWidth,
-                  minHeight: existingWin.minHeight,
-                });
+          const geometry = resolveActiveWindowGeometry(existingWin, restoredMode, state.workArea);
           const updatedWin: WindowInstance = {
             ...existingWin,
             title: app.manifest.name,
             mode: restoredMode,
-            bounds: updatedBounds,
+            bounds: geometry.bounds,
+            snapZone: geometry.snapZone,
+            restoreBounds: geometry.restoreBounds,
             zIndex,
             runtimeState: 'active',
             status: existingWin.runtimeState === 'unloaded' ? 'loading' : existingWin.status,
@@ -87,6 +83,7 @@ export function createTransientCommands(ctx: CoreCommandContext): TransientAppCo
             focusedWindowId: updatedWin.id,
             nextZIndex: zIndex,
             activeOverlay: 'none',
+            declutterSnapshot: null,
           });
 
           if (overlayChanged) {
@@ -134,6 +131,7 @@ export function createTransientCommands(ctx: CoreCommandContext): TransientAppCo
         focusedWindowId: windowId,
         nextZIndex: zIndex,
         activeOverlay: 'none',
+        declutterSnapshot: null,
       });
 
       if (overlayChanged) {

@@ -7,6 +7,18 @@ export type WindowId = z.infer<typeof WindowIdSchema>;
 export const WindowModeSchema = z.enum(['normal', 'maximized', 'minimized']);
 export type WindowMode = z.infer<typeof WindowModeSchema>;
 
+export const WindowSnapZoneSchema = z.enum([
+  'left',
+  'right',
+  'top',
+  'bottom',
+  'top-left',
+  'top-right',
+  'bottom-left',
+  'bottom-right',
+]);
+export type WindowSnapZone = z.infer<typeof WindowSnapZoneSchema>;
+
 export const WindowStatusSchema = z.enum(['loading', 'ready', 'failed']);
 export type WindowStatus = z.infer<typeof WindowStatusSchema>;
 
@@ -26,6 +38,7 @@ export const WorkAreaSchema = z.object({
   y: z.number().finite().default(28),
   width: z.number().finite().positive(),
   height: z.number().finite().positive(),
+  tileGap: z.number().int().min(0).max(24).optional(),
 });
 export type WorkArea = z.infer<typeof WorkAreaSchema>;
 
@@ -35,6 +48,7 @@ export const WindowInstanceSchema = z.object({
   appId: AppIdSchema,
   title: z.string().max(120),
   mode: WindowModeSchema,
+  snapZone: WindowSnapZoneSchema.optional(),
   bounds: WindowBoundsSchema,
   restoreBounds: WindowBoundsSchema.optional(),
   restoreMode: z.enum(['normal', 'maximized']).optional(),
@@ -58,5 +72,7 @@ export const WindowRestoreEntrySchema = z.object({
   route: SafeRelativeRouteSchema.default('/'),
   bounds: WindowBoundsSchema,
   mode: z.enum(['normal', 'maximized']).default('normal'),
+  snapZone: WindowSnapZoneSchema.optional(),
+  restoreBounds: WindowBoundsSchema.optional(),
 });
 export type WindowRestoreEntry = z.infer<typeof WindowRestoreEntrySchema>;

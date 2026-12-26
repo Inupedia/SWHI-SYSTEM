@@ -1,12 +1,9 @@
-import {
-  SafeRelativeRouteSchema,
-  SetSpotlightCommandsPayloadSchema,
-  type SpotlightCommandItemInput,
-  type WindowBounds,
-  type WindowId,
-  type WindowInstance,
-  type WindowRestoreEntry,
-  type WorkArea,
+import type {
+  WindowBounds,
+  WindowId,
+  WindowInstance,
+  WindowRestoreEntry,
+  WorkArea,
 } from '@swhi/system-contracts';
 import type { ApplicationCommands } from '../applications/commands.js';
 import {
@@ -14,9 +11,24 @@ import {
   type CommandResult,
   type CoreCommandContext,
 } from '../core-context.js';
-import { clampWindowBounds, getMaximizedBounds } from './bounds.js';
+import {
+  clampWindowBounds,
+  getMaximizedBounds,
+  resolveActiveWindowGeometry,
+} from './bounds.js';
+import {
+  createWindowDeclutterCommands,
+  pruneDeclutterOnWindowMinimized,
+  pruneDeclutterOnWindowsClosed,
+  type WindowDeclutterCommands,
+} from './declutter-commands.js';
+import { createWindowLayoutCommands, type WindowLayoutCommands } from './layout-commands.js';
+import { createWindowMetadataCommands, type WindowMetadataCommands } from './metadata-commands.js';
 
-export interface WindowCommands {
+export interface WindowCommands
+  extends WindowLayoutCommands,
+    WindowDeclutterCommands,
+    WindowMetadataCommands {
   focusWindow(windowId: WindowId): CommandResult;
   moveWindow(windowId: WindowId, position: { x: number; y: number }): CommandResult<WindowBounds>;
   resizeWindow(windowId: WindowId, bounds: WindowBounds): CommandResult<WindowBounds>;
@@ -25,12 +37,6 @@ export interface WindowCommands {
   maximizeWindow(windowId: WindowId): CommandResult;
   restoreWindow(windowId: WindowId, options?: { bounds?: WindowBounds }): CommandResult;
   closeWindow(windowId: WindowId, options?: { force?: boolean }): CommandResult;
-  minimizeAllWindows(): CommandResult;
-  setWindowTitle(windowId: WindowId, title: string): CommandResult;
-  setWindowRoute(windowId: WindowId, route: string): CommandResult;
-  setWindowDirty(windowId: WindowId, dirty: boolean): CommandResult;
-  setWindowCommands(windowId: WindowId, commands: SpotlightCommandItemInput[]): CommandResult;
-  clearWindowCommands(windowId: WindowId): CommandResult;
   updateViewport(workArea: WorkArea): CommandResult;
   restoreWindows(entries: readonly WindowRestoreEntry[]): CommandResult<{ restoredCount: number }>;
 }
@@ -40,8 +46,15 @@ export function createWindowCommands(
   apps: ApplicationCommands
 ): WindowCommands {
   const { store, events, ok, fail } = ctx;
+  const layoutCommands = createWindowLayoutCommands(ctx);
+  const declutterCommands = createWindowDeclutterCommands(ctx);
+  const metadataCommands = createWindowMetadataCommands(ctx);
 
   const commands: WindowCommands = {
+    ...layoutCommands,
+    ...declutterCommands,
+    ...metadataCommands,
+
     focusWindow(windowId) {
       const state = store.getState();
       const win = state.windows[windowId];
@@ -66,9 +79,7 @@ export function createWindowCommands(
         nextZIndex: zIndex,
         activeOverlay: 'none',
       });
-      if (overlayChanged) {
-        events.emit('overlay.changed', { overlay: 'none' });
-      }
+      if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
       events.emit('window.focused', { windowId });
       return ok(undefined);
     },
@@ -81,13 +92,22 @@ export function createWindowCommands(
         return fail('ACTION_NOT_ALLOWED', 'Only normal windows can be moved');
       }
 
+      const baseBounds = win.snapZone && win.restoreBounds ? win.restoreBounds : win.bounds;
       const clamped = clampWindowBounds(
-        { ...win.bounds, x: position.x, y: position.y },
+        { ...baseBounds, x: position.x, y: position.y },
         state.workArea,
         { minWidth: win.minWidth, minHeight: win.minHeight }
       );
       store.setState({
-        windows: { ...state.windows, [windowId]: { ...win, bounds: clamped } },
+        windows: {
+          ...state.windows,
+          [windowId]: {
+            ...win,
+            bounds: clamped,
+            snapZone: undefined,
+            restoreBounds: undefined,
+          },
+        },
       });
       events.emit('window.moved', { windowId, bounds: clamped });
       return ok(clamped);
@@ -106,7 +126,15 @@ export function createWindowCommands(
         minHeight: win.minHeight,
       });
       store.setState({
-        windows: { ...state.windows, [windowId]: { ...win, bounds: clamped } },
+        windows: {
+          ...state.windows,
+          [windowId]: {
+            ...win,
+            bounds: clamped,
+            snapZone: undefined,
+            restoreBounds: undefined,
+          },
+        },
       });
       events.emit('window.resized', { windowId, bounds: clamped });
       return ok(clamped);
@@ -131,11 +159,10 @@ export function createWindowCommands(
           ? findHighestVisibleWindowId(nextWindows, windowId)
           : state.focusedWindowId;
 
-      // Keep windowCommands intact while the iframe remains mounted in `idle` state:
-      // legacy apps register commands once on connect and do not re-register on restore.
       store.setState({
         windows: nextWindows,
         focusedWindowId: nextFocused,
+        declutterSnapshot: pruneDeclutterOnWindowMinimized(state.declutterSnapshot, windowId),
       });
 
       events.emit('window.minimized', { windowId });
@@ -152,7 +179,6 @@ export function createWindowCommands(
       const state = store.getState();
       const win = state.windows[windowId];
       if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
-      // Never unload a window with unsaved drafts (P0-03 draft protection)
       if (win.dirty) {
         return fail('WINDOW_DIRTY', 'Window has unsaved changes and cannot be unloaded');
       }
@@ -185,11 +211,10 @@ export function createWindowCommands(
         focusedWindowId: nextFocused,
         windowCommands: nextWindowCommands,
         windowCommandEpochs: nextWindowCommandEpochs,
+        declutterSnapshot: pruneDeclutterOnWindowMinimized(state.declutterSnapshot, windowId),
       });
 
-      if (win.mode !== 'minimized') {
-        events.emit('window.minimized', { windowId });
-      }
+      if (win.mode !== 'minimized') events.emit('window.minimized', { windowId });
       events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'unloaded' });
       if (nextFocused !== state.focusedWindowId) {
         events.emit('window.focused', { windowId: nextFocused });
@@ -204,18 +229,18 @@ export function createWindowCommands(
       if (!win.maximizable) {
         return fail('ACTION_NOT_ALLOWED', 'Window does not support maximize');
       }
-
       if (win.mode === 'maximized') {
         return commands.restoreWindow(windowId);
       }
 
       const zIndex = state.nextZIndex + 1;
       const savedNormal =
-        win.mode === 'normal' ? win.bounds : (win.restoreBounds ?? win.bounds);
+        win.mode === 'normal' && !win.snapZone ? win.bounds : (win.restoreBounds ?? win.bounds);
       const wasUnloaded = win.runtimeState === 'unloaded';
       const updated: WindowInstance = {
         ...win,
         mode: 'maximized',
+        snapZone: undefined,
         restoreBounds: savedNormal,
         restoreMode: undefined,
         bounds: getMaximizedBounds(state.workArea),
@@ -231,11 +256,10 @@ export function createWindowCommands(
         focusedWindowId: windowId,
         nextZIndex: zIndex,
         activeOverlay: 'none',
+        declutterSnapshot: null,
       });
 
-      if (overlayChanged) {
-        events.emit('overlay.changed', { overlay: 'none' });
-      }
+      if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
       events.emit('window.maximized', { windowId });
       if (win.runtimeState !== 'active') {
         events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'active' });
@@ -250,32 +274,40 @@ export function createWindowCommands(
       if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
 
       const zIndex = state.nextZIndex + 1;
+      const minSize = { minWidth: win.minWidth, minHeight: win.minHeight };
       let targetMode: 'normal' | 'maximized' = 'normal';
       let targetBounds: WindowBounds;
-      let nextRestoreBounds = win.restoreBounds;
+      let nextRestoreBounds: WindowBounds | undefined = win.restoreBounds;
+      let nextSnapZone = win.snapZone;
 
       if (win.mode === 'minimized') {
-        targetMode = restoreOpts?.bounds ? 'normal' : (win.restoreMode ?? 'normal');
-        targetBounds =
-          targetMode === 'maximized'
-            ? getMaximizedBounds(state.workArea)
-            : clampWindowBounds(restoreOpts?.bounds ?? win.bounds, state.workArea, {
-                minWidth: win.minWidth,
-                minHeight: win.minHeight,
-              });
+        if (restoreOpts?.bounds) {
+          targetMode = 'normal';
+          targetBounds = clampWindowBounds(restoreOpts.bounds, state.workArea, minSize);
+          nextSnapZone = undefined;
+          nextRestoreBounds = undefined;
+        } else {
+          targetMode = win.restoreMode ?? 'normal';
+          const resolved = resolveActiveWindowGeometry(win, targetMode, state.workArea);
+          targetBounds = resolved.bounds;
+          nextSnapZone = resolved.snapZone;
+          nextRestoreBounds = resolved.restoreBounds;
+        }
       } else if (win.mode === 'maximized') {
         targetMode = 'normal';
-        const prevBounds = restoreOpts?.bounds ?? win.restoreBounds ?? win.bounds;
-        targetBounds = clampWindowBounds(prevBounds, state.workArea, {
-          minWidth: win.minWidth,
-          minHeight: win.minHeight,
-        });
+        targetBounds = clampWindowBounds(
+          restoreOpts?.bounds ?? win.restoreBounds ?? win.bounds,
+          state.workArea,
+          minSize
+        );
         nextRestoreBounds = undefined;
+        nextSnapZone = undefined;
       } else {
-        targetBounds = clampWindowBounds(restoreOpts?.bounds ?? win.bounds, state.workArea, {
-          minWidth: win.minWidth,
-          minHeight: win.minHeight,
-        });
+        const base =
+          restoreOpts?.bounds ?? (win.snapZone ? (win.restoreBounds ?? win.bounds) : win.bounds);
+        targetBounds = clampWindowBounds(base, state.workArea, minSize);
+        nextSnapZone = undefined;
+        nextRestoreBounds = undefined;
       }
 
       const wasUnloaded = win.runtimeState === 'unloaded';
@@ -283,6 +315,7 @@ export function createWindowCommands(
       const updated: WindowInstance = {
         ...win,
         mode: targetMode,
+        snapZone: nextSnapZone,
         bounds: targetBounds,
         restoreBounds: nextRestoreBounds,
         restoreMode: undefined,
@@ -297,11 +330,10 @@ export function createWindowCommands(
         focusedWindowId: windowId,
         nextZIndex: zIndex,
         activeOverlay: 'none',
+        declutterSnapshot: null,
       });
 
-      if (overlayChanged) {
-        events.emit('overlay.changed', { overlay: 'none' });
-      }
+      if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
       events.emit('window.restored', { windowId });
       if (win.runtimeState !== 'active') {
         events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'active' });
@@ -321,20 +353,16 @@ export function createWindowCommands(
       const nextWindows = { ...state.windows };
       delete nextWindows[windowId];
 
-      // Terminate instance when its last window closes
       const hasRemainingForInstance = Object.values(nextWindows).some(
         (w) => w.instanceId === win.instanceId
       );
       const nextInstances = { ...state.instances };
-      if (!hasRemainingForInstance) {
-        delete nextInstances[win.instanceId];
-      }
+      if (!hasRemainingForInstance) delete nextInstances[win.instanceId];
 
       const nextFocused =
         state.focusedWindowId === windowId
           ? findHighestVisibleWindowId(nextWindows)
           : state.focusedWindowId;
-
       const nextActiveContext =
         state.activeContext?.windowId === windowId ? null : state.activeContext;
 
@@ -343,10 +371,10 @@ export function createWindowCommands(
       const nextWindowCommandEpochs = { ...(state.windowCommandEpochs ?? {}) };
       delete nextWindowCommandEpochs[windowId];
 
-      // Closing the last window of a transient preview also drops its transient definition.
       const transientApps = { ...(state.transientApps ?? {}) };
-      const hasRemainingForApp = Object.values(nextWindows).some((w) => w.appId === win.appId);
-      if (!hasRemainingForApp) delete transientApps[win.appId];
+      if (!Object.values(nextWindows).some((w) => w.appId === win.appId)) {
+        delete transientApps[win.appId];
+      }
 
       store.setState({
         windows: nextWindows,
@@ -356,13 +384,13 @@ export function createWindowCommands(
         activeContext: nextActiveContext,
         windowCommands: nextWindowCommands,
         windowCommandEpochs: nextWindowCommandEpochs,
+        declutterSnapshot: pruneDeclutterOnWindowsClosed(
+          state.declutterSnapshot,
+          new Set([windowId])
+        ),
       });
 
-      events.emit('window.closed', {
-        windowId,
-        appId: win.appId,
-        instanceId: win.instanceId,
-      });
+      events.emit('window.closed', { windowId, appId: win.appId, instanceId: win.instanceId });
       if (!hasRemainingForInstance) {
         events.emit('app.terminated', { appId: win.appId, instanceId: win.instanceId });
       }
@@ -372,188 +400,42 @@ export function createWindowCommands(
       return ok(undefined);
     },
 
-    minimizeAllWindows() {
-      const state = store.getState();
-      const nextWindows: Record<WindowId, WindowInstance> = {};
-      const minimizedIds: WindowId[] = [];
-      const idledIds: WindowId[] = [];
-
-      for (const [id, win] of Object.entries(state.windows)) {
-        if (win.mode !== 'minimized') {
-          const nextRuntimeState = win.runtimeState === 'unloaded' ? 'unloaded' : 'idle';
-          nextWindows[id] = {
-            ...win,
-            mode: 'minimized',
-            restoreMode: win.mode,
-            runtimeState: nextRuntimeState,
-          };
-          minimizedIds.push(id);
-          if (nextRuntimeState !== win.runtimeState) {
-            idledIds.push(id);
-          }
-        } else {
-          nextWindows[id] = win;
-        }
-      }
-
-      store.setState({
-        windows: nextWindows,
-        focusedWindowId: null,
-        settingsMinimized: state.settingsOpen ? true : state.settingsMinimized,
-      });
-
-      for (const id of minimizedIds) {
-        events.emit('window.minimized', { windowId: id });
-      }
-      for (const id of idledIds) {
-        events.emit('window.runtimeStateChanged', { windowId: id, runtimeState: 'idle' });
-      }
-      if (state.focusedWindowId !== null) {
-        events.emit('window.focused', { windowId: null });
-      }
-      return ok(undefined);
-    },
-
-    setWindowTitle(windowId, title) {
-      const state = store.getState();
-      const win = state.windows[windowId];
-      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
-      const trimmed = title.trim().slice(0, 120);
-      if (!trimmed) return ok(undefined);
-
-      store.setState({
-        windows: { ...state.windows, [windowId]: { ...win, title: trimmed } },
-      });
-      events.emit('window.titleChanged', { windowId, title: trimmed });
-      return ok(undefined);
-    },
-
-    setWindowRoute(windowId, route) {
-      const state = store.getState();
-      const win = state.windows[windowId];
-      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
-      const parsed = SafeRelativeRouteSchema.safeParse(route);
-      if (!parsed.success) {
-        return fail('INVALID_ROUTE', parsed.error.issues[0]?.message ?? 'Invalid route');
-      }
-
-      store.setState({
-        windows: { ...state.windows, [windowId]: { ...win, route: parsed.data } },
-      });
-      events.emit('window.routeChanged', { windowId, appId: win.appId, route: parsed.data });
-      return ok(undefined);
-    },
-
-    setWindowDirty(windowId, dirty) {
-      const state = store.getState();
-      const win = state.windows[windowId];
-      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
-      store.setState({
-        windows: { ...state.windows, [windowId]: { ...win, dirty } },
-      });
-      return ok(undefined);
-    },
-
-    setWindowCommands(windowId, commands) {
-      const state = store.getState();
-      const win = state.windows[windowId];
-      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
-      if (win.runtimeState === 'unloaded') {
-        return fail('ACTION_NOT_ALLOWED', `Window "${windowId}" is unloaded`);
-      }
-      const catalogEntry = state.catalog[win.appId];
-      if (catalogEntry) {
-        const trustMode = catalogEntry.manifest.trustMode ?? 'trusted_internal';
-        if (
-          !catalogEntry.enabled ||
-          trustMode !== 'trusted_internal' ||
-          !catalogEntry.grantedCapabilities.includes('navigation:receive')
-        ) {
-          return fail(
-            'ACTION_NOT_ALLOWED',
-            `App "${win.appId}" is not authorized for dynamic Spotlight commands`
-          );
-        }
-      }
-      const parsed = SetSpotlightCommandsPayloadSchema.safeParse({ commands });
-      if (!parsed.success) {
-        return fail(
-          'INVALID_ARGUMENT',
-          parsed.error.issues[0]?.message ?? 'Invalid spotlight commands'
-        );
-      }
-      store.setState({
-        windowCommands: {
-          ...state.windowCommands,
-          [windowId]: parsed.data.commands,
-        },
-      });
-      return ok(undefined);
-    },
-
-    clearWindowCommands(windowId) {
-      const state = store.getState();
-      const hasWindow = Boolean(state.windows[windowId]);
-      const hasCommands = Object.prototype.hasOwnProperty.call(state.windowCommands, windowId);
-      const hasEpoch = Object.prototype.hasOwnProperty.call(
-        state.windowCommandEpochs ?? {},
-        windowId
-      );
-
-      if (!hasWindow) {
-        // Window is already closed: idempotently purge any residual command/epoch keys and never recreate them.
-        if (!hasCommands && !hasEpoch) {
-          return ok(undefined);
-        }
-        const nextWindowCommands = { ...state.windowCommands };
-        delete nextWindowCommands[windowId];
-        const nextWindowCommandEpochs = { ...(state.windowCommandEpochs ?? {}) };
-        delete nextWindowCommandEpochs[windowId];
-        store.setState({
-          windowCommands: nextWindowCommands,
-          windowCommandEpochs: nextWindowCommandEpochs,
-        });
-        return ok(undefined);
-      }
-
-      const nextWindowCommands = { ...state.windowCommands };
-      delete nextWindowCommands[windowId];
-      const nextWindowCommandEpochs = {
-        ...(state.windowCommandEpochs ?? {}),
-        [windowId]: (state.windowCommandEpochs?.[windowId] ?? 0) + 1,
-      };
-      store.setState({
-        windowCommands: nextWindowCommands,
-        windowCommandEpochs: nextWindowCommandEpochs,
-      });
-      return ok(undefined);
-    },
-
     updateViewport(workArea) {
       const state = store.getState();
       const sameBounds = (a: WindowBounds | undefined, b: WindowBounds | undefined) =>
-        a === b || (Boolean(a && b) && a!.x === b!.x && a!.y === b!.y && a!.width === b!.width && a!.height === b!.height);
+        a === b ||
+        (Boolean(a && b) &&
+          a!.x === b!.x &&
+          a!.y === b!.y &&
+          a!.width === b!.width &&
+          a!.height === b!.height);
+      const sameWorkArea =
+        sameBounds(state.workArea, workArea) &&
+        (state.workArea.tileGap ?? 8) === (workArea.tileGap ?? 8);
       let windowsChanged = false;
       const nextWindows: Record<WindowId, WindowInstance> = {};
 
       for (const [id, win] of Object.entries(state.windows)) {
-        const minSize = { minWidth: win.minWidth, minHeight: win.minHeight };
-        const nextBounds =
-          win.mode === 'maximized'
-            ? getMaximizedBounds(workArea)
-            : clampWindowBounds(win.bounds, workArea, minSize);
-        const nextRestore = win.restoreBounds
-          ? clampWindowBounds(win.restoreBounds, workArea, minSize)
-          : undefined;
-        if (sameBounds(win.bounds, nextBounds) && sameBounds(win.restoreBounds, nextRestore)) {
+        const effectiveMode = win.mode === 'minimized' ? (win.restoreMode ?? 'normal') : win.mode;
+        const resolved = resolveActiveWindowGeometry(win, effectiveMode, workArea);
+        if (
+          sameBounds(win.bounds, resolved.bounds) &&
+          sameBounds(win.restoreBounds, resolved.restoreBounds) &&
+          win.snapZone === resolved.snapZone
+        ) {
           nextWindows[id] = win;
         } else {
           windowsChanged = true;
-          nextWindows[id] = { ...win, bounds: nextBounds, restoreBounds: nextRestore };
+          nextWindows[id] = {
+            ...win,
+            bounds: resolved.bounds,
+            restoreBounds: resolved.restoreBounds,
+            snapZone: resolved.snapZone,
+          };
         }
       }
 
-      if (sameBounds(state.workArea, workArea) && !windowsChanged) return ok(undefined);
+      if (sameWorkArea && !windowsChanged) return ok(undefined);
       store.setState({ workArea, windows: windowsChanged ? nextWindows : state.windows });
       return ok(undefined);
     },
@@ -565,10 +447,10 @@ export function createWindowCommands(
           route: item.route,
           bounds: item.bounds,
           mode: item.mode,
+          snapZone: item.snapZone,
+          restoreBounds: item.restoreBounds,
         });
-        if (res.ok && !res.value.reused) {
-          restoredCount += 1;
-        }
+        if (res.ok && !res.value.reused) restoredCount += 1;
       }
       return ok({ restoredCount });
     },

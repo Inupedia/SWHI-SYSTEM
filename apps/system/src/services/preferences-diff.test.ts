@@ -52,5 +52,17 @@ describe('preferences-diff', () => {
         dock: { ...prev.dock, autoHide: !prev.dock.autoHide },
       })
     ).toBe(true);
+    expect(
+      didDockViewportPreferencesChange(prev, {
+        ...prev,
+        windows: { ...prev.windows, tileGap: !prev.windows.tileGap },
+      })
+    ).toBe(true);
+    expect(
+      didDockViewportPreferencesChange(prev, {
+        ...prev,
+        windows: { ...prev.windows, edgeSnap: !prev.windows.edgeSnap },
+      })
+    ).toBe(false);
   });
 });

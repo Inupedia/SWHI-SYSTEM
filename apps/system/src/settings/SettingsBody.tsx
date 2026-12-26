@@ -43,7 +43,7 @@ const SETTINGS_TABS: ReadonlyArray<{
   adminOnly?: boolean;
 }> = [
   { id: 'appearance', label: '外观与主题', Icon: Palette },
-  { id: 'dock', label: '程序坞', Icon: PanelBottom },
+  { id: 'dock', label: '程序坞与窗口', Icon: PanelBottom },
   { id: 'widgets', label: '桌面小组件', Icon: LayoutGridAnimatedIcon },
   { id: 'accessibility', label: '辅助功能', Icon: Accessibility },
   { id: 'account', label: '账户与会话', Icon: Shield },

@@ -32377,10 +32377,49 @@
                                 ],
                                 "type": "string"
                               },
+                              "restoreBounds": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "height": {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  "width": {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y",
+                                  "width",
+                                  "height"
+                                ],
+                                "type": "object"
+                              },
                               "route": {
                                 "default": "/",
                                 "maxLength": 512,
                                 "minLength": 1,
+                                "type": "string"
+                              },
+                              "snapZone": {
+                                "enum": [
+                                  "left",
+                                  "right",
+                                  "top",
+                                  "bottom",
+                                  "top-left",
+                                  "top-right",
+                                  "bottom-left",
+                                  "bottom-right"
+                                ],
                                 "type": "string"
                               }
                             },
@@ -32394,6 +32433,24 @@
                           },
                           "maxItems": 12,
                           "type": "array"
+                        },
+                        "windows": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "edgeSnap": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "tileGap": {
+                              "default": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "edgeSnap",
+                            "tileGap"
+                          ],
+                          "type": "object"
                         }
                       },
                       "required": [
@@ -32406,6 +32463,7 @@
                         "fontScale",
                         "immersion",
                         "dock",
+                        "windows",
                         "launchpad",
                         "widgets",
                         "accessibility",
@@ -32886,10 +32944,48 @@
                               ],
                               "type": "string"
                             },
+                            "restoreBounds": {
+                              "properties": {
+                                "height": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "width": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "x": {
+                                  "type": "number"
+                                },
+                                "y": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "x",
+                                "y",
+                                "width",
+                                "height"
+                              ],
+                              "type": "object"
+                            },
                             "route": {
                               "default": "/",
                               "maxLength": 512,
                               "minLength": 1,
+                              "type": "string"
+                            },
+                            "snapZone": {
+                              "enum": [
+                                "left",
+                                "right",
+                                "top",
+                                "bottom",
+                                "top-left",
+                                "top-right",
+                                "bottom-left",
+                                "bottom-right"
+                              ],
                               "type": "string"
                             }
                           },
@@ -32901,6 +32997,20 @@
                         },
                         "maxItems": 12,
                         "type": "array"
+                      },
+                      "windows": {
+                        "default": {},
+                        "properties": {
+                          "edgeSnap": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "tileGap": {
+                            "default": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
                       }
                     },
                     "type": "object"
@@ -33262,10 +33372,49 @@
                                 ],
                                 "type": "string"
                               },
+                              "restoreBounds": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "height": {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  "width": {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y",
+                                  "width",
+                                  "height"
+                                ],
+                                "type": "object"
+                              },
                               "route": {
                                 "default": "/",
                                 "maxLength": 512,
                                 "minLength": 1,
+                                "type": "string"
+                              },
+                              "snapZone": {
+                                "enum": [
+                                  "left",
+                                  "right",
+                                  "top",
+                                  "bottom",
+                                  "top-left",
+                                  "top-right",
+                                  "bottom-left",
+                                  "bottom-right"
+                                ],
                                 "type": "string"
                               }
                             },
@@ -33279,6 +33428,24 @@
                           },
                           "maxItems": 12,
                           "type": "array"
+                        },
+                        "windows": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "edgeSnap": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "tileGap": {
+                              "default": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "edgeSnap",
+                            "tileGap"
+                          ],
+                          "type": "object"
                         }
                       },
                       "required": [
@@ -33291,6 +33458,7 @@
                         "fontScale",
                         "immersion",
                         "dock",
+                        "windows",
                         "launchpad",
                         "widgets",
                         "accessibility",

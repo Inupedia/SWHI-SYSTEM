@@ -14,7 +14,8 @@ import {
   type LaunchAppOptions,
 } from '../core-context.js';
 import { createStartingAppWindow } from './window-factory.js';
-import { clampWindowBounds, getMaximizedBounds } from '../windows/bounds.js';
+import { resolveActiveWindowGeometry } from '../windows/bounds.js';
+import { pruneDeclutterOnWindowsClosed } from '../windows/declutter-commands.js';
 
 export interface RetryAppOptions {
   route?: string;
@@ -124,6 +125,10 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         activeContext: nextActiveContext,
         windowCommands: nextWindowCommands,
         windowCommandEpochs: nextWindowCommandEpochs,
+        declutterSnapshot: pruneDeclutterOnWindowsClosed(
+          prev.declutterSnapshot,
+          new Set(closedWindows.map((w) => w.id))
+        ),
       });
 
       for (const win of closedWindows) {
@@ -177,13 +182,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
               existingWin.mode === 'minimized'
                 ? (existingWin.restoreMode ?? 'normal')
                 : existingWin.mode;
-            const updatedBounds =
-              restoredMode === 'maximized'
-                ? getMaximizedBounds(state.workArea)
-                : clampWindowBounds(existingWin.bounds, state.workArea, {
-                    minWidth: existingWin.minWidth,
-                    minHeight: existingWin.minHeight,
-                  });
+            const geometry = resolveActiveWindowGeometry(existingWin, restoredMode, state.workArea);
             const hasExplicitRoute = launchOpts?.route !== undefined;
             const wasUnloaded = existingWin.runtimeState === 'unloaded';
             const isHealthyMounted =
@@ -194,7 +193,9 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
             const updatedWin: WindowInstance = {
               ...existingWin,
               mode: restoredMode,
-              bounds: updatedBounds,
+              bounds: geometry.bounds,
+              snapZone: geometry.snapZone,
+              restoreBounds: geometry.restoreBounds,
               zIndex,
               route: hasExplicitRoute ? targetRoute : existingWin.route,
               runtimeState: 'active',
@@ -210,6 +211,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
               focusedWindowId: updatedWin.id,
               nextZIndex: zIndex,
               activeOverlay: 'none',
+              declutterSnapshot: null,
             });
 
             if (overlayChanged) {
@@ -257,6 +259,8 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         startedAt: now(),
         requestedMode: launchOpts?.mode,
         requestedBounds: launchOpts?.bounds,
+        requestedSnapZone: launchOpts?.snapZone,
+        requestedRestoreBounds: launchOpts?.restoreBounds,
       });
 
       const overlayChanged = state.activeOverlay !== 'none';
@@ -266,6 +270,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         focusedWindowId: windowId,
         nextZIndex: zIndex,
         activeOverlay: 'none',
+        declutterSnapshot: null,
       });
 
       if (overlayChanged) {
@@ -380,17 +385,13 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
       const restoredMode =
         win.mode === 'minimized' ? (win.restoreMode ?? 'normal') : win.mode;
       const zIndex = state.nextZIndex + 1;
-      const updatedBounds =
-        restoredMode === 'maximized'
-          ? getMaximizedBounds(state.workArea)
-          : clampWindowBounds(win.bounds, state.workArea, {
-              minWidth: win.minWidth,
-              minHeight: win.minHeight,
-            });
+      const geometry = resolveActiveWindowGeometry(win, restoredMode, state.workArea);
       const nextWin: WindowInstance = {
         ...win,
         mode: restoredMode,
-        bounds: updatedBounds,
+        bounds: geometry.bounds,
+        snapZone: geometry.snapZone,
+        restoreBounds: geometry.restoreBounds,
         zIndex,
         route: nextRoute,
         runtimeState: 'active',
@@ -416,19 +417,13 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         activeOverlay: 'none',
         windowCommands: nextWindowCommands,
         windowCommandEpochs: nextWindowCommandEpochs,
+        declutterSnapshot: null,
       });
 
-      if (overlayChanged) {
-        events.emit('overlay.changed', { overlay: 'none' });
-      }
-      if (win.mode === 'minimized') {
-        events.emit('window.restored', { windowId: win.id });
-      }
+      if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
+      if (win.mode === 'minimized') events.emit('window.restored', { windowId: win.id });
       if (win.runtimeState !== 'active') {
-        events.emit('window.runtimeStateChanged', {
-          windowId: win.id,
-          runtimeState: 'active',
-        });
+        events.emit('window.runtimeStateChanged', { windowId: win.id, runtimeState: 'active' });
       }
       events.emit('app.starting', { appId: inst.appId, instanceId, windowId: win.id });
       events.emit('window.focused', { windowId: win.id });
@@ -481,6 +476,10 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         windowCommands: nextWindowCommands,
         windowCommandEpochs: nextWindowCommandEpochs,
         transientApps,
+        declutterSnapshot: pruneDeclutterOnWindowsClosed(
+          state.declutterSnapshot,
+          new Set(closed.map((w) => w.id))
+        ),
       });
 
       for (const win of closed) {

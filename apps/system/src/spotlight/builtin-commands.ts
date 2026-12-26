@@ -1,13 +1,27 @@
 import type React from 'react';
-import type { SystemCore } from '@swhi/system-core';
+import {
+  canSnapToZone,
+  selectFocusedWindow,
+  selectFocusWindowActionState,
+  selectShowDesktopActionState,
+  selectVisibleWindows,
+  type SystemCore,
+  type SystemState,
+} from '@swhi/system-core';
 import {
   ClipboardList,
+  Columns2,
+  Eye,
+  EyeOff,
   LayoutGrid,
   Lock,
   LogOut,
   Minimize2,
   Moon,
+  PanelLeft,
+  PanelRight,
   RefreshCw,
+  RotateCcw,
   Settings,
   Sun,
 } from '@swhi/system-ui/icons';
@@ -31,8 +45,121 @@ export function buildBuiltinSpotlightCommands(input: {
   core: SystemCore;
   workspace: WorkspaceController;
   resolvedTheme: 'light' | 'dark';
+  systemState?: SystemState;
 }): BuiltinSpotlightCommandItem[] {
   const { core, workspace, resolvedTheme } = input;
+  const state = input.systemState ?? core.getState();
+  const showDesktopState = selectShowDesktopActionState(state);
+  const focusWindowState = selectFocusWindowActionState(state);
+  const focusedWin = selectFocusedWindow(state);
+  const resizableVisibleCount = selectVisibleWindows(state).filter((w) => w.resizable).length;
+  const canSnapFocusedHorizontal = Boolean(
+    focusedWin &&
+      focusedWin.resizable &&
+      canSnapToZone('left', state.workArea) &&
+      canSnapToZone('right', state.workArea)
+  );
+  const canTileTwo =
+    resizableVisibleCount >= 2 &&
+    canSnapToZone('left', state.workArea) &&
+    canSnapToZone('right', state.workArea);
+
+  const viewCommands: BuiltinSpotlightCommandItem[] = [];
+
+  if (!focusWindowState.disabled) {
+    const isRestore = focusWindowState.mode === 'restore-others';
+    viewCommands.push({
+      id: 'cmd:focus-current-window',
+      kind: 'command',
+      mode: 'system',
+      section: '窗口视图',
+      badge: '视图',
+      title: isRestore ? '恢复其他窗口' : '收起其他窗口（专注当前窗口）',
+      subtitle: isRestore
+        ? '将刚才因专注模式收起的背景窗口按原层级恢复'
+        : '仅保留当前最前聚焦窗口，批量收起其余背景窗口（快捷键 ⌃⌥H）',
+      keywords: ['专注', 'zhuanzhu', 'focus', 'hide', '隐藏', '收起', '其他窗口'],
+      Icon: isRestore ? Eye : EyeOff,
+      execute: () => {
+        core.toggleFocusCurrentWindow();
+        core.setOverlay('none');
+      },
+    });
+  }
+
+  if (canSnapFocusedHorizontal && focusedWin) {
+    const targetWindowId = focusedWin.id;
+    viewCommands.push(
+      {
+        id: 'cmd:snap-left',
+        kind: 'command',
+        mode: 'system',
+        section: '窗口视图',
+        badge: '视图',
+        title: '当前窗口贴靠左半屏',
+        subtitle: `将「${focusedWin.title}」吸附至工作区左侧 50%`,
+        keywords: ['左半屏', 'zuobanping', '分屏', 'fenping', 'left', 'snap', '左'],
+        Icon: PanelLeft,
+        execute: () => {
+          core.snapWindow(targetWindowId, 'left');
+          core.setOverlay('none');
+        },
+      },
+      {
+        id: 'cmd:snap-right',
+        kind: 'command',
+        mode: 'system',
+        section: '窗口视图',
+        badge: '视图',
+        title: '当前窗口贴靠右半屏',
+        subtitle: `将「${focusedWin.title}」吸附至工作区右侧 50%`,
+        keywords: ['右半屏', 'youbanping', '分屏', 'fenping', 'right', 'snap', '右'],
+        Icon: PanelRight,
+        execute: () => {
+          core.snapWindow(targetWindowId, 'right');
+          core.setOverlay('none');
+        },
+      }
+    );
+  }
+
+  if (focusedWin) {
+    const targetWindowId = focusedWin.id;
+    viewCommands.push({
+      id: 'cmd:center-window',
+      kind: 'command',
+      mode: 'system',
+      section: '窗口视图',
+      badge: '视图',
+      title: '当前窗口居中默认尺寸',
+      subtitle: `将「${focusedWin.title}」还原为居中自由窗口`,
+      keywords: ['居中', 'juzhong', '还原', 'center', 'restore', '默认尺寸'],
+      Icon: RotateCcw,
+      execute: () => {
+        core.centerWindow(targetWindowId);
+        core.setOverlay('none');
+      },
+    });
+  }
+
+  if (canTileTwo) {
+    viewCommands.push({
+      id: 'cmd:tile-two-windows',
+      kind: 'command',
+      mode: 'system',
+      section: '窗口视图',
+      badge: '视图',
+      title: '双窗左右并排',
+      subtitle: '将当前最前两个窗口按 50% / 50% 左右并排对照',
+      keywords: ['并排', 'bingpai', '双窗', '分屏', 'fenping', 'tile', 'split'],
+      Icon: Columns2,
+      execute: () => {
+        core.tileTwoWindows();
+        core.setOverlay('none');
+      },
+    });
+  }
+
   return [
     {
       id: 'cmd:clipboard',
@@ -56,8 +183,8 @@ export function buildBuiltinSpotlightCommands(input: {
       section: '系统命令',
       badge: '命令',
       title: '系统设置',
-      subtitle: '外观、壁纸、程序坞与账户会话配置',
-      keywords: ['设置', 'shezhi', 'settings', 'preferences', '偏好', '主题', '壁纸'],
+      subtitle: '外观、程序坞与窗口、小组件及账户会话配置',
+      keywords: ['设置', 'shezhi', 'settings', 'preferences', '偏好', '主题', '程序坞', '分屏'],
       Icon: Settings,
       execute: () => {
         core.setOverlay('none');
@@ -103,6 +230,7 @@ export function buildBuiltinSpotlightCommands(input: {
         window.dispatchEvent(new CustomEvent('swhi-open-app-switcher'));
       },
     },
+    ...viewCommands,
     {
       id: 'cmd:toggle-theme',
       kind: 'command',
@@ -127,12 +255,15 @@ export function buildBuiltinSpotlightCommands(input: {
       mode: 'system',
       section: '系统命令',
       badge: '命令',
-      title: '显示桌面',
-      subtitle: '最小化全部已打开窗口',
-      keywords: ['桌面', 'zhuomian', 'desktop', 'minimize', '最小化'],
-      Icon: Minimize2,
+      title: showDesktopState.mode === 'restore' ? '恢复桌面窗口' : '显示桌面',
+      subtitle:
+        showDesktopState.mode === 'restore'
+          ? '恢复刚才显示桌面时批量收起的窗口（快捷键 Alt+D）'
+          : '批量收起当前桌面可见窗口，再次触发可原样恢复（快捷键 Alt+D）',
+      keywords: ['桌面', 'zhuomian', 'desktop', 'minimize', '最小化', '恢复'],
+      Icon: showDesktopState.mode === 'restore' ? Eye : Minimize2,
       execute: () => {
-        core.minimizeAllWindows();
+        core.toggleShowDesktop();
         core.setOverlay('none');
       },
     },

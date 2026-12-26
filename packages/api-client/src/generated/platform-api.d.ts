@@ -10837,9 +10837,23 @@ export interface operations {
                                  * @enum {string}
                                  */
                                 mode: "normal" | "maximized";
+                                restoreBounds?: {
+                                    height: number;
+                                    width: number;
+                                    x: number;
+                                    y: number;
+                                };
                                 /** @default / */
                                 route: string;
+                                /** @enum {string} */
+                                snapZone?: "left" | "right" | "top" | "bottom" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
                             }[];
+                            windows: {
+                                /** @default true */
+                                edgeSnap: boolean;
+                                /** @default true */
+                                tileGap: boolean;
+                            };
                         };
                         revision: number;
                         /** @enum {number} */
@@ -11036,9 +11050,24 @@ export interface operations {
                              * @enum {string}
                              */
                             mode?: "normal" | "maximized";
+                            restoreBounds?: {
+                                height: number;
+                                width: number;
+                                x: number;
+                                y: number;
+                            };
                             /** @default / */
                             route?: string;
+                            /** @enum {string} */
+                            snapZone?: "left" | "right" | "top" | "bottom" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
                         }[];
+                        /** @default {} */
+                        windows?: {
+                            /** @default true */
+                            edgeSnap?: boolean;
+                            /** @default true */
+                            tileGap?: boolean;
+                        };
                     };
                 };
             };
@@ -11182,9 +11211,23 @@ export interface operations {
                                  * @enum {string}
                                  */
                                 mode: "normal" | "maximized";
+                                restoreBounds?: {
+                                    height: number;
+                                    width: number;
+                                    x: number;
+                                    y: number;
+                                };
                                 /** @default / */
                                 route: string;
+                                /** @enum {string} */
+                                snapZone?: "left" | "right" | "top" | "bottom" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
                             }[];
+                            windows: {
+                                /** @default true */
+                                edgeSnap: boolean;
+                                /** @default true */
+                                tileGap: boolean;
+                            };
                         };
                         revision: number;
                         /** @enum {number} */

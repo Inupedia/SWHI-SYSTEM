@@ -159,4 +159,116 @@ describe('useWindowInteraction drag threshold and synchronous post-drop transfor
     expect(frameEl!.style.top).toBe('130px');
     expect(frameEl!.style.transform).toBe('none');
   });
+
+  it('commits edge snap on drop, cancels preview on Escape, and unsnaps on >= 6px drag', async () => {
+    const onSnapPreviewChange = vi.fn();
+    const onCommitSnap = vi.fn();
+    const onCommitMove = vi.fn();
+    const onUnmaximizeDrag = vi.fn();
+
+    function SnapHarness({ initialSnapped }: { initialSnapped: boolean }) {
+      const [bounds, setBounds] = useState<WindowBounds>(
+        initialSnapped
+          ? { x: 8, y: 36, width: 628, height: 704 }
+          : { x: 240, y: 100, width: 600, height: 420 }
+      );
+      const [snapped, setSnapped] = useState(initialSnapped);
+      const frameRef = useRef<HTMLDivElement>(null);
+      const sectionRef = useRef<HTMLElement>(null);
+      const ctrl = useWindowInteraction({
+        bounds,
+        maximized: false,
+        snapped,
+        minimized: false,
+        resizable: true,
+        maximizable: true,
+        enableEdgeSnap: true,
+        inLiveOverview: false,
+        minWidth: 320,
+        minHeight: 240,
+        getWorkArea: () => WORK_AREA,
+        getRestoreBounds: () => ({ x: 240, y: 100, width: 800, height: 520 }),
+        frameRef,
+        sectionRef,
+        onFocus: () => {},
+        onUnmaximizeDrag: (next) => {
+          onUnmaximizeDrag(next);
+          setSnapped(false);
+          setBounds(next);
+        },
+        onCommitMove: (next) => {
+          onCommitMove(next);
+          setBounds(next);
+        },
+        onCommitResize: () => {},
+        onSnapPreviewChange,
+        onCommitSnap,
+      });
+      return React.createElement(
+        'div',
+        { ref: frameRef },
+        React.createElement(
+          'section',
+          { ref: sectionRef },
+          React.createElement('div', {
+            'data-testid': 'drag-handle',
+            onPointerDown: ctrl.startDrag,
+          })
+        )
+      );
+    }
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root!.render(React.createElement(SnapHarness, { initialSnapped: false }));
+    });
+    const handle = container.querySelector('[data-testid="drag-handle"]')!;
+
+    // 1. Drag to left edge -> preview 'left', then press Escape -> cancels preview & commits normal move
+    await act(async () => {
+      handle.dispatchEvent(createPointerEvent('pointerdown', { clientX: 320, clientY: 120 }));
+      window.dispatchEvent(createPointerEvent('pointermove', { clientX: 6, clientY: 320 }));
+    });
+    expect(onSnapPreviewChange).toHaveBeenLastCalledWith('left');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onSnapPreviewChange).toHaveBeenLastCalledWith(null);
+
+    await act(async () => {
+      window.dispatchEvent(createPointerEvent('pointerup', { clientX: 6, clientY: 320 }));
+    });
+    expect(onCommitSnap).not.toHaveBeenCalled();
+    expect(onCommitMove).toHaveBeenCalledTimes(1);
+
+    // 2. Drag to right edge & release -> commits snap 'right'
+    await act(async () => {
+      handle.dispatchEvent(createPointerEvent('pointerdown', { clientX: 120, clientY: 320 }));
+      window.dispatchEvent(createPointerEvent('pointermove', { clientX: 1274, clientY: 320 }));
+    });
+    expect(onSnapPreviewChange).toHaveBeenLastCalledWith('right');
+
+    await act(async () => {
+      window.dispatchEvent(createPointerEvent('pointerup', { clientX: 1274, clientY: 320 }));
+    });
+    expect(onCommitSnap).toHaveBeenCalledTimes(1);
+    expect(onCommitSnap.mock.calls[0]?.[0]).toBe('right');
+
+    // 3. Dragging an already-snapped window >= 6px restores its free dimensions first
+    await act(async () => {
+      root!.render(React.createElement(SnapHarness, { key: 'snapped', initialSnapped: true }));
+    });
+    const snappedHandle = container.querySelector('[data-testid="drag-handle"]')!;
+    await act(async () => {
+      snappedHandle.dispatchEvent(createPointerEvent('pointerdown', { clientX: 200, clientY: 48 }));
+      window.dispatchEvent(createPointerEvent('pointermove', { clientX: 240, clientY: 90 }));
+      window.dispatchEvent(createPointerEvent('pointerup', { clientX: 240, clientY: 90 }));
+    });
+    expect(onUnmaximizeDrag).toHaveBeenCalledTimes(1);
+    expect(onUnmaximizeDrag.mock.calls[0]?.[0]?.width).toBe(800);
+  });
 });

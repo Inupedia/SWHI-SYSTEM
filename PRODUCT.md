@@ -37,7 +37,7 @@ web
 
 ### 已落实核心能力
 
-- **桌面宿主与内核**：`packages/system-core` 无头状态机 + `apps/system` 桌面外壳（本地与企业账号登录 ADR-022 / 服务端锁屏、顶栏、Dock 3.0、Launchpad、Spotlight `⌘K`、系统粘贴板与跨设备固定板 `⌥⇧V` ADR-036、控制中心、系统设置、多窗口管理、Mission Control、桌面小组件与通知中心）。
+- **桌面宿主与内核**：`packages/system-core` 无头状态机 + `apps/system` 桌面外壳（本地与企业账号登录 ADR-022 / 服务端锁屏、顶栏与视图编排菜单、Dock 3.0、Launchpad、Spotlight `⌘K`、系统粘贴板与跨设备固定板 `⌥⇧V` ADR-036、控制中心、系统设置、多窗口边缘吸附分屏与双窗并排、可逆显示桌面与专注切换、Mission Control、桌面小组件与通知中心）。
 - **跨源应用宿主与 SDK**：`EmbeddedAppHost` + `HostRpcBridge` 强制校验 `event.source`、精确 `event.origin`、nonce、协议版本与单次握手；支持 `active / idle / unloaded` 三态生命周期，切换主题不重挂载 iframe；SDK 涵盖窗口、主题、导航、会话权限（`session.getPermissions()`）、Spotlight 命令、跨应用文件协议（`client.files.*`）及 App Factory 专用预览/目录刷新扩展。
 - **平台级主题引擎与适配器**：`@swhi/system-theme`（Theme System v3：默认原生 macOS 26 + 五套可选皮肤主题、DTCG 规范、WCAG AA 校验、`ui/shell/status/domain` 权限分层、内置高精矢量 SVG 硬件光标集）与 `@swhi/system-theme-adapters`（跨源 iframe 配色、硬件指针与表情标志同步、Element Plus / Ant Design / GIS 自定义适配），支持按需开关主题指针、外壳互动与一键专注模式（ADR-033）。
 - **纵向业务与企业上游适配**：生产项目管理（`apps/production-management` + `services/production-api` + `@swhi/api-client`），落地 ADR-023 企业上游 Token 受控桥接与白名单 BFF 代理；宿主模式强制走企业真实接口，离线 `!hosted` 演示模式保留供外协团队 UI 对照。

@@ -42,6 +42,7 @@ export {
   createSystemStore,
   DEFAULT_WORK_AREA,
   type ActiveContextRecord,
+  type DeclutterSnapshot,
   type SystemState,
   type SystemStoreApi,
 } from './store/system-store.js';
@@ -64,24 +65,51 @@ export {
   selectActiveAppSpotlightCommands,
   selectDockEntries,
   selectFocusedWindow,
+  selectFocusWindowActionState,
+  selectFocusWindowUiAction,
   selectGrantedApps,
   selectIsSettingsFrontmost,
   selectMinimizedAppIds,
   selectOrderedWindows,
   selectRunningAppIds,
   selectSerializableRestoreEntries,
+  selectShowDesktopActionState,
+  selectShowDesktopUiAction,
   selectVisibleWindows,
   type ActiveAppSpotlightCommands,
   type DockResolvedEntry,
+  type FocusWindowActionState,
+  type FocusWindowUiAction,
+  type ShowDesktopActionState,
+  type ShowDesktopUiAction,
 } from './store/selectors.js';
 
 export {
+  canSnapToZone,
   clampWindowBounds,
+  computeCenteredWindowBounds,
   computeInitialWindowBounds,
+  computeSnapZoneBounds,
   computeWorkArea,
+  DEFAULT_TILE_GAP,
   getMaximizedBounds,
   MENU_BAR_HEIGHT,
+  resolveWorkAreaTileGap,
+  TILE_MIN_SLOT_HEIGHT,
+  TILE_MIN_SLOT_WIDTH,
 } from './windows/bounds.js';
+
+export {
+  type FocusWindowToggleOutcome,
+  type ShowDesktopToggleOutcome,
+  type WindowDeclutterCommands,
+} from './windows/declutter-commands.js';
+export {
+  type WindowLayoutCommands,
+} from './windows/layout-commands.js';
+export {
+  type WindowMetadataCommands,
+} from './windows/metadata-commands.js';
 
 export {
   DEFAULT_WIDGET_DRAG_HYSTERESIS,

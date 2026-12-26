@@ -26,6 +26,11 @@ export interface UseWindowMotionOptions {
   minimizeEffect: MinimizeEffect;
   reduceMotion: boolean;
   overviewTransform: MissionControlWindowTransform | null;
+  /**
+   * Optional one-shot callback supplying the window's live visual rect on drag-snap drop,
+   * so FLIP smoothly glides from under the pointer instead of from the pre-drag store bounds.
+   */
+  consumeSnapDropOrigin?: () => WindowBounds | null;
 }
 
 export interface WindowMotionBindings {
@@ -80,6 +85,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
     minimizeEffect,
     reduceMotion,
     overviewTransform,
+    consumeSnapDropOrigin,
   } = opts;
 
   // Layer: FLIP maximize / restore
@@ -112,6 +118,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
 
   const prevModeRef = useRef<WindowMotionMode>(mode);
   const prevBoundsRef = useRef<WindowBounds>(bounds);
+  const prevInteractionRef = useRef<'idle' | 'drag' | 'resize'>(interaction);
   const minAnimatingRef = useRef(false);
   const mountedRef = useRef(false);
 
@@ -140,26 +147,37 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interaction, mode, reduceMotion, overviewTransform]);
 
-  // FLIP GPU maximize / restore (supports continuous mid-flight interruption from live visual frame)
+  // FLIP GPU maximize / restore / split-screen snap / programmatic view layout
   useLayoutEffect(() => {
     const prevMode = prevModeRef.current;
     const prevBounds = prevBoundsRef.current;
+    const prevInteraction = prevInteractionRef.current;
     prevBoundsRef.current = bounds;
+    prevInteractionRef.current = interaction;
+
+    const dropOrigin = interaction === 'idle' ? (consumeSnapDropOrigin?.() ?? null) : null;
+    const originBounds = dropOrigin ?? prevBounds;
+
+    const boundsChanged =
+      originBounds.x !== bounds.x ||
+      originBounds.y !== bounds.y ||
+      originBounds.width !== bounds.width ||
+      originBounds.height !== bounds.height;
 
     const isMaxToggle =
       (prevMode === 'normal' && mode === 'maximized') ||
       (prevMode === 'maximized' && mode === 'normal');
-    const isMaximizedWorkAreaResize =
-      prevMode === 'maximized' &&
-      mode === 'maximized' &&
-      (prevBounds.x !== bounds.x ||
-        prevBounds.y !== bounds.y ||
-        prevBounds.width !== bounds.width ||
-        prevBounds.height !== bounds.height);
+    const isSnapDrop = dropOrigin !== null && boundsChanged;
+    const isProgrammaticLayoutChange =
+      prevInteraction === 'idle' &&
+      interaction === 'idle' &&
+      prevMode !== 'minimized' &&
+      mode !== 'minimized' &&
+      boundsChanged;
 
     if (
       !mountedRef.current ||
-      (!isMaxToggle && !isMaximizedWorkAreaResize) ||
+      (!isMaxToggle && !isSnapDrop && !isProgrammaticLayoutChange) ||
       reduceMotion ||
       interaction !== 'idle' ||
       overviewTransform !== null
@@ -167,7 +185,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
       return;
     }
 
-    // Read active visual offset BEFORE stopping so rapid double-clicks continue seamlessly
+    // Read active visual offset BEFORE stopping so rapid double-clicks / layout switches continue seamlessly
     const activeFlip = {
       x: flipX.get(),
       y: flipY.get(),
@@ -176,7 +194,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
     };
     stopAll(flipControlsRef.current);
 
-    const delta = computeFlipTransform(prevBounds, bounds, activeFlip);
+    const delta = computeFlipTransform(originBounds, bounds, activeFlip);
     // Use `.jump()` so the inverse FLIP start frame has ZERO synthetic velocity;
     // `.set()` injects a huge opposite-direction velocity that whips the window backwards first.
     flipX.jump(delta.x);
@@ -191,7 +209,18 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
       animate(flipScaleX, 1, spring),
       animate(flipScaleY, 1, spring),
     ];
-  }, [mode, bounds, reduceMotion, interaction, overviewTransform, flipX, flipY, flipScaleX, flipScaleY]);
+  }, [
+    mode,
+    bounds,
+    reduceMotion,
+    interaction,
+    overviewTransform,
+    consumeSnapDropOrigin,
+    flipX,
+    flipY,
+    flipScaleX,
+    flipScaleY,
+  ]);
 
   // Minimize & Restore toward real live Dock icon center (Scale default + multi-stage Genie)
   useLayoutEffect(() => {

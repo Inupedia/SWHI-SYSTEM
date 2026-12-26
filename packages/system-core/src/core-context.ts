@@ -1,4 +1,9 @@
-import type { WindowBounds, WindowId, WindowInstance } from '@swhi/system-contracts';
+import type {
+  WindowBounds,
+  WindowId,
+  WindowInstance,
+  WindowSnapZone,
+} from '@swhi/system-contracts';
 import type { SystemEventBus } from './events/event-bus.js';
 import type { SystemStoreApi } from './store/system-store.js';
 
@@ -22,6 +27,8 @@ export interface LaunchAppOptions {
   route?: string;
   bounds?: WindowBounds;
   mode?: 'normal' | 'maximized';
+  snapZone?: WindowSnapZone;
+  restoreBounds?: WindowBounds;
 }
 
 export interface CoreCommandContext {

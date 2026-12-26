@@ -5,6 +5,7 @@ import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   CloseButton,
   REDUCED_OPACITY_TRANSITION,
+  isOverlayOpen,
   motionTransitions,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
@@ -81,8 +82,8 @@ export const DesktopShell: React.FC = () => {
   // Global keyboard shortcuts (Ctrl/Meta+K Spotlight, Escape overlay close, window shortcuts)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Security & UX invariant: never trigger desktop shortcuts while session is locked
-      if (locked) return;
+      // Security & UX invariant: never trigger desktop shortcuts while session is locked or IME composing
+      if (locked || e.isComposing) return;
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -126,7 +127,7 @@ export const DesktopShell: React.FC = () => {
         core.setOverlay('none');
         return;
       }
-      if (activeOverlay !== 'none') return;
+      if (activeOverlay !== 'none' || isOverlayOpen()) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
       const typing = Boolean(
         target &&
@@ -135,8 +136,31 @@ export const DesktopShell: React.FC = () => {
             target.tagName === 'SELECT' ||
             target.isContentEditable)
       );
-      if (typing || !(e.metaKey || e.ctrlKey)) return;
+      if (typing) return;
+
+      // Alt+D: reversible Show Desktop / Restore Desktop Windows
+      if (
+        e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        (e.code === 'KeyD' || e.key.toLowerCase() === 'd')
+      ) {
+        e.preventDefault();
+        core.toggleShowDesktop();
+        return;
+      }
+
+      if (!(e.metaKey || e.ctrlKey)) return;
       const key = e.key.toLowerCase();
+
+      // Ctrl/Cmd+Alt+H: reversible Focus Current Window (Hide/Restore Others)
+      if (e.altKey && !e.shiftKey && (e.code === 'KeyH' || key === 'h')) {
+        e.preventDefault();
+        core.toggleFocusCurrentWindow();
+        return;
+      }
+
       if (settingsFrontmost && (key === 'w' || key === 'm')) {
         e.preventDefault();
         if (key === 'w') core.setSettingsOpen(false);
@@ -144,7 +168,7 @@ export const DesktopShell: React.FC = () => {
         return;
       }
       if (!focusedWindowId) return;
-      if (key === 'w' || key === 'm' || (e.altKey && key === 'f')) {
+      if (key === 'w' || key === 'm' || (e.altKey && (key === 'f' || e.code === 'KeyF'))) {
         e.preventDefault();
         const action = key === 'w' ? 'close' : key === 'm' ? 'minimize' : 'maximize';
         window.dispatchEvent(new CustomEvent('swhi-window-action', { detail: { id: focusedWindowId, action } }));

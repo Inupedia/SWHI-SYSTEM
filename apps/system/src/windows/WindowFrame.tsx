@@ -26,6 +26,8 @@ import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useMissionControl } from '../mission-control/MissionControlContext';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { MissionControlWindowOverlay } from './MissionControlWindowOverlay';
+import { WindowSnapPreview } from './WindowSnapPreview';
+import type { EdgeSnapTarget } from './snap-detection';
 import { useWindowInteraction } from './useWindowInteraction';
 import { useWindowMotion } from './useWindowMotion';
 
@@ -50,6 +52,8 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   const dockPosition = useWorkspaceSnapshot((s) => s.preferences.dock.position);
   const dockIconSize = useWorkspaceSnapshot((s) => s.preferences.dock.iconSize);
   const minimizeEffect = useWorkspaceSnapshot((s) => s.preferences.dock.minimizeEffect ?? 'scale');
+  const edgeSnapEnabled = useWorkspaceSnapshot((s) => s.preferences.windows?.edgeSnap ?? true);
+  const workArea = useSystemSelector((s) => s.workArea);
 
   const missionControl = useMissionControl();
   const overviewTransform =
@@ -60,11 +64,20 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   const overviewHovered = inLiveOverview && missionControl.hoveredId === win.id;
 
   const [dirtyDialogOpen, setDirtyDialogOpen] = useState(false);
+  const [snapPreviewTarget, setSnapPreviewTarget] = useState<EdgeSnapTarget | null>(null);
+  const snapDropOriginRef = useRef<typeof win.bounds | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   const isMinimized = win.mode === 'minimized';
   const isMaximized = win.mode === 'maximized';
+  const isSnapped = win.mode === 'normal' && Boolean(win.snapZone);
+
+  const consumeSnapDropOrigin = React.useCallback(() => {
+    const origin = snapDropOriginRef.current;
+    snapDropOriginRef.current = null;
+    return origin;
+  }, []);
 
   const {
     interaction,
@@ -76,18 +89,21 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   } = useWindowInteraction({
     bounds: win.bounds,
     maximized: isMaximized,
+    snapped: isSnapped,
     minimized: isMinimized,
     resizable: win.resizable,
+    maximizable: win.maximizable,
+    enableEdgeSnap: edgeSnapEnabled,
     inLiveOverview,
     minWidth: win.minWidth,
     minHeight: win.minHeight,
     getWorkArea: () => core.getState().workArea,
-    getRestoreBounds: (workArea) =>
+    getRestoreBounds: (currentWorkArea) =>
       win.restoreBounds ?? {
-        x: workArea.x + 40,
-        y: workArea.y + 32,
-        width: Math.min(840, workArea.width - 48),
-        height: Math.min(560, workArea.height - 48),
+        x: currentWorkArea.x + 40,
+        y: currentWorkArea.y + 32,
+        width: Math.min(840, currentWorkArea.width - 48),
+        height: Math.min(560, currentWorkArea.height - 48),
       },
     frameRef,
     sectionRef,
@@ -95,6 +111,15 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     onUnmaximizeDrag: (nextBounds) => core.restoreWindow(win.id, { bounds: nextBounds }),
     onCommitMove: (finalBounds) => core.moveWindow(win.id, { x: finalBounds.x, y: finalBounds.y }),
     onCommitResize: (finalBounds) => core.resizeWindow(win.id, finalBounds),
+    onSnapPreviewChange: setSnapPreviewTarget,
+    onCommitSnap: (target, releaseBounds) => {
+      snapDropOriginRef.current = releaseBounds;
+      if (target === 'maximize') {
+        core.maximizeWindow(win.id);
+      } else {
+        core.snapWindow(win.id, target);
+      }
+    },
   });
 
   const motionState = useWindowMotion({
@@ -107,6 +132,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     minimizeEffect,
     reduceMotion,
     overviewTransform,
+    consumeSnapDropOrigin,
   });
 
   const handleCloseClick = () => {
@@ -141,6 +167,14 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
 
   return (
     <>
+      <WindowSnapPreview
+        target={snapPreviewTarget}
+        workArea={workArea}
+        zIndex={effectiveZIndex}
+        reduceMotion={reduceMotion}
+        highContrast={highContrast}
+      />
+
       {/* Layer 1: Window Geometry + GPU Drag + inert isolation when minimized */}
       <motion.div
         ref={frameRef}
@@ -207,6 +241,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                 data-testid={`window-${win.appId}`}
                 data-window-id={win.id}
                 data-window-mode={win.mode}
+                data-window-snap-zone={win.snapZone ?? undefined}
                 data-focused={String(isFocused)}
                 data-minimize-effect={minimizeEffect}
                 data-window-transition={motionState.transition ?? undefined}

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMotionValue, type MotionValue } from '@swhi/system-ui/motion';
-import type { WindowBounds } from '@swhi/system-contracts';
+import type { WindowBounds, WorkArea } from '@swhi/system-contracts';
 import { clampWindowBounds } from '@swhi/system-core';
 import type { WindowResizeDirection } from '@swhi/system-ui';
+import { detectEdgeSnapTarget, type EdgeSnapTarget } from './snap-detection';
 
 export type WindowInteractionMode = 'idle' | 'drag' | 'resize';
 
@@ -64,19 +65,24 @@ export function computeResizedWindowBounds({
 export interface UseWindowInteractionOptions {
   bounds: WindowBounds;
   maximized: boolean;
+  snapped?: boolean;
   minimized: boolean;
   resizable: boolean;
+  maximizable?: boolean;
+  enableEdgeSnap?: boolean;
   inLiveOverview: boolean;
   minWidth: number;
   minHeight: number;
-  getWorkArea: () => WindowBounds;
-  getRestoreBounds: (workArea: WindowBounds) => WindowBounds;
+  getWorkArea: () => WorkArea;
+  getRestoreBounds: (workArea: WorkArea) => WindowBounds;
   frameRef?: React.RefObject<HTMLElement | null>;
   sectionRef: React.RefObject<HTMLElement | null>;
   onFocus: () => void;
   onUnmaximizeDrag: (nextBounds: WindowBounds) => void;
   onCommitMove: (bounds: WindowBounds) => void;
   onCommitResize: (bounds: WindowBounds) => void;
+  onSnapPreviewChange?: (target: EdgeSnapTarget | null) => void;
+  onCommitSnap?: (target: EdgeSnapTarget, releaseVisualBounds: WindowBounds) => void;
 }
 
 export interface WindowInteractionResult {
@@ -107,8 +113,11 @@ interface ActivePointerMeta {
 export function useWindowInteraction({
   bounds,
   maximized,
+  snapped = false,
   minimized,
   resizable,
+  maximizable = true,
+  enableEdgeSnap = false,
   inLiveOverview,
   minWidth,
   minHeight,
@@ -120,6 +129,8 @@ export function useWindowInteraction({
   onUnmaximizeDrag,
   onCommitMove,
   onCommitResize,
+  onSnapPreviewChange,
+  onCommitSnap,
 }: UseWindowInteractionOptions): WindowInteractionResult {
   const [interaction, setInteraction] = useState<WindowInteractionMode>('idle');
   const [draftBounds, setDraftBounds] = useState<WindowBounds | null>(null);
@@ -130,6 +141,8 @@ export function useWindowInteraction({
 
   const dragMetaRef = useRef<ActivePointerMeta | null>(null);
   const latestBoundsRef = useRef<WindowBounds>(bounds);
+  const activeSnapTargetRef = useRef<EdgeSnapTarget | null>(null);
+  const snapSuppressedUntilLeaveRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const cleanupSessionRef = useRef<(() => void) | null>(null);
 
@@ -139,8 +152,13 @@ export function useWindowInteraction({
     onUnmaximizeDrag,
     onCommitMove,
     onCommitResize,
+    onSnapPreviewChange,
+    onCommitSnap,
     minWidth,
     minHeight,
+    resizable,
+    maximizable,
+    enableEdgeSnap,
   });
   callbacksRef.current = {
     getWorkArea,
@@ -148,8 +166,13 @@ export function useWindowInteraction({
     onUnmaximizeDrag,
     onCommitMove,
     onCommitResize,
+    onSnapPreviewChange,
+    onCommitSnap,
     minWidth,
     minHeight,
+    resizable,
+    maximizable,
+    enableEdgeSnap,
   };
 
   // Synchronously flush GPU drag transform in lockstep with React's committed left/top so
@@ -248,6 +271,27 @@ export function useWindowInteraction({
         latestBoundsRef.current = clamped;
         dragX.set(clamped.x - meta.orig.x);
         dragY.set(clamped.y - meta.orig.y);
+
+        if (callbacksRef.current.enableEdgeSnap && callbacksRef.current.onCommitSnap) {
+          const candidate = detectEdgeSnapTarget({
+            clientX: e.clientX,
+            clientY: e.clientY,
+            workArea,
+            resizable: callbacksRef.current.resizable,
+            maximizable: callbacksRef.current.maximizable,
+          });
+          if (candidate === null) {
+            snapSuppressedUntilLeaveRef.current = false;
+          }
+          const effectiveTarget = snapSuppressedUntilLeaveRef.current ? null : candidate;
+          if (effectiveTarget !== activeSnapTargetRef.current) {
+            activeSnapTargetRef.current = effectiveTarget;
+            callbacksRef.current.onSnapPreviewChange?.(effectiveTarget);
+          }
+        } else if (activeSnapTargetRef.current !== null) {
+          activeSnapTargetRef.current = null;
+          callbacksRef.current.onSnapPreviewChange?.(null);
+        }
         return;
       }
 
@@ -269,24 +313,43 @@ export function useWindowInteraction({
       }
     };
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && activeSnapTargetRef.current !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        snapSuppressedUntilLeaveRef.current = true;
+        activeSnapTargetRef.current = null;
+        callbacksRef.current.onSnapPreviewChange?.(null);
+      }
+    };
+
     const cleanup = () => {
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      if (activeSnapTargetRef.current !== null) {
+        activeSnapTargetRef.current = null;
+        callbacksRef.current.onSnapPreviewChange?.(null);
+      }
+      snapSuppressedUntilLeaveRef.current = false;
       delete document.documentElement.dataset.swhiWindowDragging;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('keydown', handleKeyDown, true);
       if (cleanupSessionRef.current === cleanup) cleanupSessionRef.current = null;
     };
 
-    const handlePointerUp = () => {
+    const handlePointerUp = (e: PointerEvent) => {
       const meta = dragMetaRef.current;
+      const committedSnap = e.type === 'pointerup' ? activeSnapTargetRef.current : null;
       cleanup();
       if (meta && meta.kind === 'drag') {
         const finalBounds = latestBoundsRef.current;
-        if (finalBounds.x !== meta.orig.x || finalBounds.y !== meta.orig.y) {
+        if (committedSnap && callbacksRef.current.onCommitSnap) {
+          callbacksRef.current.onCommitSnap(committedSnap, finalBounds);
+        } else if (finalBounds.x !== meta.orig.x || finalBounds.y !== meta.orig.y) {
           callbacksRef.current.onCommitMove(finalBounds);
         }
       } else if (meta && meta.kind === 'resize') {
@@ -301,6 +364,7 @@ export function useWindowInteraction({
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('keydown', handleKeyDown, true);
   };
 
   const activeBounds = maximized ? bounds : (draftBounds ?? bounds);
@@ -313,9 +377,11 @@ export function useWindowInteraction({
       dragX.jump(0);
       dragY.jump(0);
     }
+    activeSnapTargetRef.current = null;
+    snapSuppressedUntilLeaveRef.current = false;
     latestBoundsRef.current = activeBounds;
     dragMetaRef.current = {
-      kind: maximized ? 'pending-unmax-drag' : 'pending-drag',
+      kind: maximized || snapped ? 'pending-unmax-drag' : 'pending-drag',
       startX: e.clientX,
       startY: e.clientY,
       orig: { ...activeBounds },

@@ -19,6 +19,16 @@ export interface ActiveContextRecord {
   publishedAt: number;
 }
 
+export interface DeclutterSnapshot {
+  kind: 'desktop' | 'focus-current';
+  /** Anchor kept visible in 'focus-current' mode ('__settings' when Settings is frontmost); null for 'desktop'. */
+  anchorId: WindowId | '__settings' | null;
+  /** Window IDs minimized specifically by this declutter action, ordered bottom-to-top by zIndex. */
+  minimizedWindowIds: WindowId[];
+  /** True only when SettingsWindow was visible and minimized specifically by this declutter action. */
+  minimizedSettings: boolean;
+}
+
 export interface SystemState {
   catalog: Record<AppId, GrantedApp>;
   /**
@@ -38,6 +48,8 @@ export interface SystemState {
   settingsMinimized: boolean;
   /** Shared z-order slot so Settings interleaves naturally with app windows. */
   settingsZIndex?: number;
+  /** Transient memory-only snapshot enabling reversible Show Desktop & Focus Current Window toggles. */
+  declutterSnapshot?: DeclutterSnapshot | null;
   activeContext: ActiveContextRecord | null;
   windowCommands: Record<WindowId, SpotlightRegisteredCommandItem[]>;
   /**
@@ -69,6 +81,7 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
     settingsOpen: false,
     settingsMinimized: false,
     settingsZIndex: 0,
+    declutterSnapshot: null,
     activeContext: null,
     windowCommands: {},
     windowCommandEpochs: {},

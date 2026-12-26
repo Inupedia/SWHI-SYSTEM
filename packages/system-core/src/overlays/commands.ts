@@ -43,6 +43,7 @@ export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands 
           nextZIndex: zIndex,
           focusedWindowId: null,
           activeOverlay: 'none',
+          declutterSnapshot: null,
         });
         if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
         if (prevFocused !== null) events.emit('window.focused', { windowId: null });
@@ -50,10 +51,22 @@ export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands 
       }
 
       const nextFocused = state.focusedWindowId ?? findHighestVisibleWindowId(state.windows);
+      const prevSnap = state.declutterSnapshot;
+      const nextSnap = !prevSnap
+        ? null
+        : prevSnap.kind === 'focus-current' && prevSnap.anchorId === '__settings'
+          ? null
+          : prevSnap.minimizedSettings
+            ? prevSnap.minimizedWindowIds.length > 0
+              ? { ...prevSnap, minimizedSettings: false }
+              : null
+            : prevSnap;
+
       store.setState({
         settingsOpen: false,
         settingsMinimized: false,
         focusedWindowId: nextFocused,
+        declutterSnapshot: nextSnap,
       });
       if (nextFocused !== state.focusedWindowId) {
         events.emit('window.focused', { windowId: nextFocused });
@@ -66,9 +79,15 @@ export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands 
       if (!state.settingsOpen) return ok(undefined);
       if (minimized) {
         const nextFocused = state.focusedWindowId ?? findHighestVisibleWindowId(state.windows);
+        const prevSnap = state.declutterSnapshot;
+        const nextSnap =
+          prevSnap?.kind === 'focus-current' && prevSnap.anchorId === '__settings'
+            ? null
+            : (prevSnap ?? null);
         store.setState({
           settingsMinimized: true,
           focusedWindowId: nextFocused,
+          declutterSnapshot: nextSnap,
         });
         if (nextFocused !== state.focusedWindowId) {
           events.emit('window.focused', { windowId: nextFocused });
@@ -90,6 +109,7 @@ export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands 
         nextZIndex: zIndex,
         focusedWindowId: null,
         activeOverlay: 'none',
+        declutterSnapshot: null,
       });
       if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
       if (prevFocused !== null) events.emit('window.focused', { windowId: null });

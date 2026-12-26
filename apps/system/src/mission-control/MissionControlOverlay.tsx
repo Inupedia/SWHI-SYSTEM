@@ -6,8 +6,9 @@ import {
   motion,
   pickTransition,
 } from '@swhi/system-ui/motion';
+import { selectShowDesktopUiAction } from '@swhi/system-core';
 import { AppIcon, Button, CloseButton, resolveSurfaceOpener } from '@swhi/system-ui';
-import { LayoutGrid, Minimize2, Settings, X } from '@swhi/system-ui/icons';
+import { Eye, LayoutGrid, Minimize2, Settings, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useMissionControl } from './MissionControlContext';
@@ -43,6 +44,7 @@ export const MissionControlOverlay: React.FC = () => {
   const settingsOpen = useSystemSelector((s) => s.settingsOpen);
   const settingsMinimized = useSystemSelector((s) => s.settingsMinimized);
   const settingsZIndex = useSystemSelector((s) => s.settingsZIndex ?? 0);
+  const showDesktopAction = useSystemSelector(selectShowDesktopUiAction);
 
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const reduceTransparency = useWorkspaceSnapshot(
@@ -204,14 +206,18 @@ export const MissionControlOverlay: React.FC = () => {
                   size="sm"
                   variant="secondary"
                   data-testid="mission-control-show-desktop"
+                  disabled={showDesktopAction === 'disabled'}
                   onClick={() => {
-                    core.minimizeAllWindows();
-                    if (settingsOpen && !settingsMinimized) core.setSettingsMinimized(true);
+                    core.toggleShowDesktop();
                     core.setOverlay('none');
                   }}
                 >
-                  <Minimize2 className="size-3.5" aria-hidden="true" />
-                  显示桌面
+                  {showDesktopAction === 'restore' ? (
+                    <Eye className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <Minimize2 className="size-3.5" aria-hidden="true" />
+                  )}
+                  {showDesktopAction === 'restore' ? '恢复桌面窗口' : '显示桌面'}
                 </Button>
               )}
               <CloseButton

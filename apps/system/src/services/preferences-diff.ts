@@ -36,6 +36,7 @@ export function didDockViewportPreferencesChange(
   return (
     prev.dock.position !== next.dock.position ||
     prev.dock.iconSize !== next.dock.iconSize ||
-    prev.dock.autoHide !== next.dock.autoHide
+    prev.dock.autoHide !== next.dock.autoHide ||
+    (prev.windows?.tileGap ?? true) !== (next.windows?.tileGap ?? true)
   );
 }

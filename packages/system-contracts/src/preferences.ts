@@ -29,6 +29,12 @@ export type DockPosition = z.infer<typeof DockPositionSchema>;
 export const MinimizeEffectSchema = z.enum(['scale', 'genie']);
 export type MinimizeEffect = z.infer<typeof MinimizeEffectSchema>;
 
+export const WindowPreferencesSchema = z.object({
+  edgeSnap: z.boolean().default(true),
+  tileGap: z.boolean().default(true),
+});
+export type WindowPreferences = z.infer<typeof WindowPreferencesSchema>;
+
 export { WidgetGridPositionSchema, WidgetSizeSchema, type WidgetGridPosition, type WidgetSize };
 
 export const WidgetLayoutItemSchema = z.object({
@@ -66,6 +72,7 @@ export const UserPreferencesSchema = z.object({
       minimizeEffect: MinimizeEffectSchema.default('scale'),
     })
     .prefault({}),
+  windows: WindowPreferencesSchema.prefault({}),
   launchpad: z
     .object({
       appOrder: z.array(AppIdSchema).max(100).default([]),

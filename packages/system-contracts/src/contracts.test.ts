@@ -551,5 +551,35 @@ describe('@swhi/system-contracts', () => {
       ok: true,
       config: { projectId: 'proj-1' },
     });
+
+    // Legacy preferences without `windows` default cleanly; restore entries accept optional snapZone
+    expect(parsedPrefs.windows).toEqual({ edgeSnap: true, tileGap: true });
+    expect(
+      UserPreferencesSchema.safeParse({
+        windowRestore: [
+          {
+            appId: 'files.workspace',
+            route: '/',
+            bounds: { x: 8, y: 36, width: 671, height: 634 },
+            mode: 'normal',
+            snapZone: 'left',
+            restoreBounds: { x: 180, y: 90, width: 960, height: 600 },
+          },
+        ],
+      }).success
+    ).toBe(true);
+    expect(
+      UserPreferencesSchema.safeParse({
+        windowRestore: [
+          {
+            appId: 'files.workspace',
+            route: '/',
+            bounds: { x: 8, y: 36, width: 671, height: 634 },
+            mode: 'normal',
+            snapZone: 'invalid-zone',
+          },
+        ],
+      }).success
+    ).toBe(false);
   });
 });

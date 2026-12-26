@@ -134,6 +134,94 @@ export function selectDockEntries(
   });
 }
 
+export interface ShowDesktopActionState {
+  mode: 'hide' | 'restore';
+  disabled: boolean;
+  targetCount: number;
+}
+
+export function selectShowDesktopActionState(state: SystemState): ShowDesktopActionState {
+  const visibleApps = selectVisibleWindows(state);
+  const settingsVisible = state.settingsOpen && !state.settingsMinimized;
+  const visibleCount = visibleApps.length + (settingsVisible ? 1 : 0);
+  if (visibleCount > 0) {
+    return { mode: 'hide', disabled: false, targetCount: visibleCount };
+  }
+  const snap = state.declutterSnapshot;
+  if (snap?.kind === 'desktop') {
+    const restorableApps = snap.minimizedWindowIds.filter(
+      (id) => state.windows[id]?.mode === 'minimized'
+    ).length;
+    const restorableSettings =
+      snap.minimizedSettings && state.settingsOpen && state.settingsMinimized ? 1 : 0;
+    const total = restorableApps + restorableSettings;
+    if (total > 0) {
+      return { mode: 'restore', disabled: false, targetCount: total };
+    }
+  }
+  return { mode: 'hide', disabled: true, targetCount: 0 };
+}
+
+export type ShowDesktopUiAction = 'hide' | 'restore' | 'disabled';
+
+/** Primitive `useSyncExternalStore`-safe selector for MenuBar and Mission Control triggers. */
+export function selectShowDesktopUiAction(state: SystemState): ShowDesktopUiAction {
+  const s = selectShowDesktopActionState(state);
+  return s.disabled ? 'disabled' : s.mode;
+}
+
+export interface FocusWindowActionState {
+  mode: 'hide-others' | 'restore-others';
+  disabled: boolean;
+  targetCount: number;
+}
+
+export type FocusWindowUiAction = 'hide-others' | 'restore-others' | 'disabled';
+
+/** Primitive `useSyncExternalStore`-safe selector for MenuBar triggers. */
+export function selectFocusWindowUiAction(state: SystemState): FocusWindowUiAction {
+  const s = selectFocusWindowActionState(state);
+  return s.disabled ? 'disabled' : s.mode;
+}
+
+export function selectFocusWindowActionState(state: SystemState): FocusWindowActionState {
+  const settingsFront = selectIsSettingsFrontmost(state);
+  const focusedWin = selectFocusedWindow(state);
+  const anchorId: WindowId | '__settings' | null = settingsFront
+    ? '__settings'
+    : (focusedWin?.id ?? null);
+  if (!anchorId) {
+    return { mode: 'hide-others', disabled: true, targetCount: 0 };
+  }
+
+  const otherVisibleApps = selectVisibleWindows(state).filter((w) => w.id !== anchorId).length;
+  const otherSettingsVisible =
+    anchorId !== '__settings' && state.settingsOpen && !state.settingsMinimized ? 1 : 0;
+  const otherCount = otherVisibleApps + otherSettingsVisible;
+  if (otherCount > 0) {
+    return { mode: 'hide-others', disabled: false, targetCount: otherCount };
+  }
+
+  const snap = state.declutterSnapshot;
+  if (snap?.kind === 'focus-current' && snap.anchorId === anchorId) {
+    const restorableApps = snap.minimizedWindowIds.filter(
+      (id) => id !== anchorId && state.windows[id]?.mode === 'minimized'
+    ).length;
+    const restorableSettings =
+      anchorId !== '__settings' &&
+      snap.minimizedSettings &&
+      state.settingsOpen &&
+      state.settingsMinimized
+        ? 1
+        : 0;
+    const total = restorableApps + restorableSettings;
+    if (total > 0) {
+      return { mode: 'restore-others', disabled: false, targetCount: total };
+    }
+  }
+  return { mode: 'hide-others', disabled: true, targetCount: 0 };
+}
+
 /**
  * Produces strictly serializable window restore descriptors (no iframes, RPC ports, or tokens).
  */
@@ -147,11 +235,14 @@ export function selectSerializableRestoreEntries(state: SystemState): WindowRest
       win.mode === 'minimized' ? (win.restoreMode ?? 'normal') : win.mode;
     const bounds =
       mode === 'maximized' && win.restoreBounds ? win.restoreBounds : win.bounds;
+    const isSnappedNormal = mode === 'normal' && Boolean(win.snapZone);
     result.push({
       appId: win.appId,
       route: win.route,
       bounds: { ...bounds },
       mode,
+      ...(isSnappedNormal && win.snapZone ? { snapZone: win.snapZone } : {}),
+      ...(isSnappedNormal && win.restoreBounds ? { restoreBounds: { ...win.restoreBounds } } : {}),
     });
   }
   return result;

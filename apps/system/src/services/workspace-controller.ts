@@ -138,7 +138,7 @@ export class WorkspaceController {
 
     const viewport = this.runtime.lifecycle.getViewportSize();
     this.core = createSystem({
-      initialWorkArea: computeWorkArea(viewport, initialPrefs.dock),
+      initialWorkArea: computeWorkArea(viewport, initialPrefs.dock, initialPrefs.windows),
     });
 
     this.filesIntentRouter = createWorkspaceFilesIntentRouter({
@@ -284,7 +284,7 @@ export class WorkspaceController {
 
     this.disposers.push(
       this.runtime.lifecycle.onWindowResize((size) => {
-        this.core.updateViewport(computeWorkArea(size, this.state.preferences.dock));
+        this.core.updateViewport(computeWorkArea(size, this.state.preferences.dock, this.state.preferences.windows));
       })
     );
 
@@ -439,7 +439,7 @@ export class WorkspaceController {
     const prefs = normalizeLegacyPreferences(rawPrefs);
     const snapshot = this.resolveAndApplyTheme(prefs);
     const viewport = this.runtime.lifecycle.getViewportSize();
-    this.core.updateViewport(computeWorkArea(viewport, prefs.dock));
+    this.core.updateViewport(computeWorkArea(viewport, prefs.dock, prefs.windows));
     if (this.state.session?.user) {
       this.runtime.storage.writeUserPreferences({
         schemaVersion: 1,
@@ -692,7 +692,7 @@ export class WorkspaceController {
     const next = updater(prev);
     const snapshot = didAppearancePreferencesChange(prev, next) ? this.resolveAndApplyTheme(next) : this.state.themeSnapshot;
     if (didDockViewportPreferencesChange(prev, next)) {
-      this.core.updateViewport(computeWorkArea(this.runtime.lifecycle.getViewportSize(), next.dock));
+      this.core.updateViewport(computeWorkArea(this.runtime.lifecycle.getViewportSize(), next.dock, next.windows));
     }
     this.patchState({
       preferences: next, resolvedTheme: snapshot.resolvedTheme, themeSnapshot: snapshot,

@@ -461,11 +461,7 @@ export const SpotlightOverlay: React.FC = () => {
       },
     }));
 
-    const commands: SpotlightResultItem[] = buildBuiltinSpotlightCommands({
-      core,
-      workspace,
-      resolvedTheme,
-    });
+    const commands: SpotlightResultItem[] = buildBuiltinSpotlightCommands({ core, workspace, resolvedTheme, systemState: snapshotState });
 
     return {
       appActionItems: appActions,
