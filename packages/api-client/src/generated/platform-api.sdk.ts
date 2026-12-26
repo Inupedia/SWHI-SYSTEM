@@ -167,15 +167,30 @@ export function createPlatformSdk(
       /** Issue a gateway access ticket for a granted generated application (POST /api/v1/me/apps/{appId}/access-ticket) */
       createGeneratedAppAccessTicket: (params: NonNullable<paths["/api/v1/me/apps/{appId}/access-ticket"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/apps/{appId}/access-ticket"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/apps/{appId}/access-ticket", { params: { path: params } }, options),
+      /** Pin a clipboard item into a user pinboard (auto-creates default board if none exists) (POST /api/v1/me/clipboard/pins) */
+      createMyClipboardPin: (body: NonNullable<paths["/api/v1/me/clipboard/pins"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/pins"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/me/clipboard/pins", { body }, options),
+      /** Create a new clipboard pinboard for current user (POST /api/v1/me/clipboard/pinboards) */
+      createMyClipboardPinboard: (body: NonNullable<paths["/api/v1/me/clipboard/pinboards"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/pinboards"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/me/clipboard/pinboards", { body }, options),
       /** Create a notification for the current user (POST /api/v1/me/notifications) */
       createMyNotification: (body: NonNullable<paths["/api/v1/me/notifications"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/notifications"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/me/notifications", { body }, options),
+      /** Remove a pinned clipboard item (DELETE /api/v1/me/clipboard/pins/{pinId}) */
+      deleteMyClipboardPin: (params: NonNullable<paths["/api/v1/me/clipboard/pins/{pinId}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/pins/{pinId}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/clipboard/pins/{pinId}", { params: { path: params } }, options),
+      /** Delete a clipboard pinboard and its pinned items (DELETE /api/v1/me/clipboard/pinboards/{pinboardId}) */
+      deleteMyClipboardPinboard: (params: NonNullable<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/clipboard/pinboards/{pinboardId}", { params: { path: params } }, options),
       /** Delete a single notification for the current user (DELETE /api/v1/me/notifications/{id}) */
       deleteMyNotification: (params: NonNullable<paths["/api/v1/me/notifications/{id}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/notifications/{id}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/notifications/{id}", { params: { path: params } }, options),
       /** Query centralized AI Center availability and policy status for Spotlight or a granted app (GET /api/v1/me/ai/availability) */
       getMeAiAvailability: (query?: NonNullable<paths["/api/v1/me/ai/availability"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/ai/availability"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/ai/availability", query !== undefined ? { params: { query } } : undefined, options),
+      /** Get current user clipboard pinboards and pinned items (GET /api/v1/me/clipboard) */
+      getMyClipboardState: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/clipboard", undefined, options),
       /** Get current user desktop preferences and revision (GET /api/v1/me/preferences) */
       getMyPreferences: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/preferences", undefined, options),
@@ -212,6 +227,12 @@ export function createPlatformSdk(
       /** Update the current signed-in user avatar configuration (PATCH /api/v1/me/avatar) */
       updateMyAvatar: (body: NonNullable<paths["/api/v1/me/avatar"]["patch"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/avatar"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/avatar", { body }, options),
+      /** Update a pinned clipboard item title, target pinboard, or sort order (PATCH /api/v1/me/clipboard/pins/{pinId}) */
+      updateMyClipboardPin: (input: { path: NonNullable<paths["/api/v1/me/clipboard/pins/{pinId}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/me/clipboard/pins/{pinId}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/pins/{pinId}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/clipboard/pins/{pinId}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Rename, recolor, or reorder a clipboard pinboard (PATCH /api/v1/me/clipboard/pinboards/{pinboardId}) */
+      updateMyClipboardPinboard: (input: { path: NonNullable<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/clipboard/pinboards/{pinboardId}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
       /** Update current user desktop preferences with optimistic revision concurrency (PUT /api/v1/me/preferences) */
       updateMyPreferences: (body: NonNullable<paths["/api/v1/me/preferences"]["put"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/me/preferences", { body }, options),

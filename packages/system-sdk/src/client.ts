@@ -25,6 +25,11 @@ import {
   type AiSdk,
 } from './modules/ai-module.js';
 import {
+  createClipboardModule,
+  type ClipboardSdk,
+  type InternalClipboardModule,
+} from './modules/clipboard-module.js';
+import {
   createCollaborationClient,
   type CollaborationHttpTransportOptions,
   type CollaborationSdk,
@@ -43,6 +48,7 @@ import {
 } from './transport/port-transport.js';
 
 export type { AiSdk } from './modules/ai-module.js';
+export type { ClipboardPasteHandler, ClipboardSdk } from './modules/clipboard-module.js';
 export type { CollaborationHttpTransportOptions, CollaborationSdk } from './modules/collaboration-module.js';
 export type { FilesSdk } from './modules/files-module.js';
 export type { SpotlightCommandHandler, SpotlightSdk } from './modules/spotlight-module.js';
@@ -83,6 +89,8 @@ export interface WorkspaceClient {
     onStateChange(listener: (state: 'active' | 'idle') => void): () => void;
   };
   readonly spotlight: SpotlightSdk;
+  /** System clipboard shelf & cross-origin copy/paste bridge. */
+  readonly clipboard: ClipboardSdk;
   /** Host-integration actions reserved for the trusted App Factory workspace app. */
   readonly factory: {
     refreshCatalog(): Promise<void>;
@@ -115,9 +123,11 @@ export function createWorkspaceClientFromTransport(
   transport: RpcTransport,
   filesBridgeOptions?: FilesHttpTransportOptions,
   collaborationOptions?: CollaborationHttpTransportOptions,
-  aiBridgeOptions?: AiHttpTransportOptions
+  aiBridgeOptions?: AiHttpTransportOptions,
+  existingClipboardModule?: InternalClipboardModule
 ): WorkspaceClient {
   const spotlightModule = createSpotlightModule(transport);
+  const clipboardModule = existingClipboardModule ?? createClipboardModule(transport);
   const filesModule = createFilesModule(transport, filesBridgeOptions);
   const aiModule = createAiModule(transport, aiBridgeOptions);
   const collaborationModule = createCollaborationClient(collaborationOptions);
@@ -260,6 +270,7 @@ export function createWorkspaceClientFromTransport(
     },
 
     spotlight: spotlightModule.api,
+    clipboard: clipboardModule.sdk,
 
     factory: {
       async refreshCatalog() {
@@ -287,6 +298,7 @@ export function createWorkspaceClientFromTransport(
 
     dispose() {
       spotlightModule.dispose();
+      clipboardModule.dispose();
       aiModule.dispose();
       transport.dispose();
     },
@@ -298,11 +310,13 @@ export async function createWorkspaceClient(
 ): Promise<WorkspaceClient> {
   const isIframeHandshake = !options.transport;
   const transport = options.transport ?? (await connectIframePortTransport(options));
+  const clipboardModule = isIframeHandshake ? createClipboardModule(transport) : undefined;
   const client = createWorkspaceClientFromTransport(
     transport,
     options.filesBridge,
     options.collaboration,
-    options.aiBridge
+    options.aiBridge,
+    clipboardModule
   );
   if (options.autoReady !== false) {
     await client.app.ready();
@@ -322,11 +336,13 @@ export async function createWorkspaceClient(
       void client.window.focus().catch(() => {});
     };
     window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+    const unbindClipboardDom = clipboardModule ? clipboardModule.bindIframeDomBridge() : () => {};
     const origDispose = client.dispose.bind(client);
     return {
       ...client,
       dispose() {
         window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+        unbindClipboardDom();
         origDispose();
       },
     };

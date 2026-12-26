@@ -16,7 +16,16 @@ import {
   type AiCallerId,
   type AiMutationCommitRequest,
   type AiMutationCommitResponse,
+  type ClipboardPinItem,
+  type ClipboardPinboard,
+  type ClipboardStateResponse,
+  type CreateClipboardPinRequest,
+  type CreateClipboardPinResponse,
+  type CreateClipboardPinboardRequest,
   type CreateLaunchTicketResponse,
+  type DeleteClipboardEntityResponse,
+  type UpdateClipboardPinRequest,
+  type UpdateClipboardPinboardRequest,
   type CreateNotificationRequest,
   type GrantedApp,
   type NotificationItem,
@@ -336,5 +345,43 @@ export class PlatformApiClient {
     signal?: AbortSignal
   ): Promise<AiMutationCommitResponse> {
     return this.sdk.me.commitMeAiMutationPlan(payload, { signal });
+  }
+
+  async getClipboardState(signal?: AbortSignal): Promise<ClipboardStateResponse> {
+    return this.sdk.me.getMyClipboardState({ signal });
+  }
+
+  async createClipboardPinboard(
+    payload: CreateClipboardPinboardRequest
+  ): Promise<ClipboardPinboard> {
+    return this.sdk.me.createMyClipboardPinboard(payload);
+  }
+
+  async updateClipboardPinboard(
+    pinboardId: string,
+    payload: UpdateClipboardPinboardRequest
+  ): Promise<ClipboardPinboard> {
+    return this.sdk.me.updateMyClipboardPinboard({ path: { pinboardId }, body: payload });
+  }
+
+  async deleteClipboardPinboard(pinboardId: string): Promise<DeleteClipboardEntityResponse> {
+    return this.sdk.me.deleteMyClipboardPinboard({ pinboardId });
+  }
+
+  async createClipboardPin(
+    payload: CreateClipboardPinRequest
+  ): Promise<CreateClipboardPinResponse> {
+    return this.sdk.me.createMyClipboardPin(payload);
+  }
+
+  async updateClipboardPin(
+    pinId: string,
+    payload: UpdateClipboardPinRequest
+  ): Promise<ClipboardPinItem> {
+    return this.sdk.me.updateMyClipboardPin({ path: { pinId }, body: payload });
+  }
+
+  async deleteClipboardPin(pinId: string): Promise<DeleteClipboardEntityResponse> {
+    return this.sdk.me.deleteMyClipboardPin({ pinId });
   }
 }

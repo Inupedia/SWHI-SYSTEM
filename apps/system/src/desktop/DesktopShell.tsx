@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { isClipboardToggleShortcut } from '@swhi/system-contracts';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
@@ -11,6 +12,8 @@ import { WallpaperLayer } from '@swhi/system-ui/desktop-themes';
 import { AlertCircle, Monitor } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { ClipboardShelfOverlay } from '../clipboard/ClipboardShelfOverlay';
+import { captureClipboardPasteOrigin } from '../clipboard/clipboard-target-registry';
 import { ControlCenterPanel } from '../control-center/ControlCenterPanel';
 import { Dock } from '../dock/Dock';
 import { SystemFilePickerModal } from '../files-overlay/SystemFilePickerModal';
@@ -59,7 +62,11 @@ export const DesktopShell: React.FC = () => {
 
   // Dismiss non-modal shell panels when user clicks into a cross-origin app iframe (window blur)
   useEffect(() => {
-    if (activeOverlay !== 'control-center' && activeOverlay !== 'notifications') {
+    if (
+      activeOverlay !== 'control-center' &&
+      activeOverlay !== 'notifications' &&
+      activeOverlay !== 'clipboard'
+    ) {
       return;
     }
     const onBlur = () => {
@@ -82,6 +89,14 @@ export const DesktopShell: React.FC = () => {
         core.toggleOverlay('spotlight');
         return;
       }
+      if (isClipboardToggleShortcut(e)) {
+        e.preventDefault();
+        if (activeOverlay !== 'clipboard') {
+          captureClipboardPasteOrigin(focusedWindowId);
+        }
+        core.toggleOverlay('clipboard');
+        return;
+      }
       if (e.key === 'F3' || (e.ctrlKey && e.key === 'ArrowUp')) {
         const target = e.target instanceof HTMLElement ? e.target : null;
         const typing = Boolean(
@@ -98,11 +113,12 @@ export const DesktopShell: React.FC = () => {
         }
       }
       if (e.key === 'Escape' && activeOverlay !== 'none') {
-        // Let Launchpad/Spotlight/Mission Control handle their own Escape (e.g. clearing search / restoring opener focus)
+        // Let Launchpad/Spotlight/Mission Control/Clipboard handle their own Escape (e.g. clearing search / restoring opener focus)
         if (
           activeOverlay === 'launchpad' ||
           activeOverlay === 'spotlight' ||
-          activeOverlay === 'mission-control'
+          activeOverlay === 'mission-control' ||
+          activeOverlay === 'clipboard'
         ) {
           return;
         }
@@ -290,6 +306,7 @@ export const DesktopShell: React.FC = () => {
       <SystemFilePickerModal />
       <ControlCenterPanel />
       <NotificationCenterPanel />
+      <ClipboardShelfOverlay />
       <Dock />
 
     </div>

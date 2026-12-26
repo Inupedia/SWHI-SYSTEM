@@ -1,6 +1,8 @@
 import {
   AiClientToolResultPayloadSchema,
   BootInfoSchema,
+  ClipboardRecordCopyPayloadSchema,
+  isWithinClipboardByteBudget,
   RPC_VERSION,
   SdkNotificationPayloadSchema,
   SetDirtyPayloadSchema,
@@ -191,6 +193,21 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
 
   registry.register('spotlight.open', (ctx, requestId) => {
     ctx.handlers.onOpenSpotlight?.();
+    ctx.replyOk(requestId, { ok: true });
+  });
+
+  registry.register('clipboard.recordCopy', (ctx, requestId, payload) => {
+    const parsed = ClipboardRecordCopyPayloadSchema.safeParse(payload);
+    if (!parsed.success || !isWithinClipboardByteBudget(parsed.data.text)) {
+      ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid or oversized clipboard payload');
+      return;
+    }
+    ctx.handlers.onClipboardRecordCopy?.({ text: parsed.data.text });
+    ctx.replyOk(requestId, { ok: true });
+  });
+
+  registry.register('clipboard.open', (ctx, requestId) => {
+    ctx.handlers.onOpenClipboard?.();
     ctx.replyOk(requestId, { ok: true });
   });
 

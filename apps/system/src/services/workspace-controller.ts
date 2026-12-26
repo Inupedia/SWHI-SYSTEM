@@ -1,6 +1,5 @@
 import {
   DEFAULT_USER_PREFERENCES,
-  SafeRelativeRouteSchema,
   parseUserPreferencesWithMigration,
   type AppManifest,
   type CreateNotificationRequest,
@@ -44,10 +43,19 @@ import { PlatformApiClient, PlatformApiError } from './platform-api-client';
 import { didAppearancePreferencesChange, didDockViewportPreferencesChange } from './preferences-diff';
 import { resetSpotlightWindowExecutors } from '../spotlight/command-dispatcher';
 import {
+  clearCapturedClipboardOrigin,
+  resetClipboardWindowTargets,
+} from '../clipboard/clipboard-target-registry';
+import { ClipboardService } from '../clipboard/clipboard-service';
+import {
   FILES_WORKSPACE_APP_ID,
   FilesIntentRouter,
   type QuickFilePickRequest,
 } from '../application-host/files-intent-router';
+import {
+  createWorkspaceFilesIntentRouter,
+  executeWorkspaceDeepLink,
+} from './workspace-files-router';
 
 export type { PendingDeepLink };
 export type SyncState = 'idle' | 'saving' | 'unsynced' | 'conflict';
@@ -109,6 +117,7 @@ export class WorkspaceController {
   readonly api: PlatformApiClient;
   readonly themeEngine: ThemeEngine;
   readonly filesIntentRouter: FilesIntentRouter;
+  readonly clipboard: ClipboardService;
 
   private readonly hostThemeAdapter = shadcnAdapter();
   private state: WorkspaceRuntimeSnapshot;
@@ -132,32 +141,11 @@ export class WorkspaceController {
       initialWorkArea: computeWorkArea(viewport, initialPrefs.dock),
     });
 
-    this.filesIntentRouter = new FilesIntentRouter({
-      host: {
-        isFilesWorkspaceEnabled: () => {
-          const entry = this.core.getState().catalog[FILES_WORKSPACE_APP_ID];
-          return Boolean(entry && entry.enabled);
-        },
-        launchFilesWorkspace: (route) => {
-          const res = this.core.launchApp(FILES_WORKSPACE_APP_ID, { route });
-          return res.ok ? { ok: true } : { ok: false, code: res.code, message: res.message };
-        },
-        notifyFilesWorkspaceIfOpen: (route) => {
-          const filesWin = Object.values(this.core.getState().windows).find(
-            (w) => w.appId === FILES_WORKSPACE_APP_ID && w.runtimeState !== 'unloaded'
-          );
-          if (filesWin) {
-            this.core.setWindowRoute(filesWin.id, route);
-          }
-        },
-        openQuickPreview: (ref) => this.patchState({ activeFilePreviewRef: ref }),
-        openQuickPicker: (request) => this.patchState({ activeFilePickRequest: request }),
-        cancelQuickPicker: (intentSessionId) => {
-          if (this.state.activeFilePickRequest?.intentSessionId === intentSessionId) {
-            this.patchState({ activeFilePickRequest: null });
-          }
-        },
-      },
+    this.filesIntentRouter = createWorkspaceFilesIntentRouter({
+      core: this.core,
+      getActiveFilePickRequest: () => this.state.activeFilePickRequest,
+      setActiveFilePreviewRef: (ref) => this.patchState({ activeFilePreviewRef: ref }),
+      setActiveFilePickRequest: (req) => this.patchState({ activeFilePickRequest: req }),
     });
 
     this.api = new PlatformApiClient(apiBaseUrl, (status) => {
@@ -167,6 +155,13 @@ export class WorkspaceController {
         void this.refreshSession();
       }
     });
+
+    this.clipboard = new ClipboardService({
+      api: this.api,
+      getSessionEpoch: () => this.state.sessionEpoch,
+      getSessionStatus: () => this.state.session?.status ?? null,
+    });
+    this.disposers.push(this.clipboard.bindHostDomListeners());
 
     const initialSnapshot = this.resolveAndApplyTheme(initialPrefs);
 
@@ -259,6 +254,15 @@ export class WorkspaceController {
           const res = await this.api.getWidgetCatalog(signal);
           if (this.state.sessionEpoch !== epoch) return;
           this.patchState({ widgetCatalog: res.widgets });
+        },
+      })
+      .register({
+        id: 'session-clipboard',
+        scope: 'session',
+        critical: false,
+        dependencies: ['session-catalog'],
+        initialize: async (_ctx, signal) => {
+          await this.clipboard.hydrateFromServer(this.state.sessionEpoch, signal);
         },
       });
   }
@@ -569,6 +573,7 @@ export class WorkspaceController {
   async lock(): Promise<void> {
     const info = await this.api.lock();
     this.filesIntentRouter.cancelAll('session_locked');
+    clearCapturedClipboardOrigin();
     this.core.setOverlay('none');
     this.patchState({
       session: info,
@@ -632,6 +637,8 @@ export class WorkspaceController {
     this.runtime.storage.clearUserPreferences();
     clearPendingDeepLink();
     resetSpotlightWindowExecutors();
+    resetClipboardWindowTargets();
+    this.clipboard.resetForSessionChange();
     this.core.resetSession(reason);
     const deviceTheme = this.runtime.storage.readDeviceTheme() ?? 'dark';
     const cleanPrefs: UserPreferences = { ...DEFAULT_USER_PREFERENCES, theme: deviceTheme };
@@ -867,22 +874,10 @@ export class WorkspaceController {
   consumePendingDeepLink(): PendingDeepLink | null { return readPendingDeepLink(); }
 
   openDeepLink(appId: string, route: string): { ok: boolean; error?: string } {
-    const routeCheck = SafeRelativeRouteSchema.safeParse(route);
-    if (!routeCheck.success) {
-      const msg = '无效的深链路由参数，已拒绝跳转';
-      this.setBanner('error', msg);
-      return { ok: false, error: msg };
-    }
-    const launched = this.core.launchApp(appId, { route: routeCheck.data });
-    if (!launched.ok) {
-      const msg =
-        launched.code === 'APP_UNAUTHORIZED'
-          ? `未找到或无权访问应用「${appId}」`
-          : launched.code === 'APP_DISABLED'
-            ? `应用「${appId}」当前已被停用`
-            : launched.message;
-      this.setBanner('error', msg);
-      return { ok: false, error: msg };
+    const res = executeWorkspaceDeepLink(this.core, appId, route);
+    if (!res.ok) {
+      this.setBanner('error', res.error);
+      return res;
     }
     this.patchState({ bannerMessage: null });
     return { ok: true };

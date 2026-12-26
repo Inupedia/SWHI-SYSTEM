@@ -91,13 +91,17 @@ export const Dock: React.FC = () => {
     [workspace]
   );
 
-  const hiddenByAutoHide = isDockHiddenByAutoHide({
-    autoHide: dockPrefs.autoHide,
-    hovered,
-    focusWithin,
-    menuOpen: Boolean(dockMenuAppId),
-    dragging: Boolean(draggingAppId),
-  });
+  const hiddenByBottomClipboard =
+    activeOverlay === 'clipboard' && dockPrefs.position === 'bottom';
+  const hiddenByAutoHide =
+    hiddenByBottomClipboard ||
+    isDockHiddenByAutoHide({
+      autoHide: dockPrefs.autoHide,
+      hovered,
+      focusWithin,
+      menuOpen: Boolean(dockMenuAppId),
+      dragging: Boolean(draggingAppId),
+    });
 
   const anchorPositionClass =
     dockPrefs.position === 'left'

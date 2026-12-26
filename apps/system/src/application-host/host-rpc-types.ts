@@ -59,6 +59,8 @@ export interface HostBridgeHandlers {
   onPublishContext(context: WorkspaceContextRef): void;
   onSetSpotlightCommands?(commands: SpotlightRegisteredCommandItem[]): void;
   onOpenSpotlight?(): void;
+  onClipboardRecordCopy?(input: { text: string }): void;
+  onOpenClipboard?(): void;
   onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
   onGetAiAvailability?(): Promise<AiAvailability>;
   /** Called whenever the explicit bridge connection lifecycle state changes. */

@@ -48,7 +48,7 @@ function makeSyntheticConfig(overrides: Partial<PlatformApiConfig> = {}): Platfo
 }
 
 describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 61 public operations, 0 internal paths, and 0 DB queries', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 68 public operations, 0 internal paths, and 0 DB queries', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -141,6 +141,11 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/me/apps',
         '/api/v1/me/apps/{appId}/access-ticket',
         '/api/v1/me/avatar',
+        '/api/v1/me/clipboard',
+        '/api/v1/me/clipboard/pinboards',
+        '/api/v1/me/clipboard/pinboards/{pinboardId}',
+        '/api/v1/me/clipboard/pins',
+        '/api/v1/me/clipboard/pins/{pinId}',
         '/api/v1/me/notifications',
         '/api/v1/me/notifications/read-all',
         '/api/v1/me/notifications/{id}',
@@ -158,7 +163,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(61);
+      expect(operations).toHaveLength(68);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -176,9 +181,13 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'createCollaborationRelation',
         'createCollaborationTask',
         'createGeneratedAppAccessTicket',
+        'createMyClipboardPin',
+        'createMyClipboardPinboard',
         'createMyNotification',
         'deleteAdminNasLocation',
         'deleteCollaborationRelation',
+        'deleteMyClipboardPin',
+        'deleteMyClipboardPinboard',
         'deleteMyNotification',
         'destroyAdminStorageBlob',
         'getAdminStorageOverview',
@@ -188,6 +197,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'getHealthLive',
         'getHealthReady',
         'getMeAiAvailability',
+        'getMyClipboardState',
         'getMyPreferences',
         'getMyWidgetData',
         'listAdminApps',
@@ -226,6 +236,8 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'updateAdminUser',
         'updateCollaborationTask',
         'updateMyAvatar',
+        'updateMyClipboardPin',
+        'updateMyClipboardPinboard',
         'updateMyPreferences',
         'upsertAdminApp',
         'upsertAdminGrant',

@@ -11,6 +11,8 @@ import {
   FILES_WORKSPACE_APP_ID,
   FilesIntentRouter,
 } from '../application-host/files-intent-router';
+import { ClipboardService } from '../clipboard/clipboard-service';
+import type { PlatformApiClient } from '../services/platform-api-client';
 import type {
   WorkspaceController,
   WorkspaceRuntimeSnapshot,
@@ -113,11 +115,92 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     },
   });
 
+  const mockApi = {
+    getClipboardState: async () => ({ pinboards: [], pins: [] }),
+    createClipboardPinboard: async (input: { name: string; color?: 'blue' }) => ({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: input.name,
+      color: input.color ?? 'blue',
+      sortOrder: 0,
+      createdAt: '2026-12-26T00:00:00.000Z',
+      updatedAt: '2026-12-26T00:00:00.000Z',
+    }),
+    updateClipboardPinboard: async (
+      id: string,
+      input: { name?: string; color?: 'blue'; sortOrder?: number }
+    ) => ({
+      id,
+      name: input.name ?? '常用片段',
+      color: input.color ?? 'blue',
+      sortOrder: input.sortOrder ?? 0,
+      createdAt: '2026-12-26T00:00:00.000Z',
+      updatedAt: '2026-12-26T00:00:00.000Z',
+    }),
+    deleteClipboardPinboard: async (id: string) => ({ id, deleted: true as const }),
+    createClipboardPin: async (input: {
+      contentText: string;
+      pinboardId?: string;
+      title?: string | null;
+      sourceAppId?: string | null;
+      sourceLabel?: string;
+    }) => {
+      const boardId = input.pinboardId ?? '11111111-1111-4111-8111-111111111111';
+      return {
+        pinboard: {
+          id: boardId,
+          name: '常用片段',
+          color: 'blue' as const,
+          sortOrder: 0,
+          createdAt: '2026-12-26T00:00:00.000Z',
+          updatedAt: '2026-12-26T00:00:00.000Z',
+        },
+        pin: {
+          id: '22222222-2222-4222-8222-222222222222',
+          pinboardId: boardId,
+          title: input.title ?? null,
+          contentText: input.contentText,
+          contentKind: 'text' as const,
+          sourceAppId: input.sourceAppId ?? null,
+          sourceLabel: input.sourceLabel ?? '系统桌面',
+          sortOrder: 1,
+          createdAt: '2026-12-26T00:00:00.000Z',
+          updatedAt: '2026-12-26T00:00:00.000Z',
+        },
+      };
+    },
+    updateClipboardPin: async (
+      id: string,
+      input: { pinboardId?: string; title?: string | null; sortOrder?: number }
+    ) => ({
+      id,
+      pinboardId: input.pinboardId ?? '11111111-1111-4111-8111-111111111111',
+      title: input.title ?? null,
+      contentText: 'mock',
+      contentKind: 'text' as const,
+      sourceAppId: null,
+      sourceLabel: '系统桌面',
+      sortOrder: input.sortOrder ?? 1,
+      createdAt: '2026-12-26T00:00:00.000Z',
+      updatedAt: '2026-12-26T00:00:00.000Z',
+    }),
+    deleteClipboardPin: async (id: string) => ({ id, deleted: true as const }),
+  } as unknown as PlatformApiClient;
+
+  const clipboard = new ClipboardService({
+    api: mockApi,
+    getSessionEpoch: () => snapshot.sessionEpoch,
+    getSessionStatus: () => snapshot.session?.status ?? null,
+  });
+
   const controller = {
     core,
+    clipboard,
     filesIntentRouter,
     runtime: {
       kind: 'web',
+      clipboard: {
+        writeText: async () => {},
+      },
       getCapabilities: async () => ({
         localFilesystem: false,
         localProcess: false,
@@ -126,6 +209,10 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     },
     subscribe: () => () => {},
     getSnapshot: () => snapshot,
+    getThemePayloadForApp: () => ({
+      resolvedTheme,
+      reducedMotion: preferences.accessibility.reduceMotion,
+    }),
     updatePreferences: () => {},
     refreshNotifications: async () => {},
     markAllNotificationsRead: async () => {},

@@ -69,6 +69,8 @@ export const RpcMethodSchema = z.enum([
   'ai.getAvailability',
   'ai.openHub',
   'ai.clientToolResult',
+  'clipboard.recordCopy',
+  'clipboard.open',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -82,6 +84,7 @@ export const RpcEventNameSchema = z.enum([
   'spotlight.executeCommand',
   'spotlight.cancelCommand',
   'ai.executeClientTool',
+  'clipboard.pasteText',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
 

@@ -3,6 +3,8 @@ import {
   isAllowedFileActionAppId,
   isAppAiToolId,
   type GrantedApp,
+  type SdkUserSummary,
+  type UserSummary,
 } from '@swhi/system-contracts';
 
 export function buildIframeSrc(entry: string, route: string, cacheBust?: string): string {
@@ -39,6 +41,28 @@ export function buildSandboxAttribute(grantedApp: GrantedApp): string {
     }
   }
   return tokens.join(' ');
+}
+
+export function buildIframeAllowAttribute(grantedApp: GrantedApp): string | undefined {
+  if (
+    grantedApp.manifest.trustMode === 'trusted_internal' ||
+    grantedApp.manifest.id.startsWith('factory.generated.') ||
+    grantedApp.manifest.id.startsWith('factory.preview.')
+  ) {
+    return 'clipboard-write';
+  }
+  return undefined;
+}
+
+export function buildSdkUserUpdatedPayload(user: UserSummary): SdkUserSummary {
+  return {
+    id: user.id,
+    displayName: user.displayName,
+    login: user.login,
+    ...(user.enterpriseLogin ? { enterpriseLogin: user.enterpriseLogin } : {}),
+    ...(user.avatar !== undefined ? { avatar: user.avatar } : {}),
+    ...(user.avatarRevision !== undefined ? { avatarRevision: user.avatarRevision } : {}),
+  };
 }
 
 export function assertAuthorizedClientAiTool(

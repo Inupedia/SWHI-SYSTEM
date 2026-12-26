@@ -31,6 +31,7 @@ import { registerUserUpstreamTokenRoutes } from './auth/user-upstream-token-rout
 import { registerAvatarLookupRoute } from './auth/avatar-lookup-route.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
+import { registerClipboardRoutes } from './clipboard/routes.js';
 import { registerInternalCollaborationRoutes } from './collaboration/internal-routes.js';
 import { registerCollaborationRoutes } from './collaboration/routes.js';
 import { createCollaborationTaskTodoProvider } from './collaboration/collab-todo-provider.js';
@@ -195,6 +196,10 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
         },
         { name: 'Notifications', description: 'User-scoped persistent notifications' },
         {
+          name: 'Clipboard',
+          description: 'User-scoped clipboard pinboards and permanent pinned snippets',
+        },
+        {
           name: 'Widgets',
           description: 'Authorized desktop widget catalog and controlled data endpoints',
         },
@@ -345,6 +350,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerUserUpstreamTokenRoutes(scopedApp, pool, config);
     registerCatalogRoutes(scopedApp, pool, config, authProvider);
     registerPreferencesRoutes(scopedApp, pool, config);
+    registerClipboardRoutes(scopedApp, pool, config);
     registerMeProfileRoutes(scopedApp, pool, config);
     registerNotificationRoutes(scopedApp, pool, config);
     registerInternalNotificationRoutes(scopedApp, pool, config);

@@ -13,7 +13,8 @@ export type OverlayKind =
   | 'spotlight'
   | 'mission-control'
   | 'control-center'
-  | 'notifications';
+  | 'notifications'
+  | 'clipboard';
 
 export interface SystemEventMap {
   'catalog.updated': { appIds: AppId[]; revokedAppIds: AppId[] };

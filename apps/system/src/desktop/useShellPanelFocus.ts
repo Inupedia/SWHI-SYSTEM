@@ -1,5 +1,9 @@
 import { useEffect, type RefObject } from 'react';
-import { OPEN_MODAL_OVERLAY_SELECTOR, isOverlayOpen } from '@swhi/system-ui';
+import {
+  OPEN_MODAL_OVERLAY_SELECTOR,
+  OPEN_OVERLAY_SELECTOR,
+  isOverlayOpen,
+} from '@swhi/system-ui';
 
 /**
  * Move focus into a non-modal shell panel and return it to the opener on close
@@ -56,13 +60,14 @@ export function useShellPanelDismiss(
   open: boolean,
   panelRef: RefObject<HTMLElement | null>,
   onDismiss: () => void,
-  options?: { ignoreModalDialogs?: boolean }
+  options?: { ignoreModalDialogs?: boolean; disableEscape?: boolean }
 ) {
   const ignoreModalDialogs = options?.ignoreModalDialogs ?? false;
+  const disableEscape = options?.disableEscape ?? false;
   useEffect(() => {
     if (!open) return;
     const ignoreSelector = ignoreModalDialogs
-      ? `[data-overlay-trigger], ${OPEN_MODAL_OVERLAY_SELECTOR}, [role="alertdialog"], [role="dialog"]`
+      ? `[data-overlay-trigger], ${OPEN_MODAL_OVERLAY_SELECTOR}, ${OPEN_OVERLAY_SELECTOR}, [role="alertdialog"], [role="dialog"], [role="menu"]`
       : '[data-overlay-trigger]';
     const onDown = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -72,8 +77,8 @@ export function useShellPanelDismiss(
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (ignoreModalDialogs && isOverlayOpen({ includeMenus: false })) {
+      if (disableEscape || e.key !== 'Escape') return;
+      if (ignoreModalDialogs && isOverlayOpen()) {
         return;
       }
       onDismiss();
@@ -85,5 +90,5 @@ export function useShellPanelDismiss(
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, panelRef, onDismiss, ignoreModalDialogs]);
+  }, [open, panelRef, onDismiss, ignoreModalDialogs, disableEscape]);
 }
