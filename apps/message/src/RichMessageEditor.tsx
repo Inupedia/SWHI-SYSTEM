@@ -19,10 +19,9 @@ import { useActiveThemeMeta } from '@swhi/system-ui/themed-emoji';
 import type { ConversationMemberItem } from './api';
 import { EditorPopovers } from './EditorPopovers';
 import { RichEditorContextMenu } from './RichEditorContextMenu';
-import {
-  toAnchorBox,
-  type ActiveMessagePopover,
-  type AnchorBox,
+import type {
+  ActiveMessagePopover,
+  AnchorBox,
 } from './popover-types';
 import {
   buildDomNodesFromSegments,
@@ -41,8 +40,11 @@ import {
   type MentionMatch,
 } from './rich-editor-dom';
 import {
+  dispatchComposerClipboardDrop,
   dispatchComposerClipboardPaste,
   executeSlashCommandSelection,
+  handleComposerDragOver,
+  handleRichEditorClick,
   handleRichEditorKeyDown,
 } from './rich-editor-handlers';
 import {
@@ -426,25 +428,9 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
               'msg-editor px-4 pt-3 pb-1.5 text-body leading-relaxed text-foreground',
               disabled && 'pointer-events-none opacity-55'
             )}
-            onClick={(e) => {
-              const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('[data-swhi-resource]');
-              if (tokenEl?.dataset.swhiResource) {
-                try {
-                  const resource = JSON.parse(tokenEl.dataset.swhiResource) as BusinessResourceRef;
-                  onSetPopover({
-                    kind: 'tokenMenu',
-                    anchor: toAnchorBox(tokenEl.getBoundingClientRect()),
-                    el: tokenEl,
-                    resource,
-                  });
-                  return;
-                } catch {
-                  // ignore
-                }
-              }
-              if (activePopoverRef.current?.kind === 'tokenMenu') onSetPopover(null);
-              refreshMentionState();
-            }}
+            onClick={(e) =>
+              handleRichEditorClick(e, activePopoverRef.current, onSetPopover, refreshMentionState)
+            }
             onCompositionStart={() => {
               if (armedTokenRef.current && editorRef.current?.contains(armedTokenRef.current)) {
                 removeTokenEl(armedTokenRef.current);
@@ -463,10 +449,21 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
               emitChange();
               refreshMentionState();
             }}
+            onDragOver={(e) => handleComposerDragOver(e, { disabled })}
+            onDrop={(e) => {
+              dispatchComposerClipboardDrop(e, {
+                disabled,
+                allowAttachments: !disableSlashCommands,
+                onUploadFiles,
+                onPasteFileRefs,
+                onInsertText: (t) => { insertNodeAtRange(t); refreshMentionState(); },
+              });
+            }}
             onPaste={(e) => {
               if (
                 dispatchComposerClipboardPaste(e, {
-                  disabled: disableSlashCommands,
+                  disabled,
+                  allowAttachments: !disableSlashCommands,
                   onUploadFiles,
                   onPasteFileRefs,
                 })

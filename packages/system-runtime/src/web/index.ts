@@ -135,10 +135,77 @@ export function createWebRuntime(): SystemRuntime {
 
     clipboard: {
       async writeText(text: string): Promise<void> {
-        if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-          throw new RuntimeError('NOT_SUPPORTED', 'Clipboard API is not available in this browser context');
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return;
+          } catch {
+            // Fall through to execCommand fallback for non-secure HTTP LAN origins
+          }
         }
-        await navigator.clipboard.writeText(text);
+        if (typeof document !== 'undefined' && document.body) {
+          const prevActive =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          const prevSel =
+            prevActive instanceof HTMLInputElement || prevActive instanceof HTMLTextAreaElement
+              ? { start: prevActive.selectionStart, end: prevActive.selectionEnd }
+              : null;
+          const selection =
+            typeof window !== 'undefined' && typeof window.getSelection === 'function'
+              ? window.getSelection()
+              : null;
+          const savedRanges: Range[] = [];
+          if (selection) {
+            for (let i = 0; i < selection.rangeCount; i += 1) {
+              savedRanges.push(selection.getRangeAt(i).cloneRange());
+            }
+          }
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.setAttribute('data-clipboard-sensitive', 'true');
+          area.style.position = 'fixed';
+          area.style.top = '-9999px';
+          area.style.left = '-9999px';
+          area.style.opacity = '0';
+          area.style.pointerEvents = 'none';
+          document.body.appendChild(area);
+          try {
+            area.focus({ preventScroll: true });
+            area.select();
+            area.setSelectionRange(0, text.length);
+            const ok =
+              typeof document.execCommand === 'function' && document.execCommand('copy');
+            if (ok) return;
+          } finally {
+            area.remove();
+            if (selection && savedRanges.length > 0) {
+              try {
+                selection.removeAllRanges();
+                for (const r of savedRanges) selection.addRange(r);
+              } catch {
+                // Ignore detached range restoration failure
+              }
+            }
+            if (prevActive && prevActive.isConnected) {
+              try {
+                prevActive.focus({ preventScroll: true });
+                if (
+                  prevSel &&
+                  prevSel.start !== null &&
+                  prevSel.end !== null &&
+                  (prevActive instanceof HTMLInputElement ||
+                    prevActive instanceof HTMLTextAreaElement)
+                ) {
+                  prevActive.setSelectionRange(prevSel.start, prevSel.end);
+                }
+              } catch {
+                // Ignore focus restoration failure
+              }
+            }
+          }
+        }
+        throw new RuntimeError('NOT_SUPPORTED', 'Clipboard API is not available in this browser context');
       },
     },
 

@@ -1,12 +1,39 @@
 import type React from 'react';
 import {
+  SWHI_CLIPBOARD_DRAG_MIME,
   parseFilesFromClipboardText,
+  type BusinessResourceRef,
   type BusinessResourceType,
   type FileRef,
 } from '@swhi/system-contracts';
 import type { ConversationMemberItem } from './api';
-import type { ActiveMessagePopover } from './popover-types';
+import { toAnchorBox, type ActiveMessagePopover } from './popover-types';
 import type { SlashCommandDefinition } from './slash-commands';
+
+export function handleRichEditorClick(
+  e: React.MouseEvent<HTMLDivElement>,
+  activePopover: ActiveMessagePopover,
+  onSetPopover: (next: ActiveMessagePopover) => void,
+  refreshMentionState: () => void
+): void {
+  const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('[data-swhi-resource]');
+  if (tokenEl?.dataset.swhiResource) {
+    try {
+      const resource = JSON.parse(tokenEl.dataset.swhiResource) as BusinessResourceRef;
+      onSetPopover({
+        kind: 'tokenMenu',
+        anchor: toAnchorBox(tokenEl.getBoundingClientRect()),
+        el: tokenEl,
+        resource,
+      });
+      return;
+    } catch {
+      // ignore invalid dataset
+    }
+  }
+  if (activePopover?.kind === 'tokenMenu') onSetPopover(null);
+  refreshMentionState();
+}
 
 export function executeSlashCommandSelection(
   cmd: SlashCommandDefinition,
@@ -45,27 +72,125 @@ export function dispatchComposerClipboardPaste(
   e: React.ClipboardEvent,
   options: {
     disabled?: boolean;
+    allowAttachments?: boolean;
     onUploadFiles?: (files: File[]) => void;
     onPasteFileRefs?: (refs: FileRef[], names: string[]) => void;
   }
 ): boolean {
   if (options.disabled) return false;
+  const allowAttachments = options.allowAttachments !== false;
   const files = Array.from(e.clipboardData?.files ?? []);
-  if (files.length > 0 && options.onUploadFiles) {
+  if (allowAttachments && files.length > 0 && options.onUploadFiles) {
     e.preventDefault();
     e.stopPropagation();
     options.onUploadFiles(files);
     return true;
   }
   const text = e.clipboardData?.getData('text/plain') ?? '';
-  const copiedFiles = options.onPasteFileRefs ? parseFilesFromClipboardText(text) : null;
-  if (copiedFiles && copiedFiles.length > 0 && options.onPasteFileRefs) {
+  const copiedFiles = text ? parseFilesFromClipboardText(text) : null;
+  if (copiedFiles && copiedFiles.length > 0) {
     e.preventDefault();
     e.stopPropagation();
-    options.onPasteFileRefs(
+    if (allowAttachments && options.onPasteFileRefs) {
+      options.onPasteFileRefs(
+        copiedFiles.map((item) => item.fileRef),
+        copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
+      );
+    }
+    return true;
+  }
+  return false;
+}
+
+export function hasTransferClipboardPayload(
+  dt: DataTransfer | null | undefined,
+  options?: { requireClipboardOrFilesOnly?: boolean }
+): boolean {
+  if (!dt) return false;
+  const types = Array.from(dt.types ?? []);
+  if (types.includes('Files') || types.includes(SWHI_CLIPBOARD_DRAG_MIME)) {
+    return true;
+  }
+  if (options?.requireClipboardOrFilesOnly) {
+    return false;
+  }
+  return (
+    types.includes('text/plain') ||
+    types.includes('text/uri-list') ||
+    (dt.files?.length ?? 0) > 0
+  );
+}
+
+export function handleComposerDragOver(
+  e: React.DragEvent,
+  options?: { disabled?: boolean; requireClipboardOrFilesOnly?: boolean }
+): void {
+  if (options?.disabled) return;
+  if (!hasTransferClipboardPayload(e.dataTransfer, options)) return;
+  e.preventDefault();
+  if (e.dataTransfer) {
+    e.dataTransfer.dropEffect = 'copy';
+  }
+}
+
+export function dispatchComposerClipboardDrop(
+  e: React.DragEvent,
+  options: {
+    disabled?: boolean;
+    allowAttachments?: boolean;
+    requireClipboardOrFilesOnly?: boolean;
+    onUploadFiles?: (files: File[]) => void;
+    onPasteFileRefs?: (refs: FileRef[], names: string[]) => void;
+    onInsertText?: (text: string) => void;
+  }
+): boolean {
+  if (options.disabled || e.defaultPrevented) return false;
+  const dt = e.dataTransfer;
+  if (!dt) return false;
+
+  const allowAttachments = options.allowAttachments !== false;
+  const files = Array.from(dt.files ?? []);
+  if (allowAttachments && files.length > 0 && options.onUploadFiles) {
+    e.preventDefault();
+    e.stopPropagation();
+    options.onUploadFiles(files);
+    return true;
+  }
+
+  if (
+    options.requireClipboardOrFilesOnly &&
+    !Array.from(dt.types ?? []).includes(SWHI_CLIPBOARD_DRAG_MIME)
+  ) {
+    return false;
+  }
+
+  const text = dt.getData('text/plain') || dt.getData('text/uri-list') || '';
+  if (!text) return false;
+
+  const copiedFiles =
+    allowAttachments && options.onPasteFileRefs
+      ? parseFilesFromClipboardText(text)
+      : null;
+  if (copiedFiles && copiedFiles.length > 0) {
+    e.preventDefault();
+    e.stopPropagation();
+    options.onPasteFileRefs!(
       copiedFiles.map((item) => item.fileRef),
       copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
     );
+    return true;
+  }
+
+  if (parseFilesFromClipboardText(text)) {
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
+  if (options.onInsertText) {
+    e.preventDefault();
+    e.stopPropagation();
+    options.onInsertText(text);
     return true;
   }
   return false;

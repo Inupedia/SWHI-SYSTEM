@@ -6,10 +6,9 @@ import {
   SPRING_DRAWER,
   ScrollArea,
   ScrollBar,
-  messageOf,
+  cn,
   motionTransitions,
   notify,
-  useConfirm,
   useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
@@ -29,18 +28,15 @@ import {
   buildPinboardDisplayCards,
   type ClipboardDisplayCard,
 } from './clipboard-presentation';
-import {
-  clearCapturedClipboardOrigin,
-  deliverClipboardSelection,
-} from './clipboard-target-registry';
+import { clearCapturedClipboardOrigin } from './clipboard-target-registry';
 import { useClipboard, useClipboardSnapshot } from './useClipboard';
+import { useClipboardShelfActions } from './useClipboardShelfActions';
 import { useClipboardShelfHotkeys } from './useClipboardShelfHotkeys';
 
 export const ClipboardShelfOverlay: React.FC = () => {
   const core = useSystemCore();
   const workspace = useWorkspace();
   const clipboard = useClipboard();
-  const confirm = useConfirm();
 
   const rawOpen = useSystemSelector((s) => s.activeOverlay === 'clipboard');
   const catalog = useSystemSelector((s) => s.catalog);
@@ -51,6 +47,8 @@ export const ClipboardShelfOverlay: React.FC = () => {
   const reduceMotion = systemReduceMotion || prefReduceMotion;
 
   const open = rawOpen && sessionStatus === 'authenticated';
+  const retentionDays = useClipboardSnapshot((s) => s.retentionDays);
+  const savingSettings = useClipboardSnapshot((s) => s.savingSettings);
   const history = useClipboardSnapshot((s) => s.history);
   const pinboards = useClipboardSnapshot((s) => s.pinboards);
   const pins = useClipboardSnapshot((s) => s.pins);
@@ -66,12 +64,15 @@ export const ClipboardShelfOverlay: React.FC = () => {
     mode: 'create' | 'edit';
     board: ClipboardPinboard | null;
   }>({ open: false, mode: 'create', board: null });
-  const [syncingOs, setSyncingOs] = useState(false);
+  const [draggingCard, setDraggingCard] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const panelRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const cardStripRef = useRef<HTMLDivElement>(null);
+  const dragRafRef = useRef<number | null>(null);
+  const draggingCardRef = useRef(false);
+  draggingCardRef.current = draggingCard;
 
   const closeShelf = useCallback(() => {
     clearCapturedClipboardOrigin();
@@ -87,13 +88,40 @@ export const ClipboardShelfOverlay: React.FC = () => {
   useEffect(() => {
     if (!open) {
       setPreviewItem(null);
+      setDraggingCard(false);
       setBoardDialog((prev) => (prev.open ? { ...prev, open: false } : prev));
       return;
     }
     setNowMs(Date.now());
-    const tick = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    clipboard.pruneExpiredHistory();
+    const tick = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (!draggingCardRef.current) {
+        clipboard.pruneExpiredHistory(now);
+      }
+    }, 30_000);
     return () => window.clearInterval(tick);
-  }, [open]);
+  }, [open, clipboard]);
+
+  useEffect(() => {
+    if (!draggingCard) return;
+    const resetDrag = () => setDraggingCard(false);
+    // During an active HTML5 drag, browsers suppress pointermove/pointerdown; their first firing
+    // guarantees the drag session has ended even if drop finished inside a cross-origin iframe.
+    window.addEventListener('dragend', resetDrag, { capture: true });
+    window.addEventListener('drop', resetDrag, { capture: true });
+    window.addEventListener('pointermove', resetDrag, { capture: true });
+    window.addEventListener('pointerdown', resetDrag, { capture: true });
+    window.addEventListener('keydown', resetDrag, { capture: true });
+    return () => {
+      window.removeEventListener('dragend', resetDrag, { capture: true });
+      window.removeEventListener('drop', resetDrag, { capture: true });
+      window.removeEventListener('pointermove', resetDrag, { capture: true });
+      window.removeEventListener('pointerdown', resetDrag, { capture: true });
+      window.removeEventListener('keydown', resetDrag, { capture: true });
+    };
+  }, [draggingCard]);
 
   useEffect(() => {
     if (
@@ -111,6 +139,18 @@ export const ClipboardShelfOverlay: React.FC = () => {
         : (pinboards.find((b) => b.id === activeBoardId) ?? null),
     [activeBoardId, pinboards]
   );
+
+  const actions = useClipboardShelfActions({
+    core,
+    workspace,
+    clipboard,
+    activePinboard,
+    pinboards,
+    setActiveBoardId,
+    setSelectedIndex,
+    setPreviewItem,
+    closeShelf,
+  });
 
   const baseCards = useMemo(
     () =>
@@ -153,129 +193,6 @@ export const ClipboardShelfOverlay: React.FC = () => {
     node?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [open, selectedIndex]);
 
-  const handleActivatePaste = useCallback(
-    async (card: ClipboardDisplayCard) => {
-      setPreviewItem(null);
-      const outcome = await deliverClipboardSelection({
-        text: card.contentText,
-        contentKind: card.classified.kind,
-        core,
-        runtime: workspace.runtime,
-      });
-      if (outcome === 'copied-only') {
-        notify.success('已复制到剪贴板，可按 ⌘V / Ctrl+V 粘贴');
-      } else {
-        notify.success('已粘贴至当前焦点');
-      }
-    },
-    [core, workspace.runtime]
-  );
-
-  const handleCopyOnly = useCallback(
-    async (card: ClipboardDisplayCard) => {
-      try {
-        await workspace.runtime.clipboard.writeText(card.contentText);
-        notify.success('已复制到系统剪贴板');
-      } catch {
-        notify.error('写入系统剪贴板失败');
-      }
-    },
-    [workspace.runtime.clipboard]
-  );
-
-  const handlePinToBoard = useCallback(
-    async (card: ClipboardDisplayCard, targetPinboardId?: string) => {
-      try {
-        const res = await clipboard.pinItem({
-          contentText: card.contentText,
-          pinboardId:
-            targetPinboardId ??
-            (activePinboard ? activePinboard.id : pinboards[0]?.id),
-          sourceAppId: card.sourceAppId,
-          sourceLabel: card.sourceLabel,
-        });
-        notify.success(`已固定到「${res.pinboard.name}」`);
-      } catch (err) {
-        notify.error(messageOf(err, '固定片段失败'));
-      }
-    },
-    [clipboard, activePinboard, pinboards]
-  );
-
-  const handleUnpin = useCallback(
-    async (card: ClipboardDisplayCard) => {
-      if (!card.pinId) return;
-      try {
-        await clipboard.unpinItem(card.pinId);
-        notify.success('已从固定板移除');
-      } catch (err) {
-        notify.error(messageOf(err, '移除固定项失败'));
-      }
-    },
-    [clipboard]
-  );
-
-  const handleSyncOsClipboard = useCallback(async () => {
-    setSyncingOs(true);
-    try {
-      const res = await clipboard.syncFromSystemClipboard();
-      if (!res.ok) {
-        notify.error(res.message);
-      } else {
-        notify.success(res.added ? '已同步系统剪贴板最新内容' : '当前内容已在历史首位');
-        setActiveBoardId('history');
-        setSelectedIndex(0);
-      }
-    } finally {
-      setSyncingOs(false);
-    }
-  }, [clipboard]);
-
-  const handleClearHistory = useCallback(async () => {
-    const ok = await confirm({
-      title: '清空剪贴板历史？',
-      description: '仅清空本次登录会话的临时剪贴记录，已保存到固定板的内容不受影响。',
-      confirmLabel: '清空历史',
-      cancelLabel: '取消',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    clipboard.clearHistory();
-    notify.success('已清空剪贴板历史');
-  }, [confirm, clipboard]);
-
-  const handleDeleteActiveBoard = useCallback(async () => {
-    if (!activePinboard) return;
-    const ok = await confirm({
-      title: `删除固定板「${activePinboard.name}」？`,
-      description: '该固定板内的所有固定片段将一并永久移除，此操作无法撤销。',
-      confirmLabel: '删除固定板',
-      cancelLabel: '取消',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    try {
-      await clipboard.deletePinboard(activePinboard.id);
-      setActiveBoardId('history');
-      notify.success(`已删除固定板「${activePinboard.name}」`);
-    } catch (err) {
-      notify.error(messageOf(err, '删除固定板失败'));
-    }
-  }, [activePinboard, confirm, clipboard]);
-
-  const handlePreviewFileRef = useCallback(
-    (resourceId: string, versionId?: string | null) => {
-      setPreviewItem(null);
-      closeShelf();
-      workspace.filesIntentRouter.openReference('preview', {
-        v: 1,
-        resourceId,
-        revision: versionId ? { mode: 'pinned', versionId } : { mode: 'latest' },
-      });
-    },
-    [closeShelf, workspace.filesIntentRouter]
-  );
-
   useClipboardShelfHotkeys({
     open,
     blockedByModal: Boolean(previewItem) || boardDialog.open,
@@ -287,7 +204,7 @@ export const ClipboardShelfOverlay: React.FC = () => {
     setSelectedIndex,
     setPreviewItem,
     onCloseShelf: closeShelf,
-    onActivatePaste: (card) => void handleActivatePaste(card),
+    onActivatePaste: (card) => void actions.handleActivatePaste(card),
   });
 
   return (
@@ -302,9 +219,10 @@ export const ClipboardShelfOverlay: React.FC = () => {
             aria-label="系统粘贴板"
             tabIndex={-1}
             data-testid="clipboard-shelf-overlay"
+            data-dragging={draggingCard ? 'true' : undefined}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 44, scale: 0.99 }}
             animate={{
-              opacity: 1,
+              opacity: draggingCard ? 0.15 : 1,
               y: 0,
               scale: 1,
               transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_DRAWER,
@@ -314,30 +232,36 @@ export const ClipboardShelfOverlay: React.FC = () => {
                 ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
                 : { opacity: 0, y: 36, scale: 0.99, transition: motionTransitions.dismiss }
             }
-            className="swhi-glass-regular fixed inset-x-3 bottom-3 z-[var(--z-panel)] mx-auto flex max-w-[1440px] flex-col overflow-hidden rounded-2xl text-foreground outline-none"
+            className={cn(
+              'swhi-glass-regular fixed inset-x-3 bottom-3 z-[var(--z-panel)] mx-auto flex max-w-[1440px] flex-col overflow-hidden rounded-2xl text-foreground outline-none',
+              draggingCard && 'pointer-events-none'
+            )}
           >
             <ClipboardShelfHeader
               activeBoardId={activeBoardId}
               activePinboard={activePinboard}
               historyCount={history.length}
+              retentionDays={retentionDays}
+              savingRetention={savingSettings}
               pinboards={pinboards}
               pins={pins}
               kindFilter={kindFilter}
               query={query}
-              syncingOs={syncingOs}
+              syncingOs={actions.syncingOs}
               searchInputRef={searchInputRef}
               onSelectBoard={setActiveBoardId}
               onKindFilterChange={setKindFilter}
               onQueryChange={setQuery}
+              onRetentionChange={(days) => void actions.handleRetentionChange(days)}
               onOpenCreateBoard={() =>
                 setBoardDialog({ open: true, mode: 'create', board: null })
               }
               onOpenEditBoard={(board) =>
                 setBoardDialog({ open: true, mode: 'edit', board })
               }
-              onDeleteActiveBoard={() => void handleDeleteActiveBoard()}
-              onSyncOsClipboard={() => void handleSyncOsClipboard()}
-              onClearHistory={() => void handleClearHistory()}
+              onDeleteActiveBoard={() => void actions.handleDeleteActiveBoard()}
+              onSyncOsClipboard={() => void actions.handleSyncOsClipboard()}
+              onClearHistory={() => void actions.handleClearHistory()}
               onClose={closeShelf}
             />
 
@@ -359,18 +283,41 @@ export const ClipboardShelfOverlay: React.FC = () => {
                       timezone={timezone}
                       pinboards={pinboards}
                       onSelect={() => setSelectedIndex(idx)}
-                      onActivatePaste={() => void handleActivatePaste(card)}
-                      onCopyOnly={() => void handleCopyOnly(card)}
+                      onActivatePaste={() => void actions.handleActivatePaste(card)}
+                      onCopyOnly={() => void actions.handleCopyOnly(card)}
                       onPreview={() => setPreviewItem(card)}
-                      onPinToBoard={(boardId) => void handlePinToBoard(card, boardId)}
-                      onUnpin={() => void handleUnpin(card)}
+                      onPinToBoard={(boardId) => void actions.handlePinToBoard(card, boardId)}
+                      onUnpin={() => void actions.handleUnpin(card)}
                       onRemoveHistory={() => {
                         if (card.historyId) clipboard.removeHistoryItem(card.historyId);
+                      }}
+                      onDragStartCard={() => {
+                        if (dragRafRef.current !== null) {
+                          window.cancelAnimationFrame(dragRafRef.current);
+                        }
+                        dragRafRef.current = window.requestAnimationFrame(() => {
+                          dragRafRef.current = null;
+                          setDraggingCard(true);
+                        });
+                      }}
+                      onDragEndCard={(dropEffect) => {
+                        if (dragRafRef.current !== null) {
+                          window.cancelAnimationFrame(dragRafRef.current);
+                          dragRafRef.current = null;
+                        }
+                        setDraggingCard(false);
+                        if (
+                          dropEffect === 'copy' ||
+                          dropEffect === 'move' ||
+                          dropEffect === 'link'
+                        ) {
+                          closeShelf();
+                        }
                       }}
                       onOpenExternalLink={(href) =>
                         window.open(href, '_blank', 'noopener,noreferrer')
                       }
-                      onPreviewFileRef={handlePreviewFileRef}
+                      onPreviewFileRef={actions.handlePreviewFileRef}
                     />
                   ))}
                 </div>
@@ -381,16 +328,20 @@ export const ClipboardShelfOverlay: React.FC = () => {
                 hasActiveFilter={Boolean(query.trim()) || kindFilter !== 'all'}
                 activePinboard={activePinboard}
                 isHistoryTab={activeBoardId === 'history'}
-                syncingOs={syncingOs}
+                syncingOs={actions.syncingOs}
                 onResetFilter={() => {
                   setQuery('');
                   setKindFilter('all');
                 }}
-                onSyncOsClipboard={() => void handleSyncOsClipboard()}
+                onSyncOsClipboard={() => void actions.handleSyncOsClipboard()}
               />
             )}
 
-            <ClipboardShelfFooter activePinboard={activePinboard} pinsError={pinsError} />
+            <ClipboardShelfFooter
+              activePinboard={activePinboard}
+              retentionDays={retentionDays}
+              pinsError={pinsError}
+            />
           </motion.section>
         )}
       </AnimatePresence>
@@ -401,15 +352,15 @@ export const ClipboardShelfOverlay: React.FC = () => {
         onOpenChange={(next) => {
           if (!next) setPreviewItem(null);
         }}
-        onPaste={(card) => void handleActivatePaste(card)}
-        onCopyOnly={(card) => void handleCopyOnly(card)}
+        onPaste={(card) => void actions.handleActivatePaste(card)}
+        onCopyOnly={(card) => void actions.handleCopyOnly(card)}
         onTogglePin={(card) => {
-          if (card.isPinned) void handleUnpin(card);
-          else void handlePinToBoard(card);
+          if (card.isPinned) void actions.handleUnpin(card);
+          else void actions.handlePinToBoard(card);
           setPreviewItem(null);
         }}
         onOpenExternalLink={(href) => window.open(href, '_blank', 'noopener,noreferrer')}
-        onPreviewFileRef={handlePreviewFileRef}
+        onPreviewFileRef={actions.handlePreviewFileRef}
       />
 
       <PinboardManageDialog

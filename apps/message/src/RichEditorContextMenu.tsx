@@ -7,6 +7,7 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuTrigger,
+  copyTextToClipboard,
   notify,
 } from '@swhi/system-ui';
 import {
@@ -70,27 +71,11 @@ export function RichEditorContextMenu({
     return r.toString();
   }, [editorRef, lastRangeRef]);
 
-  const writeClipboardText = async (text: string): Promise<boolean> => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-    } catch {
-      // Fallback below
-    }
-    try {
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    }
-  };
-
   const handleCopy = async () => {
     const text = getSelectedText();
     if (!text) return;
-    const ok = await writeClipboardText(text);
-    if (!ok) notify.info('无法访问剪贴板，请使用 Ctrl/Cmd+C 复制');
+    const ok = await copyTextToClipboard(text);
+    if (!ok) notify.info('已记录到系统粘贴板（可按 ⌥⇧V 打开粘贴）');
   };
 
   const handleCut = async () => {
@@ -98,7 +83,7 @@ export function RichEditorContextMenu({
     const ed = editorRef.current;
     if (!r || !ed || !ed.contains(r.commonAncestorContainer) || r.collapsed) return;
     const text = r.toString();
-    await writeClipboardText(text);
+    await copyTextToClipboard(text);
     r.deleteContents();
     r.collapse(true);
     const sel = window.getSelection();
@@ -143,13 +128,14 @@ export function RichEditorContextMenu({
       }
       const text = await navigator.clipboard.readText();
       if (!text) return;
-      const copiedFiles =
-        !disableSlashCommands && onPasteFileRefs ? parseFilesFromClipboardText(text) : null;
-      if (copiedFiles && copiedFiles.length > 0 && onPasteFileRefs) {
-        onPasteFileRefs(
-          copiedFiles.map((item) => item.fileRef),
-          copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
-        );
+      const copiedFiles = parseFilesFromClipboardText(text);
+      if (copiedFiles && copiedFiles.length > 0) {
+        if (!disableSlashCommands && onPasteFileRefs) {
+          onPasteFileRefs(
+            copiedFiles.map((item) => item.fileRef),
+            copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
+          );
+        }
         return;
       }
       onInsertText(text);

@@ -1,4 +1,5 @@
 export { cn } from './lib/cn';
+export { copyTextToClipboard, type CopyTextOptions } from './lib/clipboard';
 export {
   MOTION_DURATIONS,
   MOTION_EASINGS,

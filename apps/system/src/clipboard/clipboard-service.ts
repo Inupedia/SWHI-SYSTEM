@@ -1,5 +1,7 @@
 import {
+  CLIPBOARD_DEFAULT_RETENTION_DAYS,
   CLIPBOARD_HISTORY_MAX_ITEMS,
+  CLIPBOARD_MAX_RETENTION_DAYS,
   classifyClipboardContent,
   isWithinClipboardByteBudget,
   type ClassifiedClipboardContent,
@@ -10,6 +12,10 @@ import {
 } from '@swhi/system-contracts';
 import type { PlatformApiClient } from '../services/platform-api-client';
 import { PlatformApiError } from '../services/platform-api-client';
+import {
+  bindClipboardHostDomListeners,
+  mergeHydratedClipboardHistory,
+} from './clipboard-dom-listeners';
 
 export interface ClipboardHistoryEntry {
   id: string;
@@ -19,9 +25,12 @@ export interface ClipboardHistoryEntry {
   sourceLabel: string;
   sourceIcon: string | null;
   copiedAt: string;
+  expiresAt?: string;
 }
 
 export interface ClipboardRuntimeSnapshot {
+  retentionDays: number;
+  savingSettings: boolean;
   history: ClipboardHistoryEntry[];
   pinboards: ClipboardPinboard[];
   pins: ClipboardPinItem[];
@@ -35,6 +44,9 @@ export interface ClipboardServiceDeps {
   getSessionStatus(): SessionStatus | null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DAY_MS = 86_400_000;
+
 function makeHistoryId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -42,17 +54,11 @@ function makeHistoryId(): string {
   return `clip-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function isSensitiveHostElement(node: EventTarget | Element | null): boolean {
-  if (!node || typeof Element === 'undefined' || !(node instanceof Element)) return false;
-  if (node instanceof HTMLInputElement && node.type.toLowerCase() === 'password') {
-    return true;
-  }
-  return Boolean(node.closest('[data-clipboard-sensitive="true"]'));
-}
-
 export class ClipboardService {
   private readonly deps: ClipboardServiceDeps;
   private state: ClipboardRuntimeSnapshot = {
+    retentionDays: CLIPBOARD_DEFAULT_RETENTION_DAYS,
+    savingSettings: false,
     history: [],
     pinboards: [],
     pins: [],
@@ -79,9 +85,11 @@ export class ClipboardService {
     for (const fn of this.listeners) fn();
   }
 
-  /** Wipes transient session history and cached pins immediately on logout / user switch. */
+  /** Wipes in-memory cache immediately on logout / user switch; next user re-hydrates from server. */
   resetForSessionChange(): void {
     this.patchState({
+      retentionDays: CLIPBOARD_DEFAULT_RETENTION_DAYS,
+      savingSettings: false,
       history: [],
       pinboards: [],
       pins: [],
@@ -90,13 +98,33 @@ export class ClipboardService {
     });
   }
 
+  pruneExpiredHistory(nowMs = Date.now()): void {
+    const filtered = this.state.history.filter((entry) => {
+      if (!entry.expiresAt) return true;
+      const exp = Date.parse(entry.expiresAt);
+      return !Number.isFinite(exp) || exp > nowMs;
+    });
+    if (filtered.length !== this.state.history.length) {
+      this.patchState({ history: filtered });
+    }
+  }
+
   async hydrateFromServer(expectedEpoch?: number, signal?: AbortSignal): Promise<void> {
     const epoch = expectedEpoch ?? this.deps.getSessionEpoch();
     this.patchState({ loadingPins: true, pinsError: null });
     try {
       const res = await this.deps.api.getClipboardState(signal);
       if (this.deps.getSessionEpoch() !== epoch) return;
+      const retentionDays =
+        res.settings?.retentionDays ?? CLIPBOARD_DEFAULT_RETENTION_DAYS;
+      const mergedHistory = mergeHydratedClipboardHistory(
+        this.state.history,
+        res.history ?? [],
+        Date.now()
+      );
       this.patchState({
+        retentionDays,
+        history: mergedHistory,
         pinboards: res.pinboards,
         pins: res.pins,
         loadingPins: false,
@@ -110,12 +138,53 @@ export class ClipboardService {
       }
       this.patchState({
         loadingPins: false,
-        pinsError: '固定板加载失败，请稍后重试',
+        pinsError: '剪贴板数据加载失败，请稍后重试',
       });
     }
   }
 
-  /** Records a copy event into transient session history (deduplicated, never truncated). */
+  async updateRetentionDays(retentionDays: number): Promise<void> {
+    const normalized = Math.max(
+      0,
+      Math.min(CLIPBOARD_MAX_RETENTION_DAYS, Math.trunc(retentionDays))
+    );
+    const epoch = this.deps.getSessionEpoch();
+    this.patchState({ savingSettings: true });
+    try {
+      const saved = await this.deps.api.updateClipboardSettings({
+        retentionDays: normalized,
+      });
+      if (this.deps.getSessionEpoch() !== epoch) return;
+      const nowMs = Date.now();
+      const updatedHistory =
+        saved.retentionDays <= 0
+          ? this.state.history.map((item) => ({ ...item, expiresAt: undefined }))
+          : this.state.history
+              .map((item) => {
+                const copiedMs = Date.parse(item.copiedAt);
+                const baseMs = Number.isFinite(copiedMs) ? copiedMs : nowMs;
+                return {
+                  ...item,
+                  expiresAt: new Date(baseMs + saved.retentionDays * DAY_MS).toISOString(),
+                };
+              })
+              .filter((item) => Date.parse(item.expiresAt!) > nowMs);
+
+      this.patchState({
+        retentionDays: saved.retentionDays,
+        savingSettings: false,
+        history: updatedHistory,
+        pinsError: null,
+      });
+    } catch (err) {
+      if (this.deps.getSessionEpoch() === epoch) {
+        this.patchState({ savingSettings: false });
+      }
+      throw err;
+    }
+  }
+
+  /** Records a copy event into history and persists to server when retentionDays > 0. */
   recordCopy(input: {
     text: string;
     sourceAppId?: string | null;
@@ -129,7 +198,8 @@ export class ClipboardService {
       return null;
     }
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const existingIndex = this.state.history.findIndex(
       (item) => item.contentText === input.text
     );
@@ -137,6 +207,7 @@ export class ClipboardService {
       existingIndex >= 0
         ? this.state.history[existingIndex]!.classified
         : classifyClipboardContent(input.text);
+    const retentionDays = this.state.retentionDays;
 
     const nextEntry: ClipboardHistoryEntry = {
       id: existingIndex >= 0 ? this.state.history[existingIndex]!.id : makeHistoryId(),
@@ -146,6 +217,8 @@ export class ClipboardService {
       sourceLabel: input.sourceLabel?.trim() || '系统桌面',
       sourceIcon: input.sourceIcon ?? null,
       copiedAt: nowIso,
+      expiresAt:
+        retentionDays > 0 ? new Date(nowMs + retentionDays * DAY_MS).toISOString() : undefined,
     };
 
     const remaining =
@@ -154,6 +227,38 @@ export class ClipboardService {
         : this.state.history;
     const nextHistory = [nextEntry, ...remaining].slice(0, CLIPBOARD_HISTORY_MAX_ITEMS);
     this.patchState({ history: nextHistory });
+
+    if (retentionDays > 0 && typeof this.deps.api.recordClipboardHistory === 'function') {
+      const epoch = this.deps.getSessionEpoch();
+      void this.deps.api
+        .recordClipboardHistory({
+          contentText: nextEntry.contentText,
+          sourceAppId: nextEntry.sourceAppId,
+          sourceLabel: nextEntry.sourceLabel,
+          sourceIcon: nextEntry.sourceIcon,
+        })
+        .then((saved) => {
+          if (this.deps.getSessionEpoch() !== epoch || !saved.persisted || !saved.item) {
+            return;
+          }
+          const stillPresent = this.state.history.some(
+            (h) => h.contentText === nextEntry.contentText
+          );
+          if (!stillPresent || this.state.retentionDays <= 0) {
+            void this.deps.api.deleteClipboardHistoryItem?.(saved.item.id).catch(() => {});
+            return;
+          }
+          this.patchState({
+            history: this.state.history.map((h) =>
+              h.contentText === nextEntry.contentText
+                ? { ...h, id: saved.item!.id, expiresAt: saved.item!.expiresAt }
+                : h
+            ),
+          });
+        })
+        .catch(() => {});
+    }
+
     return nextEntry;
   }
 
@@ -170,7 +275,7 @@ export class ClipboardService {
       !navigator.clipboard ||
       typeof navigator.clipboard.readText !== 'function'
     ) {
-      return { ok: false, message: '当前浏览器不支持读取系统剪贴板文本' };
+      return { ok: false, message: '当前浏览器环境不支持直接读取外部剪贴板，可在输入框内按 ⌘V / Ctrl+V 粘贴' };
     }
     try {
       const text = await navigator.clipboard.readText();
@@ -197,13 +302,18 @@ export class ClipboardService {
   }
 
   removeHistoryItem(id: string): void {
+    const target = this.state.history.find((item) => item.id === id);
     this.patchState({
       history: this.state.history.filter((item) => item.id !== id),
     });
+    if (target && UUID_RE.test(target.id)) {
+      void this.deps.api.deleteClipboardHistoryItem?.(target.id).catch(() => {});
+    }
   }
 
   clearHistory(): void {
     this.patchState({ history: [] });
+    void this.deps.api.clearClipboardHistory?.().catch(() => {});
   }
 
   async createPinboard(input: {
@@ -298,68 +408,17 @@ export class ClipboardService {
     }
   }
 
-  /** Captures user copy/cut/paste events occurring directly on the Host desktop shell. */
   bindHostDomListeners(): () => void {
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      return () => {};
-    }
-
-    const extractHostSelection = (target: EventTarget | null): string => {
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-        if (target instanceof HTMLInputElement && target.type.toLowerCase() === 'password') {
-          return '';
-        }
-        const start = target.selectionStart ?? 0;
-        const end = target.selectionEnd ?? 0;
-        if (end > start) return target.value.slice(start, end);
-      }
-      return window.getSelection()?.toString() ?? '';
-    };
-
-    const onCopyOrCut = (event: ClipboardEvent) => {
-      if (this.deps.getSessionStatus() !== 'authenticated') return;
-      if (
-        isSensitiveHostElement(event.target) ||
-        isSensitiveHostElement(document.activeElement)
-      ) {
-        return;
-      }
-      const text =
-        event.clipboardData?.getData('text/plain') || extractHostSelection(event.target);
-      if (!isWithinClipboardByteBudget(text)) return;
-      this.recordCopy({
-        text,
-        sourceAppId: null,
-        sourceLabel: '系统桌面',
-        sourceIcon: null,
-      });
-    };
-
-    const onPaste = (event: ClipboardEvent) => {
-      if (this.deps.getSessionStatus() !== 'authenticated') return;
-      if (
-        isSensitiveHostElement(event.target) ||
-        isSensitiveHostElement(document.activeElement)
-      ) {
-        return;
-      }
-      const text = event.clipboardData?.getData('text/plain') ?? '';
-      if (!isWithinClipboardByteBudget(text)) return;
-      this.recordCopy({
-        text,
-        sourceAppId: null,
-        sourceLabel: '系统桌面',
-        sourceIcon: null,
-      });
-    };
-
-    window.addEventListener('copy', onCopyOrCut, { capture: true });
-    window.addEventListener('cut', onCopyOrCut, { capture: true });
-    window.addEventListener('paste', onPaste, { capture: true });
-    return () => {
-      window.removeEventListener('copy', onCopyOrCut, { capture: true });
-      window.removeEventListener('cut', onCopyOrCut, { capture: true });
-      window.removeEventListener('paste', onPaste, { capture: true });
-    };
+    return bindClipboardHostDomListeners({
+      getSessionStatus: () => this.deps.getSessionStatus(),
+      onRecordHostCopy: (text) => {
+        this.recordCopy({
+          text,
+          sourceAppId: null,
+          sourceLabel: '系统桌面',
+          sourceIcon: null,
+        });
+      },
+    });
   }
 }

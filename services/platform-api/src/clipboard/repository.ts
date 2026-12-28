@@ -14,6 +14,7 @@ import {
   type UpdateClipboardPinRequest,
   type UpdateClipboardPinboardRequest,
 } from '@swhi/system-contracts';
+import { getUserClipboardSettingsAndHistory } from './history-repository.js';
 
 interface PinboardRow {
   id: string;
@@ -71,7 +72,8 @@ export async function getUserClipboardState(
   pool: Pool,
   userId: string
 ): Promise<ClipboardStateResponse> {
-  const [boardsRes, pinsRes] = await Promise.all([
+  const [historyAndSettings, boardsRes, pinsRes] = await Promise.all([
+    getUserClipboardSettingsAndHistory(pool, userId),
     pool.query<PinboardRow>(
       `SELECT id, name, color, sort_order, created_at, updated_at
        FROM clipboard_pinboards
@@ -90,6 +92,8 @@ export async function getUserClipboardState(
   ]);
 
   return {
+    settings: historyAndSettings.settings,
+    history: historyAndSettings.history,
     pinboards: boardsRes.rows.map(mapPinboardRow),
     pins: pinsRes.rows.map(mapPinRow),
   };

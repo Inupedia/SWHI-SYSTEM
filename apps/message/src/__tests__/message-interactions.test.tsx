@@ -4,6 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileRef, MessageSegment } from '@swhi/system-contracts';
 import {
+  SWHI_CLIPBOARD_DRAG_MIME,
+  SWHI_CLIPBOARD_WRITE_EVENT,
+  serializeFilesForClipboard,
+} from '@swhi/system-contracts';
+import { AgentTurnRow } from '../AgentTurnRow';
+import {
   formatFileSize,
   getAvatarToneClass,
   getDocBadgeMeta,
@@ -605,5 +611,206 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
     expect(hoverCardEl.textContent).toContain('@linzhixia');
     expect(hoverCardEl.textContent).toContain('发私信');
     expect(hoverCardEl.textContent).toContain('@TA');
+  });
+
+  it('syncs AI agent reply copy over HTTP LAN (navigator.clipboard undefined) and accepts dragged text & file-ref clipboard cards in MessageComposer', async () => {
+    const originalClipboard = navigator.clipboard;
+    const originalExecCommand = document.execCommand;
+    const execCommandSpy = vi.fn(() => true);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandSpy,
+      configurable: true,
+      writable: true,
+    });
+
+    const recordedTexts: string[] = [];
+    const onClipboardWrite = (e: Event) => {
+      const detail = (e as CustomEvent<{ text?: string }>).detail;
+      if (detail?.text) recordedTexts.push(detail.text);
+    };
+    window.addEventListener(SWHI_CLIPBOARD_WRITE_EVENT, onClipboardWrite);
+
+    try {
+      const editorRef = React.createRef<RichMessageEditorHandle>();
+      const segmentsHistory: MessageSegment[][] = [];
+      const attachedRefs: FileRef[][] = [];
+
+      const agentMsg: DisplayMessageItem = {
+        id: 'msg-agent-1',
+        conversationId: 'conv-1',
+        seq: 1,
+        senderUserId: 'agent-bot',
+        senderDisplayName: '水工校审助手',
+        senderKind: 'agent',
+        body: '校审通过：溢洪道消力池底板抗浮稳定系数满足规范要求。',
+        attachments: [],
+        mentions: [],
+        createdAt: '2026-12-28T08:00:00.000Z',
+      };
+
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(
+          <SystemUIProvider toaster={false} reducedMotion>
+            <div>
+              <AgentTurnRow
+                msg={agentMsg}
+                flashed={false}
+                fileMetaByKey={{}}
+                onToggleReaction={() => {}}
+                onJumpToMessage={() => {}}
+                onReply={() => {}}
+                onConvertToTask={() => {}}
+                onOpenTask={() => {}}
+                onPreviewFile={() => {}}
+              />
+              <MessageComposer
+                editorRef={editorRef}
+                disabled={false}
+                canSend={false}
+                currentUserId="u-self"
+                members={[]}
+                attachments={[]}
+                fileMetaByKey={{}}
+                replyTarget={null}
+                unseenBelowCount={0}
+                showScrollToLatest={false}
+                activePopover={null}
+                onSetPopover={() => {}}
+                onSegmentsChange={(segs) => segmentsHistory.push(segs)}
+                onPasteFileRefs={(refs) => attachedRefs.push(refs)}
+                onRemoveAttachment={() => {}}
+                onPreviewAttachment={() => {}}
+                onCancelReply={() => {}}
+                onOpenResourcePicker={() => {}}
+                onPickFiles={() => {}}
+                onSend={() => {}}
+                onScrollToLatest={() => {}}
+              />
+            </div>
+          </SystemUIProvider>
+        );
+      });
+
+      // 1. Click AI Agent "复制回复" button with navigator.clipboard === undefined (HTTP LAN)
+      const copyReplyBtn = container.querySelector<HTMLButtonElement>(
+        '[aria-label="复制回复"]'
+      );
+      expect(copyReplyBtn).not.toBeNull();
+      await act(async () => {
+        copyReplyBtn!.click();
+      });
+      expect(execCommandSpy).toHaveBeenCalledWith('copy');
+      expect(recordedTexts).toContain(
+        '校审通过：溢洪道消力池底板抗浮稳定系数满足规范要求。'
+      );
+      expect(container.querySelector('[aria-label="已复制"]')).not.toBeNull();
+
+      // 2. Drag & drop a text clipboard card onto MessageComposer
+      const editorEl = container.querySelector<HTMLElement>('.msg-editor')!;
+      const textDrop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(textDrop, 'dataTransfer', {
+        value: {
+          files: [],
+          types: ['text/plain', SWHI_CLIPBOARD_DRAG_MIME],
+          getData: (mime: string) =>
+            mime === 'text/plain' ? '拖拽进来的工程编号 SWHI-2026' : '',
+        },
+      });
+      await act(async () => {
+        editorEl.dispatchEvent(textDrop);
+      });
+      expect(textDrop.defaultPrevented).toBe(true);
+      expect(segmentsHistory.at(-1)).toEqual([
+        { kind: 'text', text: '拖拽进来的工程编号 SWHI-2026' },
+      ]);
+
+      // 3. Drag & drop a SWHI file-ref clipboard card onto MessageComposer -> attaches FileRef without raw JSON
+      const filePayload = serializeFilesForClipboard([
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          kind: 'file',
+          name: '消力池结构图_v4.pdf',
+        },
+      ])!;
+      const fileDrop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(fileDrop, 'dataTransfer', {
+        value: {
+          files: [],
+          types: ['text/plain', SWHI_CLIPBOARD_DRAG_MIME],
+          getData: (mime: string) => (mime === 'text/plain' ? filePayload : ''),
+        },
+      });
+      await act(async () => {
+        editorEl.dispatchEvent(fileDrop);
+      });
+      expect(fileDrop.defaultPrevented).toBe(true);
+      expect(attachedRefs).toHaveLength(1);
+      expect(attachedRefs[0]?.[0]?.resourceId).toBe(
+        '11111111-1111-4111-8111-111111111111'
+      );
+
+      // 4. In Edit Message mode (editingTarget set), pasting a file-ref card must NOT leak raw JSON into plain text
+      const beforeEditCount = segmentsHistory.length;
+      await act(async () => {
+        root!.render(
+          <SystemUIProvider toaster={false} reducedMotion>
+            <MessageComposer
+              editorRef={editorRef}
+              disabled={false}
+              canSend={false}
+              currentUserId="u-self"
+              members={[]}
+              attachments={[]}
+              fileMetaByKey={{}}
+              replyTarget={null}
+              editingTarget={{ ...agentMsg, senderUserId: 'u-self', senderKind: 'user' }}
+              unseenBelowCount={0}
+              showScrollToLatest={false}
+              activePopover={null}
+              onSetPopover={() => {}}
+              onSegmentsChange={(segs) => segmentsHistory.push(segs)}
+              onPasteFileRefs={(refs) => attachedRefs.push(refs)}
+              onRemoveAttachment={() => {}}
+              onPreviewAttachment={() => {}}
+              onCancelReply={() => {}}
+              onOpenResourcePicker={() => {}}
+              onPickFiles={() => {}}
+              onSend={() => {}}
+              onScrollToLatest={() => {}}
+            />
+          </SystemUIProvider>
+        );
+      });
+      const editEditorEl = container.querySelector<HTMLElement>('.msg-editor')!;
+      const pasteEvt = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(pasteEvt, 'clipboardData', {
+        value: {
+          files: [],
+          getData: (mime: string) => (mime === 'text/plain' ? filePayload : ''),
+        },
+      });
+      await act(async () => {
+        editEditorEl.dispatchEvent(pasteEvt);
+      });
+      expect(pasteEvt.defaultPrevented).toBe(true);
+      expect(attachedRefs).toHaveLength(1);
+      expect(segmentsHistory.length).toBe(beforeEditCount);
+    } finally {
+      window.removeEventListener(SWHI_CLIPBOARD_WRITE_EVENT, onClipboardWrite);
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      });
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });

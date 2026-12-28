@@ -2,7 +2,11 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppManifestSchema, serializeFilesForClipboard } from '@swhi/system-contracts';
+import {
+  AppManifestSchema,
+  SWHI_CLIPBOARD_DRAG_MIME,
+  serializeFilesForClipboard,
+} from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import { WorkspaceProvider } from '../bindings/WorkspaceProvider';
 import { DesktopShell } from '../desktop/DesktopShell';
@@ -296,5 +300,129 @@ describe('ClipboardShelfOverlay & System Paste integration', () => {
     controller.clipboard.resetForSessionChange();
     expect(controller.clipboard.getSnapshot().history).toEqual([]);
     expect(controller.clipboard.getSnapshot().pins).toEqual([]);
+  });
+
+  it('hydrates persisted history across browser restarts, updates retention up to 30 days, and supports card drag-and-drop dodge', async () => {
+    const { core, controller } = createMockWorkspaceController();
+
+    // Simulate server returning persisted history after reopening the browser
+    const apiRef = (controller.clipboard as unknown as {
+      deps: {
+        api: {
+          getClipboardState: () => Promise<unknown>;
+          updateClipboardSettings: (input: { retentionDays: number }) => Promise<{ retentionDays: number }>;
+        };
+      };
+    }).deps.api;
+    apiRef.getClipboardState = async () => ({
+      settings: { retentionDays: 15 },
+      history: [
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          contentText: 'https://swhi.example.internal/chat/thread-42',
+          contentKind: 'link',
+          sourceAppId: 'system.message',
+          sourceLabel: '即时通讯',
+          sourceIcon: 'icon:message',
+          copiedAt: new Date(Date.now() - 60_000).toISOString(),
+          expiresAt: new Date(Date.now() + 15 * 86_400_000).toISOString(),
+        },
+      ],
+      pinboards: [],
+      pins: [],
+    });
+
+    await act(async () => {
+      await controller.clipboard.hydrateFromServer();
+    });
+    expect(controller.clipboard.getSnapshot().retentionDays).toBe(15);
+    expect(controller.clipboard.getSnapshot().history).toHaveLength(1);
+
+    // Update retention to max 30 days (1 month)
+    await act(async () => {
+      await controller.clipboard.updateRetentionDays(30);
+    });
+    expect(controller.clipboard.getSnapshot().retentionDays).toBe(30);
+
+    core.setOverlay('clipboard');
+    await act(async () => {
+      root.render(
+        <SystemUIProvider toaster={false} reducedMotion>
+          <WorkspaceProvider controller={controller}>
+            <ClipboardShelfOverlay />
+          </WorkspaceProvider>
+        </SystemUIProvider>
+      );
+    });
+
+    const footer = document.body.querySelector('[data-testid="clipboard-footer-status"]');
+    expect(footer?.textContent).toContain('30 天（一个月）');
+
+    const card0 = document.body.querySelector<HTMLElement>('[data-testid="clipboard-card-0"]');
+    expect(card0?.getAttribute('draggable')).toBe('true');
+
+    // Simulate HTML5 dragstart -> dataTransfer populated + shelf dodges pointer events on next frame
+    const dataMap = new Map<string, string>();
+    const dragStartEvt = new Event('dragstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(dragStartEvt, 'dataTransfer', {
+      value: {
+        effectAllowed: 'none',
+        setData: (mime: string, val: string) => {
+          dataMap.set(mime, val);
+        },
+      },
+    });
+
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+    try {
+      await act(async () => {
+        card0!.dispatchEvent(dragStartEvt);
+        for (const cb of rafCallbacks) cb(16);
+      });
+
+      expect(dataMap.get('text/plain')).toBe('https://swhi.example.internal/chat/thread-42');
+      expect(dataMap.get('text/uri-list')).toBe('https://swhi.example.internal/chat/thread-42');
+      expect(JSON.parse(dataMap.get(SWHI_CLIPBOARD_DRAG_MIME) ?? '{}')).toMatchObject({
+        kind: 'link',
+        sourceAppId: 'system.message',
+      });
+
+      const shelf = document.body.querySelector<HTMLElement>(
+        '[data-testid="clipboard-shelf-overlay"]'
+      );
+      expect(shelf?.getAttribute('data-dragging')).toBe('true');
+      expect(shelf?.className).toContain('pointer-events-none');
+
+      // Fallback recovery: if drop ended inside a cross-origin iframe and missed dragend,
+      // the first subsequent pointermove resets the dodge state so the shelf never gets stuck.
+      await act(async () => {
+        window.dispatchEvent(new Event('pointermove', { bubbles: true }));
+      });
+      expect(shelf?.getAttribute('data-dragging')).toBeNull();
+      expect(shelf?.className).not.toContain('pointer-events-none');
+
+      // Re-enter drag and simulate successful drop ('copy' dropEffect) -> shelf closes cleanly
+      await act(async () => {
+        card0!.dispatchEvent(dragStartEvt);
+        for (const cb of rafCallbacks) cb(32);
+      });
+      const dragEndEvt = new Event('dragend', { bubbles: true });
+      Object.defineProperty(dragEndEvt, 'dataTransfer', {
+        value: { dropEffect: 'copy' },
+      });
+      await act(async () => {
+        card0!.dispatchEvent(dragEndEvt);
+      });
+      expect(core.getState().activeOverlay).toBe('none');
+    } finally {
+      rafSpy.mockRestore();
+    }
   });
 });

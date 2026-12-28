@@ -11,6 +11,7 @@ import {
 import { Button } from '../ui/button';
 import { ToneBadge, type Tone } from '../ui/tone-badge';
 import { notify } from '../lib/feedback';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 
 export interface LogDialogEntry {
@@ -92,10 +93,10 @@ export function LogDialog({
             .join('\n')
         : '');
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       notify.success('已复制到剪贴板');
-    } catch {
+    } else {
       notify.error('复制失败，请检查浏览器剪贴板权限');
     }
   };

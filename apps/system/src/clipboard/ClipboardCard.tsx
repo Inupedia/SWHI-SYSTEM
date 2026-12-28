@@ -1,5 +1,9 @@
 import React from 'react';
-import type { ClipboardItemKind, ClipboardPinboard } from '@swhi/system-contracts';
+import {
+  SWHI_CLIPBOARD_DRAG_MIME,
+  type ClipboardItemKind,
+  type ClipboardPinboard,
+} from '@swhi/system-contracts';
 import {
   AppIcon,
   ContextMenu,
@@ -52,6 +56,8 @@ export interface ClipboardCardProps {
   onPinToBoard: (pinboardId?: string) => void;
   onUnpin: () => void;
   onRemoveHistory: () => void;
+  onDragStartCard?: () => void;
+  onDragEndCard?: (dropEffect: DataTransfer['dropEffect']) => void;
   onOpenExternalLink?: (href: string) => void;
   onPreviewFileRef?: (resourceId: string, versionId?: string | null) => void;
 }
@@ -94,6 +100,8 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
   onPinToBoard,
   onUnpin,
   onRemoveHistory,
+  onDragStartCard,
+  onDragEndCard,
   onOpenExternalLink,
   onPreviewFileRef,
 }) => {
@@ -108,8 +116,37 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           role="option"
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
+          draggable
           data-testid={`clipboard-card-${index}`}
           data-clip-kind={classified.kind}
+          onDragStart={(e) => {
+            onSelect();
+            e.dataTransfer.effectAllowed = 'copyMove';
+            e.dataTransfer.setData('text/plain', item.contentText);
+            try {
+              e.dataTransfer.setData(
+                SWHI_CLIPBOARD_DRAG_MIME,
+                JSON.stringify({
+                  kind: classified.kind,
+                  sourceAppId: item.sourceAppId,
+                  sourceLabel: item.sourceLabel,
+                })
+              );
+            } catch {
+              // Custom MIME types may be restricted in non-standard engines
+            }
+            if (classified.kind === 'link' && classified.linkMeta?.href) {
+              try {
+                e.dataTransfer.setData('text/uri-list', classified.linkMeta.href);
+              } catch {
+                // Ignore if text/uri-list is unsupported
+              }
+            }
+            onDragStartCard?.();
+          }}
+          onDragEnd={(e) => {
+            onDragEndCard?.(e.dataTransfer?.dropEffect ?? 'none');
+          }}
           onClick={() => {
             onSelect();
             onActivatePaste();
@@ -117,7 +154,7 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           onFocus={onSelect}
           onMouseEnter={onSelect}
           className={cn(
-            'group relative flex h-48 w-64 shrink-0 cursor-pointer flex-col overflow-hidden rounded-xl border bg-card/95 text-left text-card-foreground shadow-soft outline-none select-none transition-[transform,box-shadow,border-color] duration-150',
+            'group relative flex h-48 w-64 shrink-0 cursor-grab active:cursor-grabbing flex-col overflow-hidden rounded-xl border bg-card/95 text-left text-card-foreground shadow-soft outline-none select-none transition-[transform,box-shadow,border-color] duration-150',
             selected
               ? '-translate-y-0.5 border-primary ring-2 ring-primary/35 shadow-float'
               : 'border-border/80 hover:border-border'
@@ -224,6 +261,8 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border/50 px-3 text-caption text-muted-foreground">
             <span className="tabular truncate">{formatCardMetaSummary(classified)}</span>
             <div
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
               className="flex shrink-0 items-center gap-0.5"
               onClick={(e) => e.stopPropagation()}
             >

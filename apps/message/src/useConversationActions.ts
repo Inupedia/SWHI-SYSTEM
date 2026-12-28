@@ -14,6 +14,7 @@ import type {
   UpdateConversationInfoInput,
   UpdateConversationMemberSettingsInput,
 } from '@swhi/system-contracts';
+import { copyTextToClipboard } from '@swhi/system-ui';
 import {
   createConversation,
   editMessage,
@@ -179,8 +180,9 @@ export function useConversationActions(params: {
   const handleCopyMessage = useCallback(
     (msg: MessageItem) => {
       const text = formatMessageSummary(msg);
-      void navigator.clipboard?.writeText(text);
-      notifyStatus('已复制到剪贴板');
+      void copyTextToClipboard(text).then((ok) => {
+        notifyStatus(ok ? '已复制到剪贴板' : '已记录至系统粘贴板（可按 ⌥⇧V 粘贴）');
+      });
     },
     [notifyStatus]
   );

@@ -1,6 +1,6 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
-> **最后更新**：2026-12-26  
+> **最后更新**：2026-12-28  
 > **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-036）。
 
 ## 1. 现役子系统状态矩阵
@@ -21,7 +21,7 @@
 
 ## 2. 近期关键里程碑（Rolling Highlights）
 
-- **2026-12-26 · 系统级粘贴板抽屉与跨设备固定板（ADR-036）**：在 `apps/system`、无头内核与 `@swhi/system-sdk` 落地对标 Paste 核心体验的底部横向毛玻璃卡片架（`⌥⇧V` / 顶栏 / Spotlight 唤起，打开时底部程序坞自动退让），支持文本、代码、链接、安全校验 CSS 色值与 SWHI `swhi-files-clipboard:v1` 文件引用五类结构化卡片、`Space` 全文快速预览及原聚焦窗口/输入框受控回填；采用分层持久化（临时历史按 `sessionEpoch` 仅驻内存、锁屏冻结且登出即清，常用固定板经 `platform-api` `0022_clipboard_pinboards.sql` 与 `/api/v1/me/clipboard*` 跨设备同步），并同步拆分 `MenuBar`、`EmbeddedAppHost` 与 `SpotlightOverlay` 进一步压低 >500 行大文件棘轮基线。
+- **2026-12-26 ~ 28 · 系统级粘贴板抽屉、全应用复制联动、拖拽直投与可设一个月持久化（ADR-036）**：在 `apps/system`、无头内核与 `@swhi/system-sdk` 落地对标 Paste 核心体验的底部横向毛玻璃卡片架（`⌥⇧V` / 顶栏 / Spotlight 唤起，打开时底部程序坞自动退让），支持文本、代码、链接、安全校验 CSS 色值与 SWHI `swhi-files-clipboard:v1` 文件引用五类结构化卡片、`Space` 全文快速预览、原聚焦窗口受控回填及原生卡片拖拽直投（起拖自动半透明避让遮罩，拖入 `apps/message` 会话区或输入框自动插入文本或挂载 `FileRef` 附件）；在 `@swhi/system-ui` 沉淀兼容局域网非 HTTPS 回退的 `copyTextToClipboard` 与 `swhi:clipboard-write` 事件桥接，打通即时通讯消息复制、智能体回复复制、代码块与文件复制等全应用复制按钮；通过 `0022_clipboard_pinboards.sql` 与 `0023_clipboard_history_and_retention.sql` 支持常用固定板永久同步及用户自选 `0–30` 天（最长一个月、默认 7 天）跨浏览器退出持久化的剪贴历史（锁屏 `423` 阻断、登出清空内存缓存），并同步压低 >500 行大文件棘轮基线。
 - **2026-12-25 · 统一 AI 中心抽离、短期租约模型代理与 Spotlight/Message 控制反转智能底座（ADR-035）**：将原耦合在 App Factory 内的模型供应商配置、AES-256-GCM 密钥库、SSRF 出站校验与任务预算治理完整抽离为独立第一方应用 `apps/ai`（`:5180` / `:3088`，`appId: ai.workspace`）与 `services/ai-api`（`:3006`，`swhi_ai`），涵盖智能体目录、私有试炼场、模型连接金库、按应用授权与配额矩阵（默认仅启用 `factory.workspace`，其余应用可按需一键开启）及脱敏用量审计；App Factory 隔离 Node 24 Runner 改为凭短期受限 `leaseToken` 经 `ai-api` OpenAI 兼容租约代理调用模型，原始 API Key 永不离开 `ai-api`；移除宿主顶栏冗余 `IntelligencePanel` 占位并将 `WorkspaceContextRef` 收敛至 `Spotlight (⌘K)`，升级 `Spotlight SDK` 支持结构化 `paramsSchema`、冷启动草稿队列与双速 AI 意图预览，同时激活 Message `ADR-030` 流式智能体对话与授权引导卡片。
 - **2026-12-24 · Files 内容寻址 Blob 层、双层指针生命周期、多后端注册表与提交后 GC（ADR-034）**：新增 `0019_blob_layer.sql`（`fs_storage_backends`、`fs_blobs`、`fs_blob_external_refs`、版本引用并发锁触发器与 `detached` 节点状态），彻底移除全局咨询锁与事务内同步物理删除；所有者永久删除含活跃授权的文件时自动转入 `detached` 保障收件人指针不断链，物理清理由 24 小时宽限期两阶段 `blob-gc` 唯一收口；全部 12 处文件读取/预览/打包/解压/解析入口收口至 `resolveReadableTarget`（支持按 `backend_id` 精确直达历史 S3 桶与 `410 BLOB_DESTROYED` 拦截）；落地无水印 `full` 档位受限零流量秒传 `POST /api/v1/uploads/instant`（继承 MAC 密级并配合前端 Worker 分块增量 SHA-256 预检）、管理员合规物理销毁、S3 后台真实整文件哈希计算器、`blobs:locate` / `blobs:reconcile` 运维工具与支持 S3 镜像校验的备份恢复脚本，同时拆分 `s3-adapter.ts` 与 `app.ts` 进一步压低 >500 行大文件棘轮基线。
 - **2026-12-23 · Theme System v3 默认原生 macOS 26 + 五套可选皮肤（ADR-033）**：默认主题收敛为无额外皮肤修饰的原生 macOS 26 流体玻璃（`default`，昼/夜纯 SVG 液态玻璃曲面壁纸、标准系统光标、原生 Unicode 表情与零装饰外壳），并保留五套可选高工艺主题皮肤（竹韵熊猫 `panda`、暖阳阿黄 `tianyuan`、沧澜江豚 `jiangtun`、赛博机甲猫 `cyber-cat`、丹枫小熊猫 `red-panda`，150 份自产透明 WebP 场景/外壳/表情资产 + 20 枚 Retina 矢量 SVG 硬件光标）；彻底移除窗框耳朵、桌面宠物与壁纸鼠标视差晃动，通过 `@swhi/system-ui/desktop-themes` 与 `@swhi/system-ui/themed-emoji` 独立子路径彻底隔离桌面素材与业务包打包；全系统维持纯净圆形交通灯、纯净毛玻璃 Dock 与业务内区零侵入，按需在可选皮肤中启用静止昼/夜互动场景壁纸、聚焦窗柔光边、Spotlight 探头视线跟随、登录/锁屏密码遮眼交互、跨源矢量 SVG 光标（独立开关可一键恢复系统鼠标）、18 枚聊天主题表情贴纸与三项开关/专注模式，保持旧版偏好无损迁移。

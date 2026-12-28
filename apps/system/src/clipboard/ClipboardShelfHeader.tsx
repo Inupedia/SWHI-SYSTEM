@@ -6,8 +6,10 @@ import {
   ControlSizeProvider,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyContent,
   EmptyDescription,
@@ -24,6 +26,7 @@ import {
 } from '@swhi/system-ui';
 import {
   ClipboardList,
+  Clock,
   Pencil,
   Plus,
   RefreshCw,
@@ -42,10 +45,30 @@ const KIND_FILTER_OPTIONS: ReadonlyArray<SegmentedOption<ClipboardKindFilter>> =
   { value: 'file-ref', label: '文件', testId: 'clipboard-filter-file' },
 ];
 
+export const CLIPBOARD_RETENTION_PRESETS: ReadonlyArray<{
+  days: number;
+  label: string;
+}> = [
+  { days: 1, label: '保存 1 天' },
+  { days: 3, label: '保存 3 天' },
+  { days: 7, label: '保存 7 天（默认）' },
+  { days: 15, label: '保存 15 天' },
+  { days: 30, label: '保存 30 天（一个月）' },
+  { days: 0, label: '仅本次会话' },
+];
+
+export function formatRetentionBadgeLabel(days: number): string {
+  if (days <= 0) return '仅本次会话';
+  if (days === 30) return '保存 1 个月';
+  return `保存 ${days} 天`;
+}
+
 export interface ClipboardShelfHeaderProps {
   activeBoardId: 'history' | string;
   activePinboard: ClipboardPinboard | null;
   historyCount: number;
+  retentionDays: number;
+  savingRetention?: boolean;
   pinboards: readonly ClipboardPinboard[];
   pins: readonly ClipboardPinItem[];
   kindFilter: ClipboardKindFilter;
@@ -55,6 +78,7 @@ export interface ClipboardShelfHeaderProps {
   onSelectBoard: (boardId: 'history' | string) => void;
   onKindFilterChange: (next: ClipboardKindFilter) => void;
   onQueryChange: (next: string) => void;
+  onRetentionChange: (days: number) => void;
   onOpenCreateBoard: () => void;
   onOpenEditBoard: (board: ClipboardPinboard) => void;
   onDeleteActiveBoard: () => void;
@@ -67,6 +91,8 @@ export const ClipboardShelfHeader: React.FC<ClipboardShelfHeaderProps> = ({
   activeBoardId,
   activePinboard,
   historyCount,
+  retentionDays,
+  savingRetention = false,
   pinboards,
   pins,
   kindFilter,
@@ -76,6 +102,7 @@ export const ClipboardShelfHeader: React.FC<ClipboardShelfHeaderProps> = ({
   onSelectBoard,
   onKindFilterChange,
   onQueryChange,
+  onRetentionChange,
   onOpenCreateBoard,
   onOpenEditBoard,
   onDeleteActiveBoard,
@@ -211,6 +238,44 @@ export const ClipboardShelfHeader: React.FC<ClipboardShelfHeaderProps> = ({
           className="w-48 sm:w-56"
         />
 
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              disabled={savingRetention}
+              aria-label="设置剪贴历史保存时间"
+              tooltip="设置剪贴历史保存时间（最长一个月，退出浏览器仍保留）"
+              data-testid="clipboard-retention-trigger"
+            >
+              <Clock className="size-3.5 text-primary" />
+              <span>{formatRetentionBadgeLabel(retentionDays)}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel>历史记录保存时间（最长 1 个月）</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={String(retentionDays)}
+              onValueChange={(val) => {
+                const parsed = Number.parseInt(val, 10);
+                if (Number.isFinite(parsed) && parsed !== retentionDays) {
+                  onRetentionChange(parsed);
+                }
+              }}
+            >
+              {CLIPBOARD_RETENTION_PRESETS.map((opt) => (
+                <DropdownMenuRadioItem
+                  key={opt.days}
+                  value={String(opt.days)}
+                  data-testid={`clipboard-retention-option-${opt.days}`}
+                >
+                  {opt.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         <Button
           variant="outline"
           disabled={syncingOs}
@@ -226,7 +291,7 @@ export const ClipboardShelfHeader: React.FC<ClipboardShelfHeaderProps> = ({
           <IconButton
             variant="ghost"
             aria-label="清空剪贴历史"
-            tooltip="清空本次会话历史"
+            tooltip="清空全部剪贴历史"
             data-testid="clipboard-clear-history-btn"
             onClick={onClearHistory}
           >
@@ -305,14 +370,17 @@ export const ClipboardShelfEmptyState: React.FC<{
 
 export const ClipboardShelfFooter: React.FC<{
   activePinboard: ClipboardPinboard | null;
+  retentionDays: number;
   pinsError: string | null;
-}> = ({ activePinboard, pinsError }) => (
+}> = ({ activePinboard, retentionDays, pinsError }) => (
   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 px-4 py-1.5 text-caption text-muted-foreground">
     <div className="flex items-center gap-2">
-      <span>
+      <span data-testid="clipboard-footer-status">
         {activePinboard
-          ? `固定板「${activePinboard.name}」· 跨设备同步`
-          : '会话级临时历史 · 退出登录自动清空'}
+          ? `固定板「${activePinboard.name}」· 永久保存 · 支持拖拽卡片到应用`
+          : retentionDays > 0
+            ? `剪贴历史自动保存 ${retentionDays === 30 ? '30 天（一个月）' : `${retentionDays} 天`} · 退出浏览器仍会记录 · 支持拖拽卡片到应用`
+            : '仅本次会话记录 · 关闭浏览器后不保留 · 支持拖拽卡片到应用'}
       </span>
       {pinsError && <span className="text-warning">· {pinsError}</span>}
     </div>

@@ -4,7 +4,7 @@ import {
   type BusinessResourceRef,
   type MessageSegment,
 } from '@swhi/system-contracts';
-import { Button } from '@swhi/system-ui';
+import { Button, copyTextToClipboard } from '@swhi/system-ui';
 import {
   CORE_EMOJI_SPLIT_RE,
   normalizeCoreEmoji,
@@ -25,9 +25,11 @@ export function CodeBlockCard({
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
-    void navigator.clipboard?.writeText(code);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    void copyTextToClipboard(code).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    });
   };
 
   return (

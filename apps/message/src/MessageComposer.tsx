@@ -12,11 +12,8 @@ import {
   Button,
   cn,
   IconButton,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
 } from '@swhi/system-ui';
-import { renderTextWithThemedEmojis, ThemedEmoji } from '@swhi/system-ui/themed-emoji';
+import { renderTextWithThemedEmojis } from '@swhi/system-ui/themed-emoji';
 import {
   ArrowDown,
   AtSignAnimatedIcon,
@@ -27,21 +24,24 @@ import {
   Pencil,
   Reply,
   SendAnimatedIcon,
-  SmileAnimatedIcon,
   Square,
   X,
 } from '@swhi/system-ui/icons';
 import { AgentMentionToolbarMenu } from './agent-catalog';
+import { ComposerQuickEmojiPopover } from './ComposerQuickEmojiPopover';
 import { ResourceInsertMenu } from './ResourceInsertMenu';
 import type { ConversationMemberItem } from './api';
 import { fileRefKey, formatMessageSummary } from './chat-format';
-import {
-  toAnchorBox,
-  type ActiveMessagePopover,
-  type AnchorBox,
+import type {
+  ActiveMessagePopover,
+  AnchorBox,
 } from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
-import { dispatchComposerClipboardPaste } from './rich-editor-handlers';
+import {
+  dispatchComposerClipboardDrop,
+  dispatchComposerClipboardPaste,
+  handleComposerDragOver,
+} from './rich-editor-handlers';
 import {
   DEFAULT_CHAT_FILE_ACCESS_TIER,
   DEFAULT_CHAT_FILE_EXPIRY_HOURS,
@@ -51,12 +51,6 @@ import {
 } from './FileSharePermissionBar';
 import type { FileCardMeta } from './useFileMetadataCache';
 import { formatTypingSummary, type TypingPeer } from './useRealtimePresence';
-
-const QUICK_EMOJIS = [
-  '👍', '👌', '👏', '🙌', '🤝', '🙏',
-  '😊', '😄', '😁', '🤔', '😅', '🥳',
-  '💡', '📌', '✅', '💪', '☕', '🎉',
-];
 
 export interface MessageComposerProps {
   editorRef: React.RefObject<RichMessageEditorHandle | null>;
@@ -143,9 +137,6 @@ export function MessageComposer({
   onStopAgent,
   onOpenAgentConversation,
 }: MessageComposerProps) {
-  const emojiOpen = activePopover?.kind === 'emoji';
-  const emojiTriggerRef = React.useRef<HTMLButtonElement>(null);
-
   if (selectionMode) {
     return (
       <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
@@ -204,22 +195,25 @@ export function MessageComposer({
       <div
         onPaste={(e) => {
           dispatchComposerClipboardPaste(e, {
-            disabled: disabled || Boolean(editingTarget),
+            disabled,
+            allowAttachments: !editingTarget,
             onUploadFiles,
             onPasteFileRefs,
           });
         }}
-        onDragOver={(e) => {
-          if (!disabled && onUploadFiles && !editingTarget) e.preventDefault();
-        }}
-        onDrop={(e) => {
-          if (disabled || !onUploadFiles || editingTarget) return;
-          const files = Array.from(e.dataTransfer?.files ?? []);
-          if (files.length > 0) {
-            e.preventDefault();
-            onUploadFiles(files);
-          }
-        }}
+        onDragOver={(e) => handleComposerDragOver(e, { disabled })}
+        onDrop={(e) =>
+          dispatchComposerClipboardDrop(e, {
+            disabled,
+            allowAttachments: !editingTarget,
+            onUploadFiles,
+            onPasteFileRefs,
+            onInsertText: (text) => {
+              editorRef.current?.insertText(text);
+              editorRef.current?.focus();
+            },
+          })
+        }
         className={cn(
           'relative rounded-lg border border-border bg-card transition-colors',
           'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',
@@ -328,62 +322,12 @@ export function MessageComposer({
         />
 
         <div className="relative flex items-center gap-1 px-2.5 pb-2.5 pt-1">
-          <Popover
-            open={emojiOpen}
-            onOpenChange={(next) => {
-              if (!next) {
-                if (emojiOpen) onSetPopover(null);
-              } else {
-                const rect = emojiTriggerRef.current?.getBoundingClientRect();
-                onSetPopover({
-                  kind: 'emoji',
-                  anchor: rect
-                    ? toAnchorBox(rect)
-                    : { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 },
-                });
-              }
-            }}
-          >
-            <PopoverTrigger asChild>
-              <IconButton
-                ref={emojiTriggerRef}
-                type="button"
-                size="sm"
-                variant={emojiOpen ? 'secondary' : 'ghost'}
-                aria-label="表情"
-                tooltip="表情"
-                disabled={disabled}
-              >
-                <SmileAnimatedIcon className="size-[19px]" />
-              </IconButton>
-            </PopoverTrigger>
-            <PopoverContent
-              side="top"
-              align="start"
-              sideOffset={8}
-              data-message-popover="emoji"
-              aria-label="选择表情"
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              className="grid w-72 grid-cols-6 gap-1 p-2"
-            >
-              {QUICK_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  data-ui-surface="custom-trigger"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    editorRef.current?.insertText(em);
-                    onSetPopover(null);
-                  }}
-                  aria-label={`表情 ${em}`}
-                  className="flex h-11 items-center justify-center rounded-md text-section-title transition-colors hover:bg-muted"
-                >
-                  <ThemedEmoji emoji={em} size={26} />
-                </button>
-              ))}
-            </PopoverContent>
-          </Popover>
+          <ComposerQuickEmojiPopover
+            disabled={disabled}
+            activePopover={activePopover}
+            onSetPopover={onSetPopover}
+            onSelectEmoji={(em) => editorRef.current?.insertText(em)}
+          />
 
           <IconButton
             type="button"

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RpcEventName, RpcMethod } from '@swhi/system-contracts';
-import { serializeFilesForClipboard } from '@swhi/system-contracts';
+import {
+  SWHI_CLIPBOARD_WRITE_EVENT,
+  serializeFilesForClipboard,
+} from '@swhi/system-contracts';
 import { createClipboardModule } from './modules/clipboard-module.js';
 import type { RpcTransport } from './transport/port-transport.js';
 
@@ -172,6 +175,59 @@ describe('@swhi/system-sdk clipboard module & cross-origin DOM bridge', () => {
         method: 'clipboard.recordCopy',
         payload: { text: '通过 SDK 显式写入' },
       });
+      mod.dispose();
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      });
+    }
+  });
+
+  it('captures swhi:clipboard-write on plain HTTP LAN (navigator.clipboard undefined) and guards file-ref drop on plain inputs', async () => {
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    try {
+      const { transport, requests } = createMockTransport();
+      const mod = createClipboardModule(transport);
+      const unbind = mod.bindIframeDomBridge();
+
+      window.dispatchEvent(
+        new CustomEvent(SWHI_CLIPBOARD_WRITE_EVENT, {
+          detail: { text: '智能体流式回复内容（HTTP 局域网复制）' },
+        })
+      );
+      await Promise.resolve();
+
+      expect(requests).toContainEqual({
+        method: 'clipboard.recordCopy',
+        payload: { text: '智能体流式回复内容（HTTP 局域网复制）' },
+      });
+
+      const plainInput = document.createElement('input');
+      plainInput.type = 'text';
+      document.body.appendChild(plainInput);
+      const filePayload = serializeFilesForClipboard([
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          kind: 'file',
+          name: '施工总平面图.dwg',
+        },
+      ])!;
+      const dropEvt = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(dropEvt, 'dataTransfer', {
+        value: {
+          getData: (type: string) => (type === 'text/plain' ? filePayload : ''),
+        },
+      });
+      plainInput.dispatchEvent(dropEvt);
+      expect(dropEvt.defaultPrevented).toBe(true);
+
+      unbind();
       mod.dispose();
     } finally {
       Object.defineProperty(navigator, 'clipboard', {

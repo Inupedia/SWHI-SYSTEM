@@ -57,6 +57,19 @@ interface InMemoryPin {
   updated_at: Date;
 }
 
+interface InMemoryHistoryItem {
+  id: string;
+  user_id: string;
+  content_hash: string;
+  content_text: string;
+  content_kind: 'text' | 'code' | 'link' | 'color' | 'file-ref';
+  source_app_id: string | null;
+  source_label: string;
+  source_icon: string | null;
+  copied_at: Date;
+  expires_at: Date;
+}
+
 function createInMemoryClipboardPool(opts: {
   tokenHash: string;
   sessionId: string;
@@ -67,6 +80,8 @@ function createInMemoryClipboardPool(opts: {
 }) {
   const boards: InMemoryPinboard[] = [];
   const pins: InMemoryPin[] = [];
+  const history: InMemoryHistoryItem[] = [];
+  const settingsByUser = new Map<string, number>();
   let seq = 1;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(seq++).padStart(12, '0')}`;
@@ -200,6 +215,112 @@ function createInMemoryClipboardPool(opts: {
       const [removed] = pins.splice(idx, 1);
       return { rows: [{ id: removed!.id }], rowCount: 1 };
     }
+    if (normalized.startsWith('SELECT retention_days FROM clipboard_settings WHERE user_id = $1')) {
+      const uid = String(params[0]);
+      if (!settingsByUser.has(uid)) return { rows: [], rowCount: 0 };
+      return { rows: [{ retention_days: settingsByUser.get(uid)! }], rowCount: 1 };
+    }
+    if (normalized.startsWith('INSERT INTO clipboard_settings')) {
+      settingsByUser.set(String(params[0]), Number(params[1]));
+      return { rows: [], rowCount: 1 };
+    }
+    if (normalized.startsWith('UPDATE clipboard_history_items SET expires_at = copied_at + make_interval')) {
+      const uid = String(params[0]);
+      const days = Number(params[1]);
+      for (const item of history) {
+        if (item.user_id === uid) {
+          item.expires_at = new Date(item.copied_at.getTime() + days * 86_400_000);
+        }
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (normalized.startsWith('DELETE FROM clipboard_history_items WHERE user_id = $1 AND expires_at <= now()')) {
+      const uid = String(params[0]);
+      const now = Date.now();
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (history[i]!.user_id === uid && history[i]!.expires_at.getTime() <= now) {
+          history.splice(i, 1);
+        }
+      }
+      return { rows: [], rowCount: 0 };
+    }
+    if (normalized.startsWith('DELETE FROM clipboard_history_items WHERE user_id = $1 AND (')) {
+      const uid = String(params[0]);
+      const maxItems = Number(params[1]);
+      const now = Date.now();
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (history[i]!.user_id === uid && history[i]!.expires_at.getTime() <= now) {
+          history.splice(i, 1);
+        }
+      }
+      const userItems = history
+        .filter((h) => h.user_id === uid)
+        .sort((a, b) => b.copied_at.getTime() - a.copied_at.getTime());
+      const dropIds = new Set(userItems.slice(maxItems).map((h) => h.id));
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (dropIds.has(history[i]!.id)) history.splice(i, 1);
+      }
+      return { rows: [], rowCount: dropIds.size };
+    }
+    if (normalized === 'DELETE FROM clipboard_history_items WHERE user_id = $1') {
+      const uid = String(params[0]);
+      let removed = 0;
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (history[i]!.user_id === uid) {
+          history.splice(i, 1);
+          removed += 1;
+        }
+      }
+      return { rows: [], rowCount: removed };
+    }
+    if (normalized.startsWith('DELETE FROM clipboard_history_items WHERE id = $1 AND user_id = $2')) {
+      const idx = history.findIndex((h) => h.id === params[0] && h.user_id === params[1]);
+      if (idx === -1) return { rows: [], rowCount: 0 };
+      const [removed] = history.splice(idx, 1);
+      return { rows: [{ id: removed!.id }], rowCount: 1 };
+    }
+    if (normalized.startsWith('INSERT INTO clipboard_history_items')) {
+      const uid = String(params[0]);
+      const hash = String(params[1]);
+      const days = Number(params[7]);
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + days * 86_400_000);
+      let row = history.find((h) => h.user_id === uid && h.content_hash === hash);
+      if (row) {
+        row.content_text = String(params[2]);
+        row.content_kind = params[3] as InMemoryHistoryItem['content_kind'];
+        row.source_app_id = (params[4] as string | null) ?? null;
+        row.source_label = String(params[5]);
+        row.source_icon = (params[6] as string | null) ?? null;
+        row.copied_at = now;
+        row.expires_at = expiresAt;
+      } else {
+        row = {
+          id: nextUuid(),
+          user_id: uid,
+          content_hash: hash,
+          content_text: String(params[2]),
+          content_kind: params[3] as InMemoryHistoryItem['content_kind'],
+          source_app_id: (params[4] as string | null) ?? null,
+          source_label: String(params[5]),
+          source_icon: (params[6] as string | null) ?? null,
+          copied_at: now,
+          expires_at: expiresAt,
+        };
+        history.push(row);
+      }
+      return { rows: [row], rowCount: 1 };
+    }
+    if (normalized.includes('FROM clipboard_history_items WHERE user_id = $1 AND expires_at > now()')) {
+      const uid = String(params[0]);
+      const limit = Number(params[1] ?? 200);
+      const now = Date.now();
+      const rows = history
+        .filter((h) => h.user_id === uid && h.expires_at.getTime() > now)
+        .sort((a, b) => b.copied_at.getTime() - a.copied_at.getTime())
+        .slice(0, limit);
+      return { rows, rowCount: rows.length };
+    }
     return { rows: [], rowCount: 0 };
   };
 
@@ -211,6 +332,7 @@ function createInMemoryClipboardPool(opts: {
   return {
     boards,
     pins,
+    history,
     pool: {
       query: vi.fn(executeQuery),
       connect: vi.fn(async () => client),
@@ -311,7 +433,128 @@ describe('@swhi/platform-api /api/v1/me/clipboard routes', () => {
         url: '/api/v1/me/clipboard',
         headers: { cookie: cookieHeader },
       });
-      expect(afterDel.json()).toEqual({ pinboards: [], pins: [] });
+      expect(afterDel.json()).toEqual({
+        settings: { retentionDays: 7 },
+        history: [],
+        pinboards: [],
+        pins: [],
+      });
+    } finally {
+      await instance.close();
+    }
+  });
+
+  it('persists clipboard history across browser exits up to 30 days (1 month max), deduplicates, and prunes on retention updates', async () => {
+    const { pool, history } = createInMemoryClipboardPool({
+      tokenHash,
+      sessionId,
+      familyId,
+      userId,
+      csrfHash,
+    });
+    const instance = buildPlatformApiApp({ config: makeConfig(), pool, logger: false });
+    await instance.app.ready();
+
+    try {
+      // 1. Rejects retention > 30 days (1 month ceiling)
+      const overMaxRes = await instance.app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me/clipboard/settings',
+        headers: mutationHeaders,
+        payload: { retentionDays: 31 },
+      });
+      expect(overMaxRes.statusCode).toBe(400);
+
+      // 2. Configure 30-day (1 month) retention
+      const setMonthRes = await instance.app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me/clipboard/settings',
+        headers: mutationHeaders,
+        payload: { retentionDays: 30 },
+      });
+      expect(setMonthRes.statusCode).toBe(200);
+      expect(setMonthRes.json()).toEqual({ retentionDays: 30 });
+
+      // 3. Record cross-app copy items (deduplicating identical text)
+      const rec1 = await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/me/clipboard/history',
+        headers: mutationHeaders,
+        payload: {
+          contentText: '来自即时通讯智能体的校审结论',
+          sourceAppId: 'system.message',
+          sourceLabel: '即时通讯',
+          sourceIcon: 'icon:message',
+        },
+      });
+      expect(rec1.statusCode).toBe(200);
+      expect(rec1.json().persisted).toBe(true);
+
+      await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/me/clipboard/history',
+        headers: mutationHeaders,
+        payload: {
+          contentText: '来自即时通讯智能体的校审结论',
+          sourceAppId: 'system.message',
+          sourceLabel: '即时通讯',
+        },
+      });
+      expect(history).toHaveLength(1);
+
+      // Simulate an older item copied 10 days ago
+      history.push({
+        id: '00000000-0000-4000-8000-000000009999',
+        user_id: userId,
+        content_hash: sha256Hex('10 天前的旧复制记录'),
+        content_text: '10 天前的旧复制记录',
+        content_kind: 'text',
+        source_app_id: null,
+        source_label: '系统桌面',
+        source_icon: null,
+        copied_at: new Date(Date.now() - 10 * 86_400_000),
+        expires_at: new Date(Date.now() + 20 * 86_400_000),
+      });
+
+      // 4. Simulate browser reopen: GET /api/v1/me/clipboard returns both items & 30-day setting
+      const reopenRes = await instance.app.inject({
+        method: 'GET',
+        url: '/api/v1/me/clipboard',
+        headers: { cookie: cookieHeader },
+      });
+      expect(reopenRes.statusCode).toBe(200);
+      expect(reopenRes.json().settings.retentionDays).toBe(30);
+      expect(reopenRes.json().history).toHaveLength(2);
+
+      // 5. Tightening retention to 7 days immediately prunes the 10-day-old item
+      await instance.app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me/clipboard/settings',
+        headers: mutationHeaders,
+        payload: { retentionDays: 7 },
+      });
+      const afterShrink = await instance.app.inject({
+        method: 'GET',
+        url: '/api/v1/me/clipboard',
+        headers: { cookie: cookieHeader },
+      });
+      expect(afterShrink.json().history).toHaveLength(1);
+      expect(afterShrink.json().history[0].contentText).toBe('来自即时通讯智能体的校审结论');
+
+      // 6. Switching to 0 (session-only) clears persisted server history & skips DB writes
+      await instance.app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me/clipboard/settings',
+        headers: mutationHeaders,
+        payload: { retentionDays: 0 },
+      });
+      const ephemeralRec = await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/me/clipboard/history',
+        headers: mutationHeaders,
+        payload: { contentText: '仅本次会话不落库' },
+      });
+      expect(ephemeralRec.json()).toEqual({ persisted: false, item: null });
     } finally {
       await instance.close();
     }

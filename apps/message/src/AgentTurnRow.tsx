@@ -16,6 +16,7 @@ import {
   Button,
   Checkbox,
   cn,
+  copyTextToClipboard,
   ToneBadge,
 } from '@swhi/system-ui';
 import {
@@ -133,15 +134,11 @@ export function AgentTurnRow({
       window.setTimeout(() => setCopied(false), 1600);
       return;
     }
-    const write = navigator.clipboard?.writeText;
-    if (!write) return;
-    void write
-      .call(navigator.clipboard, msg.body)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => {});
+    void copyTextToClipboard(msg.body).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    });
   };
 
   return (

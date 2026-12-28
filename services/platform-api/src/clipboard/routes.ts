@@ -27,6 +27,7 @@ import {
   updateUserPin,
   updateUserPinboard,
 } from './repository.js';
+import { registerClipboardHistoryRoutes } from './history-routes.js';
 
 const PinboardParamsSchema = z.object({
   pinboardId: z.string().uuid(),
@@ -43,6 +44,7 @@ export function registerClipboardRoutes(
 ): void {
   const mutationLimiter = new SlidingWindowRateLimiter(60, 60_000);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  registerClipboardHistoryRoutes(app, pool, config);
 
   typedApp.get(
     '/api/v1/me/clipboard',

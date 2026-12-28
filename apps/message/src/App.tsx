@@ -31,6 +31,7 @@ import {
 } from './MessageTimeline';
 import { MessageUtilityModals } from './MessageUtilityModals';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
+import { dispatchComposerClipboardDrop, handleComposerDragOver } from './rich-editor-handlers';
 import { ResponsiveRightDetailPanel } from './RightDetailPanel';
 import { extractDraftTodoDefaults } from './slash-commands';
 import { useFileMetadataCache } from './useFileMetadataCache';
@@ -170,13 +171,7 @@ export function App() {
   });
 
   if (ws.bootState !== 'ready') {
-    return (
-      <MessageBootScreen
-        bootState={ws.bootState}
-        bootError={ws.bootError}
-        onReconnect={() => void ws.bootstrapSession()}
-      />
-    );
+    return <MessageBootScreen bootState={ws.bootState} bootError={ws.bootError} onReconnect={() => void ws.bootstrapSession()} />;
   }
 
   const replyTarget: MessageItem | null = ws.activeDraft.replyToMessageId
@@ -186,23 +181,17 @@ export function App() {
   const handleSubmitComposer = () => {
     ui.setActivePopover(null);
     submitComposerWithSlashSupport({
-      editingMessage: ws.editingMessage,
-      draftSegments: ws.activeDraft.segments,
-      submitEditMessage: ws.submitEditMessage,
-      clearActiveDraft: ws.clearActiveDraft,
-      openSlashTodoDialog: ui.openSlashTodoDialog,
-      handleCreateTodoMessage: ws.handleCreateTodoMessage,
-      handleSend: ws.handleSend,
-      editorRef,
+      editingMessage: ws.editingMessage, draftSegments: ws.activeDraft.segments,
+      submitEditMessage: ws.submitEditMessage, clearActiveDraft: ws.clearActiveDraft,
+      openSlashTodoDialog: ui.openSlashTodoDialog, handleCreateTodoMessage: ws.handleCreateTodoMessage,
+      handleSend: ws.handleSend, editorRef,
     });
   };
 
   const handleConfirmRecall = async (msg: DisplayMessageItem) => {
     const ok = await confirm({
-      title: '撤回这条消息？',
-      description: '撤回后会话内所有成员将无法继续查看原消息内容。',
-      confirmLabel: '确认撤回',
-      tone: 'danger',
+      title: '撤回这条消息？', description: '撤回后会话内所有成员将无法继续查看原消息内容。',
+      confirmLabel: '确认撤回', tone: 'danger',
     });
     if (ok) await ws.handleRecallMessage(msg);
   };
@@ -342,7 +331,20 @@ export function App() {
         }
       >
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div className="relative flex min-w-0 flex-1 flex-col">
+          <div
+            className="relative flex min-w-0 flex-1 flex-col"
+            onDragOver={(e) => handleComposerDragOver(e, { disabled: !activeConv, requireClipboardOrFilesOnly: true })}
+            onDrop={(e) =>
+              dispatchComposerClipboardDrop(e, {
+                disabled: !activeConv,
+                allowAttachments: !ws.editingMessage,
+                requireClipboardOrFilesOnly: true,
+                onUploadFiles: (files) => void ws.handleUploadFiles(files),
+                onPasteFileRefs: ws.handleAttachFileRefs,
+                onInsertText: (t) => { editorRef.current?.insertText(t); editorRef.current?.focus(); },
+              })
+            }
+          >
             {activeConv ? (
               <>
                 {activeConv.announcement ? (

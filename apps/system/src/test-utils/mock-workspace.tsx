@@ -115,8 +115,44 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     },
   });
 
+  let mockRetentionDays = 7;
   const mockApi = {
-    getClipboardState: async () => ({ pinboards: [], pins: [] }),
+    getClipboardState: async () => ({
+      settings: { retentionDays: mockRetentionDays },
+      history: [],
+      pinboards: [],
+      pins: [],
+    }),
+    updateClipboardSettings: async (input: { retentionDays: number }) => {
+      mockRetentionDays = input.retentionDays;
+      return { retentionDays: mockRetentionDays };
+    },
+    recordClipboardHistory: async (input: {
+      contentText: string;
+      sourceAppId?: string | null;
+      sourceLabel?: string;
+      sourceIcon?: string | null;
+    }) => {
+      if (mockRetentionDays <= 0) {
+        return { persisted: false, item: null };
+      }
+      const now = Date.now();
+      return {
+        persisted: true,
+        item: {
+          id: '33333333-3333-4333-8333-333333333333',
+          contentText: input.contentText,
+          contentKind: 'text' as const,
+          sourceAppId: input.sourceAppId ?? null,
+          sourceLabel: input.sourceLabel ?? '系统桌面',
+          sourceIcon: input.sourceIcon ?? null,
+          copiedAt: new Date(now).toISOString(),
+          expiresAt: new Date(now + mockRetentionDays * 86_400_000).toISOString(),
+        },
+      };
+    },
+    deleteClipboardHistoryItem: async (id: string) => ({ id, deleted: true as const }),
+    clearClipboardHistory: async () => ({ deletedCount: 0 }),
     createClipboardPinboard: async (input: { name: string; color?: 'blue' }) => ({
       id: '11111111-1111-4111-8111-111111111111',
       name: input.name,

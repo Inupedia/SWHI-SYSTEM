@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLIPBOARD_MAX_RETENTION_DAYS,
   CLIPBOARD_RPC_MAX_UTF8_BYTES,
   CLIPBOARD_TEXT_MAX_CHARS,
+  UpdateClipboardSettingsRequestSchema,
   classifyClipboardContent,
   isClipboardToggleShortcut,
   isSafeCssColorLiteral,
@@ -102,5 +104,14 @@ describe('@swhi/system-contracts clipboard contracts & classification', () => {
         key: 'v',
       })
     ).toBe(false);
+  });
+
+  it('validates configurable history retention between 0 (session-only) and 30 days (1 month max)', () => {
+    expect(CLIPBOARD_MAX_RETENTION_DAYS).toBe(30);
+    expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: 0 }).success).toBe(true);
+    expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: 7 }).success).toBe(true);
+    expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: 30 }).success).toBe(true);
+    expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: 31 }).success).toBe(false);
+    expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: -1 }).success).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import type { Tone } from '@swhi/system-ui';
+import { copyTextToClipboard, type Tone } from '@swhi/system-ui';
 import type {
   DiagnosticsCheckStage,
   DiagnosticsProbeRunResponse,
@@ -170,13 +170,5 @@ export function validateProbeJsonInput(
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below
-  }
-  return false;
+  return copyTextToClipboard(text);
 }

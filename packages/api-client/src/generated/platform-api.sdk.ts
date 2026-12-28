@@ -161,6 +161,9 @@ export function createPlatformSdk(
         transport.request<paths["/health/ready"]["get"]['responses'][200]['content']["application/json"]>("get", "/health/ready", undefined, options),
     },
     me: {
+      /** Clear all persisted clipboard history items for current user (DELETE /api/v1/me/clipboard/history) */
+      clearMyClipboardHistory: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/history"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/clipboard/history", undefined, options),
       /** Confirm and commit a signed two-phase cross-app AI mutation plan (POST /api/v1/me/ai-tools/commit) */
       commitMeAiMutationPlan: (body: NonNullable<paths["/api/v1/me/ai-tools/commit"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/ai-tools/commit"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/ai-tools/commit", { body }, options),
@@ -176,6 +179,9 @@ export function createPlatformSdk(
       /** Create a notification for the current user (POST /api/v1/me/notifications) */
       createMyNotification: (body: NonNullable<paths["/api/v1/me/notifications"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/notifications"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/me/notifications", { body }, options),
+      /** Delete a single persisted clipboard history item (DELETE /api/v1/me/clipboard/history/{historyId}) */
+      deleteMyClipboardHistoryItem: (params: NonNullable<paths["/api/v1/me/clipboard/history/{historyId}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/history/{historyId}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/clipboard/history/{historyId}", { params: { path: params } }, options),
       /** Remove a pinned clipboard item (DELETE /api/v1/me/clipboard/pins/{pinId}) */
       deleteMyClipboardPin: (params: NonNullable<paths["/api/v1/me/clipboard/pins/{pinId}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/clipboard/pins/{pinId}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/me/clipboard/pins/{pinId}", { params: { path: params } }, options),
@@ -215,6 +221,9 @@ export function createPlatformSdk(
       /** Mark a notification as read or unread (PATCH /api/v1/me/notifications/{id}) */
       patchMyNotification: (input: { path: NonNullable<paths["/api/v1/me/notifications/{id}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/me/notifications/{id}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/notifications/{id}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/notifications/{id}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Record or bump a copied item in persistent user clipboard history (POST /api/v1/me/clipboard/history) */
+      recordMyClipboardHistoryItem: (body: NonNullable<paths["/api/v1/me/clipboard/history"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/history"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/clipboard/history", { body }, options),
       /** Resolve an App Factory preview descriptor for the current user (POST /api/v1/me/app-factory/previews/{previewId}) */
       resolveAppFactoryPreview: (params: NonNullable<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/app-factory/previews/{previewId}", { params: { path: params } }, options),
@@ -233,6 +242,9 @@ export function createPlatformSdk(
       /** Rename, recolor, or reorder a clipboard pinboard (PATCH /api/v1/me/clipboard/pinboards/{pinboardId}) */
       updateMyClipboardPinboard: (input: { path: NonNullable<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/clipboard/pinboards/{pinboardId}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/clipboard/pinboards/{pinboardId}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Update clipboard history retention duration for current user (0 to 30 days) (PATCH /api/v1/me/clipboard/settings) */
+      updateMyClipboardSettings: (body: NonNullable<paths["/api/v1/me/clipboard/settings"]["patch"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/clipboard/settings"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/clipboard/settings", { body }, options),
       /** Update current user desktop preferences with optimistic revision concurrency (PUT /api/v1/me/preferences) */
       updateMyPreferences: (body: NonNullable<paths["/api/v1/me/preferences"]["put"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/me/preferences", { body }, options),

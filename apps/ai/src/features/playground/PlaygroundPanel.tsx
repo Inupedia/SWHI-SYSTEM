@@ -14,6 +14,7 @@ import {
   AppPage,
   Button,
   ContentSurface,
+  copyTextToClipboard,
   IconButton,
   PageHeader,
   ScrollArea,
@@ -296,15 +297,11 @@ export function PlaygroundPanel({
   };
 
   const handleCopy = (id: string, text: string) => {
-    const write = navigator.clipboard?.writeText;
-    if (!write) return;
-    void write
-      .call(navigator.clipboard, text)
-      .then(() => {
-        setCopiedId(id);
-        window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
-      })
-      .catch(() => {});
+    void copyTextToClipboard(text).then((ok) => {
+      if (!ok) return;
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
+    });
   };
 
   const isLiveOnActive = Boolean(

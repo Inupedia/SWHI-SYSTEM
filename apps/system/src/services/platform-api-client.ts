@@ -16,16 +16,21 @@ import {
   type AiCallerId,
   type AiMutationCommitRequest,
   type AiMutationCommitResponse,
+  type ClearClipboardHistoryResponse,
   type ClipboardPinItem,
   type ClipboardPinboard,
+  type ClipboardSettings,
   type ClipboardStateResponse,
   type CreateClipboardPinRequest,
   type CreateClipboardPinResponse,
   type CreateClipboardPinboardRequest,
   type CreateLaunchTicketResponse,
   type DeleteClipboardEntityResponse,
+  type RecordClipboardHistoryRequest,
+  type RecordClipboardHistoryResponse,
   type UpdateClipboardPinRequest,
   type UpdateClipboardPinboardRequest,
+  type UpdateClipboardSettingsRequest,
   type CreateNotificationRequest,
   type GrantedApp,
   type NotificationItem,
@@ -349,6 +354,26 @@ export class PlatformApiClient {
 
   async getClipboardState(signal?: AbortSignal): Promise<ClipboardStateResponse> {
     return this.sdk.me.getMyClipboardState({ signal });
+  }
+
+  async updateClipboardSettings(
+    payload: UpdateClipboardSettingsRequest
+  ): Promise<ClipboardSettings> {
+    return this.sdk.me.updateMyClipboardSettings(payload);
+  }
+
+  async recordClipboardHistory(
+    payload: RecordClipboardHistoryRequest
+  ): Promise<RecordClipboardHistoryResponse> {
+    return this.sdk.me.recordMyClipboardHistoryItem(payload);
+  }
+
+  async deleteClipboardHistoryItem(historyId: string): Promise<DeleteClipboardEntityResponse> {
+    return this.sdk.me.deleteMyClipboardHistoryItem({ historyId });
+  }
+
+  async clearClipboardHistory(): Promise<ClearClipboardHistoryResponse> {
+    return this.sdk.me.clearMyClipboardHistory();
   }
 
   async createClipboardPinboard(

@@ -4,9 +4,14 @@ import {
   parseFilesFromClipboardText,
 } from './file-clipboard.js';
 
+export const SWHI_CLIPBOARD_WRITE_EVENT = 'swhi:clipboard-write' as const;
+export const SWHI_CLIPBOARD_DRAG_MIME = 'application/x-swhi-clipboard' as const;
+
 export const CLIPBOARD_TEXT_MAX_CHARS = 32_768;
 export const CLIPBOARD_RPC_MAX_UTF8_BYTES = 48 * 1024;
-export const CLIPBOARD_HISTORY_MAX_ITEMS = 80;
+export const CLIPBOARD_HISTORY_MAX_ITEMS = 200;
+export const CLIPBOARD_DEFAULT_RETENTION_DAYS = 7;
+export const CLIPBOARD_MAX_RETENTION_DAYS = 30;
 export const CLIPBOARD_MAX_PINBOARDS = 12;
 export const CLIPBOARD_MAX_PINS = 200;
 
@@ -62,7 +67,62 @@ export const ClipboardPinItemSchema = z.object({
 });
 export type ClipboardPinItem = z.infer<typeof ClipboardPinItemSchema>;
 
+export const ClipboardSettingsSchema = z.object({
+  retentionDays: z.number().int().min(0).max(CLIPBOARD_MAX_RETENTION_DAYS),
+});
+export type ClipboardSettings = z.infer<typeof ClipboardSettingsSchema>;
+
+export const UpdateClipboardSettingsRequestSchema = z.object({
+  retentionDays: z
+    .number()
+    .int('保存时间必须为整数天')
+    .min(0, '保存天数不能小于 0')
+    .max(CLIPBOARD_MAX_RETENTION_DAYS, '保存时间最长不超过 30 天（一个月）'),
+});
+export type UpdateClipboardSettingsRequest = z.infer<
+  typeof UpdateClipboardSettingsRequestSchema
+>;
+
+export const ClipboardHistoryItemSchema = z.object({
+  id: z.string().uuid(),
+  contentText: z.string().min(1).max(CLIPBOARD_TEXT_MAX_CHARS),
+  contentKind: ClipboardItemKindSchema,
+  sourceAppId: z.string().min(1).max(64).nullable(),
+  sourceLabel: z.string().min(1).max(64),
+  sourceIcon: z.string().min(1).max(128).nullable(),
+  copiedAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+});
+export type ClipboardHistoryItem = z.infer<typeof ClipboardHistoryItemSchema>;
+
+export const RecordClipboardHistoryRequestSchema = z.object({
+  contentText: z.string().min(1).max(CLIPBOARD_TEXT_MAX_CHARS),
+  sourceAppId: z.string().trim().min(1).max(64).nullable().optional(),
+  sourceLabel: z.string().trim().min(1).max(64).optional(),
+  sourceIcon: z.string().trim().min(1).max(128).nullable().optional(),
+});
+export type RecordClipboardHistoryRequest = z.infer<
+  typeof RecordClipboardHistoryRequestSchema
+>;
+
+export const RecordClipboardHistoryResponseSchema = z.object({
+  persisted: z.boolean(),
+  item: ClipboardHistoryItemSchema.nullable(),
+});
+export type RecordClipboardHistoryResponse = z.infer<
+  typeof RecordClipboardHistoryResponseSchema
+>;
+
+export const ClearClipboardHistoryResponseSchema = z.object({
+  deletedCount: z.number().int().nonnegative(),
+});
+export type ClearClipboardHistoryResponse = z.infer<
+  typeof ClearClipboardHistoryResponseSchema
+>;
+
 export const ClipboardStateResponseSchema = z.object({
+  settings: ClipboardSettingsSchema,
+  history: z.array(ClipboardHistoryItemSchema),
   pinboards: z.array(ClipboardPinboardSchema),
   pins: z.array(ClipboardPinItemSchema),
 });

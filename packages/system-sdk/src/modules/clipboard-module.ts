@@ -1,9 +1,12 @@
 import {
   ClipboardPasteTextEventSchema,
   ClipboardRecordCopyPayloadSchema,
+  SWHI_CLIPBOARD_WRITE_EVENT,
   isClipboardToggleShortcut,
   isWithinClipboardByteBudget,
   type ClipboardPasteTextEvent,
+  type FileRef,
+  parseFilesFromClipboardText,
 } from '@swhi/system-contracts';
 import { WorkspaceSdkError } from '../errors.js';
 import type { RpcTransport } from '../transport/port-transport.js';
@@ -53,7 +56,9 @@ function isSensitiveElement(node: EventTarget | Element | null): boolean {
   if (node instanceof HTMLInputElement && node.type.toLowerCase() === 'password') {
     return true;
   }
-  return Boolean(node.closest('[data-clipboard-sensitive="true"]'));
+  return Boolean(
+    node.closest('[data-clipboard-sensitive="true"], [data-swhi-internal-copy="true"]')
+  );
 }
 
 function isEditableElement(node: Element | null): node is HTMLElement {
@@ -71,19 +76,29 @@ function isEditableElement(node: Element | null): node is HTMLElement {
   return node.isContentEditable;
 }
 
-function readSelectedTextFromTarget(target: EventTarget | null): string {
+function readControlSelection(node: EventTarget | Element | null): string {
   if (
     typeof HTMLInputElement !== 'undefined' &&
-    (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
+    (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
   ) {
-    if (target instanceof HTMLInputElement && target.type.toLowerCase() === 'password') {
+    if (node instanceof HTMLInputElement && node.type.toLowerCase() === 'password') {
       return '';
     }
-    const start = target.selectionStart ?? 0;
-    const end = target.selectionEnd ?? 0;
+    const start = node.selectionStart ?? 0;
+    const end = node.selectionEnd ?? 0;
     if (end > start) {
-      return target.value.slice(start, end);
+      return node.value.slice(start, end);
     }
+  }
+  return '';
+}
+
+function readSelectedTextFromTarget(target: EventTarget | null): string {
+  const fromTarget = readControlSelection(target);
+  if (fromTarget) return fromTarget;
+  if (typeof document !== 'undefined') {
+    const fromActive = readControlSelection(document.activeElement);
+    if (fromActive) return fromActive;
   }
   if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
     return window.getSelection()?.toString() ?? '';
@@ -185,20 +200,63 @@ async function writeToBrowserClipboardRaw(text: string): Promise<void> {
   }
 
   if (typeof document !== 'undefined' && document.body) {
+    const prevActive =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevSel =
+      prevActive instanceof HTMLInputElement || prevActive instanceof HTMLTextAreaElement
+        ? { start: prevActive.selectionStart, end: prevActive.selectionEnd }
+        : null;
+    const selection =
+      typeof window !== 'undefined' && typeof window.getSelection === 'function'
+        ? window.getSelection()
+        : null;
+    const savedRanges: Range[] = [];
+    if (selection) {
+      for (let i = 0; i < selection.rangeCount; i += 1) {
+        savedRanges.push(selection.getRangeAt(i).cloneRange());
+      }
+    }
     const textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.setAttribute('readonly', 'true');
     textarea.setAttribute('data-clipboard-sensitive', 'true');
     textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
     textarea.style.opacity = '0';
     textarea.style.pointerEvents = 'none';
     document.body.appendChild(textarea);
     try {
+      textarea.focus({ preventScroll: true });
       textarea.select();
+      textarea.setSelectionRange(0, text.length);
       const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
       if (ok) return;
     } finally {
       textarea.remove();
+      if (selection && savedRanges.length > 0) {
+        try {
+          selection.removeAllRanges();
+          for (const r of savedRanges) selection.addRange(r);
+        } catch {
+          // Ignore detached range restoration errors
+        }
+      }
+      if (prevActive && prevActive.isConnected) {
+        try {
+          prevActive.focus({ preventScroll: true });
+          if (
+            prevSel &&
+            prevSel.start !== null &&
+            prevSel.end !== null &&
+            (prevActive instanceof HTMLInputElement || prevActive instanceof HTMLTextAreaElement)
+          ) {
+            prevActive.setSelectionRange(prevSel.start, prevSel.end);
+          }
+        } catch {
+          // Ignore focus restoration errors
+        }
+      }
     }
   }
 
@@ -383,10 +441,36 @@ export function createClipboardModule(transport: RpcTransport): InternalClipboar
       }
     };
 
+    const onProgrammaticWrite = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: unknown }>).detail;
+      if (!detail || typeof detail.text !== 'string') return;
+      if (isSensitiveElement(document.activeElement)) return;
+      void sendRecordCopyBestEffort(detail.text).catch(() => {});
+    };
+
+    const onDropGuard = (event: DragEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (
+        !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
+      ) {
+        return;
+      }
+      const droppedText = event.dataTransfer?.getData('text/plain') ?? '';
+      const fileRefs: Array<{ fileRef: FileRef; name?: string }> | null =
+        droppedText ? parseFilesFromClipboardText(droppedText) : null;
+      if (fileRefs && fileRefs.length > 0) {
+        // Prevent dumping raw `swhi-files-clipboard:v1` JSON into plain `<input>` / `<textarea>` controls.
+        event.preventDefault();
+      }
+    };
+
     window.addEventListener('focusin', onFocusIn, { capture: true });
     window.addEventListener('copy', onCopyOrCut, { capture: true });
     window.addEventListener('cut', onCopyOrCut, { capture: true });
     window.addEventListener('keydown', onKeyDown, { capture: true });
+    window.addEventListener(SWHI_CLIPBOARD_WRITE_EVENT, onProgrammaticWrite);
+    window.addEventListener('drop', onDropGuard);
     const removeWriteObserver = installGlobalWriteTextObserver((text) => {
       void sendRecordCopyBestEffort(text).catch(() => {});
     });
@@ -396,6 +480,8 @@ export function createClipboardModule(transport: RpcTransport): InternalClipboar
       window.removeEventListener('copy', onCopyOrCut, { capture: true });
       window.removeEventListener('cut', onCopyOrCut, { capture: true });
       window.removeEventListener('keydown', onKeyDown, { capture: true });
+      window.removeEventListener(SWHI_CLIPBOARD_WRITE_EVENT, onProgrammaticWrite);
+      window.removeEventListener('drop', onDropGuard);
       removeWriteObserver();
     };
   };

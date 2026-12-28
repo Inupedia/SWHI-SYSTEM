@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { useEffectiveReduceMotion } from '../provider';
 import { Button } from '../ui/button';
 
@@ -21,12 +22,11 @@ export const AiCodeBlock = memo(function AiCodeBlock({
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const write = navigator.clipboard?.writeText;
-    if (!write) return;
-    void write.call(navigator.clipboard, code).then(() => {
+    void copyTextToClipboard(code).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    }).catch(() => {});
+    });
   };
 
   return (
