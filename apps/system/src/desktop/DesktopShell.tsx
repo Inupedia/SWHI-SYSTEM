@@ -71,6 +71,9 @@ export const DesktopShell: React.FC = () => {
       return;
     }
     const onBlur = () => {
+      if (document.documentElement.dataset.swhiClipboardDragging === 'true') {
+        return;
+      }
       if (document.activeElement instanceof HTMLIFrameElement) {
         core.setOverlay('none');
       }

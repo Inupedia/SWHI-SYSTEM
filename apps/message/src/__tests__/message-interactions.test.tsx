@@ -810,20 +810,24 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
       //    + 0ms optimistic attachment card preview + copying attachment from chat to clipboard
       let dragStateListener: ClipboardDragStateHandler | null = null;
       const completeDropSpy = vi.fn().mockResolvedValue(undefined);
+      const stageFilePayload = serializeFilesForClipboard([
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          kind: 'file',
+          name: '水轮机选型报告.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 307_200,
+        },
+      ])!;
       let activeDrag: ActiveClipboardDrag | null = {
         active: true,
         kind: 'file-ref',
         previewText: '水轮机选型报告.pdf',
-        text: serializeFilesForClipboard([
-          {
-            id: '22222222-2222-4222-8222-222222222222',
-            kind: 'file',
-            name: '水轮机选型报告.pdf',
-            mimeType: 'application/pdf',
-            sizeBytes: 307_200,
-          },
-        ])!,
+        text: stageFilePayload,
       };
+      const pasteHook: {
+        current: ((payload: { text: string; kind: 'file-ref' | 'text' }) => boolean | void) | null;
+      } = { current: null };
       const fakeSdkRef = {
         current: {
           clipboard: {
@@ -832,6 +836,12 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
               dragStateListener = fn;
               return () => {
                 dragStateListener = null;
+              };
+            },
+            onPasteText: (fn: (payload: { text: string; kind: 'file-ref' | 'text' }) => boolean | void) => {
+              pasteHook.current = fn;
+              return () => {
+                pasteHook.current = null;
               };
             },
             completeDrop: async () => {
@@ -904,35 +914,19 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
         root!.render(<StageHarness />);
       });
 
-      const stageZone = container.querySelector<HTMLElement>(
-        '[data-testid="message-stage-drop-zone"]'
-      )!;
-      // Drag over chat stage with ONLY ['text/plain'] (Safari stripped custom MIME; SDK broadcast supplies kind)
-      const stageDragOver = new Event('dragover', { bubbles: true, cancelable: true });
-      Object.defineProperty(stageDragOver, 'dataTransfer', {
-        value: { types: ['text/plain'], files: [], dropEffect: 'none' },
-      });
-      await act(async () => {
-        stageZone.dispatchEvent(stageDragOver);
-      });
-      expect(stageDragOver.defaultPrevented).toBe(true);
+      // Host pointer-drag entering Message window lights up <DropOverlay> immediately without needing cross-origin HTML5 dragover
       expect(container.querySelector('[data-testid="message-drop-overlay"]')?.textContent).toContain(
         '水轮机选型报告.pdf'
       );
 
-      // Drop onto chat stage -> immediately renders attachment card with real filename (0ms optimistic seed) & notifies Host
-      const stageDrop = new Event('drop', { bubbles: true, cancelable: true });
-      Object.defineProperty(stageDrop, 'dataTransfer', {
-        value: {
-          types: ['text/plain'],
-          files: [],
-          getData: () => '',
-        },
-      });
+      // Releasing pointer over Message window delivers onPasteText -> attaches FileRef at 0ms even without focused editor!
       await act(async () => {
-        stageZone.dispatchEvent(stageDrop);
+        const handled = pasteHook.current?.({ text: stageFilePayload, kind: 'file-ref' });
+        expect(handled).toBe(true);
       });
-      expect(completeDropSpy).toHaveBeenCalledTimes(1);
+      expect(
+        container.querySelector('[aria-label*="水轮机选型报告.pdf"]')
+      ).not.toBeNull();
       expect(container.textContent).toContain('水轮机选型报告.pdf');
       expect(container.textContent).not.toContain('正在读取附件…');
       expect(dragStateListener).not.toBeNull();
@@ -969,8 +963,19 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
       await act(async () => {
         innerEditor.dispatchEvent(innerDrop);
       });
-      expect(completeDropSpy).toHaveBeenCalledTimes(2);
+      expect(completeDropSpy).toHaveBeenCalledTimes(1);
       expect(container.textContent).toContain('导流洞施工图.dwg');
+
+      // MF-1 regression: when a non-composer <input> (e.g. sidebar search or dialog input) has focus,
+      // onPasteText returns `false` so @swhi/system-sdk pastes into that focused input instead of hijacking chat draft!
+      const sidebarSearch = document.createElement('input');
+      sidebarSearch.type = 'search';
+      container.appendChild(sidebarSearch);
+      sidebarSearch.focus();
+      expect(document.activeElement).toBe(sidebarSearch);
+      await act(async () => {
+        expect(pasteHook.current?.({ text: '搜索关键词', kind: 'text' })).toBe(false);
+      });
     } finally {
       window.removeEventListener(SWHI_CLIPBOARD_WRITE_EVENT, onClipboardWrite);
       Object.defineProperty(navigator, 'clipboard', {

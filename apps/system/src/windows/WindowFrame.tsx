@@ -316,6 +316,8 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                   {/* Layer 5: Solid Business Content Slot (iframe stays mounted & alive across minimize/restore/Mission Control) */}
                   <div
                     data-testid={`window-body-${win.appId}`}
+                    data-window-body-id={win.id}
+                    data-window-app-title={win.title}
                     className="swhi-window-body relative flex-1 overflow-hidden rounded-b-[calc(var(--swhi-radius-window,16px)-1px)]"
                   >
                     <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>

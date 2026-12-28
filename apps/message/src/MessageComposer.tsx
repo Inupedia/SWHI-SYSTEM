@@ -38,11 +38,11 @@ import type {
   AnchorBox,
 } from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
-import { useMessageStageDragContext } from './MessageStageDropZone';
 import {
   dispatchComposerClipboardDrop,
   dispatchComposerClipboardPaste,
   handleComposerDragOver,
+  useMessageStageDragContext,
 } from './rich-editor-handlers';
 import {
   DEFAULT_CHAT_FILE_ACCESS_TIER,

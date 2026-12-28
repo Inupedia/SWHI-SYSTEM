@@ -68,12 +68,7 @@ describe('System Clipboard file drag-and-drop & paste into apps/files', () => {
       },
     ])!;
 
-    let activeDrag: ActiveClipboardDrag | null = {
-      active: true,
-      kind: 'file-ref',
-      previewText: '溢洪道计算书.pdf',
-      text: clipboardPayload,
-    };
+    let activeDrag: ActiveClipboardDrag | null = null;
     let pasteHandler: ClipboardPasteHandler | null = null;
     let dragHandler: ClipboardDragStateHandler | null = null;
     const completeDropSpy = vi.fn().mockResolvedValue(undefined);
@@ -104,13 +99,19 @@ describe('System Clipboard file drag-and-drop & paste into apps/files', () => {
       } as unknown as WorkspaceClient,
     };
 
-    function FilesDropHarness({ pickerMode = false }: { pickerMode?: boolean }) {
+    function FilesDropHarness({
+      pickerMode = false,
+      canWriteHere = true,
+    }: {
+      pickerMode?: boolean;
+      canWriteHere?: boolean;
+    }) {
       const clipboardDrop = useFilesClipboardDropAndPaste({
         sdkClientRef,
         hostConnected: true,
         pickerMode,
         hasInMemoryClipboard: false,
-        canWriteHere: true,
+        canWriteHere,
         section: { kind: 'location', locationId: 'space.personal', parentId: null },
         parentId: null,
         currentDestination: { locationId: 'space.personal', parentId: null },
@@ -151,23 +152,25 @@ describe('System Clipboard file drag-and-drop & paste into apps/files', () => {
       root.render(<FilesDropHarness />);
     });
     expect(dragHandler).not.toBeNull();
+    expect(setDragOver).not.toHaveBeenCalledWith(true);
 
-    const shellZone = container.querySelector<HTMLElement>('[data-testid="files-shell-zone"]')!;
-    const subfolderRow = container.querySelector<HTMLElement>('[data-testid="subfolder-row"]')!;
-
-    // 1. Drag over & drop onto current directory (even when custom MIME was stripped across origins)
-    const shellDragOver = new Event('dragover', { bubbles: true, cancelable: true });
-    Object.defineProperty(shellDragOver, 'dataTransfer', {
-      value: { types: ['text/plain'], files: [], dropEffect: 'none' },
-    });
+    // 1. Host pointer-drag entering Files window (`onDragStateChange` WITHOUT any DOM `dragover`) lights up copy overlay
+    activeDrag = {
+      active: true,
+      kind: 'file-ref',
+      previewText: '溢洪道计算书.pdf',
+      text: clipboardPayload,
+    };
     await act(async () => {
-      shellZone.dispatchEvent(shellDragOver);
+      dragHandler?.(activeDrag!);
     });
-    expect(shellDragOver.defaultPrevented).toBe(true);
     expect(setDragOver).toHaveBeenCalledWith(true);
     expect(container.querySelector('[data-testid="overlay-mode"]')?.textContent).toBe(
       'clipboard-copy'
     );
+
+    const shellZone = container.querySelector<HTMLElement>('[data-testid="files-shell-zone"]')!;
+    const subfolderRow = container.querySelector<HTMLElement>('[data-testid="subfolder-row"]')!;
 
     const shellDrop = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(shellDrop, 'dataTransfer', {
@@ -257,7 +260,7 @@ describe('System Clipboard file drag-and-drop & paste into apps/files', () => {
     });
     expect(subfolderRow.getAttribute('data-drop-target')).toBeNull();
 
-    // Picker mode must reject clipboard dragover & drop
+    // Picker mode must reject clipboard dragover & onPasteText drop
     activeDrag = {
       active: true,
       kind: 'file-ref',
@@ -276,6 +279,19 @@ describe('System Clipboard file drag-and-drop & paste into apps/files', () => {
       pickerZone.dispatchEvent(pickerDragOver);
     });
     expect(pickerDragOver.defaultPrevented).toBe(false);
+    await act(async () => {
+      expect(pasteHandler?.({ text: clipboardPayload, kind: 'file-ref' })).toBe(false);
+    });
+    expect(copyNodeMock).toHaveBeenCalledTimes(3);
+
+    // Read-only view surfaces actionable toast when a file card is dropped via Host pointer drag
+    await act(async () => {
+      root.render(<FilesDropHarness canWriteHere={false} />);
+    });
+    await act(async () => {
+      expect(pasteHandler?.({ text: clipboardPayload, kind: 'file-ref' })).toBe(true);
+    });
+    expect(toasts.at(-1)).toContain('当前视图为只读');
     expect(copyNodeMock).toHaveBeenCalledTimes(3);
   });
 });

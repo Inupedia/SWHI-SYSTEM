@@ -19,6 +19,7 @@ import {
   EmptyTitle,
   IconButton,
   Kbd,
+  MiddleTruncate,
   SearchInput,
   SegmentedControl,
   cn,
@@ -27,12 +28,18 @@ import {
 import {
   ClipboardList,
   Clock,
+  Code2,
+  FileText,
+  FolderOpen,
+  Link2,
+  Palette,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
 } from '@swhi/system-ui/icons';
-import { getPinboardSwatchCss } from './clipboard-presentation';
+import { CLIPBOARD_KIND_LABELS, getPinboardSwatchCss } from './clipboard-presentation';
+import type { ClipboardDragGhostState } from './useClipboardPointerDrag';
 
 export type ClipboardKindFilter = 'all' | ClipboardItemKind;
 
@@ -409,3 +416,66 @@ export const ClipboardShelfFooter: React.FC<{
     </div>
   </div>
 );
+
+export const ClipboardDragGhost: React.FC<{
+  ghost: ClipboardDragGhostState | null;
+  ghostRef: React.RefObject<HTMLDivElement | null>;
+}> = ({ ghost, ghostRef }) => {
+  if (!ghost) return null;
+  const { card, initialX, initialY, targetWindowTitle } = ghost;
+  const { classified } = card;
+  const isFile = classified.kind === 'file-ref';
+
+  return (
+    <div
+      ref={ghostRef}
+      aria-hidden="true"
+      data-testid="clipboard-drag-ghost"
+      style={{
+        transform: `translate3d(${Math.round(initialX + 14)}px, ${Math.round(initialY + 14)}px, 0)`,
+      }}
+      className="swhi-glass-regular pointer-events-none fixed left-0 top-0 z-[var(--z-drag-overlay)] flex w-60 flex-col gap-1.5 rounded-xl border border-primary/45 bg-card/95 px-3 py-2.5 text-card-foreground shadow-float ring-2 ring-primary/20"
+    >
+      <div className="flex items-center gap-1.5 text-supporting font-semibold text-foreground">
+        {classified.kind === 'file-ref' ? (
+          <FolderOpen className="size-3.5 shrink-0 text-primary" />
+        ) : classified.kind === 'code' ? (
+          <Code2 className="size-3.5 shrink-0 text-primary" />
+        ) : classified.kind === 'link' ? (
+          <Link2 className="size-3.5 shrink-0 text-primary" />
+        ) : classified.kind === 'color' ? (
+          <Palette className="size-3.5 shrink-0 text-primary" />
+        ) : (
+          <FileText className="size-3.5 shrink-0 text-primary" />
+        )}
+        <span className="shrink-0">{CLIPBOARD_KIND_LABELS[classified.kind]}</span>
+        <span className="truncate text-caption font-normal text-muted-foreground">
+          · {card.sourceLabel}
+        </span>
+      </div>
+
+      <div className="min-w-0 text-supporting font-medium text-foreground">
+        {isFile ? (
+          <MiddleTruncate text={classified.previewText} />
+        ) : (
+          <p className="line-clamp-2 break-words text-caption text-foreground/90">
+            {classified.previewText}
+          </p>
+        )}
+      </div>
+
+      <div
+        className={cn(
+          'mt-0.5 truncate rounded-md px-2 py-0.5 text-caption font-medium',
+          targetWindowTitle
+            ? 'bg-primary/15 text-primary'
+            : 'bg-muted/70 text-muted-foreground'
+        )}
+      >
+        {targetWindowTitle
+          ? `松开${isFile ? '投放文件' : '粘贴内容'}到「${targetWindowTitle}」`
+          : '拖动到目标应用窗口松开即可投放'}
+      </div>
+    </div>
+  );
+};

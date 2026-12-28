@@ -4,8 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AppManifestSchema,
-  SWHI_CLIPBOARD_DRAG_MIME,
   serializeFilesForClipboard,
+  type ClipboardDragStateEvent,
+  type ClipboardPasteTextEvent,
 } from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import { WorkspaceProvider } from '../bindings/WorkspaceProvider';
@@ -359,70 +360,121 @@ describe('ClipboardShelfOverlay & System Paste integration', () => {
     expect(footer?.textContent).toContain('30 天（一个月）');
 
     const card0 = document.body.querySelector<HTMLElement>('[data-testid="clipboard-card-0"]');
-    expect(card0?.getAttribute('draggable')).toBe('true');
+    expect(card0).not.toBeNull();
 
-    // Simulate HTML5 dragstart -> dataTransfer populated + shelf dodges pointer events on next frame
-    const dataMap = new Map<string, string>();
-    const dragStartEvt = new Event('dragstart', { bubbles: true, cancelable: true });
-    Object.defineProperty(dragStartEvt, 'dataTransfer', {
-      value: {
-        effectAllowed: 'none',
-        setData: (mime: string, val: string) => {
-          dataMap.set(mime, val);
+    // Open a target window in SystemCore and mount a corresponding [data-window-body-id] surface
+    let winId = '';
+    await act(async () => {
+      core.registerCatalog([
+        {
+          manifest: AppManifestSchema.parse({
+            schemaVersion: 1, id: 'system.message', version: '1.0.0', name: '即时通讯', description: '即时通讯',
+            icon: 'icon:message', category: 'communication', trustMode: 'trusted_internal',
+            entry: 'http://127.0.0.1:3087/', allowedOrigins: ['http://127.0.0.1:3087'], defaultRoute: '/',
+            window: { defaultMode: 'normal', defaultWidth: 880, defaultHeight: 560, minWidth: 480, minHeight: 320, singleton: true, resizable: true, maximizable: true },
+            sandbox: { allowSameOrigin: true, allowForms: true },
+            appearance: { support: 'full', tokenVersion: 1, supportedModes: ['light', 'dark'], supportsDensity: true },
+            widgets: [], capabilities: ['window:control'], sdkVersion: { min: 1, max: 1 },
+          }),
+          grantedCapabilities: ['window:control'], enabled: true, revision: 1,
         },
-      },
+      ]);
+      const launched = core.launchApp('system.message');
+      expect(launched.ok).toBe(true);
+      winId = Object.keys(core.getState().windows)[0]!;
+      core.setOverlay('clipboard');
     });
 
-    const rafCallbacks: FrameRequestCallback[] = [];
-    const rafSpy = vi
-      .spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((cb) => {
-        rafCallbacks.push(cb);
-        return rafCallbacks.length;
+    const fakeWindowBody = document.createElement('div');
+    fakeWindowBody.setAttribute('data-window-body-id', winId);
+    fakeWindowBody.setAttribute('data-window-app-title', '即时通讯');
+    document.body.appendChild(fakeWindowBody);
+    const desktopBlank = document.createElement('div');
+    document.body.appendChild(desktopBlank);
+
+    const dragStates: ClipboardDragStateEvent[] = [];
+    const receivedPastes: ClipboardPasteTextEvent[] = [];
+    registerClipboardWindowTarget(winId, {
+      token: 'tok-msg-1',
+      focusIframe: () => {},
+      sendPaste: (payload) => { receivedPastes.push(payload); return true; },
+      sendDragState: (payload) => { dragStates.push(payload); return true; },
+    });
+
+    const origElementsFromPoint = document.elementsFromPoint;
+    let currentHitElements: Element[] = [];
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      writable: true,
+      value: () => currentHitElements,
+    });
+
+    const makePointerEvent = (type: string, clientX: number, clientY: number) => {
+      const evt = new MouseEvent(type, {
+        bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX, clientY,
       });
+      Object.defineProperty(evt, 'pointerId', { value: 1 });
+      return evt;
+    };
 
     try {
+      // 1. Start pointer drag on card0 -> move >= 6px over target window -> activates iframe shield, ghost & window dragState
+      currentHitElements = [fakeWindowBody];
       await act(async () => {
-        card0!.dispatchEvent(dragStartEvt);
-        for (const cb of rafCallbacks) cb(16);
+        card0!.dispatchEvent(makePointerEvent('pointerdown', 120, 620));
+        window.dispatchEvent(makePointerEvent('pointermove', 320, 260));
       });
 
-      expect(dataMap.get('text/plain')).toBe('https://swhi.example.internal/chat/thread-42');
-      expect(dataMap.get('text/uri-list')).toBe('https://swhi.example.internal/chat/thread-42');
-      expect(JSON.parse(dataMap.get(SWHI_CLIPBOARD_DRAG_MIME) ?? '{}')).toMatchObject({
-        kind: 'link',
-        sourceAppId: 'system.message',
-      });
-
-      const shelf = document.body.querySelector<HTMLElement>(
-        '[data-testid="clipboard-shelf-overlay"]'
-      );
+      expect(document.documentElement.dataset.swhiClipboardDragging).toBe('true');
+      const shelf = document.body.querySelector<HTMLElement>('[data-testid="clipboard-shelf-overlay"]');
       expect(shelf?.getAttribute('data-dragging')).toBe('true');
-      expect(shelf?.className).toContain('pointer-events-none');
+      expect(document.body.querySelector('[data-testid="clipboard-drag-ghost"]')?.textContent).toContain('即时通讯');
+      expect(dragStates.at(-1)).toMatchObject({
+        active: true, kind: 'link', text: 'https://swhi.example.internal/chat/thread-42',
+      });
 
-      // Fallback recovery: if drop ended inside a cross-origin iframe and missed dragend,
-      // the first subsequent pointermove resets the dodge state so the shelf never gets stuck.
+      // 2. MF-2 regression: moving out onto empty desktop and releasing MUST NOT drop into previous hoveredWindowId
+      currentHitElements = [desktopBlank];
       await act(async () => {
-        window.dispatchEvent(new Event('pointermove', { bubbles: true }));
+        window.dispatchEvent(makePointerEvent('pointerup', 10, 10));
       });
-      expect(shelf?.getAttribute('data-dragging')).toBeNull();
-      expect(shelf?.className).not.toContain('pointer-events-none');
+      expect(document.documentElement.dataset.swhiClipboardDragging).toBeUndefined();
+      expect(dragStates.at(-1)).toEqual({ active: false });
+      expect(receivedPastes).toHaveLength(0);
+      expect(core.getState().activeOverlay).toBe('clipboard');
 
-      // Re-enter drag and simulate successful drop ('copy' dropEffect) -> shelf closes cleanly
+      // 3. Drag card0 again and release (pointerup) over target window -> delivers paste payload & closes shelf synchronously
+      currentHitElements = [fakeWindowBody];
       await act(async () => {
-        card0!.dispatchEvent(dragStartEvt);
-        for (const cb of rafCallbacks) cb(32);
-      });
-      const dragEndEvt = new Event('dragend', { bubbles: true });
-      Object.defineProperty(dragEndEvt, 'dataTransfer', {
-        value: { dropEffect: 'copy' },
+        card0!.dispatchEvent(makePointerEvent('pointerdown', 120, 620));
+        window.dispatchEvent(makePointerEvent('pointermove', 340, 250));
       });
       await act(async () => {
-        card0!.dispatchEvent(dragEndEvt);
+        window.dispatchEvent(makePointerEvent('pointerup', 340, 250));
       });
+
+      expect(document.documentElement.dataset.swhiClipboardDragging).toBeUndefined();
+      expect(receivedPastes).toEqual([{ text: 'https://swhi.example.internal/chat/thread-42', kind: 'link' }]);
+      expect(core.getState().focusedWindowId).toBe(winId);
       expect(core.getState().activeOverlay).toBe('none');
+
+      // 4. MF-3 regression: unmounting mid-drag MUST clear html[data-swhi-clipboard-dragging]
+      await act(async () => { core.setOverlay('clipboard'); });
+      const reopenedCard = document.body.querySelector<HTMLElement>('[data-testid="clipboard-card-0"]')!;
+      await act(async () => {
+        reopenedCard.dispatchEvent(makePointerEvent('pointerdown', 120, 620));
+        window.dispatchEvent(makePointerEvent('pointermove', 300, 240));
+      });
+      expect(document.documentElement.dataset.swhiClipboardDragging).toBe('true');
+      await act(async () => { root.unmount(); });
+      expect(document.documentElement.dataset.swhiClipboardDragging).toBeUndefined();
+      root = createRoot(container);
     } finally {
-      rafSpy.mockRestore();
+      fakeWindowBody.remove();
+      desktopBlank.remove();
+      Object.defineProperty(document, 'elementsFromPoint', {
+        configurable: true, writable: true, value: origElementsFromPoint,
+      });
     }
   });
 });

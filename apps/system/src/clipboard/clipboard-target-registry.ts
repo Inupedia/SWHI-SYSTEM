@@ -82,6 +82,19 @@ export function broadcastClipboardDragState(payload: ClipboardDragStateEvent): v
   }
 }
 
+export function sendClipboardDragStateToWindow(
+  windowId: string,
+  payload: ClipboardDragStateEvent
+): boolean {
+  const target = windowTargets.get(windowId);
+  if (!target?.sendDragState) return false;
+  try {
+    return target.sendDragState(payload);
+  } catch {
+    return false;
+  }
+}
+
 function isEligibleHostTextControl(
   el: Element | null
 ): el is HTMLInputElement | HTMLTextAreaElement {
@@ -101,6 +114,120 @@ function isEligibleHostTextControl(
   return false;
 }
 
+function isEligibleHostContentEditable(el: Element | null): el is HTMLElement {
+  return Boolean(
+    el instanceof HTMLElement &&
+      el.isConnected &&
+      el.isContentEditable &&
+      !el.closest('#clipboard-shelf-overlay') &&
+      !el.closest('[data-clipboard-sensitive="true"]')
+  );
+}
+
+function insertPlainTextIntoHostTextControl(
+  el: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  selectionStart?: number,
+  selectionEnd?: number
+): void {
+  el.focus({ preventScroll: true });
+  const rawStart = selectionStart ?? el.selectionStart ?? el.value.length;
+  const rawEnd = selectionEnd ?? el.selectionEnd ?? el.value.length;
+  const start = Math.min(rawStart, el.value.length);
+  const end = Math.min(Math.max(start, rawEnd), el.value.length);
+  const nextValue = `${el.value.slice(0, start)}${text}${el.value.slice(end)}`;
+  const proto =
+    el instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) {
+    setter.call(el, nextValue);
+  } else {
+    el.value = nextValue;
+  }
+  const caret = start + text.length;
+  try {
+    el.setSelectionRange(caret, caret);
+  } catch {
+    // Ignore input types that disallow selection range
+  }
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function insertPlainTextIntoHostContentEditable(el: HTMLElement, text: string): void {
+  el.focus({ preventScroll: true });
+  el.appendChild(document.createTextNode(text));
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Synchronously focuses the target window, delivers the dropped clipboard payload via MessagePort,
+ * and closes the Clipboard Shelf in the same pointerup frame (zero bounce-back flicker).
+ */
+export function deliverClipboardDropToWindow(input: {
+  windowId: string;
+  text: string;
+  contentKind: ClipboardItemKind;
+  core: SystemCore;
+  runtime: SystemRuntime;
+}): boolean {
+  const { windowId, text, contentKind, core, runtime } = input;
+  const winState = core.getState().windows[windowId];
+  const target = windowTargets.get(windowId);
+  if (!winState || winState.mode === 'minimized' || !target) {
+    return false;
+  }
+
+  capturedOrigin = null;
+  sendClipboardDragStateToWindow(windowId, { active: false });
+  core.focusWindow(windowId);
+  target.focusIframe();
+  const delivered = target.sendPaste({ text, kind: contentKind });
+  core.setOverlay('none');
+  void runtime.clipboard.writeText(text).catch(() => {});
+  return delivered;
+}
+
+export function deliverClipboardDropToHostElement(input: {
+  element: Element | null;
+  text: string;
+  contentKind: ClipboardItemKind;
+  core: SystemCore;
+  runtime: SystemRuntime;
+}): boolean {
+  const { element, text, contentKind, core, runtime } = input;
+  if (contentKind === 'file-ref' || !element) return false;
+
+  const nearestInput = element.closest('input, textarea');
+  const editableInput = isEligibleHostTextControl(element)
+    ? element
+    : isEligibleHostTextControl(nearestInput)
+      ? nearestInput
+      : null;
+
+  if (editableInput) {
+    capturedOrigin = null;
+    core.setOverlay('none');
+    insertPlainTextIntoHostTextControl(editableInput, text);
+    void runtime.clipboard.writeText(text).catch(() => {});
+    return true;
+  }
+
+  const contentEditable = isEligibleHostContentEditable(element)
+    ? element
+    : element.closest<HTMLElement>('[contenteditable="true"]');
+  if (isEligibleHostContentEditable(contentEditable)) {
+    capturedOrigin = null;
+    core.setOverlay('none');
+    insertPlainTextIntoHostContentEditable(contentEditable, text);
+    void runtime.clipboard.writeText(text).catch(() => {});
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Snapshots the active editable target or focused app window right before opening
  * the Clipboard Shelf so picking a card can paste straight back where the user was typing.
@@ -117,13 +244,7 @@ export function captureClipboardPasteOrigin(focusedWindowId: string | null): voi
       };
       return;
     }
-    if (
-      active instanceof HTMLElement &&
-      active.isConnected &&
-      active.isContentEditable &&
-      !active.closest('#clipboard-shelf-overlay') &&
-      !active.closest('[data-clipboard-sensitive="true"]')
-    ) {
+    if (isEligibleHostContentEditable(active)) {
       capturedOrigin = { kind: 'host-contenteditable', element: active };
       return;
     }
@@ -165,41 +286,22 @@ export async function deliverClipboardSelection(input: {
     isEligibleHostTextControl(origin.element)
   ) {
     core.setOverlay('none');
-    const el = origin.element;
-    el.focus({ preventScroll: true });
-    const start = Math.min(origin.selectionStart, el.value.length);
-    const end = Math.min(Math.max(start, origin.selectionEnd), el.value.length);
-    const nextValue = `${el.value.slice(0, start)}${text}${el.value.slice(end)}`;
-    const proto =
-      el instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-    if (setter) {
-      setter.call(el, nextValue);
-    } else {
-      el.value = nextValue;
-    }
-    const caret = start + text.length;
-    try {
-      el.setSelectionRange(caret, caret);
-    } catch {
-      // Ignore input types that disallow selection range
-    }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    insertPlainTextIntoHostTextControl(
+      origin.element,
+      text,
+      origin.selectionStart,
+      origin.selectionEnd
+    );
     return 'pasted-host';
   }
 
   if (
     origin?.kind === 'host-contenteditable' &&
     contentKind !== 'file-ref' &&
-    origin.element.isConnected &&
-    origin.element.isContentEditable
+    isEligibleHostContentEditable(origin.element)
   ) {
     core.setOverlay('none');
-    origin.element.focus({ preventScroll: true });
-    origin.element.appendChild(document.createTextNode(text));
-    origin.element.dispatchEvent(new Event('input', { bubbles: true }));
+    insertPlainTextIntoHostContentEditable(origin.element, text);
     return 'pasted-host';
   }
 

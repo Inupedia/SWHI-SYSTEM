@@ -1,9 +1,7 @@
 import React from 'react';
-import {
-  SWHI_CLIPBOARD_DRAG_MIME,
-  SWHI_CLIPBOARD_FILE_DRAG_MIME,
-  type ClipboardItemKind,
-  type ClipboardPinboard,
+import type {
+  ClipboardItemKind,
+  ClipboardPinboard,
 } from '@swhi/system-contracts';
 import {
   AppIcon,
@@ -57,8 +55,8 @@ export interface ClipboardCardProps {
   onPinToBoard: (pinboardId?: string) => void;
   onUnpin: () => void;
   onRemoveHistory: () => void;
-  onDragStartCard?: () => void;
-  onDragEndCard?: (dropEffect: DataTransfer['dropEffect']) => void;
+  onPointerDownCard?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  shouldSuppressClick?: () => boolean;
   onOpenExternalLink?: (href: string) => void;
   onPreviewFileRef?: (resourceId: string, versionId?: string | null) => void;
 }
@@ -101,8 +99,8 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
   onPinToBoard,
   onUnpin,
   onRemoveHistory,
-  onDragStartCard,
-  onDragEndCard,
+  onPointerDownCard,
+  shouldSuppressClick,
   onOpenExternalLink,
   onPreviewFileRef,
 }) => {
@@ -117,50 +115,27 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           role="option"
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
-          draggable
-          style={{ WebkitUserDrag: 'element' } as React.CSSProperties}
           data-testid={`clipboard-card-${index}`}
           data-clip-kind={classified.kind}
-          onDragStart={(e) => {
-            onSelect();
-            e.dataTransfer.effectAllowed = 'copy';
-            e.dataTransfer.setData('text/plain', item.contentText);
-            try {
-              e.dataTransfer.setData(
-                SWHI_CLIPBOARD_DRAG_MIME,
-                JSON.stringify({
-                  kind: classified.kind,
-                  previewText: classified.previewText,
-                  sourceAppId: item.sourceAppId,
-                  sourceLabel: item.sourceLabel,
-                })
-              );
-              if (classified.kind === 'file-ref') {
-                e.dataTransfer.setData(SWHI_CLIPBOARD_FILE_DRAG_MIME, '1');
-              }
-            } catch {
-              // Custom MIME types may be restricted in non-standard engines
+          onPointerDown={(e) => {
+            if (e.button === 0 && !e.ctrlKey && !e.metaKey) {
+              onSelect();
+              onPointerDownCard?.(e);
             }
-            if (classified.kind === 'link' && classified.linkMeta?.href) {
-              try {
-                e.dataTransfer.setData('text/uri-list', classified.linkMeta.href);
-              } catch {
-                // Ignore if text/uri-list is unsupported
-              }
-            }
-            onDragStartCard?.();
           }}
-          onDragEnd={(e) => {
-            onDragEndCard?.(e.dataTransfer?.dropEffect ?? 'none');
+          onDragStart={(e) => {
+            // Host pointer-drag engine drives cross-origin window drops deterministically.
+            e.preventDefault();
           }}
           onClick={() => {
+            if (shouldSuppressClick?.()) return;
             onSelect();
             onActivatePaste();
           }}
           onFocus={onSelect}
           onMouseEnter={onSelect}
           className={cn(
-            'group relative flex h-48 w-64 shrink-0 cursor-grab active:cursor-grabbing flex-col overflow-hidden rounded-xl border bg-card/95 text-left text-card-foreground shadow-soft outline-none select-none transition-[transform,box-shadow,border-color] duration-150',
+            'group relative flex h-48 w-64 shrink-0 cursor-grab active:cursor-grabbing touch-none flex-col overflow-hidden rounded-xl border bg-card/95 text-left text-card-foreground shadow-soft outline-none select-none transition-[transform,box-shadow,border-color] duration-150',
             selected
               ? '-translate-y-0.5 border-primary ring-2 ring-primary/35 shadow-float'
               : 'border-border/80 hover:border-border'
@@ -267,8 +242,7 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border/50 px-3 text-caption text-muted-foreground">
             <span className="tabular truncate">{formatCardMetaSummary(classified)}</span>
             <div
-              draggable={false}
-              onDragStart={(e) => e.preventDefault()}
+              data-no-card-drag="true"
               className="flex shrink-0 items-center gap-0.5"
               onClick={(e) => e.stopPropagation()}
             >

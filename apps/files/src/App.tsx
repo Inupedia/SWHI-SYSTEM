@@ -256,7 +256,7 @@ export const App: React.FC = () => {
               }
               description={
                 ws.clipboardDrop.overlayMode === 'clipboard-copy'
-                  ? '同名文件将自动保留副本，也可直接拖放到任意子文件夹或侧栏目录'
+                  ? '松开后将在当前打开目录直接生成副本（同名文件自动保留两份）'
                   : '支持批量文件与文件夹拖入上传'
               }
               testId="files-drop-overlay"

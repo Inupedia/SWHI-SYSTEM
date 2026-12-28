@@ -25,8 +25,9 @@
   }
 }
 
-/* Global pointer shield: prevents any cross-origin iframe from stealing pointer events during window drag/resize */
-html[data-swhi-window-dragging='true'] iframe {
+/* Global pointer shield: prevents any cross-origin iframe from stealing pointer events during window or clipboard drag */
+html[data-swhi-window-dragging='true'] iframe,
+html[data-swhi-clipboard-dragging='true'] iframe {
   pointer-events: none !important;
 }
 

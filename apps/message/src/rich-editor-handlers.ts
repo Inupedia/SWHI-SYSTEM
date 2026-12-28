@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import type React from 'react';
 import {
   SWHI_CLIPBOARD_DRAG_MIME,
@@ -14,6 +15,20 @@ import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type ActiveMessagePopover } from './popover-types';
 import { seedOptimisticFileClipboardMeta } from './useFileMetadataCache';
 import type { SlashCommandDefinition } from './slash-commands';
+
+export interface MessageStageDragContextValue {
+  activeClipboardDrag: ActiveClipboardDrag | null;
+  completeClipboardDrop: () => void;
+}
+
+export const MessageStageDragContext = createContext<MessageStageDragContextValue>({
+  activeClipboardDrag: null,
+  completeClipboardDrop: () => {},
+});
+
+export function useMessageStageDragContext(): MessageStageDragContextValue {
+  return useContext(MessageStageDragContext);
+}
 
 export function handleRichEditorClick(
   e: React.MouseEvent<HTMLDivElement>,

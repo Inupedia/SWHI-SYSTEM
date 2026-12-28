@@ -1,31 +1,25 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { FileRef } from '@swhi/system-contracts';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  parseClipboardNodesFromText,
+  parseFilesFromClipboardText,
+  type FileRef,
+} from '@swhi/system-contracts';
 import type { ActiveClipboardDrag, WorkspaceClient } from '@swhi/system-sdk';
-import { DropOverlay } from '@swhi/system-ui';
+import { DropOverlay, isOverlayOpen, notify } from '@swhi/system-ui';
 import { ClipboardPaste, Paperclip } from '@swhi/system-ui/icons';
 import {
+  MessageStageDragContext,
   dispatchComposerClipboardDrop,
   handleComposerDragOver,
+  type MessageStageDragContextValue,
 } from './rich-editor-handlers';
-
-export interface MessageStageDragContextValue {
-  activeClipboardDrag: ActiveClipboardDrag | null;
-  completeClipboardDrop: () => void;
-}
-
-const MessageStageDragContext = createContext<MessageStageDragContextValue>({
-  activeClipboardDrag: null,
-  completeClipboardDrop: () => {},
-});
-
-export function useMessageStageDragContext(): MessageStageDragContextValue {
-  return useContext(MessageStageDragContext);
-}
+import { seedOptimisticFileClipboardMeta } from './useFileMetadataCache';
 
 export interface MessageStageDropZoneProps {
   sdkRef: React.RefObject<WorkspaceClient | null>;
   sdkConnected: boolean;
   disabled: boolean;
+  selectionMode?: boolean;
   conversationTitle?: string;
   allowAttachments: boolean;
   onUploadFiles: (files: File[]) => void;
@@ -34,10 +28,24 @@ export interface MessageStageDropZoneProps {
   children: React.ReactNode;
 }
 
+function isFocusedNonComposerControl(): boolean {
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active.closest('.msg-editor')) {
+    return false;
+  }
+  return (
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    active.isContentEditable
+  );
+}
+
 export function MessageStageDropZone({
   sdkRef,
   sdkConnected,
   disabled,
+  selectionMode = false,
   conversationTitle,
   allowAttachments,
   onUploadFiles,
@@ -48,7 +56,22 @@ export function MessageStageDropZone({
   const [activeClipboardDrag, setActiveClipboardDrag] = useState<ActiveClipboardDrag | null>(
     () => sdkRef.current?.clipboard.getActiveDrag?.() ?? null
   );
-  const [hoverKind, setHoverKind] = useState<'file' | 'text' | null>(null);
+  const [nativeHoverKind, setNativeHoverKind] = useState<'file' | 'text' | null>(null);
+
+  const dropHandlersRef = useRef({
+    disabled,
+    selectionMode,
+    allowAttachments,
+    onPasteFileRefs,
+    onInsertText,
+  });
+  dropHandlersRef.current = {
+    disabled,
+    selectionMode,
+    allowAttachments,
+    onPasteFileRefs,
+    onInsertText,
+  };
 
   useEffect(() => {
     const sdk = sdkRef.current;
@@ -57,32 +80,85 @@ export function MessageStageDropZone({
       return;
     }
     setActiveClipboardDrag(sdk.clipboard.getActiveDrag?.() ?? null);
-    const unsub = sdk.clipboard.onDragStateChange?.((state) => {
+    const unsubDrag = sdk.clipboard.onDragStateChange?.((state) => {
       if (state.active) {
         setActiveClipboardDrag(state);
       } else {
         setActiveClipboardDrag(null);
-        setHoverKind(null);
+        setNativeHoverKind(null);
       }
     });
+    const unsubPaste = sdk.clipboard.onPasteText?.((payload) => {
+      setNativeHoverKind(null);
+      setActiveClipboardDrag(null);
+      const current = dropHandlersRef.current;
+      const modalBlocking = isOverlayOpen();
+      const allNodes = parseClipboardNodesFromText(payload.text);
+
+      if (allNodes && allNodes.length > 0) {
+        if (modalBlocking) {
+          notify.info('请先关闭当前弹窗后再拖入或粘贴文件到会话');
+          return true;
+        }
+        if (current.disabled) {
+          notify.info('请先选择一个会话后再拖入或粘贴文件');
+          return true;
+        }
+        if (current.selectionMode) {
+          notify.info('当前处于多选模式，请先退出多选后再添加文件');
+          return true;
+        }
+        if (!current.allowAttachments) {
+          notify.info('编辑消息模式下暂不支持添加文件附件');
+          return true;
+        }
+        const copiedFiles = parseFilesFromClipboardText(payload.text);
+        if (copiedFiles && copiedFiles.length > 0) {
+          seedOptimisticFileClipboardMeta(copiedFiles);
+          current.onPasteFileRefs(
+            copiedFiles.map((item) => item.fileRef),
+            copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
+          );
+          return true;
+        }
+        notify.info('即时通讯暂不支持直接发送文件夹，请先在文件中心压缩为 ZIP 或选择具体文件');
+        return true;
+      }
+
+      // Let @swhi/system-sdk paste directly into focused sidebar search inputs or open dialog forms!
+      if (modalBlocking || isFocusedNonComposerControl()) {
+        return false;
+      }
+      if (current.disabled) {
+        notify.info('请先选择一个会话后再拖入或粘贴内容');
+        return true;
+      }
+      if (current.selectionMode) {
+        notify.info('当前处于多选模式，请先退出多选后再插入内容');
+        return true;
+      }
+      current.onInsertText(payload.text);
+      return true;
+    });
     return () => {
-      unsub?.();
+      unsubDrag?.();
+      unsubPaste?.();
     };
   }, [sdkRef, sdkConnected]);
 
   useEffect(() => {
-    if (!hoverKind) return;
-    const clear = () => setHoverKind(null);
+    if (!nativeHoverKind) return;
+    const clear = () => setNativeHoverKind(null);
     window.addEventListener('dragend', clear, { capture: true });
     window.addEventListener('drop', clear, { capture: true });
     return () => {
       window.removeEventListener('dragend', clear, { capture: true });
       window.removeEventListener('drop', clear, { capture: true });
     };
-  }, [hoverKind]);
+  }, [nativeHoverKind]);
 
   const completeClipboardDrop = useCallback(() => {
-    setHoverKind(null);
+    setNativeHoverKind(null);
     setActiveClipboardDrag(null);
     void sdkRef.current?.clipboard.completeDrop?.();
   }, [sdkRef]);
@@ -92,7 +168,18 @@ export function MessageStageDropZone({
     [activeClipboardDrag, completeClipboardDrop]
   );
 
-  const isFileOverlay = hoverKind === 'file';
+  const stageBlocked = disabled || selectionMode || isOverlayOpen();
+  const pointerDragHoverKind: 'file' | 'text' | null =
+    !stageBlocked && activeClipboardDrag
+      ? activeClipboardDrag.kind === 'file-ref'
+        ? allowAttachments
+          ? 'file'
+          : null
+        : 'text'
+      : null;
+  const effectiveHoverKind = stageBlocked ? null : (nativeHoverKind ?? pointerDragHoverKind);
+
+  const isFileOverlay = effectiveHoverKind === 'file';
   const fileLabel =
     activeClipboardDrag?.kind === 'file-ref' && activeClipboardDrag.previewText
       ? `「${activeClipboardDrag.previewText}」`
@@ -105,23 +192,23 @@ export function MessageStageDropZone({
         className="relative flex min-w-0 flex-1 flex-col"
         onDragOver={(e) => {
           const matched = handleComposerDragOver(e, {
-            disabled,
+            disabled: stageBlocked,
             allowAttachments,
             requireClipboardOrFilesOnly: true,
             activeClipboardDrag,
           });
-          if (matched !== hoverKind) {
-            setHoverKind(matched);
+          if (matched !== nativeHoverKind) {
+            setNativeHoverKind(matched);
           }
         }}
         onDragLeave={(e) => {
           if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-          setHoverKind(null);
+          setNativeHoverKind(null);
         }}
         onDrop={(e) => {
-          setHoverKind(null);
+          setNativeHoverKind(null);
           dispatchComposerClipboardDrop(e, {
-            disabled,
+            disabled: stageBlocked,
             allowAttachments,
             requireClipboardOrFilesOnly: true,
             activeClipboardDrag,
@@ -133,7 +220,7 @@ export function MessageStageDropZone({
         }}
       >
         <DropOverlay
-          open={!disabled && hoverKind !== null}
+          open={!stageBlocked && effectiveHoverKind !== null}
           icon={
             isFileOverlay ? (
               <Paperclip className="size-8" aria-hidden="true" />

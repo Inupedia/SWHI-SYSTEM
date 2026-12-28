@@ -18,7 +18,6 @@ import { cn } from '@swhi/system-ui';
 import { useActiveThemeMeta } from '@swhi/system-ui/themed-emoji';
 import type { ConversationMemberItem } from './api';
 import { EditorPopovers } from './EditorPopovers';
-import { useMessageStageDragContext } from './MessageStageDropZone';
 import { RichEditorContextMenu } from './RichEditorContextMenu';
 import type {
   ActiveMessagePopover,
@@ -47,6 +46,7 @@ import {
   handleComposerDragOver,
   handleRichEditorClick,
   handleRichEditorKeyDown,
+  useMessageStageDragContext,
 } from './rich-editor-handlers';
 import {
   filterSlashCommands,

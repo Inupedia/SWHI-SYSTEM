@@ -335,6 +335,7 @@ export function App() {
             sdkRef={ws.sdkRef}
             sdkConnected={ws.sdkConnected}
             disabled={!activeConv}
+            selectionMode={ws.selectionMode}
             conversationTitle={activeConv?.title}
             allowAttachments={!ws.editingMessage}
             onUploadFiles={(files) => void ws.handleUploadFiles(files)}

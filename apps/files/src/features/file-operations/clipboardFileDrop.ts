@@ -158,21 +158,37 @@ export function useFilesClipboardDropAndPaste(params: {
     const sdk = sdkClientRef.current;
     if (!sdk || !hostConnected) {
       setActiveClipboardDrag(null);
+      setDragOver(false);
       return;
     }
-    setActiveClipboardDrag(sdk.clipboard.getActiveDrag?.() ?? null);
+    const canShowCopyOverlay = !pickerMode && canWriteHere && section.kind === 'location';
+    const initialDrag = sdk.clipboard.getActiveDrag?.() ?? null;
+    setActiveClipboardDrag(initialDrag);
+    if (initialDrag?.kind === 'file-ref' && canShowCopyOverlay) {
+      setOverlayMode('clipboard-copy');
+      setDragOver(true);
+    }
     const unsubDrag = sdk.clipboard.onDragStateChange?.((state) => {
       if (state.active) {
         setActiveClipboardDrag(state);
+        if (state.kind === 'file-ref' && canShowCopyOverlay) {
+          setOverlayMode('clipboard-copy');
+          setDragOver(true);
+        }
       } else {
         setActiveClipboardDrag(null);
         setDragOver(false);
       }
     });
     const unsubPaste = sdk.clipboard.onPasteText((payload) => {
-      if (pickerMode || !canWriteHere || !currentDestination) return false;
       const entries = parseClipboardNodesFromText(payload.text);
       if (!entries || entries.length === 0) return false;
+      if (pickerMode) return false;
+      if (!canWriteHere || !currentDestination) {
+        setDragOver(false);
+        notify('当前视图为只读，请先打开「个人空间」等可写文件夹后再拖入或粘贴文件');
+        return true;
+      }
       copyEntriesToDestination(entries, currentDestination);
       return true;
     });
@@ -185,8 +201,10 @@ export function useFilesClipboardDropAndPaste(params: {
     copyEntriesToDestination,
     currentDestination,
     hostConnected,
+    notify,
     pickerMode,
     sdkClientRef,
+    section.kind,
     setDragOver,
   ]);
 
