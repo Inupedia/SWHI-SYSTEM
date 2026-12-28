@@ -145,6 +145,23 @@ export const AiToolRichOutputSchema = z.discriminatedUnion('renderer', [
 ]);
 export type AiToolRichOutput = z.infer<typeof AiToolRichOutputSchema>;
 
+export const AiPlanExecutionStatusSchema = z.enum([
+  'pending_confirmation',
+  'executing',
+  'succeeded',
+  'partially_succeeded',
+  'failed',
+  'unverified',
+]);
+export type AiPlanExecutionStatus = z.infer<typeof AiPlanExecutionStatusSchema>;
+
+export const AiPlanExecutionRecordSchema = z.object({
+  status: AiPlanExecutionStatusSchema,
+  summary: z.string().trim().max(600).optional(),
+  updatedAt: z.string().max(64).optional(),
+});
+export type AiPlanExecutionRecord = z.infer<typeof AiPlanExecutionRecordSchema>;
+
 export const AiAgentToolStepSchema = z.object({
   callId: z.string().min(1).max(128),
   toolId: AppAiToolIdSchema,

@@ -20,7 +20,8 @@ export interface ScopedProductionStatsResult {
   terminatedTaskCount: number;
   openTaskCount: number;
   overdueTaskCount: number;
-  completionRatePct: number;
+  completionRatePct: number | null;
+  completionRateLabel: string;
   breakdown: ScopedTaskBreakdownRow[];
 }
 
@@ -65,7 +66,8 @@ export async function queryScopedProductionStats(params: {
       terminatedTaskCount: 0,
       openTaskCount: 0,
       overdueTaskCount: 0,
-      completionRatePct: 0,
+      completionRatePct: null,
+      completionRateLabel: '无任务',
       breakdown: [],
     };
   }
@@ -159,7 +161,8 @@ export async function queryScopedProductionStats(params: {
     terminatedTaskCount,
     openTaskCount,
     overdueTaskCount,
-    completionRatePct: completion.ratio ?? 0,
+    completionRatePct: completion.ratio,
+    completionRateLabel: completion.label,
     breakdown,
   };
 }

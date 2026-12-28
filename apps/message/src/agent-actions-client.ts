@@ -1,10 +1,12 @@
 import {
   AiAgentToolStepSchema,
   AiClientActionSchema,
+  AiPlanExecutionRecordSchema,
   AiToolRichOutputSchema,
   type AiAgentToolStep,
   type AiClientAction,
   type AiMutationCommitResponse,
+  type AiPlanExecutionRecord,
   type AiToolRichOutput,
   type MessageItem,
 } from '@swhi/system-contracts';
@@ -90,6 +92,7 @@ export interface ParsedAgentTurnToolData {
   toolOutputs: AiToolRichOutput[];
   clientActions: AiClientAction[];
   committedPlanTokens: Set<string>;
+  planStates: Record<string, AiPlanExecutionRecord>;
 }
 
 export function extractAgentTurnToolData(
@@ -101,6 +104,7 @@ export function extractAgentTurnToolData(
       toolOutputs: [],
       clientActions: [],
       committedPlanTokens: new Set(),
+      planStates: {},
     };
   }
 
@@ -134,7 +138,15 @@ export function extractAgentTurnToolData(
       : []
   );
 
-  return { toolSteps, toolOutputs, clientActions, committedPlanTokens };
+  const planStates: Record<string, AiPlanExecutionRecord> = {};
+  if (metadata.planStates && typeof metadata.planStates === 'object' && !Array.isArray(metadata.planStates)) {
+    for (const [k, raw] of Object.entries(metadata.planStates as Record<string, unknown>)) {
+      const parsed = AiPlanExecutionRecordSchema.safeParse(raw);
+      if (parsed.success) planStates[k] = parsed.data;
+    }
+  }
+
+  return { toolSteps, toolOutputs, clientActions, committedPlanTokens, planStates };
 }
 
 const autoExecutedMessageIds = new Set<string>();

@@ -1,9 +1,7 @@
 import {
   AiInternalClientError,
   createAiInternalClient,
-  signAiMutationPlanToken,
   timingSafeEqualString,
-  verifyAiMutationPlanToken,
 } from '@swhi/service-kit';
 import {
   AiBrokerToolExecuteRequestSchema,
@@ -15,6 +13,7 @@ import {
   SpotlightAiRunResponseSchema,
   hasPermission,
   type AiMutationCommitResponse,
+  type AiPlanExecutionStatus,
   type AiToolExecutionPhase,
 } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -29,7 +28,13 @@ import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import type { TodoAggregatorService } from '../todos/todo-routes.js';
 import {
+  claimMutationPlanForExecution,
+  finalizeMutationPlanExecution,
+  persistMutationPlanSnapshot,
+} from './ai-plan-store.js';
+import {
   callUpstreamAppAiTool,
+  collectAllDeclaredTools,
   collectAuthorizedTools,
   executeSystemBuiltinTool,
   resolveActorAndGrants,
@@ -63,70 +68,49 @@ export function registerAiToolBrokerRoutes(
   fetchImpl?: typeof fetch
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-  const planStateByJti = new Map<string, { state: 'inflight' | 'committed'; exp: number }>();
-
-  function pruneExpiredPlanStates(nowMs: number): void {
-    if (planStateByJti.size < 64) return;
-    for (const [jti, entry] of planStateByJti.entries()) {
-      if (entry.exp <= nowMs) planStateByJti.delete(jti);
-    }
-  }
 
   async function commitVerifiedPlan(
     actorUserId: string,
     planToken: string,
     requestId: string
   ): Promise<{ status: number; code?: string; message?: string; result?: AiMutationCommitResponse }> {
-    const verified = verifyAiMutationPlanToken(config.csrfSecret, planToken, actorUserId);
-    if (!verified.ok) {
-      return {
-        status: verified.code === 'PLAN_ACTOR_MISMATCH' ? 403 : 400,
-        code: verified.code,
-        message: verified.message,
-      };
-    }
-
     const resolved = await resolveActorAndGrants(pool, actorUserId);
     if (!resolved) {
       return { status: 403, code: 'FORBIDDEN', message: '当前用户会话无效或已被停用' };
     }
 
-    const { jti, exp, appId, toolId, commitPayload } = verified.payload;
-    pruneExpiredPlanStates(Date.now());
-    const existingState = planStateByJti.get(jti);
-    if (existingState?.state === 'inflight') {
-      return {
-        status: 409,
-        code: 'PLAN_COMMIT_IN_PROGRESS',
-        message: '该变更方案正在执行中，请勿重复点击',
-      };
-    }
-    if (existingState?.state === 'committed') {
-      return {
-        status: 409,
-        code: 'PLAN_ALREADY_COMMITTED',
-        message: '该变更方案已确认执行完毕，请勿重复提交',
-      };
+    const claimed = await claimMutationPlanForExecution({
+      pool,
+      secret: config.csrfSecret,
+      planToken,
+      actorUserId,
+    });
+    if (!claimed.ok) {
+      return { status: claimed.status, code: claimed.code, message: claimed.message };
     }
 
+    const { planId, appId, toolId, commitPayload, usedDb } = claimed;
+    const failClaim = async (status: number, code: string, message: string) => {
+      await finalizeMutationPlanExecution({ pool, planId, usedDb, status: 'failed', summary: message });
+      return { status, code, message };
+    };
     const grant = resolved.grantedApps.get(appId);
     const declared = grant?.manifest.aiTools?.find((t) => t.id === toolId);
     if (!grant || !declared || declared.kind !== 'mutation') {
-      return { status: 403, code: 'FORBIDDEN', message: '您已无权执行该应用工具或工具已变更' };
+      return failClaim(403, 'FORBIDDEN', '您已无权执行该应用工具或工具已变更');
     }
     if (
       declared.requiredPermission &&
       !hasPermission(grant.grantedPermissions, declared.requiredPermission)
     ) {
-      return { status: 403, code: 'FORBIDDEN', message: '缺少执行该写操作所需的业务权限' };
+      return failClaim(403, 'FORBIDDEN', '缺少执行该写操作所需的业务权限');
     }
 
     const endpoint = resolveAppAiToolEndpoint(config, appId);
     if (!endpoint) {
-      return { status: 503, code: 'SERVICE_UNAVAILABLE', message: `应用 ${appId} 后端工具网关未连接` };
+      return failClaim(503, 'SERVICE_UNAVAILABLE', `应用 ${appId} 后端工具网关未连接`);
     }
 
-    planStateByJti.set(jti, { state: 'inflight', exp });
     let executed;
     try {
       executed = await callUpstreamAppAiTool({
@@ -142,15 +126,25 @@ export function registerAiToolBrokerRoutes(
         fetchImpl,
       });
     } catch (err) {
-      planStateByJti.delete(jti);
+      await finalizeMutationPlanExecution({
+        pool,
+        planId,
+        usedDb,
+        status: 'unverified',
+        summary: '调用业务服务执行超时或连接中断，结果待核实',
+      });
       throw err;
     }
 
-    if (executed.ok) {
-      planStateByJti.set(jti, { state: 'committed', exp });
-    } else {
-      planStateByJti.delete(jti);
-    }
+    const executionStatus: AiPlanExecutionStatus =
+      executed.executionStatus ?? (executed.ok ? 'succeeded' : 'failed');
+    await finalizeMutationPlanExecution({
+      pool,
+      planId,
+      usedDb,
+      status: executionStatus,
+      summary: executed.summary,
+    });
 
     await recordAuditEvent(pool, {
       actorId: actorUserId,
@@ -159,13 +153,14 @@ export function registerAiToolBrokerRoutes(
       targetId: toolId,
       outcome: executed.ok ? 'success' : 'failure',
       requestId,
-      metadata: { appId, toolId, ok: executed.ok },
+      metadata: { appId, toolId, ok: executed.ok, executionStatus, planId },
     }).catch(() => {});
 
     return {
       status: 200,
       result: {
         ok: executed.ok,
+        executionStatus,
         appId,
         toolId,
         summary: executed.summary,
@@ -180,7 +175,10 @@ export function registerAiToolBrokerRoutes(
     {
       schema: {
         hide: true,
-        body: z.object({ actorUserId: z.string().uuid() }),
+        body: z.object({
+          actorUserId: z.string().uuid(),
+          includeAllDeclared: z.boolean().optional(),
+        }),
         response: { 200: AiToolCatalogResponseSchema },
       },
       preValidation: async (request, reply) => {
@@ -192,9 +190,12 @@ export function registerAiToolBrokerRoutes(
       if (!resolved) {
         return sendApiError(reply, 404, 'USER_NOT_FOUND', '未找到有效用户', request.id);
       }
+      const tools = request.body.includeAllDeclared
+        ? await collectAllDeclaredTools(pool)
+        : collectAuthorizedTools(resolved.grantedApps);
       return reply.code(200).send({
         actor: resolved.actor,
-        tools: collectAuthorizedTools(resolved.grantedApps),
+        tools,
       });
     }
   );
@@ -284,7 +285,9 @@ export function registerAiToolBrokerRoutes(
         matched.tool.kind === 'mutation' &&
         outcome.output?.renderer === 'mutation-plan'
       ) {
-        const signed = signAiMutationPlanToken(config.csrfSecret, {
+        const persisted = await persistMutationPlanSnapshot({
+          pool,
+          secret: config.csrfSecret,
           actorUserId,
           appId: matched.appId,
           toolId,
@@ -296,8 +299,8 @@ export function registerAiToolBrokerRoutes(
           ...outcome,
           output: {
             ...publicPlanOutput,
-            planToken: signed.planToken,
-            expiresAt: signed.expiresAt,
+            planToken: persisted.planToken,
+            expiresAt: persisted.expiresAt,
           },
         });
       }

@@ -5,7 +5,7 @@ import type { AiAgentSummary } from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import { App } from '../App';
 import { AgentDirectoryPanel } from '../features/agents/AgentDirectoryPanel';
-import { parseRouteToAiView } from '../useAiSession';
+import { extractDraftPromptFromRoute, parseRouteToAiView } from '../useAiSession';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -138,5 +138,46 @@ describe('@swhi/ai standalone app', () => {
     expect(parseRouteToAiView('/admin/policies', true)).toBe('policies');
     expect(parseRouteToAiView('/admin/models', false)).toBe('playground');
     expect(parseRouteToAiView('/admin/agents', false)).toBe('playground');
+  });
+
+  it('parses cold-start Spotlight workbench draft handoff parameters and disables workbench button when agent allowedAppIds excludes ai.workspace', () => {
+    const draftPayload = '请继续校审第二个文件\n\n[Spotlight 已定位对象引用]\n#2 [file] nodeId=abc';
+    const parsed = extractDraftPromptFromRoute(
+      `/workbench?draft=${encodeURIComponent(draftPayload)}`
+    );
+    expect(parsed).toBe(draftPayload);
+
+    render(
+      <SystemUIProvider>
+        <AgentDirectoryPanel
+          availability={{
+            configured: true,
+            appEnabled: true,
+            supportsVision: false,
+            supportsReasoning: true,
+            provider: 'deepseek',
+            providerLabel: 'DeepSeek',
+            defaultModel: 'deepseek-chat',
+            enabledAppIds: ['factory.workspace'],
+          }}
+          agents={[
+            {
+              ...SAMPLE_AGENT,
+              slug: 'im-only-specialist',
+              name: '群聊专属助理',
+              allowedAppIds: ['system.message'],
+            },
+          ]}
+          isAdmin={false}
+          canOpenApps={true}
+          onChatInMessage={() => {}}
+          onTryInPlayground={() => {}}
+          onOpenModelSettings={() => {}}
+          onOpenPolicies={() => {}}
+        />
+      </SystemUIProvider>
+    );
+    const disabledBtn = screen.getByRole('button', { name: '在工作台使用' });
+    expect(disabledBtn).toBeDisabled();
   });
 });

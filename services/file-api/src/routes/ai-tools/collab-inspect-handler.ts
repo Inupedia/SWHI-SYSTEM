@@ -4,11 +4,11 @@ import type {
   AiToolResourceListItem,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
-import { checkNodeAccess } from '../../auth/scope.js';
 import { computeUpstreamImpactReport } from '../../storage/dependencies.js';
 import { clearanceSqlPredicate } from '../files/shared-view.js';
 import {
-  isNodeVisibleToSharedAudience,
+  checkUnifiedFileToolNodeScope,
+  missingProjectSpaceSummary,
   resolveFilesAudienceConstraint,
   resolveToolFileActor,
 } from './audience-scope.js';
@@ -26,6 +26,14 @@ export async function handleFilesInspectCollabTool(
   }
 
   const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
+  if (audience.missingProjectSpace) {
+    return {
+      ok: false,
+      summary: missingProjectSpaceSummary(audience.projectId),
+      clientActions: [],
+    };
+  }
+
   const hints = extractFilesContextHints(ctx.activeContext);
   const rawNodeId =
     typeof ctx.input.nodeId === 'string' && UUID_RE.test(ctx.input.nodeId)
@@ -38,23 +46,58 @@ export async function handleFilesInspectCollabTool(
   let targetNodeId = rawNodeId;
   if (!targetNodeId && rawQuery) {
     const esc = rawQuery.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+    const hasLockedTree = Boolean(audience.lockedLocationId && audience.lockedRootFolderId);
     const found = await pool.query<{ id: string }>(
-      `SELECT n.id
-       FROM fs_nodes n
-       INNER JOIN fs_locations l ON l.id = n.location_id
-       WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
-         AND ($4::boolean = false OR l.category <> 'personal')
-         AND n.kind = 'file'
-         AND NOT fs_hidden_by_parent(n.parent_id)
-         AND ${clearanceSqlPredicate('n', '$1')}
-         AND n.name ILIKE $2 ESCAPE '\\'
-       ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
-       LIMIT 15`,
-      [fileActor.id, `%${esc}%`, rawQuery, audience.excludePersonal]
+      hasLockedTree
+        ? `WITH RECURSIVE scope_tree AS (
+             SELECT id FROM fs_nodes WHERE id = $5::uuid AND location_id = $6 AND status = 'active'
+             UNION ALL
+             SELECT c.id FROM fs_nodes c INNER JOIN scope_tree s ON c.parent_id = s.id WHERE c.status = 'active'
+           )
+           SELECT n.id
+           FROM fs_nodes n
+           INNER JOIN fs_locations l ON l.id = n.location_id
+           WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
+             AND n.location_id = $6
+             AND n.parent_id IN (SELECT id FROM scope_tree)
+             AND ($4::boolean = false OR l.category <> 'personal')
+             AND n.kind = 'file'
+             AND NOT fs_hidden_by_parent(n.parent_id)
+             AND ${clearanceSqlPredicate('n', '$1')}
+             AND n.name ILIKE $2 ESCAPE '\\'
+           ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
+           LIMIT 15`
+        : `SELECT n.id
+           FROM fs_nodes n
+           INNER JOIN fs_locations l ON l.id = n.location_id
+           WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
+             AND ($4::boolean = false OR l.category <> 'personal')
+             AND n.kind = 'file'
+             AND NOT fs_hidden_by_parent(n.parent_id)
+             AND ${clearanceSqlPredicate('n', '$1')}
+             AND n.name ILIKE $2 ESCAPE '\\'
+           ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
+           LIMIT 15`,
+      hasLockedTree
+        ? [
+            fileActor.id,
+            `%${esc}%`,
+            rawQuery,
+            audience.excludePersonal,
+            audience.lockedRootFolderId,
+            audience.lockedLocationId,
+          ]
+        : [fileActor.id, `%${esc}%`, rawQuery, audience.excludePersonal]
     );
     for (const row of found.rows) {
-      const acc = await checkNodeAccess(pool, fileActor, row.id, 'read');
-      if (acc.allowed && (await isNodeVisibleToSharedAudience(pool, row.id, audience))) {
+      const check = await checkUnifiedFileToolNodeScope({
+        db: pool,
+        fileActor,
+        nodeId: row.id,
+        requiredAccess: 'read',
+        audience,
+      });
+      if (check.ok) {
         targetNodeId = row.id;
         break;
       }
@@ -65,28 +108,28 @@ export async function handleFilesInspectCollabTool(
     return {
       ok: false,
       summary: rawQuery
-        ? `未找到可核查的授权文件「${rawQuery}」`
+        ? `未在当前可用空间找到可核查的文件「${rawQuery}」`
         : '请指定要核查的文件名称或在文件管理器中选中目标文件',
       clientActions: [],
     };
   }
 
-  const access = await checkNodeAccess(pool, fileActor, targetNodeId, 'read');
-  if (!access.allowed || !access.node || access.node.kind !== 'file') {
-    return { ok: false, summary: '目标文件不存在或当前账号无权核查协同状态', clientActions: [] };
-  }
-  if (
-    (audience.excludePersonal && access.node.location_category === 'personal') ||
-    !(await isNodeVisibleToSharedAudience(pool, targetNodeId, audience))
-  ) {
+  const scopeCheck = await checkUnifiedFileToolNodeScope({
+    db: pool,
+    fileActor,
+    nodeId: targetNodeId,
+    requiredAccess: 'read',
+    audience,
+  });
+  if (!scopeCheck.ok || scopeCheck.node.kind !== 'file') {
     return {
       ok: false,
-      summary: '目标文件不在当前会话全员共享可见范围内，请前往智能体 1v1 私聊或 AI 工作台核查',
+      summary: !scopeCheck.ok ? scopeCheck.message : '目标对象不是文件，无法核查协同版本状态',
       clientActions: [],
     };
   }
 
-  const node = access.node;
+  const node = scopeCheck.node;
   const [verRes, lockRes, holdRes, upstreamBasisRes, downstreamImpact] = await Promise.all([
     pool.query<{ id: string; version: number; retention_state: string; created_at: Date | string }>(
       `SELECT id, version, retention_state, created_at

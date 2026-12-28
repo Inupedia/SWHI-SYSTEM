@@ -235,6 +235,7 @@ export function PlaygroundTurnList({
                       }
                       committingPlanToken={committingPlanToken}
                       committedPlanTokens={committedSet}
+                      planStates={m.planStates}
                     />
                   ))}
                 </div>

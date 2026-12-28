@@ -22,9 +22,13 @@ import {
   buildDisabledAgentCard,
   commitPlanViaPlatformBroker,
   mergeCommittedPlanIntoMessage,
+  mergeFailedPlanIntoMessage,
   validateAgentCallbackTarget,
 } from './agent-card-builders.js';
-import { buildConversationAgentExecutionContext } from './agent-context-builder.js';
+import {
+  buildConversationAgentExecutionContext,
+  hasSharedConversationAudienceChanged,
+} from './agent-context-builder.js';
 import { clearActiveAgentStream, registerActiveAgentStream } from './agent-stream-registry.js';
 import { runStreamingAgentTurn } from './agent-stream-runner.js';
 import { mapMessageRow, runInTransaction, type MessageRow } from './message-helpers.js';
@@ -273,6 +277,31 @@ export async function maybeTriggerConversationAgent(params: {
       },
     });
 
+    if (
+      !isDirectAgentChat &&
+      (await hasSharedConversationAudienceChanged({
+        pool,
+        conversationId,
+        snapshotMemberIds: execCtx.snapshotMemberIds,
+        effectiveMinSeq: execCtx.effectiveMinSeq,
+      }))
+    ) {
+      await persistAgentReply({
+        pool,
+        eventBus,
+        conversationId,
+        projectId: conv.project_id,
+        messageId: replyMessageId,
+        agentUserId,
+        agentDisplayName,
+        body: '会话成员在智能体生成期间发生变更，为保障新入群成员的历史消息与项目文件可见范围边界，本轮回复未发送，请重新提问。',
+        replyToMessageId: triggerMessage.id,
+        agentSlug,
+        extraMetadata: { audienceChangedAborted: true },
+      });
+      return;
+    }
+
     await persistAgentReply({
       pool, eventBus, conversationId, projectId: conv.project_id, messageId: replyMessageId,
       agentUserId, agentDisplayName, body: completed.body, replyToMessageId: triggerMessage.id,
@@ -368,53 +397,87 @@ export async function executeMessageAgentCallback(params: {
 
   inflightPlanCommits.add(lockKey);
   try {
-    const brokerRes = await commitPlanViaPlatformBroker({ config, actorUserId, planToken, fetchImpl });
-    if (!brokerRes.ok) return brokerRes;
-
     const convRes = await pool.query<{ project_id: string | null }>(
       `SELECT project_id FROM msg_conversations WHERE id = $1`,
       [conversationId]
     );
     const projectId = convRes.rows[0]?.project_id ?? null;
 
-    const updated = await runInTransaction(pool, async (db) => {
-      const freshRes = await db.query<MessageRow>(
-        `SELECT * FROM msg_messages WHERE id = $1 AND conversation_id = $2 FOR UPDATE`,
-        [messageId, conversationId]
-      );
-      const freshMsg = mapMessageRow(freshRes.rows[0] ?? existingRow);
-      const merged = mergeCommittedPlanIntoMessage({
-        currentCard: freshMsg.card, currentMetadata: freshMsg.metadata ?? {},
-        planToken, commitResult: brokerRes.data,
+    const persistMergedCallbackState = async (
+      buildMerged: (freshMsg: MessageItem) => {
+        card: MessageCard | null;
+        metadata: Record<string, unknown>;
+      },
+      fallbackLabel: string,
+      payloadFlag: Record<string, boolean>
+    ): Promise<MessageItem> => {
+      const updated = await runInTransaction(pool, async (db) => {
+        const freshRes = await db.query<MessageRow>(
+          `SELECT * FROM msg_messages WHERE id = $1 AND conversation_id = $2 FOR UPDATE`,
+          [messageId, conversationId]
+        );
+        const merged = buildMerged(mapMessageRow(freshRes.rows[0] ?? existingRow));
+        const upd = await db.query<MessageRow>(
+          `UPDATE msg_messages SET card = $3::jsonb, metadata = $4::jsonb
+           WHERE id = $1 AND conversation_id = $2 RETURNING *`,
+          [messageId, conversationId, merged.card ? JSON.stringify(merged.card) : null, JSON.stringify(merged.metadata)]
+        );
+        const message = mapMessageRow(upd.rows[0]!);
+        const previewText = message.body.replace(/\s+/g, ' ').trim().slice(0, 140) || fallbackLabel;
+        const summary = buildConversationPatchSummary({ message, previewText, mentions: [] });
+        const outboxSeq = await insertOutboxStreamEvent(db, {
+          eventType: 'message.edited',
+          conversationId,
+          actorId: actorUserId,
+          projectId,
+          resource: {
+            v: 1, type: 'message', id: message.id, provider: 'system.message',
+            ...(projectId ? { projectId } : {}), label: previewText.slice(0, 80),
+          },
+          payload: { conversationId, messageId, ...payloadFlag },
+          streamEvent: { type: 'message.updated', conversationId, message, summary },
+        });
+        return { message, summary, outboxSeq };
       });
-      const upd = await db.query<MessageRow>(
-        `UPDATE msg_messages SET card = $3::jsonb, metadata = $4::jsonb
-         WHERE id = $1 AND conversation_id = $2 RETURNING *`,
-        [messageId, conversationId, merged.card ? JSON.stringify(merged.card) : null, JSON.stringify(merged.metadata)]
+      eventBus.publish(
+        { type: 'message.updated', conversationId, message: updated.message, summary: updated.summary },
+        updated.outboxSeq
       );
-      const message = mapMessageRow(upd.rows[0]!);
-      const previewText = message.body.replace(/\s+/g, ' ').trim().slice(0, 140) || '[智能体已执行]';
-      const summary = buildConversationPatchSummary({ message, previewText, mentions: [] });
-      const outboxSeq = await insertOutboxStreamEvent(db, {
-        eventType: 'message.edited',
-        conversationId,
-        actorId: actorUserId,
-        projectId,
-        resource: {
-          v: 1, type: 'message', id: message.id, provider: 'system.message',
-          ...(projectId ? { projectId } : {}), label: previewText.slice(0, 80),
-        },
-        payload: { conversationId, messageId, agentCallbackCommitted: true },
-        streamEvent: { type: 'message.updated', conversationId, message, summary },
-      });
-      return { message, summary, outboxSeq };
-    });
+      return updated.message;
+    };
 
-    eventBus.publish(
-      { type: 'message.updated', conversationId, message: updated.message, summary: updated.summary },
-      updated.outboxSeq
+    const brokerRes = await commitPlanViaPlatformBroker({ config, actorUserId, planToken, fetchImpl });
+    if (!brokerRes.ok) {
+      if (brokerRes.code !== 'PLAN_ALREADY_COMMITTED' && brokerRes.code !== 'PLAN_COMMIT_IN_PROGRESS') {
+        const failStatus = brokerRes.statusCode >= 500 ? 'unverified' : 'failed';
+        await persistMergedCallbackState(
+          (freshMsg) =>
+            mergeFailedPlanIntoMessage({
+              currentCard: freshMsg.card,
+              currentMetadata: freshMsg.metadata ?? {},
+              planToken,
+              status: failStatus,
+              summary: brokerRes.message,
+            }),
+          '[智能体执行失败]',
+          { agentCallbackFailed: true }
+        ).catch(() => {});
+      }
+      return brokerRes;
+    }
+
+    const updatedItem = await persistMergedCallbackState(
+      (freshMsg) =>
+        mergeCommittedPlanIntoMessage({
+          currentCard: freshMsg.card,
+          currentMetadata: freshMsg.metadata ?? {},
+          planToken,
+          commitResult: brokerRes.data,
+        }),
+      '[智能体已执行]',
+      { agentCallbackCommitted: true }
     );
-    return { ok: true, item: updated.message, commit: brokerRes.data };
+    return { ok: true, item: updatedItem, commit: brokerRes.data };
   } finally {
     inflightPlanCommits.delete(lockKey);
   }

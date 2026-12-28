@@ -7836,6 +7836,8 @@ export interface operations {
                             /** @enum {string} */
                             type: "client.tool";
                         })[];
+                        /** @enum {string} */
+                        executionStatus?: "pending_confirmation" | "executing" | "succeeded" | "partially_succeeded" | "failed" | "unverified";
                         ok: boolean;
                         output?: {
                             items: {

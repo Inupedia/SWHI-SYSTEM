@@ -8,7 +8,7 @@ import {
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { getAiAgentBySlug } from '../agents/store.js';
+import { validateAiAgentForCaller } from '../agents/store.js';
 import { recordAiUsage } from '../audit/audit.js';
 import { requireInternalAiAuth, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
@@ -41,7 +41,7 @@ export function registerAiOrchestratorRoutes(
 
   async function resolveAgentPromptAndRole(params: {
     agentSlug?: string;
-    callerAppId: string;
+    callerAppId: Parameters<typeof validateAiAgentForCaller>[2];
     requestedRole: AiRole;
   }): Promise<
     | {
@@ -62,22 +62,9 @@ export function registerAiOrchestratorRoutes(
         allowedToolIds: [],
       };
     }
-    const canonicalSlug = params.agentSlug === 'default' ? 'swhi-assistant' : params.agentSlug;
-    const agent = await getAiAgentBySlug(db, canonicalSlug);
-    if (!agent) {
-      return { ok: false, status: 404, code: 'AI_AGENT_NOT_FOUND', message: `未找到智能体「${canonicalSlug}」` };
-    }
-    if (!agent.enabled) {
-      return { ok: false, status: 403, code: 'AI_AGENT_DISABLED', message: `智能体「${agent.name}」当前已停用` };
-    }
-    if (!agent.allowedAppIds.includes(params.callerAppId)) {
-      return {
-        ok: false,
-        status: 403,
-        code: 'AI_AGENT_FORBIDDEN',
-        message: `智能体「${agent.name}」未授权供 ${params.callerAppId} 调用`,
-      };
-    }
+    const checked = await validateAiAgentForCaller(db, params.agentSlug, params.callerAppId);
+    if (!checked.ok) return checked;
+    const { agent } = checked;
     const resolvedRole = params.requestedRole === 'chat' && agent.role !== 'chat' ? agent.role : params.requestedRole;
     return {
       ok: true,

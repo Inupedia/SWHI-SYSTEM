@@ -253,6 +253,43 @@ export async function getAiAgentBySlug(
   return all.find((a) => a.slug === slug) ?? null;
 }
 
+export async function validateAiAgentForCaller(
+  db: QueryableDb,
+  rawSlug: string,
+  callerAppId: AiCallerId
+): Promise<
+  | { ok: true; agent: AiAgentDefinition }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const canonicalSlug = rawSlug.trim() === 'default' ? 'swhi-assistant' : rawSlug.trim();
+  const agent = await getAiAgentBySlug(db, canonicalSlug);
+  if (!agent) {
+    return {
+      ok: false,
+      status: 404,
+      code: 'AI_AGENT_NOT_FOUND',
+      message: `未找到智能体「${canonicalSlug}」`,
+    };
+  }
+  if (!agent.enabled) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'AI_AGENT_DISABLED',
+      message: `智能体「${agent.name}」当前已停用`,
+    };
+  }
+  if (agent.allowedAppIds.length > 0 && !agent.allowedAppIds.includes(callerAppId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'AI_AGENT_FORBIDDEN',
+      message: `智能体「${agent.name}」未授权在当前入口（${callerAppId}）调用`,
+    };
+  }
+  return { ok: true, agent };
+}
+
 export async function upsertAiAgent(
   db: QueryableDb,
   input: AiUpsertAgent

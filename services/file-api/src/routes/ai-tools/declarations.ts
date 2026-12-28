@@ -73,12 +73,27 @@ export function buildLatestFileRef(nodeId: string): FileRef {
   };
 }
 
+export function buildPinnedOrLatestFileRef(
+  nodeId: string,
+  versionId?: string | null
+): FileRef {
+  if (versionId && UUID_RE.test(versionId)) {
+    return {
+      v: 1,
+      resourceId: nodeId,
+      revision: { mode: 'pinned', versionId },
+    };
+  }
+  return buildLatestFileRef(nodeId);
+}
+
 export interface FilesContextHints {
   locationId: string | null;
   folderId: string | null;
   selectedIds: string[];
   selectionTruncated: boolean;
   label: string | null;
+  pinnedVersionsByNodeId: Record<string, string>;
 }
 
 export function extractFilesContextHints(
@@ -91,6 +106,7 @@ export function extractFilesContextHints(
       selectedIds: [],
       selectionTruncated: false,
       label: null,
+      pinnedVersionsByNodeId: {},
     };
   }
   const attrs = activeContext.context.attributes ?? {};
@@ -132,12 +148,31 @@ export function extractFilesContextHints(
     Boolean(activeContext.context.selectionTruncated) ||
     (selectedIds.length > 0 && declaredCount > selectedIds.length);
 
+  const pinnedVersionsByNodeId: Record<string, string> = {};
+  if (typeof attrs.pinnedVersionMap === 'string' && attrs.pinnedVersionMap.trim()) {
+    for (const pair of attrs.pinnedVersionMap.split(',')) {
+      const [nid, vid] = pair.split(':').map((s) => s.trim());
+      if (nid && vid && UUID_RE.test(nid) && UUID_RE.test(vid)) {
+        pinnedVersionsByNodeId[nid] = vid;
+      }
+    }
+  }
+  if (
+    typeof attrs.pinnedVersionId === 'string' &&
+    UUID_RE.test(attrs.pinnedVersionId.trim()) &&
+    selectedIds.length > 0 &&
+    !pinnedVersionsByNodeId[selectedIds[0]!]
+  ) {
+    pinnedVersionsByNodeId[selectedIds[0]!] = attrs.pinnedVersionId.trim();
+  }
+
   return {
     locationId,
     folderId,
     selectedIds,
     selectionTruncated,
     label: activeContext.context.label ?? null,
+    pinnedVersionsByNodeId,
   };
 }
 
@@ -214,6 +249,7 @@ export const FILES_PREVIEW_TOOL: AppAiToolDeclaration = AppAiToolDeclarationSche
   inputSchema: {
     properties: {
       nodeId: { type: 'string', description: '目标文件或文件夹的精确 UUID（已知时优先传入）', maxLength: 64 },
+      versionId: { type: 'string', description: '可选指定要预览的历史版本 UUID（如消息附件锁定的版本）', maxLength: 64 },
       query: { type: 'string', description: '未知 UUID 时按文件名关键词匹配目标文件', maxLength: 160 },
       action: {
         type: 'string',
@@ -298,10 +334,20 @@ export const FILES_READ_DOCUMENT_TOOL: AppAiToolDeclaration = AppAiToolDeclarati
         description: '目标文档节点精确 UUID（已知时优先传入；留空时取当前选中文档或按 query 检索）',
         maxLength: 64,
       },
+      versionId: {
+        type: 'string',
+        description: '可选指定文件历史版本 UUID（例如消息附件锁定的版本 versionId）',
+        maxLength: 64,
+      },
       query: {
         type: 'string',
         description: '未指定 nodeId 时按文件名关键词匹配目标文档',
         maxLength: 160,
+      },
+      sheetName: {
+        type: 'string',
+        description: '读取 Excel/ODS 表格时可选指定工作表名称（留空默认读取第一张工作表并返回工作簿全部表名）',
+        maxLength: 80,
       },
       sectionQuery: {
         type: 'string',

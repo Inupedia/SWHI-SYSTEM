@@ -300,9 +300,11 @@ export function registerProductionAiToolRoutes(
 
         const asOf = new Date().toISOString();
         const scopeTitle = targetProjectId ? `项目 ${targetProjectId}` : peers.length > 0 ? '会话共享可见项目' : '生产项目总览';
+        const rateValueLabel =
+          stats.completionRatePct === null ? '无任务' : `${stats.completionRatePct}%`;
         const terminatedHint =
           stats.terminatedTaskCount > 0 ? `，另已排除已终止任务 ${stats.terminatedTaskCount} 项` : '';
-        const summary = `${scopeTitle}（全量精确统计）：在建项目 ${stats.activeProjects}/${stats.totalProjects} 个，有效任务完成率 ${stats.completionRatePct}%（已完成 ${stats.completedTaskCount}/${stats.activeTaskCount} 项，待办 ${stats.openTaskCount} 项，逾期 ${stats.overdueTaskCount} 项${terminatedHint}）`;
+        const summary = `${scopeTitle}（全量精确统计）：在建项目 ${stats.activeProjects}/${stats.totalProjects} 个，有效任务完成率 ${rateValueLabel}（已完成 ${stats.completedTaskCount}/${stats.activeTaskCount} 项，待办 ${stats.openTaskCount} 项，逾期 ${stats.overdueTaskCount} 项${terminatedHint}）`;
 
         return {
           ok: true,
@@ -321,7 +323,15 @@ export function registerProductionAiToolRoutes(
               : {}),
             metrics: [
               { label: '在建项目', value: `${stats.activeProjects} 个`, hint: `共 ${stats.totalProjects} 个`, tone: 'brand' },
-              { label: '任务完成率', value: `${stats.completionRatePct}%`, hint: `${stats.completedTaskCount}/${stats.activeTaskCount} 有效项`, tone: 'success' },
+              {
+                label: '任务完成率',
+                value: rateValueLabel,
+                hint:
+                  stats.completionRatePct === null
+                    ? '暂无有效任务'
+                    : `${stats.completedTaskCount}/${stats.activeTaskCount} 有效项`,
+                tone: stats.completionRatePct === null ? 'neutral' : 'success',
+              },
               { label: '待推进任务', value: `${stats.openTaskCount} 项`, tone: 'neutral' },
               { label: '逾期任务', value: `${stats.overdueTaskCount} 项`, tone: stats.overdueTaskCount > 0 ? 'danger' : 'neutral' },
             ],
@@ -340,6 +350,7 @@ export function registerProductionAiToolRoutes(
             openTasks: stats.openTaskCount,
             overdueTasks: stats.overdueTaskCount,
             completionRatePct: stats.completionRatePct,
+            completionRateLabel: stats.completionRateLabel,
           },
         };
       }),

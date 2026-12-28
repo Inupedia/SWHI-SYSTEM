@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import { AppAiToolDeclarationSchema, AppManifestSchema } from '@swhi/system-contracts';
+import {
+  AiToolRichOutputSchema,
+  AppAiToolDeclarationSchema,
+  AppManifestSchema,
+} from '@swhi/system-contracts';
 import { buildPlatformApiApp } from '../app.js';
 import type { PlatformApiConfig } from '../config/env.js';
 
@@ -254,6 +258,188 @@ describe('platform-api AI Tool Broker & migration 0021 declaration parity', () =
       expect(replayCommit.statusCode).toBe(409);
       expect(replayCommit.json().error.code).toBe('PLAN_ALREADY_COMMITTED');
       expect(observedProviderPhases).toEqual(['plan', 'commit']);
+    } finally {
+      await instance.close();
+    }
+  });
+
+  it('persists 200-item batch plans via <100-char ref1 token within AiToolRichOutputSchema and allows safe retry after failed commit', async () => {
+    const aliceId = '11111111-1111-4111-8111-111111111111';
+    const config = makeBrokerTestConfig();
+    const twoHundredMoves = Array.from({ length: 200 }, (_, i) => ({
+      nodeId: `22222222-2222-4222-8222-${String(i + 1).padStart(12, '0')}`,
+      targetFolderName: '水工初设图纸归档目录',
+      expectedParentId: '33333333-3333-4333-8333-333333333333',
+      expectedName: `东江水利枢纽工程大坝溢洪道施工详图_第${i + 1}张_V3校审版.dwg`,
+      expectedVersion: 3,
+    }));
+
+    const filesManifest = AppManifestSchema.parse({
+      schemaVersion: 1,
+      id: 'files.workspace',
+      version: '1.0.0',
+      name: '文件管理',
+      description: '企业网盘',
+      aliases: ['files'],
+      icon: 'icon:files',
+      category: 'productivity',
+      trustMode: 'trusted_internal',
+      entry: 'http://127.0.0.1:5177/',
+      allowedOrigins: ['http://127.0.0.1:5177'],
+      defaultRoute: '/',
+      sandbox: { allowSameOrigin: true, allowForms: true },
+      capabilities: ['context:write'],
+      widgets: [],
+      aiTools: [
+        {
+          id: 'files.workspace.organize',
+          title: '智能归档文件',
+          description: '两阶段归档目录文件',
+          kind: 'mutation',
+          executionTarget: 'backend',
+          requiredPermission: 'files:write',
+          resultRenderer: 'mutation-plan',
+          inputSchema: { properties: {}, required: [] },
+        },
+      ],
+      sdkVersion: { min: 1, max: 1 },
+    });
+
+    const pool = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM users u')) {
+          return {
+            rows: [
+              { id: aliceId, login: 'alice', display_name: 'Alice', status: 'active', roles: ['admin'] },
+            ],
+          };
+        }
+        if (sql.includes('FROM app_grants g') || sql.includes('FROM apps a')) {
+          return {
+            rows: [
+              {
+                app_id: 'files.workspace',
+                manifest: filesManifest,
+                granted_permissions: ['files:read', 'files:write'],
+              },
+            ],
+          };
+        }
+        if (sql.includes('ai_tool_mutation_plans')) {
+          throw new Error('offline mock pool without table');
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    let commitAttempt = 0;
+    let receivedCommitMovesCount = 0;
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        phase: string;
+        input?: { moves?: unknown[] };
+      };
+      if (body.phase === 'plan') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            summary: '已生成 200 个文件批量归档预览方案',
+            output: {
+              renderer: 'mutation-plan',
+              title: '200 项文件批量归档',
+              summary: '将归档 200 个文件',
+              appId: 'files.workspace',
+              toolId: 'files.workspace.organize',
+              confirmLabel: '确认归档',
+              riskTone: 'warning',
+              totalAffected: 200,
+              changes: twoHundredMoves.slice(0, 20).map((m) => ({
+                action: '移动',
+                sourceLabel: m.expectedName,
+                targetLabel: `${m.targetFolderName}/${m.expectedName}`,
+              })),
+              commitPayload: { moves: twoHundredMoves },
+            },
+            clientActions: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      commitAttempt += 1;
+      receivedCommitMovesCount = Array.isArray(body.input?.moves) ? body.input!.moves.length : 0;
+      if (commitAttempt === 1) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            executionStatus: 'failed',
+            summary: '存储节点短暂繁忙，未执行任何写入',
+            clientActions: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          executionStatus: 'succeeded',
+          summary: '已完成 200 项文件归档',
+          clientActions: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch;
+
+    const instance = buildPlatformApiApp({ pool, config, logger: false, fetchImpl });
+    try {
+      const planRes = await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/ai-tools/execute',
+        headers: { Authorization: `Bearer ${config.aiInternalToken}` },
+        payload: {
+          actorUserId: aliceId,
+          toolId: 'files.workspace.organize',
+          phase: 'plan',
+          input: {},
+        },
+      });
+      expect(planRes.statusCode).toBe(200);
+      const richOutput = AiToolRichOutputSchema.parse(planRes.json().output);
+      expect(richOutput.renderer).toBe('mutation-plan');
+      if (richOutput.renderer !== 'mutation-plan') throw new Error('expected mutation-plan');
+      expect(richOutput.planToken).toMatch(/^ref1\./);
+      expect(richOutput.planToken!.length).toBeLessThan(120);
+
+      // Attempt 1 fails business execution (ok: false) -> must NOT lock plan to 409!
+      const attempt1 = await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/ai-tools/commit',
+        headers: { Authorization: `Bearer ${config.aiInternalToken}` },
+        payload: { actorUserId: aliceId, planToken: richOutput.planToken },
+      });
+      expect(attempt1.statusCode).toBe(200);
+      expect(attempt1.json()).toMatchObject({ ok: false, executionStatus: 'failed' });
+      expect(receivedCommitMovesCount).toBe(200);
+
+      // Attempt 2 retries the exact same planToken -> succeeds with all 200 moves!
+      const attempt2 = await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/ai-tools/commit',
+        headers: { Authorization: `Bearer ${config.aiInternalToken}` },
+        payload: { actorUserId: aliceId, planToken: richOutput.planToken },
+      });
+      expect(attempt2.statusCode).toBe(200);
+      expect(attempt2.json()).toMatchObject({ ok: true, executionStatus: 'succeeded' });
+      expect(receivedCommitMovesCount).toBe(200);
+
+      // Attempt 3 after success -> blocked with 409 PLAN_ALREADY_COMMITTED
+      const attempt3 = await instance.app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/ai-tools/commit',
+        headers: { Authorization: `Bearer ${config.aiInternalToken}` },
+        payload: { actorUserId: aliceId, planToken: richOutput.planToken },
+      });
+      expect(attempt3.statusCode).toBe(409);
+      expect(attempt3.json().error.code).toBe('PLAN_ALREADY_COMMITTED');
     } finally {
       await instance.close();
     }

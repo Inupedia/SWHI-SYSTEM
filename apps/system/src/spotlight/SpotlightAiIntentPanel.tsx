@@ -1,6 +1,7 @@
 import React from 'react';
 import type {
   AiClientAction,
+  AiPlanExecutionRecord,
   FileRef,
   SpotlightAiIntentResponse,
   SpotlightAiResolvedAction,
@@ -148,6 +149,11 @@ export const SpotlightAiIntentCard: React.FC<{
   executing: boolean;
   committingPlanToken?: string | null;
   committedPlanTokens?: ReadonlySet<string>;
+  planStates?: Readonly<Record<string, AiPlanExecutionRecord>>;
+  workbenchHandoff?: {
+    action: SpotlightAiResolvedAction | null;
+    fallbackRoute: string;
+  };
   onConfirmAction: (action: SpotlightAiResolvedAction) => void;
   onConfirmPlan?: (planToken: string) => void;
   onPreviewFile?: (ref: FileRef) => void;
@@ -164,6 +170,8 @@ export const SpotlightAiIntentCard: React.FC<{
   executing,
   committingPlanToken,
   committedPlanTokens,
+  planStates,
+  workbenchHandoff,
   onConfirmAction,
   onConfirmPlan,
   onPreviewFile,
@@ -268,13 +276,19 @@ export const SpotlightAiIntentCard: React.FC<{
                   <ArrowRight className="ml-1 size-3.5" aria-hidden="true" />
                 </Button>
               )}
-              {onOpenApp && (
+              {(workbenchHandoff?.action || onOpenApp) && (
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
                   data-testid="spotlight-ai-handoff-workbench"
-                  onClick={() => onOpenApp('ai.workspace', '/workbench')}
+                  onClick={() => {
+                    if (workbenchHandoff?.action) {
+                      onConfirmAction(workbenchHandoff.action);
+                    } else if (onOpenApp) {
+                      onOpenApp('ai.workspace', workbenchHandoff?.fallbackRoute ?? '/workbench');
+                    }
+                  }}
                 >
                   转入工作台
                 </Button>
@@ -302,6 +316,7 @@ export const SpotlightAiIntentCard: React.FC<{
                   onConfirmPlan={onConfirmPlan}
                   committingPlanToken={committingPlanToken}
                   committedPlanTokens={committedPlanTokens}
+                  planStates={planStates}
                 />
               ))}
             </div>

@@ -5,6 +5,10 @@ import type { AiAgentRunResponse, MessageItem } from '@swhi/system-contracts';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus, type MessageStreamEnvelope } from './events/bus.js';
 import {
+  buildConversationAgentExecutionContext,
+  hasSharedConversationAudienceChanged,
+} from './routes/agent-context-builder.js';
+import {
   buildAgentDirectPairKey,
   executeMessageAgentCallback,
   maybeTriggerConversationAgent,
@@ -354,8 +358,13 @@ describe('message-api multi-step tool orchestration & two-phase agent_callback',
       code: 'PLAN_EXECUTION_FAILED',
       message: '转换沙箱暂未就绪',
     });
-    expect(storedRow.card.statusLabel).toBe('待确认执行');
+    expect(storedRow.card.statusLabel).toBe('执行失败 · 可重试');
     expect(storedRow.metadata.committedPlanTokens).toEqual([]);
+    expect(
+      (storedRow.metadata as { planStates?: Record<string, { status: string }> }).planStates?.[
+        planToken
+      ]?.status
+    ).toBe('failed');
 
     const fetchImpl = vi.fn(async () => {
       return new Response(
@@ -614,5 +623,159 @@ describe('message-api multi-step tool orchestration & two-phase agent_callback',
       },
     });
     expect(JSON.stringify(capturedInput?.messages)).toContain(`#2 [file] nodeId=${secondFileId}`);
+  });
+
+  it('enforces group MAX(visible_from_seq)..triggerMessage.seq history window, preserves pinned attachment versionId, and drops tool data if membership changes mid-flight', async () => {
+    const zhangId = '11111111-1111-4111-8111-111111111111';
+    const liId = '22222222-2222-4222-8222-222222222222';
+    const lateJoinerId = '33333333-3333-4333-8333-333333333333';
+    const conversationId = '44444444-4444-4444-8444-444444444444';
+    const reportFileId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const pinnedV3Id = 'vvvvvvvv-3333-4333-8333-333333333333'.replace(/^v+/, 'abcdef12');
+
+    const triggerMsg: MessageItem = {
+      id: '55555555-5555-4555-8555-555555555512',
+      seq: 12,
+      conversationId,
+      senderUserId: zhangId,
+      senderDisplayName: '张工',
+      senderKind: 'user',
+      body: '@agent:hydro-review-specialist 总结近期讨论并校审附件报告',
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    let currentMembers = [
+      { user_id: zhangId, visible_from_seq: 1 },
+      { user_id: liId, visible_from_seq: 10 },
+    ];
+    const allMessages = [
+      {
+        id: 'msg-seq-8',
+        seq: 8,
+        sender_kind: 'user',
+        sender_display_name: '张工',
+        body: '老成员内部底价绝密信息',
+        attachments: [],
+        mentions: [],
+        metadata: null,
+        reply_to_message_id: null,
+      },
+      {
+        id: 'msg-seq-11',
+        seq: 11,
+        sender_kind: 'user',
+        sender_display_name: '李工',
+        body: '请看我上传的 V3 校审稿',
+        attachments: [
+          {
+            v: 1,
+            resourceId: reportFileId,
+            revision: { mode: 'pinned', versionId: pinnedV3Id },
+          },
+        ],
+        mentions: [],
+        metadata: null,
+        reply_to_message_id: 'msg-seq-8',
+      },
+      {
+        id: triggerMsg.id,
+        seq: 12,
+        sender_kind: 'user',
+        sender_display_name: '张工',
+        body: triggerMsg.body,
+        attachments: [],
+        mentions: [],
+        metadata: null,
+        reply_to_message_id: null,
+      },
+      {
+        id: 'msg-seq-13',
+        seq: 13,
+        sender_kind: 'user',
+        sender_display_name: '李工',
+        body: '第13条并发后发消息不应混入第12条请求',
+        attachments: [],
+        mentions: [],
+        metadata: null,
+        reply_to_message_id: null,
+      },
+    ];
+
+    const pool = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return {
+            rows: [{ direct_pair_key: null, project_id: null, kind: 'group', title: '水工讨论组' }],
+          };
+        }
+        if (sql.includes('FROM msg_conversation_members') && sql.includes('visible_from_seq')) {
+          return { rows: currentMembers };
+        }
+        if (sql.includes('FROM msg_messages') && sql.includes('seq >=')) {
+          const minSeq = Number(params?.[1] ?? 0);
+          const maxSeq = Number(params?.[2] ?? 999999);
+          expect(minSeq).toBe(10);
+          expect(maxSeq).toBe(12);
+          return {
+            rows: allMessages
+              .filter((m) => m.seq >= minSeq && m.seq <= maxSeq)
+              .sort((a, b) => b.seq - a.seq),
+          };
+        }
+        if (sql.includes('WHERE conversation_id = $1 AND id = ANY')) {
+          const ids = (params?.[1] as string[]) ?? [];
+          const minSeq = Number(params?.[2] ?? 0);
+          const maxSeq = Number(params?.[3] ?? 999999);
+          return {
+            rows: allMessages.filter(
+              (m) => ids.includes(m.id) && m.seq >= minSeq && m.seq <= maxSeq
+            ),
+          };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const plan = await buildConversationAgentExecutionContext({
+      pool,
+      conversationId,
+      conversationKind: 'group',
+      conversationTitle: '水工讨论组',
+      projectId: null,
+      isDirectAgentChat: false,
+      visibleFromSeq: 1,
+      triggerMessage: triggerMsg,
+      extractedPrompt: '总结近期讨论并校审附件报告',
+    });
+    const serializedPrompt = JSON.stringify(plan.chatMessages);
+    expect(serializedPrompt).not.toContain('老成员内部底价绝密信息');
+    expect(serializedPrompt).not.toContain('第13条并发后发消息');
+    expect(serializedPrompt).toContain(`versionId=${pinnedV3Id}`);
+    expect(plan.activeContext?.context.attributes).toMatchObject({
+      pinnedVersionId: pinnedV3Id,
+      pinnedVersionMap: `${reportFileId}:${pinnedV3Id}`,
+    });
+
+    // Mid-flight membership change check: before new member joins -> false; after new member joins -> true
+    expect(
+      await hasSharedConversationAudienceChanged({
+        pool,
+        conversationId,
+        snapshotMemberIds: plan.snapshotMemberIds,
+        effectiveMinSeq: plan.effectiveMinSeq,
+      })
+    ).toBe(false);
+    currentMembers = [...currentMembers, { user_id: lateJoinerId, visible_from_seq: 13 }];
+    expect(
+      await hasSharedConversationAudienceChanged({
+        pool,
+        conversationId,
+        snapshotMemberIds: plan.snapshotMemberIds,
+        effectiveMinSeq: plan.effectiveMinSeq,
+      })
+    ).toBe(true);
   });
 });

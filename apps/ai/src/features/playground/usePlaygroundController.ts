@@ -69,11 +69,18 @@ export function usePlaygroundController({
   const visibleBusinessContext =
     activeBusinessContext && contextKey !== dismissedContextKey ? activeBusinessContext : null;
 
+  const workbenchAgents = useMemo(
+    () =>
+      agents.filter(
+        (a) => a.allowedAppIds.length === 0 || a.allowedAppIds.includes('ai.workspace')
+      ),
+    [agents]
+  );
+
   const loadThreads = useCallback(async () => {
     try {
       const list = await fetchPlaygroundThreads();
       setThreads(list);
-      if (list.length > 0 && !activeThreadIdRef.current) setActiveThreadId(list[0]!.id);
     } catch (err) {
       notify.error(describeAiError(err));
     }
@@ -82,6 +89,16 @@ export function usePlaygroundController({
   useEffect(() => {
     void loadThreads();
   }, [loadThreads]);
+
+  useEffect(() => {
+    if (
+      workbenchAgents.length > 0 &&
+      selectedAgent !== '__none__' &&
+      !workbenchAgents.some((a) => a.slug === selectedAgent)
+    ) {
+      setSelectedAgent(workbenchAgents[0]!.slug);
+    }
+  }, [selectedAgent, workbenchAgents]);
 
   useEffect(() => {
     if (initialAgentSlug) {
@@ -93,6 +110,8 @@ export function usePlaygroundController({
 
   useEffect(() => {
     if (draftPrompt) {
+      setActiveThreadId(null);
+      setMessages([]);
       setInput(draftPrompt);
       onDraftConsumed?.();
     }
@@ -138,20 +157,31 @@ export function usePlaygroundController({
   const resolveRoleForAgent = (slug: string) =>
     agents.find((a) => a.slug === slug)?.role ?? 'chat';
 
-  const handleCreateThread = async () => {
-    try {
-      const agent = agents.find((a) => a.slug === selectedAgent);
-      const created = await createPlaygroundThreadApi({
-        title: agent ? `${agent.name} · 新任务` : '新建工作台任务',
-        agentSlug: selectedAgent === '__none__' ? null : selectedAgent,
-        role: resolveRoleForAgent(selectedAgent),
-      });
-      setThreads((prev) => [created, ...prev]);
-      setActiveThreadId(created.id);
-      setMessages([]);
-    } catch (err) {
-      notify.error(describeAiError(err));
-    }
+  const handleSelectThread = useCallback(
+    (threadId: string) => {
+      const matched = threads.find((t) => t.id === threadId);
+      setActiveThreadId(threadId);
+      if (matched) {
+        setSelectedAgent(matched.agentSlug ?? '__none__');
+      }
+    },
+    [threads]
+  );
+
+  const handleSelectAgent = useCallback(
+    (nextSlug: string) => {
+      setSelectedAgent(nextSlug);
+      if (activeThread && (activeThread.agentSlug ?? '__none__') !== nextSlug) {
+        setActiveThreadId(null);
+        setMessages([]);
+      }
+    },
+    [activeThread]
+  );
+
+  const handleCreateThread = () => {
+    setActiveThreadId(null);
+    setMessages([]);
   };
 
   const handleDeleteThread = async (threadId: string) => {
@@ -166,11 +196,11 @@ export function usePlaygroundController({
     try {
       if (liveTurn?.threadId === threadId) abortRef.current?.abort();
       await deletePlaygroundThreadApi(threadId);
-      setThreads((prev) => {
-        const next = prev.filter((t) => t.id !== threadId);
-        if (activeThreadId === threadId) setActiveThreadId(next[0]?.id ?? null);
-        return next;
-      });
+      setThreads((prev) => prev.filter((t) => t.id !== threadId));
+      if (activeThreadId === threadId) {
+        setActiveThreadId(null);
+        setMessages([]);
+      }
     } catch (err) {
       notify.error(describeAiError(err));
     }
@@ -369,14 +399,37 @@ export function usePlaygroundController({
       try {
         const res = await commitPlaygroundPlanApi(activeThreadId, messageId, planToken);
         setMessages((prev) => prev.map((m) => (m.id === res.message.id ? res.message : m)));
-        notify.success(res.commit.summary || '已确认执行方案');
+        if (res.commit.ok) {
+          notify.success(res.commit.summary || '已确认执行方案');
+        } else {
+          notify.error(res.commit.summary || '方案执行未成功，请核对条件后重试');
+        }
       } catch (err) {
-        notify.error(describeAiError(err));
+        const errMsg = describeAiError(err);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  planStates: {
+                    ...m.planStates,
+                    [planToken]: {
+                      status: 'failed',
+                      summary: errMsg,
+                      updatedAt: new Date().toISOString(),
+                    },
+                  },
+                }
+              : m
+          )
+        );
+        void refreshMessages(activeThreadId).catch(() => {});
+        notify.error(errMsg);
       } finally {
         setCommittingPlanToken(null);
       }
     },
-    [activeThreadId, committingPlanToken]
+    [activeThreadId, committingPlanToken, refreshMessages]
   );
 
   const handleCopy = (id: string, text: string) => {
@@ -388,12 +441,13 @@ export function usePlaygroundController({
   };
 
   return {
+    workbenchAgents,
     threads,
     activeThreadId,
-    setActiveThreadId,
+    handleSelectThread,
     messages,
     selectedAgent,
-    setSelectedAgent,
+    handleSelectAgent,
     input,
     setInput,
     streamStatus,

@@ -21,6 +21,7 @@ import type {
   AiUpsertAgent,
   AiUsageLedgerItem,
   AiUsageLedgerSummaryByApp,
+  AppAiToolDescriptor,
 } from '@swhi/system-contracts';
 import {
   BusinessSessionHttpError,
@@ -290,6 +291,14 @@ export async function streamPlaygroundMessageApi(
   }
 
   if (streamError) throw streamError;
+}
+
+export async function fetchAdminToolCatalogApi(): Promise<AppAiToolDescriptor[]> {
+  const res = await aiHttpClient.requestJson<{ items: AppAiToolDescriptor[] }>(
+    '/api/v1/ai/admin/tools',
+    { method: 'GET' }
+  );
+  return res.items;
 }
 
 export async function fetchAdminAgentsApi(): Promise<AiAgentDefinition[]> {

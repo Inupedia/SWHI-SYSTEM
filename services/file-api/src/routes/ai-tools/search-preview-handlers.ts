@@ -11,12 +11,16 @@ import {
 } from '../../auth/scope.js';
 import { clearanceSqlPredicate } from '../files/shared-view.js';
 import {
+  checkUnifiedFileToolNodeScope,
   isNodeVisibleToSharedAudience,
+  isNodeWithinFolderSubtree,
+  missingProjectSpaceSummary,
   resolveFilesAudienceConstraint,
   resolveToolFileActor,
 } from './audience-scope.js';
 import {
   buildLatestFileRef,
+  buildPinnedOrLatestFileRef,
   CATEGORY_EXTENSIONS,
   extractFilesContextHints,
 } from './declarations.js';
@@ -75,15 +79,8 @@ export async function handleFilesSearchTool(
   const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
   if (audience.missingProjectSpace) {
     return {
-      ok: true,
-      summary: '当前项目群尚未初始化关联项目文件空间，未检索到共享项目文件（如需检索个人或其他项目资料请前往智能体 1v1 私聊）',
-      output: {
-        renderer: 'file-list',
-        title: '项目共享文件检索',
-        summary: '当前项目尚未初始化项目文件空间',
-        totalCount: 0,
-        items: [],
-      },
+      ok: false,
+      summary: missingProjectSpaceSummary(audience.projectId),
       clientActions: [],
     };
   }
@@ -111,13 +108,34 @@ export async function handleFilesSearchTool(
     };
   }
 
-  const folderId =
-    audience.lockedRootFolderId ??
-    (typeof ctx.input.folderId === 'string' && UUID_RE.test(ctx.input.folderId)
+  const explicitFolderId =
+    typeof ctx.input.folderId === 'string' && UUID_RE.test(ctx.input.folderId)
       ? ctx.input.folderId
       : useCurrentFolder && hints.folderId
         ? hints.folderId
-        : null);
+        : null;
+  if (
+    audience.lockedLocationId &&
+    audience.lockedRootFolderId &&
+    explicitFolderId &&
+    !(await isNodeWithinFolderSubtree(
+      pool,
+      explicitFolderId,
+      audience.lockedLocationId,
+      audience.lockedRootFolderId
+    ))
+  ) {
+    return {
+      ok: false,
+      summary: '所选目录不属于当前项目文件目录范围，已拒绝跨项目检索',
+      clientActions: [],
+    };
+  }
+
+  const folderId =
+    audience.lockedRootFolderId
+      ? (explicitFolderId ?? audience.lockedRootFolderId)
+      : explicitFolderId;
   const locationId =
     audience.lockedLocationId ?? (!folderId ? requestedLocationId : null);
 
@@ -260,6 +278,13 @@ export async function handleFilesPreviewOrOpenTool(
   }
 
   const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
+  if (audience.missingProjectSpace) {
+    return {
+      ok: false,
+      summary: missingProjectSpaceSummary(audience.projectId),
+      clientActions: [],
+    };
+  }
   const hints = extractFilesContextHints(ctx.activeContext);
   const action =
     ctx.input.action === 'reveal' || ctx.input.action === 'open_folder'
@@ -274,53 +299,91 @@ export async function handleFilesPreviewOrOpenTool(
   const rawQuery = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
 
   let targetRow: CandidateNodeRow | null = null;
-  let blockedBySharedScope = false;
+  let scopeDenySummary: string | null = null;
 
   if (rawNodeId) {
-    const byId = await pool.query<CandidateNodeRow>(
-      `SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
-              n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
-       FROM fs_nodes n
-       INNER JOIN fs_locations l ON l.id = n.location_id
-       WHERE n.id = $1::uuid AND n.status = 'active' AND NOT fs_hidden_by_parent(n.parent_id)`,
-      [rawNodeId]
-    );
-    const row = byId.rows[0];
-    if (row) {
-      const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-      if (access.allowed) {
-        if (
-          (audience.excludePersonal && row.location_category === 'personal') ||
-          !(await isNodeVisibleToSharedAudience(pool, row.id, audience))
-        ) {
-          blockedBySharedScope = true;
-        } else {
-          targetRow = row;
-        }
+    const scopeCheck = await checkUnifiedFileToolNodeScope({
+      db: pool,
+      fileActor,
+      nodeId: rawNodeId,
+      requiredAccess: 'read',
+      audience,
+    });
+    if (!scopeCheck.ok) {
+      if (scopeCheck.reason !== 'actor_denied') {
+        scopeDenySummary = scopeCheck.message;
       }
+    } else {
+      const byId = await pool.query<CandidateNodeRow>(
+        `SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
+                n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
+         FROM fs_nodes n
+         INNER JOIN fs_locations l ON l.id = n.location_id
+         WHERE n.id = $1::uuid AND n.status = 'active' AND NOT fs_hidden_by_parent(n.parent_id)`,
+        [rawNodeId]
+      );
+      targetRow = byId.rows[0] ?? null;
     }
   } else if (rawQuery) {
+    const hasLockedTree = Boolean(audience.lockedLocationId && audience.lockedRootFolderId);
     const candidates = await pool.query<CandidateNodeRow>(
-      `SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
-              n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
-       FROM fs_nodes n
-       INNER JOIN fs_locations l ON l.id = n.location_id
-       WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
-         AND ($4::boolean = false OR l.category <> 'personal')
-         AND (l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$1', '$5')})
-         AND NOT fs_hidden_by_parent(n.parent_id)
-         AND ${clearanceSqlPredicate('n', '$1')}
-         AND n.name ILIKE $2 ESCAPE '\\'
-       ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
-       LIMIT 30`,
-      [fileActor.id, `%${escapeLike(rawQuery)}%`, rawQuery, audience.excludePersonal, fileActor.login]
+      hasLockedTree
+        ? `WITH RECURSIVE scope_tree AS (
+             SELECT id FROM fs_nodes WHERE id = $6::uuid AND location_id = $7 AND status = 'active'
+             UNION ALL
+             SELECT c.id FROM fs_nodes c INNER JOIN scope_tree s ON c.parent_id = s.id WHERE c.status = 'active'
+           )
+           SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
+                  n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
+           FROM fs_nodes n
+           INNER JOIN fs_locations l ON l.id = n.location_id
+           WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
+             AND n.location_id = $7
+             AND (n.id = $6::uuid OR n.parent_id IN (SELECT id FROM scope_tree))
+             AND ($4::boolean = false OR l.category <> 'personal')
+             AND (l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$1', '$5')})
+             AND NOT fs_hidden_by_parent(n.parent_id)
+             AND ${clearanceSqlPredicate('n', '$1')}
+             AND n.name ILIKE $2 ESCAPE '\\'
+           ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
+           LIMIT 30`
+        : `SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
+                  n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
+           FROM fs_nodes n
+           INNER JOIN fs_locations l ON l.id = n.location_id
+           WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
+             AND ($4::boolean = false OR l.category <> 'personal')
+             AND (l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$1', '$5')})
+             AND NOT fs_hidden_by_parent(n.parent_id)
+             AND ${clearanceSqlPredicate('n', '$1')}
+             AND n.name ILIKE $2 ESCAPE '\\'
+           ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
+           LIMIT 30`,
+      hasLockedTree
+        ? [
+            fileActor.id,
+            `%${escapeLike(rawQuery)}%`,
+            rawQuery,
+            audience.excludePersonal,
+            fileActor.login,
+            audience.lockedRootFolderId,
+            audience.lockedLocationId,
+          ]
+        : [fileActor.id, `%${escapeLike(rawQuery)}%`, rawQuery, audience.excludePersonal, fileActor.login]
     );
     for (const row of candidates.rows) {
       if (action === 'preview' && row.kind !== 'file') continue;
-      const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-      if (!access.allowed) continue;
-      if (!(await isNodeVisibleToSharedAudience(pool, row.id, audience))) {
-        blockedBySharedScope = true;
+      const scopeCheck = await checkUnifiedFileToolNodeScope({
+        db: pool,
+        fileActor,
+        nodeId: row.id,
+        requiredAccess: 'read',
+        audience,
+      });
+      if (!scopeCheck.ok) {
+        if (scopeCheck.reason !== 'actor_denied') {
+          scopeDenySummary = scopeCheck.message;
+        }
         continue;
       }
       targetRow = row;
@@ -331,11 +394,11 @@ export async function handleFilesPreviewOrOpenTool(
   if (!targetRow) {
     return {
       ok: false,
-      summary: blockedBySharedScope
-        ? '目标文件不在当前会话全员共享可见范围内，为防止泄露文件名与路径已拦截，请前往智能体 1v1 私聊或 AI 工作台打开'
-        : rawQuery
+      summary:
+        scopeDenySummary ??
+        (rawQuery
           ? `未找到您有权访问的文件「${rawQuery}」`
-          : '请指定要预览的文件名或在文件列表中选中一个文件',
+          : '请指定要预览的文件名或在文件列表中选中一个文件'),
       clientActions: [],
     };
   }
@@ -363,7 +426,11 @@ export async function handleFilesPreviewOrOpenTool(
     };
   }
 
-  const fileRef = buildLatestFileRef(targetRow.id);
+  const explicitVersionId =
+    typeof ctx.input.versionId === 'string' && UUID_RE.test(ctx.input.versionId)
+      ? ctx.input.versionId
+      : hints.pinnedVersionsByNodeId[targetRow.id] ?? null;
+  const fileRef = buildPinnedOrLatestFileRef(targetRow.id, explicitVersionId);
   return {
     ok: true,
     summary:

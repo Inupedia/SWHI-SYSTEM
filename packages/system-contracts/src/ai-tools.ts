@@ -3,9 +3,12 @@ import { AiCallerIdSchema, AiRoleSchema, AiUsageCountersSchema } from './ai-mode
 import {
   AiAgentToolStepSchema,
   AiClientActionSchema,
+  AiPlanExecutionStatusSchema,
   AiToolRichOutputSchema,
   type AiAgentToolStep,
   type AiClientAction,
+  type AiPlanExecutionRecord,
+  type AiPlanExecutionStatus,
   type AiToolRichOutput,
 } from './ai-tool-outputs.js';
 import {
@@ -68,6 +71,7 @@ export type AiToolExecutionRequest = z.infer<typeof AiToolExecutionRequestSchema
 
 export const AiToolExecutionResultSchema = z.object({
   ok: z.boolean(),
+  executionStatus: AiPlanExecutionStatusSchema.optional(),
   summary: z.string().trim().min(1).max(1200),
   output: AiToolRichOutputSchema.optional(),
   clientActions: z.array(AiClientActionSchema).max(8).default([]),
@@ -106,6 +110,7 @@ export type AiMutationCommitRequest = z.infer<typeof AiMutationCommitRequestSche
 
 export const AiMutationCommitResponseSchema = z.object({
   ok: z.boolean(),
+  executionStatus: AiPlanExecutionStatusSchema.optional(),
   appId: z.union([AppIdSchema, z.literal('system')]),
   toolId: AppAiToolIdSchema,
   summary: z.string().trim().min(1).max(1200),
@@ -213,4 +218,10 @@ export const AiClientToolResultPayloadSchema = z.object({
 });
 export type AiClientToolResultPayload = z.infer<typeof AiClientToolResultPayloadSchema>;
 
-export type { AiAgentToolStep, AiClientAction, AiToolRichOutput };
+export type {
+  AiAgentToolStep,
+  AiClientAction,
+  AiPlanExecutionRecord,
+  AiPlanExecutionStatus,
+  AiToolRichOutput,
+};

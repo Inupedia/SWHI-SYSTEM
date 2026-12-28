@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AiAgentToolStep, AiClientAction, AiToolRichOutput, FileRef } from '@swhi/system-contracts';
+import type {
+  AiAgentToolStep,
+  AiClientAction,
+  AiPlanExecutionRecord,
+  AiToolRichOutput,
+  FileRef,
+} from '@swhi/system-contracts';
 import { AiToolOutputCard, Button } from '@swhi/system-ui';
 import { AlertCircle, Check, Eye, FolderOpen, ShieldAlert } from '@swhi/system-ui/icons';
 import {
@@ -18,6 +24,7 @@ export interface AgentTurnToolExecutionState {
   hasRichMutationPlanCard: boolean;
   committingPlanToken: string | null;
   committedPlanTokens: ReadonlySet<string>;
+  planStates: Readonly<Record<string, AiPlanExecutionRecord>>;
   callbackError: string | null;
   handleConfirmPlan: (planToken: string) => Promise<void>;
   runClientAction: (action: AiClientAction) => void;
@@ -39,10 +46,16 @@ export function useAgentTurnToolExecution(params: {
   const [localActionsByToken, setLocalActionsByToken] = useState<Record<string, AiClientAction[]>>(
     {}
   );
+  const [localPlanStates, setLocalPlanStates] = useState<Record<string, AiPlanExecutionRecord>>({});
   const [callbackError, setCallbackError] = useState<string | null>(null);
 
   const meta = (msg.metadata ?? null) as Record<string, unknown> | null;
   const toolData = useMemo(() => extractAgentTurnToolData(meta), [meta]);
+
+  const planStates = useMemo(
+    () => ({ ...toolData.planStates, ...localPlanStates }),
+    [toolData.planStates, localPlanStates]
+  );
 
   const committedPlanTokens = useMemo(() => {
     const merged = new Set(toolData.committedPlanTokens);
@@ -117,9 +130,21 @@ export function useAgentTurnToolExecution(params: {
       try {
         const res = await commitAgentMessagePlan(msg.conversationId, msg.id, planToken);
         if (!res.commit.ok) {
-          setCallbackError(res.commit.summary || '变更方案确认执行失败');
+          const errSummary = res.commit.summary || '变更方案确认执行失败';
+          setLocalPlanStates((prev) => ({
+            ...prev,
+            [planToken]: { status: res.commit.executionStatus ?? 'failed', summary: errSummary },
+          }));
+          setCallbackError(errSummary);
           return;
         }
+        setLocalPlanStates((prev) => ({
+          ...prev,
+          [planToken]: {
+            status: res.commit.executionStatus ?? 'succeeded',
+            summary: res.commit.summary,
+          },
+        }));
         setLocalCommittedTokens((prev) => {
           const next = new Set(prev);
           next.add(planToken);
@@ -132,7 +157,12 @@ export function useAgentTurnToolExecution(params: {
           setLocalActionsByToken((prev) => ({ ...prev, [planToken]: res.commit.clientActions }));
         }
       } catch (err) {
-        setCallbackError(err instanceof Error ? err.message : '变更方案确认执行失败');
+        const errMsg = err instanceof Error ? err.message : '变更方案确认执行失败';
+        setLocalPlanStates((prev) => ({
+          ...prev,
+          [planToken]: { status: 'failed', summary: errMsg },
+        }));
+        setCallbackError(errMsg);
       } finally {
         setCommittingPlanToken(null);
       }
@@ -147,6 +177,7 @@ export function useAgentTurnToolExecution(params: {
     hasRichMutationPlanCard,
     committingPlanToken,
     committedPlanTokens,
+    planStates,
     callbackError,
     handleConfirmPlan,
     runClientAction,
@@ -191,6 +222,7 @@ export const AgentTurnToolOutputsSection: React.FC<{
     effectiveClientActions,
     committingPlanToken,
     committedPlanTokens,
+    planStates,
     callbackError,
     handleConfirmPlan,
     runClientAction,
@@ -213,6 +245,7 @@ export const AgentTurnToolOutputsSection: React.FC<{
               onConfirmPlan={(token) => void handleConfirmPlan(token)}
               committingPlanToken={committingPlanToken}
               committedPlanTokens={committedPlanTokens}
+              planStates={planStates}
             />
           ))}
         </div>

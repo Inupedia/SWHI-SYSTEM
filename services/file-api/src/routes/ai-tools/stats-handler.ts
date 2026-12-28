@@ -8,7 +8,10 @@ import type { Pool } from 'pg';
 import { checkNodeAccess, personalOwnerMatchSql } from '../../auth/scope.js';
 import { clearanceSqlPredicate } from '../files/shared-view.js';
 import {
+  checkUnifiedFileToolNodeScope,
   isNodeVisibleToSharedAudience,
+  isNodeWithinFolderSubtree,
+  missingProjectSpaceSummary,
   resolveFilesAudienceConstraint,
   resolveToolFileActor,
 } from './audience-scope.js';
@@ -40,19 +43,8 @@ export async function handleFilesStatsTool(
   const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
   if (audience.missingProjectSpace) {
     return {
-      ok: true,
-      summary: '当前项目群尚未初始化关联项目文件空间，暂无项目文件统计数据',
-      output: {
-        renderer: 'stats',
-        title: '项目文件空间 · 统计',
-        summary: '当前项目尚未初始化项目文件空间',
-        scopeLabel: '当前项目空间',
-        completeness: 'exact',
-        sampledCount: 0,
-        totalCount: 0,
-        asOf: new Date().toISOString(),
-        metrics: [{ label: '文件总数', value: '0 个', tone: 'neutral' }],
-      },
+      ok: false,
+      summary: missingProjectSpaceSummary(audience.projectId),
       clientActions: [],
     };
   }
@@ -80,44 +72,103 @@ export async function handleFilesStatsTool(
   let locationId: string | null = null;
   let scopeLabel = audience.isShared ? '当前会话共享可见空间' : '全部已授权空间';
 
-  if (audience.lockedRootFolderId) {
-    folderId = audience.lockedRootFolderId;
+  if (audience.lockedRootFolderId && audience.lockedLocationId) {
+    if (
+      requestedScope === 'all' ||
+      (explicitLocationId && explicitLocationId !== audience.lockedLocationId)
+    ) {
+      return {
+        ok: false,
+        summary: '当前项目群会话仅允许统计本项目文件目录，如需跨项目全盘统计请前往智能体 1v1 私聊或 AI 工作台',
+        clientActions: [],
+      };
+    }
+    if (explicitFolderId) {
+      const inProjectTree = await isNodeWithinFolderSubtree(
+        pool,
+        explicitFolderId,
+        audience.lockedLocationId,
+        audience.lockedRootFolderId
+      );
+      if (!inProjectTree) {
+        return {
+          ok: false,
+          summary: '指定统计目录不在当前项目文件空间范围内，已中止执行',
+          clientActions: [],
+        };
+      }
+      folderId = explicitFolderId;
+    } else {
+      folderId = audience.lockedRootFolderId;
+    }
     locationId = audience.lockedLocationId;
     scopeLabel = audience.lockedProjectLabel
       ? `项目「${audience.lockedProjectLabel}」文件空间`
       : '当前项目文件空间';
-  } else if (requestedScope === 'folder' && explicitFolderId) {
-    folderId = explicitFolderId;
-  } else if (requestedScope === 'location' && explicitLocationId) {
-    locationId = explicitLocationId;
-    scopeLabel = `空间 ${locationId}`;
-  } else if (requestedScope === 'current') {
-    if (explicitFolderId || hints.folderId) {
-      folderId = explicitFolderId ?? hints.folderId;
-      scopeLabel = hints.label ? `目录「${hints.label}」` : '当前目录';
-    } else if (
-      (explicitLocationId || hints.locationId) &&
-      (!audience.excludePersonal || (explicitLocationId ?? hints.locationId) !== 'space.personal')
-    ) {
-      locationId = explicitLocationId ?? hints.locationId;
-      scopeLabel = hints.label ? `空间「${hints.label}」` : `空间 ${locationId}`;
-    }
-  }
-
-  if (folderId) {
-    const folderAccess = await checkNodeAccess(pool, fileActor, folderId, 'read');
-    if (!folderAccess.allowed || !folderAccess.node) {
-      return { ok: false, summary: '目标目录不存在或当前账号无权统计', clientActions: [] };
-    }
-    if (!(await isNodeVisibleToSharedAudience(pool, folderId, audience))) {
+  } else if (requestedScope === 'folder') {
+    if (!explicitFolderId) {
       return {
         ok: false,
-        summary: '目标目录不在当前会话全体成员共享可见范围内，请前往智能体 1v1 私聊或 AI 工作台统计',
+        summary: '按指定目录统计（scope=folder）时必须提供有效的目录 folderId，已中止以避免自动扩大统计范围',
         clientActions: [],
       };
     }
-    if (!audience.lockedProjectLabel) {
-      scopeLabel = `目录「${folderAccess.node.name}」`;
+    folderId = explicitFolderId;
+  } else if (requestedScope === 'location') {
+    if (!explicitLocationId) {
+      return {
+        ok: false,
+        summary: '按指定空间统计（scope=location）时必须提供有效的空间 locationId，已中止以避免自动扩大统计范围',
+        clientActions: [],
+      };
+    }
+    locationId = explicitLocationId;
+    scopeLabel = `空间 ${locationId}`;
+  } else if (requestedScope === 'current') {
+    const candidateFolder = explicitFolderId ?? hints.folderId;
+    const candidateLocation = explicitLocationId ?? hints.locationId;
+    if (candidateFolder) {
+      folderId = candidateFolder;
+      scopeLabel = hints.label ? `目录「${hints.label}」` : '当前目录';
+    } else if (candidateLocation) {
+      if (audience.excludePersonal && candidateLocation === 'space.personal') {
+        return {
+          ok: false,
+          summary: '当前打开的个人私有空间在多人会话中不可公开统计，请指定共享空间或前往 1v1 私聊/工作台查看',
+          clientActions: [],
+        };
+      }
+      locationId = candidateLocation;
+      scopeLabel = hints.label ? `空间「${hints.label}」` : `空间 ${locationId}`;
+    } else {
+      return {
+        ok: false,
+        summary:
+          '当前未定位到已打开的具体文件目录或空间，已中止以避免自动扩大为全盘统计；请指定空间/目录，或显式请求统计全部已授权空间（scope=all）',
+        clientActions: [],
+      };
+    }
+  } else if (requestedScope !== 'all') {
+    return {
+      ok: false,
+      summary: `不支持的统计范围参数（${requestedScope}）`,
+      clientActions: [],
+    };
+  }
+
+  if (folderId) {
+    const folderCheck = await checkUnifiedFileToolNodeScope({
+      db: pool,
+      fileActor,
+      nodeId: folderId,
+      requiredAccess: 'read',
+      audience,
+    });
+    if (!folderCheck.ok) {
+      return { ok: false, summary: folderCheck.message, clientActions: [] };
+    }
+    if (!audience.lockedProjectLabel || folderId !== audience.lockedRootFolderId) {
+      scopeLabel = `目录「${folderCheck.node.name}」`;
     }
   }
 

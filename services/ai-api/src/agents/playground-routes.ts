@@ -14,7 +14,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { recordAiUsage } from '../audit/audit.js';
+import { recordAiAudit, recordAiUsage } from '../audit/audit.js';
 import { requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { UpstreamInferenceError } from '../inference/upstream.js';
@@ -27,7 +27,7 @@ import {
 } from '../orchestrator/tool-broker-client.js';
 import { getAiAppPolicy } from '../policies/store.js';
 import { registerAiPlaygroundStreamRoutes } from './playground-stream.js';
-import { getAiAgentBySlug } from './store.js';
+import { validateAiAgentForCaller } from './store.js';
 import {
   appendPlaygroundExchange,
   applyPlaygroundPlanCommit,
@@ -45,7 +45,10 @@ export function buildWorkbenchHistoryMessages(
   const chatMessages: AiChatMessage[] = [];
   for (const item of history.slice(-20)) {
     if (item.sender === 'assistant' && item.outputs.length > 0) {
-      const digest = formatOutputsReferenceDigest(item.outputs);
+      const digest = formatOutputsReferenceDigest(item.outputs, {
+        committedPlanTokens: new Set(item.committedPlanTokens),
+        planStates: item.planStates,
+      });
       chatMessages.push({
         role: 'assistant',
         content: digest ? `${item.content}\n\n[上轮工具返回对象索引]\n${digest}` : item.content,
@@ -133,6 +136,22 @@ export function registerAiPlaygroundRoutes(
     },
     async (request, reply) => {
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      if (request.body.agentSlug) {
+        const agentCheck = await validateAiAgentForCaller(
+          db,
+          request.body.agentSlug,
+          AI_WORKSPACE_APP_ID
+        );
+        if (!agentCheck.ok) {
+          return sendAiError(
+            reply,
+            agentCheck.status,
+            agentCheck.code,
+            agentCheck.message,
+            request.id
+          );
+        }
+      }
       const thread = await createPlaygroundThread(db, session.user.id, {
         title: request.body.title,
         agentSlug: request.body.agentSlug ?? null,
@@ -259,17 +278,21 @@ export function registerAiPlaygroundRoutes(
 
       let agent = null;
       if (thread.agentSlug) {
-        const canonicalSlug = thread.agentSlug === 'default' ? 'swhi-assistant' : thread.agentSlug;
-        agent = await getAiAgentBySlug(db, canonicalSlug);
-        if (!agent || !agent.enabled) {
+        const agentCheck = await validateAiAgentForCaller(
+          db,
+          thread.agentSlug,
+          AI_WORKSPACE_APP_ID
+        );
+        if (!agentCheck.ok) {
           return sendAiError(
             reply,
-            403,
-            'AI_AGENT_DISABLED',
-            '该会话关联的智能体已停用或不存在',
+            agentCheck.status,
+            agentCheck.code,
+            agentCheck.message,
             request.id
           );
         }
+        agent = agentCheck.agent;
       }
 
       const [history, policy] = await Promise.all([
@@ -395,8 +418,16 @@ export function registerAiPlaygroundRoutes(
       if (!ownsToken) {
         return sendAiError(reply, 400, 'PLAN_TOKEN_MISMATCH', '该确认凭据不属于当前工作台消息', request.id);
       }
-      if (target.committedPlanTokens.includes(planToken)) {
+      const priorStatus = target.planStates?.[planToken]?.status;
+      if (
+        target.committedPlanTokens.includes(planToken) ||
+        priorStatus === 'succeeded' ||
+        priorStatus === 'partially_succeeded'
+      ) {
         return sendAiError(reply, 409, 'PLAN_ALREADY_COMMITTED', '该方案已确认执行，请勿重复提交', request.id);
+      }
+      if (priorStatus === 'executing') {
+        return sendAiError(reply, 409, 'PLAN_COMMIT_IN_PROGRESS', '该方案正在执行中，请勿重复点击', request.id);
       }
       if (!toolBroker.commitPlan) {
         return sendAiError(reply, 503, 'PLATFORM_BROKER_UNAVAILABLE', '平台工具执行网关未启用', request.id);
@@ -407,6 +438,15 @@ export function registerAiPlaygroundRoutes(
         planToken,
       });
       if (!committed.ok) {
+        if (committed.code !== 'PLAN_ALREADY_COMMITTED' && committed.code !== 'PLAN_COMMIT_IN_PROGRESS') {
+          await applyPlaygroundPlanCommit(db, {
+            threadId: thread.id,
+            messageId: target.id,
+            planToken,
+            overrideStatus: committed.statusCode >= 500 ? 'unverified' : 'failed',
+            overrideSummary: committed.message,
+          }).catch(() => {});
+        }
         return sendAiError(reply, committed.statusCode, committed.code, committed.message, request.id);
       }
 
@@ -416,6 +456,32 @@ export function registerAiPlaygroundRoutes(
         planToken,
         commitResult: committed.data,
       });
+      await recordAiAudit(db, {
+        actorUserId: session.user.id,
+        actorLogin: session.user.login,
+        action: 'ai.workbench.plan_commit',
+        targetType: 'ai_tool',
+        targetId: committed.data.toolId,
+        outcome: committed.data.ok ? 'success' : 'failed',
+        requestId: request.id,
+        metadata: {
+          threadId: thread.id,
+          messageId: target.id,
+          appId: committed.data.appId,
+          executionStatus:
+            committed.data.executionStatus ?? (committed.data.ok ? 'succeeded' : 'failed'),
+        },
+      }).catch(() => {});
+
+      if (!committed.data.ok) {
+        return sendAiError(
+          reply,
+          422,
+          'PLAN_EXECUTION_FAILED',
+          committed.data.summary || '变更方案执行未成功，请检查条件后重试',
+          request.id
+        );
+      }
       if (!updatedMsg) {
         return sendAiError(reply, 404, 'MESSAGE_NOT_FOUND', '消息状态更新失败', request.id);
       }

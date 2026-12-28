@@ -3,10 +3,13 @@ import type { QueryableDb } from '@swhi/service-kit';
 import {
   AiAgentToolStepSchema,
   AiClientActionSchema,
+  AiPlanExecutionRecordSchema,
   AiToolRichOutputSchema,
   type AiAgentToolStep,
   type AiClientAction,
   type AiMutationCommitResponse,
+  type AiPlanExecutionRecord,
+  type AiPlanExecutionStatus,
   type AiPlaygroundMessage,
   type AiPlaygroundThread,
   type AiRole,
@@ -135,11 +138,32 @@ interface PlaygroundMessageRow {
   outputs?: unknown;
   client_actions?: unknown;
   committed_plan_tokens?: unknown;
+  plan_states?: unknown;
   budget_truncated?: boolean;
   created_at: Date | string;
 }
 
+function parsePlanStates(raw: unknown): Record<string, AiPlanExecutionRecord> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, AiPlanExecutionRecord> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!k) continue;
+    const parsed = AiPlanExecutionRecordSchema.safeParse(v);
+    if (parsed.success) out[k] = parsed.data;
+  }
+  return out;
+}
+
 function rowToPlaygroundMessage(r: PlaygroundMessageRow): AiPlaygroundMessage {
+  const committedPlanTokens = parseJsonArray<string>(r.committed_plan_tokens, (v) =>
+    typeof v === 'string' && v.length > 0 ? v : null
+  );
+  const planStates = parsePlanStates(r.plan_states);
+  for (const tok of committedPlanTokens) {
+    if (!planStates[tok]) {
+      planStates[tok] = { status: 'succeeded' };
+    }
+  }
   return {
     id: r.id,
     threadId: r.thread_id,
@@ -160,9 +184,8 @@ function rowToPlaygroundMessage(r: PlaygroundMessageRow): AiPlaygroundMessage {
       const res = AiClientActionSchema.safeParse(v);
       return res.success ? res.data : null;
     }),
-    committedPlanTokens: parseJsonArray<string>(r.committed_plan_tokens, (v) =>
-      typeof v === 'string' && v.length > 0 ? v : null
-    ),
+    committedPlanTokens,
+    planStates,
     budgetTruncated: Boolean(r.budget_truncated),
     createdAt:
       r.created_at instanceof Date ? r.created_at.toISOString() : new Date(r.created_at).toISOString(),
@@ -175,7 +198,7 @@ export async function listPlaygroundMessages(
 ): Promise<AiPlaygroundMessage[]> {
   const { rows } = await db.query<PlaygroundMessageRow>(
     `SELECT id, thread_id, sender, content, reasoning_content, model, total_tokens,
-            steps, outputs, client_actions, committed_plan_tokens, budget_truncated, created_at
+            steps, outputs, client_actions, committed_plan_tokens, plan_states, budget_truncated, created_at
      FROM ai_playground_messages
      WHERE thread_id = $1
      ORDER BY created_at ASC`,
@@ -254,6 +277,7 @@ export async function appendPlaygroundExchange(
       outputs: [],
       clientActions: [],
       committedPlanTokens: [],
+      planStates: {},
       budgetTruncated: false,
       createdAt: t1.toISOString(),
     },
@@ -269,6 +293,7 @@ export async function appendPlaygroundExchange(
       outputs,
       clientActions,
       committedPlanTokens: [],
+      planStates: {},
       budgetTruncated,
       createdAt: t2.toISOString(),
     },
@@ -281,12 +306,14 @@ export async function applyPlaygroundPlanCommit(
     threadId: string;
     messageId: string;
     planToken: string;
-    commitResult: AiMutationCommitResponse;
+    commitResult?: AiMutationCommitResponse;
+    overrideStatus?: AiPlanExecutionStatus;
+    overrideSummary?: string;
   }
 ): Promise<AiPlaygroundMessage | null> {
   const { rows } = await db.query<PlaygroundMessageRow>(
     `SELECT id, thread_id, sender, content, reasoning_content, model, total_tokens,
-            steps, outputs, client_actions, committed_plan_tokens, budget_truncated, created_at
+            steps, outputs, client_actions, committed_plan_tokens, plan_states, budget_truncated, created_at
      FROM ai_playground_messages
      WHERE id = $1 AND thread_id = $2 AND sender = 'assistant'`,
     [params.messageId, params.threadId]
@@ -295,12 +322,35 @@ export async function applyPlaygroundPlanCommit(
   if (!row) return null;
 
   const existing = rowToPlaygroundMessage(row);
-  const nextCommitted = Array.from(new Set([...existing.committedPlanTokens, params.planToken]));
-  const nextOutputs = params.commitResult.output
-    ? [...existing.outputs, params.commitResult.output].slice(0, 12)
-    : existing.outputs;
+  const resolvedStatus: AiPlanExecutionStatus =
+    params.overrideStatus ??
+    params.commitResult?.executionStatus ??
+    (params.commitResult?.ok ? 'succeeded' : 'failed');
+  const resolvedSummary =
+    (params.overrideSummary ?? params.commitResult?.summary ?? '').slice(0, 600);
+  const isCommittedDone =
+    Boolean(params.commitResult?.ok) &&
+    (resolvedStatus === 'succeeded' || resolvedStatus === 'partially_succeeded');
+
+  const nextCommitted = isCommittedDone
+    ? Array.from(new Set([...existing.committedPlanTokens, params.planToken]))
+    : existing.committedPlanTokens.filter((t) => t !== params.planToken);
+
+  const nextPlanStates: Record<string, AiPlanExecutionRecord> = {
+    ...existing.planStates,
+    [params.planToken]: {
+      status: resolvedStatus,
+      ...(resolvedSummary ? { summary: resolvedSummary } : {}),
+      updatedAt: new Date().toISOString(),
+    },
+  };
+
+  const nextOutputs =
+    isCommittedDone && params.commitResult?.output
+      ? [...existing.outputs, params.commitResult.output].slice(0, 12)
+      : existing.outputs;
   const nextActions =
-    params.commitResult.clientActions.length > 0
+    isCommittedDone && params.commitResult && params.commitResult.clientActions.length > 0
       ? [...existing.clientActions, ...params.commitResult.clientActions].slice(0, 8)
       : existing.clientActions;
 
@@ -308,16 +358,18 @@ export async function applyPlaygroundPlanCommit(
     `UPDATE ai_playground_messages
      SET outputs = $3::jsonb,
          client_actions = $4::jsonb,
-         committed_plan_tokens = $5::jsonb
+         committed_plan_tokens = $5::jsonb,
+         plan_states = $6::jsonb
      WHERE id = $1 AND thread_id = $2
      RETURNING id, thread_id, sender, content, reasoning_content, model, total_tokens,
-               steps, outputs, client_actions, committed_plan_tokens, budget_truncated, created_at`,
+               steps, outputs, client_actions, committed_plan_tokens, plan_states, budget_truncated, created_at`,
     [
       params.messageId,
       params.threadId,
       JSON.stringify(nextOutputs),
       JSON.stringify(nextActions),
       JSON.stringify(nextCommitted),
+      JSON.stringify(nextPlanStates),
     ]
   );
   return updated[0] ? rowToPlaygroundMessage(updated[0]) : null;

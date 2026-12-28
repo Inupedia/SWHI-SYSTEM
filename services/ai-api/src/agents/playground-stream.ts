@@ -16,7 +16,7 @@ import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
 import { getAiAppPolicy } from '../policies/store.js';
 import { buildWorkbenchHistoryMessages } from './playground-routes.js';
-import { getAiAgentBySlug } from './store.js';
+import { validateAiAgentForCaller } from './store.js';
 import {
   appendPlaygroundExchange,
   getPlaygroundThreadForOwner,
@@ -140,17 +140,21 @@ export function registerAiPlaygroundStreamRoutes(
 
       let agent = null;
       if (thread.agentSlug) {
-        const canonicalSlug = thread.agentSlug === 'default' ? 'swhi-assistant' : thread.agentSlug;
-        agent = await getAiAgentBySlug(db, canonicalSlug);
-        if (!agent || !agent.enabled) {
+        const agentCheck = await validateAiAgentForCaller(
+          db,
+          thread.agentSlug,
+          AI_WORKSPACE_APP_ID
+        );
+        if (!agentCheck.ok) {
           return sendAiError(
             reply,
-            403,
-            'AI_AGENT_DISABLED',
-            '该会话关联的智能体已停用或不存在',
+            agentCheck.status,
+            agentCheck.code,
+            agentCheck.message,
             request.id
           );
         }
+        agent = agentCheck.agent;
       }
 
       const [history, policy] = await Promise.all([

@@ -912,7 +912,7 @@ export const SpotlightOverlay: React.FC = () => {
                   intentError={aiIntent.intentError}
                   executing={submitting}
                   committingPlanToken={aiIntent.committingPlanToken}
-                  committedPlanTokens={aiIntent.committedPlanTokens}
+                  committedPlanTokens={aiIntent.committedPlanTokens} planStates={aiIntent.planStates} workbenchHandoff={aiIntent.workbenchHandoff}
                   onConfirmAction={(action) => void handleConfirmAiAction(action)}
                   onConfirmPlan={(token) => void aiIntent.commitPlan(token)}
                   onPreviewFile={(fileRef) => runSpotlightClientAction({ type: 'files.preview', fileRef })}

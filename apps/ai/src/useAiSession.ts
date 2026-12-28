@@ -116,14 +116,27 @@ const SPOTLIGHT_COMMANDS: SpotlightCommandItemInput[] = [
 ];
 
 export function parseRouteToAiView(rawRoute: string, isAdmin: boolean): AiView {
-  const clean = rawRoute.replace(/^#/, '').replace(/^\/+/, '').toLowerCase();
-  if (clean.startsWith('agents')) return 'agents';
-  if (clean.startsWith('workbench') || clean.startsWith('playground')) return 'playground';
-  if (clean.startsWith('admin/agents') && isAdmin) return 'admin-agents';
-  if (clean.startsWith('admin/models') && isAdmin) return 'models';
-  if (clean.startsWith('admin/policies') && isAdmin) return 'policies';
-  if (clean.startsWith('admin/usage') && isAdmin) return 'usage';
+  const withoutHash = rawRoute.replace(/^#/, '');
+  const pathOnly = (withoutHash.split('?')[0] ?? '').replace(/^\/+/, '').toLowerCase();
+  if (pathOnly.startsWith('agents')) return 'agents';
+  if (pathOnly.startsWith('workbench') || pathOnly.startsWith('playground')) return 'playground';
+  if (pathOnly.startsWith('admin/agents') && isAdmin) return 'admin-agents';
+  if (pathOnly.startsWith('admin/models') && isAdmin) return 'models';
+  if (pathOnly.startsWith('admin/policies') && isAdmin) return 'policies';
+  if (pathOnly.startsWith('admin/usage') && isAdmin) return 'usage';
   return 'playground';
+}
+
+export function extractDraftPromptFromRoute(rawRoute: string): string | null {
+  const qIndex = rawRoute.indexOf('?');
+  if (qIndex === -1) return null;
+  try {
+    const params = new URLSearchParams(rawRoute.slice(qIndex + 1));
+    const draft = params.get('draft')?.trim();
+    return draft && draft.length > 0 ? draft.slice(0, 4000) : null;
+  } catch {
+    return null;
+  }
 }
 
 export type AiAuthStatus = 'connecting' | 'authenticated' | 'locked' | 'error' | 'not-embedded';
@@ -217,6 +230,10 @@ export function useAiSession(params: {
         unsubRoute = workspace.navigation.onOpenRoute((route) => {
           if (route) {
             spotlightHandledNavigation = true;
+            const draftFromRoute = extractDraftPromptFromRoute(route);
+            if (draftFromRoute) {
+              callbacksRef.current.onDraftPrompt(draftFromRoute);
+            }
             if (!isAdminRef && route.replace(/^#/, '').replace(/^\/+/, '').startsWith('admin/')) {
               pendingAdminRoute = route;
             }
@@ -303,14 +320,16 @@ export function useAiSession(params: {
 
         if (pendingAdminRoute && established.isAdmin) {
           callbacksRef.current.onNavigate(parseRouteToAiView(pendingAdminRoute, true));
-        } else if (
-          !spotlightHandledNavigation &&
-          bootInfo.initialRoute &&
-          bootInfo.initialRoute !== '/'
-        ) {
-          callbacksRef.current.onNavigate(
-            parseRouteToAiView(bootInfo.initialRoute, established.isAdmin)
-          );
+        } else if (!spotlightHandledNavigation && bootInfo.initialRoute) {
+          const coldDraft = extractDraftPromptFromRoute(bootInfo.initialRoute);
+          if (coldDraft) {
+            callbacksRef.current.onDraftPrompt(coldDraft);
+          }
+          if (bootInfo.initialRoute !== '/') {
+            callbacksRef.current.onNavigate(
+              parseRouteToAiView(bootInfo.initialRoute, established.isAdmin)
+            );
+          }
         }
       } catch (err) {
         if (disposed || (err instanceof DOMException && err.name === 'AbortError')) return;

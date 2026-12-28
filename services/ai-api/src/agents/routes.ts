@@ -9,6 +9,7 @@ import {
   AiUsageLedgerItemSchema,
   AiUsageLedgerSummaryByAppSchema,
   ApiErrorEnvelopeSchema,
+  AppAiToolDescriptorSchema,
 } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -21,7 +22,10 @@ import {
 import { requireAiAdminSession, requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { readAiModelSettingsSummary } from '../models/settings.js';
-import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
+import {
+  createPlatformAiToolBrokerClient,
+  type AiToolBrokerAdapter,
+} from '../orchestrator/tool-broker-client.js';
 import { listAiAppPolicies } from '../policies/store.js';
 import { registerAiPlaygroundRoutes } from './playground-routes.js';
 import {
@@ -41,8 +45,15 @@ export function registerAiWorkspaceRoutes(
     fetchImpl?: typeof fetch;
   }
 ): void {
-  const { db, config, platformClient } = deps;
+  const { db, config, platformClient, fetchImpl } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  const toolBroker =
+    deps.toolBroker ??
+    createPlatformAiToolBrokerClient({
+      platformApiInternalUrl: config.platformApiInternalUrl,
+      internalToken: config.internalToken,
+      fetchImpl,
+    });
 
   const requireUser = async (
     request: FastifyRequest & { aiSession?: VerifiedBusinessSession },
@@ -120,6 +131,31 @@ export function registerAiWorkspaceRoutes(
     async (_request, reply) => {
       const agents = await listAiAgents(db, { includeDisabled: false });
       return reply.code(200).send({ items: agents.map(toAgentSummary) });
+    }
+  );
+
+  typedApp.get(
+    '/api/v1/ai/admin/tools',
+    {
+      schema: {
+        tags: ['Agents'],
+        summary: 'List all platform-registered cross-app AI tool descriptors for agent policy authoring (Admin)',
+        operationId: 'listAdminAiTools',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: z.object({ items: z.array(AppAiToolDescriptorSchema) }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireAdmin,
+    },
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      const catalog = await toolBroker.fetchCatalog(session.user.id, undefined, {
+        includeAllDeclared: true,
+      });
+      return reply.code(200).send({ items: catalog.tools });
     }
   );
 
@@ -227,7 +263,7 @@ export function registerAiWorkspaceRoutes(
     }
   );
 
-  registerAiPlaygroundRoutes(app, deps);
+  registerAiPlaygroundRoutes(app, { ...deps, toolBroker });
 
   typedApp.get(
     '/api/v1/ai/admin/usage',

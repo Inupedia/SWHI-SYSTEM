@@ -3331,6 +3331,353 @@
         ]
       }
     },
+    "/api/v1/ai/admin/tools": {
+      "get": {
+        "operationId": "listAdminAiTools",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "appId": {
+                            "anyOf": [
+                              {
+                                "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                "type": "string"
+                              },
+                              {
+                                "enum": [
+                                  "system"
+                                ],
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "appName": {
+                            "maxLength": 80,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "tool": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "description": {
+                                "maxLength": 320,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "examples": {
+                                "items": {
+                                  "maxLength": 120,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "maxItems": 4,
+                                "type": "array"
+                              },
+                              "executionTarget": {
+                                "default": "backend",
+                                "enum": [
+                                  "backend",
+                                  "client"
+                                ],
+                                "type": "string"
+                              },
+                              "id": {
+                                "maxLength": 96,
+                                "minLength": 4,
+                                "pattern": "^[a-z][a-z0-9._-]{1,63}\\.[a-z][a-z0-9_]{1,31}$",
+                                "type": "string"
+                              },
+                              "inputSchema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "properties": {
+                                    "additionalProperties": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "default": {
+                                          "anyOf": [
+                                            {
+                                              "maxLength": 160,
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            }
+                                          ]
+                                        },
+                                        "description": {
+                                          "maxLength": 240,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "enum": {
+                                          "items": {
+                                            "maxLength": 64,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "maxItems": 24,
+                                          "minItems": 1,
+                                          "type": "array"
+                                        },
+                                        "maxItems": {
+                                          "maximum": 100,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "maxLength": {
+                                          "maximum": 4000,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "maximum": {
+                                          "type": "number"
+                                        },
+                                        "minLength": {
+                                          "maximum": 4000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "minimum": {
+                                          "type": "number"
+                                        },
+                                        "type": {
+                                          "enum": [
+                                            "string",
+                                            "number",
+                                            "integer",
+                                            "boolean",
+                                            "string_array"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "description"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "propertyNames": {
+                                      "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "required": {
+                                    "default": [],
+                                    "items": {
+                                      "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$",
+                                      "type": "string"
+                                    },
+                                    "maxItems": 16,
+                                    "type": "array"
+                                  }
+                                },
+                                "required": [
+                                  "properties",
+                                  "required"
+                                ],
+                                "type": "object"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "query",
+                                  "mutation",
+                                  "ui_action"
+                                ],
+                                "type": "string"
+                              },
+                              "requiredPermission": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "resultRenderer": {
+                                "default": "markdown",
+                                "enum": [
+                                  "file-list",
+                                  "stats",
+                                  "mutation-plan",
+                                  "resource-list",
+                                  "markdown"
+                                ],
+                                "type": "string"
+                              },
+                              "title": {
+                                "maxLength": 60,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "description",
+                              "kind",
+                              "executionTarget",
+                              "resultRenderer",
+                              "inputSchema"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "appId",
+                          "appName",
+                          "tool"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "List all platform-registered cross-app AI tool descriptors for agent policy authoring (Admin)",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
     "/api/v1/ai/admin/usage": {
       "get": {
         "operationId": "getAiAdminUsageOverview",
@@ -6254,6 +6601,41 @@
                             "maxItems": 12,
                             "type": "array"
                           },
+                          "planStates": {
+                            "additionalProperties": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "status": {
+                                  "enum": [
+                                    "pending_confirmation",
+                                    "executing",
+                                    "succeeded",
+                                    "partially_succeeded",
+                                    "failed",
+                                    "unverified"
+                                  ],
+                                  "type": "string"
+                                },
+                                "summary": {
+                                  "maxLength": 600,
+                                  "type": "string"
+                                },
+                                "updatedAt": {
+                                  "maxLength": 64,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status"
+                              ],
+                              "type": "object"
+                            },
+                            "default": {},
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
                           "reasoningContent": {
                             "default": null,
                             "type": [
@@ -6368,6 +6750,7 @@
                           "outputs",
                           "clientActions",
                           "committedPlanTokens",
+                          "planStates",
                           "budgetTruncated",
                           "createdAt"
                         ],
@@ -7719,6 +8102,41 @@
                           "maxItems": 12,
                           "type": "array"
                         },
+                        "planStates": {
+                          "additionalProperties": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "status": {
+                                "enum": [
+                                  "pending_confirmation",
+                                  "executing",
+                                  "succeeded",
+                                  "partially_succeeded",
+                                  "failed",
+                                  "unverified"
+                                ],
+                                "type": "string"
+                              },
+                              "summary": {
+                                "maxLength": 600,
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "maxLength": 64,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status"
+                            ],
+                            "type": "object"
+                          },
+                          "default": {},
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
                         "reasoningContent": {
                           "default": null,
                           "type": [
@@ -7833,6 +8251,7 @@
                         "outputs",
                         "clientActions",
                         "committedPlanTokens",
+                        "planStates",
                         "budgetTruncated",
                         "createdAt"
                       ],
@@ -8868,6 +9287,41 @@
                           "maxItems": 12,
                           "type": "array"
                         },
+                        "planStates": {
+                          "additionalProperties": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "status": {
+                                "enum": [
+                                  "pending_confirmation",
+                                  "executing",
+                                  "succeeded",
+                                  "partially_succeeded",
+                                  "failed",
+                                  "unverified"
+                                ],
+                                "type": "string"
+                              },
+                              "summary": {
+                                "maxLength": 600,
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "maxLength": 64,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status"
+                            ],
+                            "type": "object"
+                          },
+                          "default": {},
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
                         "reasoningContent": {
                           "default": null,
                           "type": [
@@ -8982,6 +9436,7 @@
                         "outputs",
                         "clientActions",
                         "committedPlanTokens",
+                        "planStates",
                         "budgetTruncated",
                         "createdAt"
                       ],
@@ -10064,6 +10519,17 @@
                           },
                           "maxItems": 8,
                           "type": "array"
+                        },
+                        "executionStatus": {
+                          "enum": [
+                            "pending_confirmation",
+                            "executing",
+                            "succeeded",
+                            "partially_succeeded",
+                            "failed",
+                            "unverified"
+                          ],
+                          "type": "string"
                         },
                         "ok": {
                           "type": "boolean"
@@ -11824,6 +12290,41 @@
                           "maxItems": 12,
                           "type": "array"
                         },
+                        "planStates": {
+                          "additionalProperties": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "status": {
+                                "enum": [
+                                  "pending_confirmation",
+                                  "executing",
+                                  "succeeded",
+                                  "partially_succeeded",
+                                  "failed",
+                                  "unverified"
+                                ],
+                                "type": "string"
+                              },
+                              "summary": {
+                                "maxLength": 600,
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "maxLength": 64,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status"
+                            ],
+                            "type": "object"
+                          },
+                          "default": {},
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
                         "reasoningContent": {
                           "default": null,
                           "type": [
@@ -11938,6 +12439,7 @@
                         "outputs",
                         "clientActions",
                         "committedPlanTokens",
+                        "planStates",
                         "budgetTruncated",
                         "createdAt"
                       ],

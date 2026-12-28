@@ -148,6 +148,8 @@ export function AgentDirectoryPanel({
           {agents.map((agent) => {
             const deliverables = agent.deliverables ?? [];
             const starters = agent.starters ?? [];
+            const workbenchAllowed =
+              agent.allowedAppIds.length === 0 || agent.allowedAppIds.includes('ai.workspace');
             return (
               <Card
                 key={agent.id}
@@ -195,7 +197,7 @@ export function AgentDirectoryPanel({
                       </div>
                     ) : null}
 
-                    {starters.length > 0 ? (
+                    {workbenchAllowed && starters.length > 0 ? (
                       <div className="space-y-1.5">
                         <div className="text-caption font-medium text-muted-foreground">
                           常见任务一键启动
@@ -225,6 +227,8 @@ export function AgentDirectoryPanel({
                     <Button
                       size="sm"
                       variant="default"
+                      disabled={!workbenchAllowed}
+                      tooltip={!workbenchAllowed ? '该智能体当前仅限在已授权业务入口或即时通讯调用' : undefined}
                       onClick={() => onTryInPlayground(agent.slug)}
                     >
                       <Sparkles className="size-3.5" aria-hidden="true" />

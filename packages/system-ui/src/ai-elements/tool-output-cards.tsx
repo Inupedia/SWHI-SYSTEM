@@ -1,5 +1,9 @@
 import React from 'react';
-import type { AiToolRichOutput, FileRef } from '@swhi/system-contracts';
+import type {
+  AiPlanExecutionRecord,
+  AiToolRichOutput,
+  FileRef,
+} from '@swhi/system-contracts';
 import {
   ArrowUpRight,
   BarChart3,
@@ -36,6 +40,7 @@ export interface AiToolOutputCardProps {
   onConfirmPlan?: (planToken: string) => void;
   committingPlanToken?: string | null;
   committedPlanTokens?: ReadonlySet<string>;
+  planStates?: Readonly<Record<string, AiPlanExecutionRecord>>;
   className?: string;
 }
 
@@ -48,6 +53,7 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
   onConfirmPlan,
   committingPlanToken,
   committedPlanTokens,
+  planStates,
   className,
 }) => {
   if (output.renderer === 'file-list') {
@@ -255,8 +261,41 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
 
   if (output.renderer === 'mutation-plan') {
     const token = output.planToken ?? '';
-    const isCommitting = Boolean(token && committingPlanToken === token);
-    const isCommitted = Boolean(token && committedPlanTokens?.has(token));
+    const record = token ? planStates?.[token] : undefined;
+    const isCommitting = Boolean(
+      token && (committingPlanToken === token || record?.status === 'executing')
+    );
+    const effectiveStatus = isCommitting
+      ? 'executing'
+      : record?.status
+        ? record.status
+        : token && committedPlanTokens?.has(token)
+          ? 'succeeded'
+          : 'pending_confirmation';
+    const isTerminalDone =
+      effectiveStatus === 'succeeded' || effectiveStatus === 'partially_succeeded';
+    const badgeTone =
+      effectiveStatus === 'succeeded'
+        ? 'success'
+        : effectiveStatus === 'failed'
+          ? 'danger'
+          : effectiveStatus === 'executing'
+            ? 'brand'
+            : effectiveStatus === 'partially_succeeded' || effectiveStatus === 'unverified'
+              ? 'warning'
+              : (output.riskTone ?? 'warning');
+    const badgeLabel =
+      effectiveStatus === 'succeeded'
+        ? '执行成功'
+        : effectiveStatus === 'partially_succeeded'
+          ? '部分成功'
+          : effectiveStatus === 'failed'
+            ? '执行失败'
+            : effectiveStatus === 'unverified'
+              ? '结果待核实'
+              : effectiveStatus === 'executing'
+                ? '执行中…'
+                : `待确认 · ${output.totalAffected} 项`;
 
     return (
       <div
@@ -271,12 +310,27 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
             <ShieldAlert className="size-4 text-primary" aria-hidden="true" />
             <span>{output.title}</span>
           </span>
-          <ToneBadge tone={isCommitted ? 'success' : output.riskTone ?? 'warning'}>
-            {isCommitted ? '已执行' : `待确认 · ${output.totalAffected} 项`}
-          </ToneBadge>
+          <ToneBadge tone={badgeTone}>{badgeLabel}</ToneBadge>
         </div>
 
         <p className="text-supporting text-muted-foreground">{output.summary}</p>
+
+        {record?.summary &&
+        (effectiveStatus === 'failed' ||
+          effectiveStatus === 'unverified' ||
+          effectiveStatus === 'partially_succeeded') ? (
+          <div
+            data-testid="ai-mutation-plan-feedback"
+            className={cn(
+              'rounded-lg border px-3 py-2 text-caption',
+              effectiveStatus === 'failed'
+                ? 'border-destructive/35 bg-destructive/10 text-destructive'
+                : 'border-warning/35 bg-warning/10 text-foreground'
+            )}
+          >
+            {record.summary}
+          </div>
+        ) : null}
 
         {output.changes.length > 0 && (
           <div className="max-h-48 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70 bg-muted/25">
@@ -302,8 +356,9 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
             <Button
               type="button"
               size="xs"
+              variant={effectiveStatus === 'failed' ? 'outline' : 'default'}
               data-testid="ai-mutation-confirm-btn"
-              disabled={isCommitting || isCommitted}
+              disabled={isCommitting || isTerminalDone}
               onClick={() => onConfirmPlan(token)}
             >
               {isCommitting ? (
@@ -311,11 +366,13 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
                   <Spinner className="mr-1.5 size-3.5" aria-hidden="true" />
                   执行中…
                 </>
-              ) : isCommitted ? (
+              ) : isTerminalDone ? (
                 <>
                   <Check className="mr-1 size-3.5" aria-hidden="true" />
-                  已完成执行
+                  {effectiveStatus === 'partially_succeeded' ? '已部分执行' : '已完成执行'}
                 </>
+              ) : effectiveStatus === 'failed' || effectiveStatus === 'unverified' ? (
+                '重试执行'
               ) : (
                 output.confirmLabel || '确认执行'
               )}

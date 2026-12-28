@@ -133,6 +133,10 @@ export function createInMemoryAiDb(): QueryableDb {
       }
 
       if (sql.includes('FROM ai_agents')) {
+        if (sql.includes('WHERE slug = $1')) {
+          const found = agents.get(String(values[0]));
+          return result(found ? ([found] as unknown as T[]) : []) as never;
+        }
         return result(Array.from(agents.values()) as unknown as T[]) as never;
       }
 
@@ -390,6 +394,7 @@ export function createInMemoryAiDb(): QueryableDb {
             outputs: [],
             client_actions: [],
             committed_plan_tokens: [],
+            plan_states: {},
             budget_truncated: false,
             created_at: values[3] as Date,
           });
@@ -406,6 +411,7 @@ export function createInMemoryAiDb(): QueryableDb {
             outputs: values[7] ? JSON.parse(String(values[7])) : [],
             client_actions: values[8] ? JSON.parse(String(values[8])) : [],
             committed_plan_tokens: [],
+            plan_states: {},
             budget_truncated: Boolean(values[9]),
             created_at: (values[10] ?? values[6]) as Date,
           });
@@ -421,6 +427,9 @@ export function createInMemoryAiDb(): QueryableDb {
         msg.outputs = JSON.parse(String(values[2]));
         msg.client_actions = JSON.parse(String(values[3]));
         msg.committed_plan_tokens = JSON.parse(String(values[4]));
+        if (values[5] !== undefined) {
+          msg.plan_states = JSON.parse(String(values[5]));
+        }
         return result([msg] as unknown as T[], 1) as never;
       }
 

@@ -4,6 +4,7 @@ import type {
   AiAgentToolPolicy,
   AiCallerId,
   AiRole,
+  AppAiToolDescriptor,
   AppAiToolId,
 } from '@swhi/system-contracts';
 import {
@@ -32,22 +33,16 @@ import {
   deleteAdminAgentApi,
   describeAiError,
   fetchAdminAgentsApi,
+  fetchAdminToolCatalogApi,
   upsertAdminAgentApi,
 } from '../../api';
 
-const KNOWN_TOOL_IDS: readonly AppAiToolId[] = [
-  'files.workspace.search',
-  'files.workspace.preview',
-  'files.workspace.stats',
-  'files.workspace.read_document',
-  'files.workspace.inspect_collaboration',
-  'files.workspace.organize',
-  'files.workspace.convert',
-  'production.management.overview',
-  'production.management.my_work',
-  'production.management.milestones_and_handoffs',
-  'production.management.draft_task_followup',
-  'system.todos.summary',
+const CALLER_APP_OPTIONS: ReadonlyArray<{ id: AiCallerId; label: string }> = [
+  { id: 'ai.workspace', label: 'AI 中心 · 个人工作台' },
+  { id: 'system.message', label: '即时通讯（Message）' },
+  { id: 'system.spotlight', label: '全局搜索（Spotlight ⌘K）' },
+  { id: 'production.management', label: '生产项目管理' },
+  { id: 'files.workspace', label: '文件资源中心' },
 ];
 
 interface AgentDraftForm {
@@ -84,7 +79,7 @@ function toDraftForm(agent: AiAgentDefinition): AgentDraftForm {
   };
 }
 
-function createEmptyDraft(): AgentDraftForm {
+function createEmptyDraft(defaultToolIds: readonly AppAiToolId[]): AgentDraftForm {
   return {
     slug: '',
     name: '',
@@ -92,7 +87,7 @@ function createEmptyDraft(): AgentDraftForm {
     category: 'engineering',
     role: 'chat',
     toolPolicy: 'allowlist',
-    allowedToolIds: ['files.workspace.search', 'files.workspace.read_document'],
+    allowedToolIds: [...defaultToolIds.slice(0, 2)],
     allowedAppIds: ['ai.workspace', 'system.message'],
     deliverablesText: '',
     systemPrompt: '',
@@ -105,16 +100,21 @@ function createEmptyDraft(): AgentDraftForm {
 export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
   const confirm = useConfirm();
   const [agents, setAgents] = useState<AiAgentDefinition[]>([]);
+  const [catalogTools, setCatalogTools] = useState<AppAiToolDescriptor[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<AgentDraftForm | null>(null);
   const [existingStarters, setExistingStarters] = useState<AiAgentDefinition['starters']>([]);
 
-  const loadAgents = useCallback(async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const items = await fetchAdminAgentsApi();
+      const [items, liveTools] = await Promise.all([
+        fetchAdminAgentsApi(),
+        fetchAdminToolCatalogApi().catch(() => [] as AppAiToolDescriptor[]),
+      ]);
       setAgents(items);
+      setCatalogTools(liveTools);
       if (items.length > 0) {
         setDraft((cur) => {
           if (!cur) {
@@ -137,8 +137,8 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
   }, []);
 
   useEffect(() => {
-    void loadAgents();
-  }, [loadAgents]);
+    void loadAll();
+  }, [loadAll]);
 
   const handleSelectAgent = (agent: AiAgentDefinition) => {
     setExistingStarters(agent.starters);
@@ -146,22 +146,39 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
   };
 
   const toggleAllowedTool = (toolId: AppAiToolId) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const exists = prev.allowedToolIds.includes(toolId);
-      return {
-        ...prev,
-        allowedToolIds: exists
-          ? prev.allowedToolIds.filter((id) => id !== toolId)
-          : [...prev.allowedToolIds, toolId],
-      };
-    });
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            allowedToolIds: prev.allowedToolIds.includes(toolId)
+              ? prev.allowedToolIds.filter((id) => id !== toolId)
+              : [...prev.allowedToolIds, toolId],
+          }
+        : prev
+    );
+  };
+
+  const toggleAllowedCaller = (callerId: AiCallerId) => {
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            allowedAppIds: prev.allowedAppIds.includes(callerId)
+              ? prev.allowedAppIds.filter((id) => id !== callerId)
+              : [...prev.allowedAppIds, callerId],
+          }
+        : prev
+    );
   };
 
   const handleSave = async () => {
     if (!draft) return;
     if (!draft.slug.trim() || !draft.name.trim() || !draft.systemPrompt.trim()) {
       notify.error('请完整填写智能体标识（slug）、名称与系统提示词');
+      return;
+    }
+    if (draft.allowedAppIds.length === 0) {
+      notify.error('请至少勾选一个允许调用该智能体的应用入口');
       return;
     }
     setSaving(true);
@@ -186,7 +203,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
         enabled: draft.enabled,
       });
       notify.success(`已保存智能体「${saved.name}」`);
-      await loadAgents();
+      await loadAll();
       setExistingStarters(saved.starters);
       setDraft(toDraftForm(saved));
       onSaved?.();
@@ -210,23 +227,28 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
       await deleteAdminAgentApi(draft.slug);
       notify.success('已删除自定义智能体');
       setDraft(null);
-      await loadAgents();
+      await loadAll();
       onSaved?.();
     } catch (err) {
       notify.error(describeAiError(err));
     }
   };
 
+  const catalogToolIdSet = new Set(catalogTools.map((d) => d.tool.id));
+  const orphanSelectedToolIds = draft
+    ? draft.allowedToolIds.filter((id) => !catalogToolIdSet.has(id))
+    : [];
+
   return (
     <AppPage layout="scroll" width="contained">
       <PageHeader
         title="智能体编排管理"
-        description="按专业职责隔离智能体的工具范围、模型角色、交付物标准与系统工作流提示词。"
+        description="按专业职责隔离智能体的允许入口、实时平台工具白名单、模型角色、交付物标准与系统工作流提示词。"
         actions={
           <Button
             onClick={() => {
               setExistingStarters([]);
-              setDraft(createEmptyDraft());
+              setDraft(createEmptyDraft(catalogTools.map((d) => d.tool.id)));
             }}
           >
             <Plus className="size-4" aria-hidden="true" />
@@ -311,6 +333,23 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
                 />
               </Field>
 
+              <Field>
+                <FieldLabel>允许调用的应用入口（allowedAppIds）</FieldLabel>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {CALLER_APP_OPTIONS.map((opt) => (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      size="xs"
+                      variant={draft.allowedAppIds.includes(opt.id) ? 'default' : 'outline'}
+                      onClick={() => toggleAllowedCaller(opt.id)}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+              </Field>
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Field>
                   <FieldLabel>业务分类</FieldLabel>
@@ -372,27 +411,38 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
 
               {draft.toolPolicy === 'allowlist' ? (
                 <Field>
-                  <FieldLabel>允许调用的专业工具集</FieldLabel>
+                  <FieldLabel>
+                    允许调用的专业工具集（实时读取平台工具目录 · 共 {catalogTools.length} 项）
+                  </FieldLabel>
                   <FieldDescription>
                     实际执行时仍受当前发起人的业务 RBAC 与群聊共享可见范围双重约束。
                   </FieldDescription>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {KNOWN_TOOL_IDS.map((toolId) => {
-                      const active = draft.allowedToolIds.includes(toolId);
-                      return (
+                  {catalogTools.length === 0 ? (
+                    <p className="pt-1 text-caption text-muted-foreground">
+                      暂未连接平台工具目录或无已注册工具
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {catalogTools.map((desc) => (
                         <Button
-                          key={toolId}
+                          key={desc.tool.id}
                           type="button"
                           size="xs"
-                          variant={active ? 'default' : 'outline'}
-                          onClick={() => toggleAllowedTool(toolId)}
-                          className="font-mono"
+                          variant={draft.allowedToolIds.includes(desc.tool.id) ? 'default' : 'outline'}
+                          tooltip={desc.tool.description}
+                          onClick={() => toggleAllowedTool(desc.tool.id)}
                         >
-                          {toolId}
+                          <span>{desc.appName} · {desc.tool.title}</span>
+                          <span className="ml-1 font-mono opacity-75">({desc.tool.id})</span>
                         </Button>
-                      );
-                    })}
-                  </div>
+                      ))}
+                      {orphanSelectedToolIds.map((orphanId) => (
+                        <Button key={orphanId} type="button" size="xs" variant="outline" onClick={() => toggleAllowedTool(orphanId)}>
+                          <span className="font-mono text-destructive">{orphanId}（未注册 · 点击移除）</span>
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </Field>
               ) : null}
 
@@ -408,7 +458,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
               <Field>
                 <FieldLabel>专业工作流与验收标准（System Prompt）</FieldLabel>
                 <Textarea
-                  rows={7}
+                  rows={6}
                   value={draft.systemPrompt}
                   onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
                 />
@@ -424,11 +474,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
                   ) : null}
                 </div>
                 <Button disabled={saving} onClick={() => void handleSave()}>
-                  {saving ? (
-                    <Spinner className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Save className="size-4" aria-hidden="true" />
-                  )}
+                  {saving ? <Spinner className="size-4" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}
                   保存编排配置
                 </Button>
               </div>

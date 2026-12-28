@@ -2,10 +2,12 @@ import type {
   AiActiveWorkspaceContext,
   AiAgentToolPolicy,
   AiAudienceScope,
+  AiPlanExecutionRecord,
   AiToolDefinition,
   AiToolRichOutput,
   AppAiToolDescriptor,
   SpotlightActionDescriptor,
+  SpotlightAiResolvedAction,
 } from '@swhi/system-contracts';
 
 export const SPOTLIGHT_NAV_TOOL_NAME = 'spotlight__dispatch_command';
@@ -79,7 +81,7 @@ export function buildOrchestratorSystemPrompt(params: {
       [
         '【跨应用工具使用准则】',
         '1. 查询、搜索、统计、读取报告正文或打开文件预览/应用页面时，优先调用对应的 SDK 工具获取真实数据，严禁凭空编造文件名、数量、完成率或规范条文。',
-        '2. 若历史消息中包含 `[上轮工具返回对象索引]`（如 `#1`、`#2`），当用户追问“打开第二个 / 校审第一个文档 / 把它们打包”时，直接提取对应序号的 `nodeId` 或 `id` 传入工具。',
+        '2. 若历史消息中包含 `[上轮工具返回对象索引]`（如 `#1`、`#2`），当用户追问“打开第二个 / 校审第一个文档 / 把它们打包”时，直接提取对应序号的 `nodeId` 或 `id` 传入工具；若 `[附带文件引用]` 中标注了 `versionId=...`，调用读取或预览工具时必须同步传入该 `versionId` 以锁定附件历史版本。',
         '3. 整理目录、格式转换、任务催办等写操作（mutation）工具会自动以「预览规划（plan）」模式运行并展示带确认按钮的卡片；拿到预览结果后请简明说明变更内容并提示用户点击「确认执行」，绝不虚构已落盘或已发送状态。',
         '4. 当统计工具返回 `completeness: "sampled"`（抽样统计）时，必须明确告知用户该数字基于抽样窗口而非全量精确总数。',
       ].join('\n')
@@ -124,6 +126,41 @@ export function buildSpotlightNavToolDef(
   };
 }
 
+export function resolveSpotlightNavToolCall(
+  availableActions: readonly SpotlightActionDescriptor[],
+  parsedArgs: Record<string, unknown>
+): { legacyAction: SpotlightAiResolvedAction | null; toolPayload: string } {
+  const matched = availableActions.find(
+    (a) => a.appId === parsedArgs.appId && a.commandId === parsedArgs.commandId
+  );
+  if (!matched) {
+    return {
+      legacyAction: null,
+      toolPayload: JSON.stringify({ ok: false, summary: '未找到匹配的已授权快捷命令' }),
+    };
+  }
+  return {
+    legacyAction: {
+      appId: matched.appId,
+      appName: matched.appName,
+      commandId: matched.commandId,
+      source: matched.source,
+      mode: matched.mode,
+      title: matched.title,
+      ...(matched.route ? { route: matched.route } : {}),
+      ...(typeof parsedArgs.inputText === 'string' && parsedArgs.inputText
+        ? { inputText: parsedArgs.inputText }
+        : {}),
+      ...(matched.windowId ? { windowId: matched.windowId } : {}),
+      ...(matched.instanceId ? { instanceId: matched.instanceId } : {}),
+    },
+    toolPayload: JSON.stringify({
+      ok: true,
+      summary: `已准备快捷动作：${matched.appName} · ${matched.title}`,
+    }),
+  };
+}
+
 export function safeParseJsonObject(raw: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(raw);
@@ -140,7 +177,13 @@ export function safeParseJsonObject(raw: string): Record<string, unknown> {
  * Formats a compact, numbered reference digest of rich tool outputs so subsequent
  * conversational turns ("打开第二个", "校审刚找出的第三份报告") resolve exact UUIDs deterministically.
  */
-export function formatOutputsReferenceDigest(outputs: readonly AiToolRichOutput[]): string {
+export function formatOutputsReferenceDigest(
+  outputs: readonly AiToolRichOutput[],
+  options?: {
+    committedPlanTokens?: ReadonlySet<string>;
+    planStates?: Readonly<Record<string, AiPlanExecutionRecord>>;
+  }
+): string {
   const lines: string[] = [];
   for (const out of outputs) {
     if (out.renderer === 'file-list' && out.items.length > 0) {
@@ -158,8 +201,26 @@ export function formatOutputsReferenceDigest(outputs: readonly AiToolRichOutput[
         );
       });
     } else if (out.renderer === 'mutation-plan') {
+      const rec = out.planToken ? options?.planStates?.[out.planToken] : undefined;
+      const status =
+        rec?.status ??
+        (out.planToken && options?.committedPlanTokens?.has(out.planToken)
+          ? 'succeeded'
+          : 'pending_confirmation');
+      const statusText =
+        status === 'succeeded'
+          ? '执行成功'
+          : status === 'partially_succeeded'
+            ? `部分成功${rec?.summary ? `（${rec.summary}）` : ''}`
+            : status === 'failed'
+              ? `执行失败${rec?.summary ? `（${rec.summary}）` : ''}`
+              : status === 'unverified'
+                ? '结果待核实'
+                : status === 'executing'
+                  ? '执行中'
+                  : '待用户确认';
       lines.push(
-        `待确认方案「${out.title}」(${out.toolId}, 影响 ${out.totalAffected} 项)：${out.summary}`
+        `变更方案「${out.title}」(${out.toolId}, 影响 ${out.totalAffected} 项, 状态=${statusText})：${out.summary}`
       );
     } else if (out.renderer === 'stats') {
       lines.push(

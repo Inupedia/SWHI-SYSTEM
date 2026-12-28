@@ -11,7 +11,11 @@ import {
 } from '@swhi/system-contracts';
 
 export interface AiToolBrokerAdapter {
-  fetchCatalog(actorUserId: string, signal?: AbortSignal): Promise<AiToolCatalogResponse>;
+  fetchCatalog(
+    actorUserId: string,
+    signal?: AbortSignal,
+    options?: { includeAllDeclared?: boolean }
+  ): Promise<AiToolCatalogResponse>;
   executeTool(
     input: {
       actorUserId: string;
@@ -52,7 +56,7 @@ export function createPlatformAiToolBrokerClient(options: {
   };
 
   return {
-    async fetchCatalog(actorUserId, signal) {
+    async fetchCatalog(actorUserId, signal, fetchOpts) {
       const emptyFallback: AiToolCatalogResponse = {
         actor: { userId: actorUserId, login: 'user', roles: [] },
         tools: [],
@@ -61,7 +65,11 @@ export function createPlatformAiToolBrokerClient(options: {
         const res = await fetchFn(`${baseUrl}/api/v1/internal/ai-tools/catalog`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ actorUserId }),
+          body: JSON.stringify(
+            fetchOpts?.includeAllDeclared
+              ? { actorUserId, includeAllDeclared: true }
+              : { actorUserId }
+          ),
           redirect: 'manual',
           signal: combineTimeoutSignal(signal, 10_000),
         });

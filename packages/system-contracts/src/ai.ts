@@ -16,6 +16,7 @@ import {
 import {
   AiAgentToolStepSchema,
   AiClientActionSchema,
+  AiPlanExecutionRecordSchema,
   AiToolRichOutputSchema,
 } from './ai-tool-outputs.js';
 import { AppAiToolIdSchema } from './ai-tool-primitives.js';
@@ -242,6 +243,7 @@ export const AiPlaygroundMessageSchema = z.object({
   outputs: z.array(AiToolRichOutputSchema).max(12).default([]),
   clientActions: z.array(AiClientActionSchema).max(8).default([]),
   committedPlanTokens: z.array(z.string().max(16_384)).max(16).default([]),
+  planStates: z.record(z.string(), AiPlanExecutionRecordSchema).default({}),
   budgetTruncated: z.boolean().default(false),
   createdAt: z.iso.datetime({ offset: true }),
 });

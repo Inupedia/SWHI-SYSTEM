@@ -22685,6 +22685,17 @@
                       "maxItems": 8,
                       "type": "array"
                     },
+                    "executionStatus": {
+                      "enum": [
+                        "pending_confirmation",
+                        "executing",
+                        "succeeded",
+                        "partially_succeeded",
+                        "failed",
+                        "unverified"
+                      ],
+                      "type": "string"
+                    },
                     "ok": {
                       "type": "boolean"
                     },

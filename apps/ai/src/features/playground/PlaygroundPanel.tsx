@@ -90,12 +90,12 @@ export function PlaygroundPanel({
         description="结合当前业务窗口上下文与专业工具链完成查询、校审与方案起草，支持多轮追问，仅本人可见。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={ctrl.selectedAgent} onValueChange={ctrl.setSelectedAgent}>
+            <Select value={ctrl.selectedAgent} onValueChange={ctrl.handleSelectAgent}>
               <SelectTrigger className="w-52" aria-label="选择协同智能体">
                 <SelectValue placeholder="选择智能体" />
               </SelectTrigger>
               <SelectContent>
-                {agents.map((a) => (
+                {ctrl.workbenchAgents.map((a) => (
                   <SelectItem key={a.slug} value={a.slug}>
                     {a.name}
                   </SelectItem>
@@ -106,9 +106,9 @@ export function PlaygroundPanel({
               </SelectContent>
             </Select>
 
-            <Button onClick={() => void ctrl.handleCreateThread()}>
+            <Button onClick={ctrl.handleCreateThread}>
               <Plus className="size-4" aria-hidden="true" />
-              新建任务
+              新建任务草稿
             </Button>
           </div>
         }
@@ -120,8 +120,16 @@ export function PlaygroundPanel({
       >
         <ScrollArea className="border-b border-border/75 lg:border-r lg:border-b-0">
           <div className="space-y-1 p-2.5">
+            {ctrl.activeThreadId === null ? (
+              <div className="rounded-lg border border-primary/30 bg-primary/[0.06] px-2.5 py-2 text-left">
+                <div className="truncate text-control font-medium text-foreground">
+                  新任务草稿 · {ctrl.activeAgentMeta?.name ?? '通用助手'}
+                </div>
+                <div className="text-caption text-muted-foreground">发送首条指令后自动建档</div>
+              </div>
+            ) : null}
             {ctrl.threads.length === 0 ? (
-              <p className="p-3 text-caption text-muted-foreground">暂无工作台任务记录</p>
+              <p className="p-3 text-caption text-muted-foreground">暂无历史工作台记录</p>
             ) : (
               ctrl.threads.map((t) => (
                 <div
@@ -136,7 +144,7 @@ export function PlaygroundPanel({
                     type="button"
                     data-ui-surface="custom-trigger"
                     className="min-w-0 flex-1 text-left"
-                    onClick={() => ctrl.setActiveThreadId(t.id)}
+                    onClick={() => ctrl.handleSelectThread(t.id)}
                   >
                     <div className="truncate text-control font-medium">{t.title}</div>
                     <div className="tabular text-caption text-muted-foreground">

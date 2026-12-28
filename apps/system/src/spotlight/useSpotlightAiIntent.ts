@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiAvailability,
   AiMutationCommitResponse,
+  AiPlanExecutionRecord,
   AiToolRichOutput,
   AppId,
   SpotlightActionDescriptor,
@@ -50,6 +51,41 @@ export function serializeSpotlightOutputsDigest(outputs: readonly AiToolRichOutp
     }
   }
   return lines.length > 0 ? lines.join('\n').slice(0, 3800) : undefined;
+}
+
+export function buildWorkbenchHandoffDraft(params: {
+  query: string;
+  sessionHistory: readonly SpotlightAiHistoryTurn[];
+  runResult: SpotlightAiRunResponse | null;
+}): string {
+  const userTurns = params.sessionHistory.filter((t) => t.role === 'user');
+  const latestQuestion = params.query.trim() || userTurns[userTurns.length - 1]?.content || '';
+  const latestDigest =
+    (params.runResult ? serializeSpotlightOutputsDigest(params.runResult.outputs) : undefined) ??
+    [...params.sessionHistory].reverse().find((t) => Boolean(t.toolContext))?.toolContext;
+
+  const lines: string[] = [];
+  if (latestQuestion) {
+    lines.push(latestQuestion);
+  }
+  if (latestDigest) {
+    lines.push(`\n[Spotlight 已检索对象引用]\n${latestDigest}`);
+  }
+  return lines.join('\n').trim().slice(0, 1950);
+}
+
+export function buildSafeWorkbenchRoute(handoffPrompt: string): string {
+  const trimmed = handoffPrompt.trim();
+  if (!trimmed) return '/workbench';
+  // Cap so encoded `/workbench?draft=...` stays strictly <= 500 chars (`SafeRelativeRouteSchema` <= 512)
+  let sliceLen = Math.min(trimmed.length, 140);
+  while (sliceLen > 0) {
+    const encoded = encodeURIComponent(trimmed.slice(0, sliceLen)).replace(/\.\./g, '%2E%2E');
+    const candidate = `/workbench?draft=${encoded}`;
+    if (candidate.length <= 500) return candidate;
+    sliceLen = Math.floor(sliceLen * 0.75);
+  }
+  return '/workbench';
 }
 
 export function buildSpotlightActionDescriptors(
@@ -155,6 +191,7 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
   const [intentError, setIntentError] = useState<string | null>(null);
   const [committingPlanToken, setCommittingPlanToken] = useState<string | null>(null);
   const [committedPlanTokens, setCommittedPlanTokens] = useState<Set<string>>(() => new Set());
+  const [planStates, setPlanStates] = useState<Record<string, AiPlanExecutionRecord>>({});
   const [sessionHistory, setSessionHistory] = useState<SpotlightAiHistoryTurn[]>([]);
   const historyRef = useRef<SpotlightAiHistoryTurn[]>([]);
   historyRef.current = sessionHistory;
@@ -205,6 +242,7 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     setIntentError(null);
     setCommittingPlanToken(null);
     setCommittedPlanTokens(new Set());
+    setPlanStates({});
     historyRef.current = [];
     setSessionHistory([]);
   }, []);
@@ -317,6 +355,10 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
         if (res.ok) {
           committedSetRef.current.add(planToken);
           setCommittedPlanTokens(new Set(committedSetRef.current));
+          setPlanStates((prev) => ({
+            ...prev,
+            [planToken]: { status: res.executionStatus ?? 'succeeded', summary: res.summary },
+          }));
           setRunResult((prev) =>
             prev
               ? {
@@ -328,12 +370,21 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
               : prev
           );
         } else {
+          setPlanStates((prev) => ({
+            ...prev,
+            [planToken]: { status: res.executionStatus ?? 'failed', summary: res.summary },
+          }));
           setIntentError(res.summary);
         }
         return res;
       } catch (err) {
         if (panelGenerationRef.current === capturedGen) {
-          setIntentError(err instanceof Error ? err.message : '确认执行失败，请重试');
+          const errMsg = err instanceof Error ? err.message : '确认执行失败，请重试';
+          setPlanStates((prev) => ({
+            ...prev,
+            [planToken]: { status: 'failed', summary: errMsg },
+          }));
+          setIntentError(errMsg);
         }
         return null;
       } finally {
@@ -351,6 +402,43 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
   // NOTE: Automatic 500ms search-to-AI trigger is intentionally removed (P1 Governance).
   // Spotlight AI only runs on explicit user action (`Tab`, `spotlight-ai-trigger` click, or `Enter` with 0 local results).
 
+  const handoffDraft = useMemo(
+    () => buildWorkbenchHandoffDraft({ query, sessionHistory, runResult }),
+    [query, runResult, sessionHistory]
+  );
+
+  const workbenchHandoff = useMemo((): {
+    action: SpotlightAiResolvedAction | null;
+    fallbackRoute: string;
+  } => {
+    const fallbackRoute = buildSafeWorkbenchRoute(handoffDraft);
+    if (!handoffDraft) {
+      return { action: null, fallbackRoute };
+    }
+    const liveWorkbenchCmd = dynamicEntries.find(
+      (e) => e.appId === 'ai.workspace' && e.commandId === 'ai.quick-playground'
+    );
+    if (liveWorkbenchCmd) {
+      return {
+        action: {
+          appId: 'ai.workspace',
+          appName: liveWorkbenchCmd.appName || 'AI 中心',
+          commandId: 'ai.quick-playground',
+          source: 'instance',
+          mode: liveWorkbenchCmd.mode,
+          title: liveWorkbenchCmd.title,
+          route: '/workbench',
+          inputText: handoffDraft,
+          params: { prompt: handoffDraft },
+          windowId: liveWorkbenchCmd.windowId,
+          instanceId: liveWorkbenchCmd.instanceId,
+        },
+        fallbackRoute,
+      };
+    }
+    return { action: null, fallbackRoute };
+  }, [dynamicEntries, handoffDraft]);
+
   return {
     aiEnabled,
     resolving,
@@ -360,6 +448,8 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     sessionHistory,
     committingPlanToken,
     committedPlanTokens,
+    planStates,
+    workbenchHandoff,
     triggerResolve,
     commitPlan,
     clearIntent,

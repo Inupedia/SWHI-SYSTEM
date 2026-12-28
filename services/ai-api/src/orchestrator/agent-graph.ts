@@ -26,9 +26,14 @@ import {
 } from '../inference/upstream.js';
 import type { DecryptedAiModelSettings } from '../models/settings.js';
 import {
+  planNextModelCallBudget,
+  synthesizeBudgetFinalizeOutput,
+} from './agent-budget.js';
+import {
   buildOrchestratorSystemPrompt,
   buildSpotlightNavToolDef,
   filterToolsByAgentPolicy,
+  resolveSpotlightNavToolCall,
   safeParseJsonObject,
   SPOTLIGHT_NAV_TOOL_NAME,
   summarizeRichOutputForModel,
@@ -51,6 +56,7 @@ const AgentGraphAnnotation = Annotation.Root({
     default: () => null,
   }),
   awaitingConfirmation: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
+  budgetPreBlocked: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
   budgetTruncated: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
   budgetNotice: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
   iteration: Annotation<number>({ reducer: (_p, n) => n, default: () => 0 }),
@@ -160,27 +166,50 @@ export async function runLangGraphAgent(
       };
     })
     .addNode('reason_model', async (state) => {
+      if (isHardBudgetExhausted(state.usage)) {
+        return { pendingToolCalls: [], budgetPreBlocked: true };
+      }
       const hitSoftTokens = softTokenCap > 0 && state.usage.totalTokens >= softTokenCap;
       const allowToolsOnThisStep =
         !state.awaitingConfirmation &&
         !hitSoftTokens &&
         state.iteration + 1 < hardCallCap &&
-        state.openAiTools.length > 0 &&
-        !isHardBudgetExhausted(state.usage);
+        state.openAiTools.length > 0;
 
       const toolsForCall = allowToolsOnThisStep ? state.openAiTools : undefined;
+      const budgetPlan = planNextModelCallBudget({
+        hardTokenCap,
+        currentTotalTokens: state.usage.totalTokens,
+        messages: state.messages,
+        tools: toolsForCall,
+      });
+      if (!budgetPlan.allowCall) {
+        return {
+          pendingToolCalls: [],
+          budgetPreBlocked: true,
+          budgetTruncated: true,
+          budgetNotice: budgetPlan.blockNotice ?? '',
+        };
+      }
+
       let emittedSeparatorForStep = false;
+      const sharedCallOpts = {
+        settings: options.settings,
+        role: options.role,
+        messages: state.messages,
+        tools: toolsForCall,
+        temperature: 0.2,
+        ...(budgetPlan.maxCompletionTokens !== undefined
+          ? { maxTokens: budgetPlan.maxCompletionTokens }
+          : {}),
+        allowedOrigins: options.allowedOrigins,
+        fetchImpl: options.fetchImpl,
+        signal: options.signal,
+      };
 
       const completion = options.onEvent
         ? await executeChatCompletionStream({
-            settings: options.settings,
-            role: options.role,
-            messages: state.messages,
-            tools: toolsForCall,
-            temperature: 0.2,
-            allowedOrigins: options.allowedOrigins,
-            fetchImpl: options.fetchImpl,
-            signal: options.signal,
+            ...sharedCallOpts,
             onEvent: (ev) => {
               if (ev.type === 'reasoning.delta' && ev.delta) {
                 options.onEvent?.({ type: 'reasoning.delta', delta: ev.delta });
@@ -193,16 +222,7 @@ export async function runLangGraphAgent(
               }
             },
           })
-        : await executeChatCompletion({
-            settings: options.settings,
-            role: options.role,
-            messages: state.messages,
-            tools: toolsForCall,
-            temperature: 0.2,
-            allowedOrigins: options.allowedOrigins,
-            fetchImpl: options.fetchImpl,
-            signal: options.signal,
-          });
+        : await executeChatCompletion(sharedCallOpts);
 
       const nextUsage: AiUsageCounters = {
         modelCalls: state.usage.modelCalls + completion.usage.modelCalls,
@@ -215,7 +235,7 @@ export async function runLangGraphAgent(
       const nextReasoning = [state.reasoningContent, completion.reasoningContent ?? '']
         .filter(Boolean)
         .join('\n');
-      const combinedContent = [state.finalContent, completion.content]
+      let combinedContent = [state.finalContent, completion.content]
         .filter((s) => Boolean(s && s.trim()))
         .join('\n\n');
 
@@ -238,6 +258,17 @@ export async function runLangGraphAgent(
         };
       }
 
+      const hitDirectTokenCap =
+        hardTokenCap > 0 &&
+        (nextUsage.totalTokens >= hardTokenCap || completion.finishReason === 'length');
+      let directBudgetNotice = state.budgetNotice;
+      if (hitDirectTokenCap) {
+        directBudgetNotice = `已达单任务 Token 硬预算上限（${nextUsage.totalTokens}/${hardTokenCap}），输出已按硬预算边界截断。`;
+        const quote = `> ${directBudgetNotice}`;
+        combinedContent = combinedContent ? `${combinedContent}\n\n${quote}` : quote;
+        options.onEvent?.({ type: 'text.delta', delta: `\n\n${quote}` });
+      }
+
       return {
         messages: [...state.messages, { role: 'assistant' as const, content: completion.content }],
         pendingToolCalls: [],
@@ -246,6 +277,7 @@ export async function runLangGraphAgent(
         finalContent: combinedContent,
         reasoningContent: nextReasoning,
         usage: nextUsage,
+        ...(hitDirectTokenCap ? { budgetTruncated: true, budgetNotice: directBudgetNotice } : {}),
       };
     })
     .addNode('execute_tools', async (state) => {
@@ -260,41 +292,9 @@ export async function runLangGraphAgent(
         const parsedArgs = safeParseJsonObject(tc.argumentsJson);
 
         if (tc.name === SPOTLIGHT_NAV_TOOL_NAME) {
-          const matched = availableActions.find(
-            (a) => a.appId === parsedArgs.appId && a.commandId === parsedArgs.commandId
-          );
-          if (matched) {
-            nextLegacyAction = {
-              appId: matched.appId,
-              appName: matched.appName,
-              commandId: matched.commandId,
-              source: matched.source,
-              mode: matched.mode,
-              title: matched.title,
-              ...(matched.route ? { route: matched.route } : {}),
-              ...(typeof parsedArgs.inputText === 'string' && parsedArgs.inputText
-                ? { inputText: parsedArgs.inputText }
-                : {}),
-              ...(matched.windowId ? { windowId: matched.windowId } : {}),
-              ...(matched.instanceId ? { instanceId: matched.instanceId } : {}),
-            };
-            nextMessages.push({
-              role: 'tool',
-              toolCallId: tc.id,
-              name: tc.name,
-              content: JSON.stringify({
-                ok: true,
-                summary: `已准备快捷动作：${matched.appName} · ${matched.title}`,
-              }),
-            });
-          } else {
-            nextMessages.push({
-              role: 'tool',
-              toolCallId: tc.id,
-              name: tc.name,
-              content: JSON.stringify({ ok: false, summary: '未找到匹配的已授权快捷命令' }),
-            });
-          }
+          const nav = resolveSpotlightNavToolCall(availableActions, parsedArgs);
+          if (nav.legacyAction) nextLegacyAction = nav.legacyAction;
+          nextMessages.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: nav.toolPayload });
           continue;
         }
 
@@ -422,30 +422,18 @@ export async function runLangGraphAgent(
       };
     })
     .addNode('budget_finalize', async (state) => {
-      const hitTokens = hardTokenCap > 0 && state.usage.totalTokens >= hardTokenCap;
-      const notice = hitTokens
-        ? `已达单任务 Token 硬预算上限（${state.usage.totalTokens}/${hardTokenCap}），已零超额停机并保留全部已完成工具结果。`
-        : `已达单任务模型请求次数上限（${state.usage.modelCalls}/${hardCallCap}），已零超额停机并保留全部已完成工具结果。`;
-      const stepLines = state.steps
-        .map((s) => `- **${s.appName} · ${s.title}**：${s.summary ?? '已执行'}`)
-        .join('\n');
-      const synthesized = [
-        state.finalContent.trim(),
-        stepLines || '已完成工具调用。',
-        `> ${notice}`,
-      ]
-        .filter(Boolean)
-        .join('\n\n');
-
-      if (options.onEvent) {
-        const delta = state.finalContent.trim()
-          ? `\n\n${stepLines}\n\n> ${notice}`
-          : synthesized;
-        options.onEvent({ type: 'text.delta', delta });
-      }
-
+      const { synthesized, notice, streamDelta } = synthesizeBudgetFinalizeOutput({
+        usage: state.usage,
+        hardTokenCap,
+        hardCallCap,
+        existingNotice: state.budgetNotice,
+        finalContent: state.finalContent,
+        steps: state.steps,
+      });
+      options.onEvent?.({ type: 'text.delta', delta: streamDelta });
       return {
         finalContent: synthesized,
+        budgetPreBlocked: false,
         budgetTruncated: true,
         budgetNotice: notice,
       };
@@ -453,6 +441,9 @@ export async function runLangGraphAgent(
     .addEdge(START, 'discover_context')
     .addEdge('discover_context', 'reason_model')
     .addConditionalEdges('reason_model', (state) => {
+      if (state.budgetPreBlocked) {
+        return 'budget_finalize';
+      }
       if (state.pendingToolCalls.length > 0 && state.iteration < hardCallCap) {
         return 'execute_tools';
       }

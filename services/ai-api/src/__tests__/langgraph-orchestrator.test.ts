@@ -1,6 +1,9 @@
+import type { QueryableDb } from '@swhi/service-kit';
 import type { AiToolCatalogResponse } from '@swhi/system-contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { validateAiAgentForCaller } from '../agents/store.js';
 import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
+import { formatOutputsReferenceDigest } from '../orchestrator/agent-prompt.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
 
 describe('LangGraph multi-step cross-app Agent orchestrator', () => {
@@ -271,12 +274,17 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
 
     const mockFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}')) as {
+        max_tokens?: number;
         tools?: Array<{ function?: { name?: string } }>;
       };
       // Specialist allowlist must ONLY expose read_document, NEVER organize!
       expect(body.tools?.map((t) => t.function?.name)).toEqual([
         'files__workspace__read_document',
       ]);
+      // Pre-call budget planner MUST cap upstream max_tokens so prompt + completion stays within maxTokensBudget=500!
+      expect(typeof body.max_tokens).toBe('number');
+      expect(body.max_tokens).toBeGreaterThanOrEqual(16);
+      expect(body.max_tokens).toBeLessThan(250);
       return new Response(
         JSON.stringify({
           id: 'cmpl-budget-1',
@@ -295,7 +303,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
               },
             },
           ],
-          usage: { prompt_tokens: 420, completion_tokens: 110, total_tokens: 530 },
+          usage: { prompt_tokens: 340, completion_tokens: 55, total_tokens: 395 },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
@@ -327,11 +335,154 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 
-    // Zero-overrun invariant: mockFetch MUST be called strictly ONCE (no 2nd summary call!)
+    // Zero-overrun invariant: Step 1 used 395/500 tokens; Step 2 requires ~430 input tokens > 105 remaining,
+    // so pre-call planner blocks Step 2 BEFORE calling fetch -> totalTokens stays 395 <= 500!
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(res.usage.modelCalls).toBe(1);
+    expect(res.usage.totalTokens).toBe(395);
+    expect(res.usage.totalTokens).toBeLessThanOrEqual(500);
     expect(res.budgetTruncated).toBe(true);
+    expect(res.budgetNotice).toContain('剩余 Token 预算不足');
     expect(res.outputs).toHaveLength(1);
-    expect(res.content).toContain('硬预算上限');
+  });
+
+  it('blocks upstream call upfront when maxTokensBudget cannot fit prompt + output reservation, and marks single-turn length truncation', async () => {
+    const emptyBroker: AiToolBrokerAdapter = {
+      async fetchCatalog(): Promise<AiToolCatalogResponse> {
+        return { actor: { userId: ACTOR_ID, login: 'alice', roles: ['employee'] }, tools: [] };
+      },
+      async executeTool() {
+        throw new Error('should not execute tools');
+      },
+    };
+    const settings = {
+      connectionId: 'primary',
+      provider: 'deepseek' as const,
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'sk-test',
+      model: 'deepseek-chat',
+      visualModel: 'deepseek-chat',
+      reasoningModel: null,
+      supportsVision: false,
+      supportsReasoning: true,
+      visualConnection: null,
+      updatedAt: new Date().toISOString(),
+    };
+
+    // 1. Budget (60) smaller than system prompt + output reservation -> 0 upstream calls!
+    const zeroCallFetch = vi.fn();
+    const preBlocked = await runLangGraphAgent({
+      settings,
+      role: 'chat',
+      actorUserId: ACTOR_ID,
+      maxTokensBudget: 60,
+      messages: [{ role: 'user', content: '写一份一万字的可研校审报告' }],
+      allowedOrigins: [],
+      toolBroker: emptyBroker,
+      fetchImpl: zeroCallFetch as unknown as typeof fetch,
+    });
+    expect(zeroCallFetch).toHaveBeenCalledTimes(0);
+    expect(preBlocked.usage.totalTokens).toBe(0);
+    expect(preBlocked.budgetTruncated).toBe(true);
+    expect(preBlocked.budgetNotice).toContain('预算不足');
+
+    // 2. Single-turn direct completion truncated at max_tokens (finish_reason='length') -> sets budgetTruncated & budgetNotice!
+    const lengthFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number };
+      expect(typeof body.max_tokens).toBe('number');
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-direct-cap',
+          model: 'deepseek-chat',
+          choices: [{ finish_reason: 'length', message: { content: '校审结论第一条...' } }],
+          usage: { prompt_tokens: 110, completion_tokens: body.max_tokens, total_tokens: 300 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    const directCapped = await runLangGraphAgent({
+      settings,
+      role: 'chat',
+      actorUserId: ACTOR_ID,
+      maxTokensBudget: 300,
+      messages: [{ role: 'user', content: '简述水工校审要点' }],
+      allowedOrigins: [],
+      toolBroker: emptyBroker,
+      fetchImpl: lengthFetch as unknown as typeof fetch,
+    });
+    expect(directCapped.budgetTruncated).toBe(true);
+    expect(directCapped.budgetNotice).toContain('硬预算上限');
+  });
+
+  it('enforces allowedAppIds per caller via validateAiAgentForCaller and formats true mutation plan status in LLM history digests', async () => {
+    const fakeDb = {
+      async query() {
+        return {
+          rows: [
+            {
+              id: '10000000-0000-4000-8000-000000000099',
+              slug: 'im-only-bot',
+              name: '仅限群聊播报助手',
+              description: '仅允许 system.message 调用',
+              category: 'project',
+              role: 'chat',
+              system_prompt: '你是群聊助手',
+              allowed_app_ids: ['system.message'],
+              tool_policy: 'none',
+              allowed_tool_ids: [],
+              deliverables: [],
+              starters: [],
+              enabled: true,
+              built_in: false,
+              updated_at: new Date(),
+            },
+          ],
+        };
+      },
+    } as unknown as QueryableDb;
+
+    const workbenchCheck = await validateAiAgentForCaller(fakeDb, 'im-only-bot', 'ai.workspace');
+    expect(workbenchCheck).toMatchObject({
+      ok: false,
+      status: 403,
+      code: 'AI_AGENT_FORBIDDEN',
+    });
+    const messageCheck = await validateAiAgentForCaller(fakeDb, 'im-only-bot', 'system.message');
+    expect(messageCheck.ok).toBe(true);
+
+    const planOutput = {
+      renderer: 'mutation-plan' as const,
+      title: '归档 8 个图纸文件',
+      summary: '移动 8 项到图纸目录',
+      appId: 'files.workspace',
+      toolId: 'files.workspace.organize',
+      confirmLabel: '确认归档',
+      riskTone: 'warning' as const,
+      totalAffected: 8,
+      changes: [{ action: '移动', sourceLabel: 'a.dwg', targetLabel: '图纸/a.dwg' }],
+      planToken: 'ref1.plan-abc.sig',
+    };
+    const succeededDigest = formatOutputsReferenceDigest([planOutput], {
+      planStates: {
+        'ref1.plan-abc.sig': {
+          status: 'succeeded',
+          summary: '已移动 8 项',
+          updatedAt: '2026-12-28T00:00:00.000Z',
+        },
+      },
+    });
+    expect(succeededDigest).toContain('状态=执行成功');
+    expect(succeededDigest).not.toContain('待用户确认');
+
+    const failedDigest = formatOutputsReferenceDigest([planOutput], {
+      planStates: {
+        'ref1.plan-abc.sig': {
+          status: 'failed',
+          summary: '源文件版本已变更',
+          updatedAt: '2026-12-28T00:00:00.000Z',
+        },
+      },
+    });
+    expect(failedDigest).toContain('状态=执行失败（源文件版本已变更）');
   });
 });

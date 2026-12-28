@@ -1,7 +1,13 @@
 import type { BackendAiToolExecutionContext } from '@swhi/service-kit';
 import type { AiAudienceScope } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
-import { checkNodeAccess, type FileActor } from '../../auth/scope.js';
+import {
+  checkNodeAccess,
+  type FileActor,
+  type FileQueries,
+  type RequiredNodeAccess,
+  type ScopedFileNode,
+} from '../../auth/scope.js';
 import { clearanceSqlPredicate } from '../files/shared-view.js';
 import { requireInternalActor } from '../internal-bridge-helpers.js';
 import { extractFilesContextHints } from './declarations.js';
@@ -16,6 +22,7 @@ export interface ResolvedFilesAudienceConstraint {
   readonly lockedRootFolderId: string | null;
   readonly lockedProjectLabel: string | null;
   readonly missingProjectSpace: boolean;
+  readonly audienceMemberUserIds: readonly string[];
   readonly otherMemberActors: readonly FileActor[];
 }
 
@@ -31,15 +38,15 @@ export async function resolveToolFileActor(
   });
 }
 
-async function loadPeerFileActors(
-  pool: Pool,
+export async function loadPeerFileActors(
+  db: FileQueries,
   memberUserIds: readonly string[],
   triggerUserId: string
 ): Promise<FileActor[]> {
   const peerIds = [...new Set(memberUserIds.filter((id) => UUID_RE.test(id) && id !== triggerUserId))];
   if (peerIds.length === 0) return [];
 
-  const identityRes = await pool.query<{
+  const identityRes = await db.query<{
     user_id: string;
     user_login: string;
     user_roles: unknown;
@@ -70,7 +77,6 @@ async function loadPeerFileActors(
     });
   }
 
-  // Fail closed for members who have never opened Files yet by synthesizing a zero-privilege actor record
   return peerIds.map(
     (id) =>
       mapped.get(id) ?? {
@@ -95,6 +101,7 @@ export async function resolveFilesAudienceConstraint(
       lockedRootFolderId: null,
       lockedProjectLabel: null,
       missingProjectSpace: false,
+      audienceMemberUserIds: [],
       otherMemberActors: [],
     };
   }
@@ -122,7 +129,7 @@ export async function resolveFilesAudienceConstraint(
       [projectId]
     );
     const space = projRes.rows[0];
-    if (space) {
+    if (space && space.location_id && space.root_node_id) {
       lockedLocationId = space.location_id;
       lockedRootFolderId = space.root_node_id;
       lockedProjectLabel = space.project_name;
@@ -131,11 +138,10 @@ export async function resolveFilesAudienceConstraint(
     }
   }
 
-  const otherMemberActors = await loadPeerFileActors(
-    pool,
-    audienceScope.memberUserIds ?? [],
-    fileActor.id
-  );
+  const audienceMemberUserIds = [
+    ...new Set((audienceScope.memberUserIds ?? []).filter((id) => UUID_RE.test(id))),
+  ];
+  const otherMemberActors = await loadPeerFileActors(pool, audienceMemberUserIds, fileActor.id);
 
   return {
     isShared: true,
@@ -145,28 +151,155 @@ export async function resolveFilesAudienceConstraint(
     lockedRootFolderId,
     lockedProjectLabel,
     missingProjectSpace,
+    audienceMemberUserIds,
     otherMemberActors,
   };
 }
 
-export async function isNodeVisibleToSharedAudience(
-  pool: Pool,
+export function missingProjectSpaceSummary(projectId: string | null): string {
+  return projectId
+    ? `当前项目（${projectId}）尚未初始化关联项目文件空间，已停止执行文件操作（禁止自动扩大到其他项目或全局空间）`
+    : '当前项目群尚未初始化关联项目文件空间，已停止执行文件操作';
+}
+
+/**
+ * Verifies that `nodeId` is either `rootFolderId` itself or an active descendant inside
+ * `rootFolderId` within `locationId`. Walks ancestors upward in O(depth).
+ */
+export async function isNodeWithinFolderSubtree(
+  db: FileQueries,
   nodeId: string,
-  constraint: ResolvedFilesAudienceConstraint
+  locationId: string,
+  rootFolderId: string
+): Promise<boolean> {
+  if (!UUID_RE.test(nodeId) || !UUID_RE.test(rootFolderId)) return false;
+  const res = await db.query<{ ok: number }>(
+    `WITH RECURSIVE ancestors AS (
+       SELECT id, parent_id, location_id, status
+       FROM fs_nodes
+       WHERE id = $1::uuid
+       UNION ALL
+       SELECT p.id, p.parent_id, p.location_id, p.status
+       FROM fs_nodes p
+       INNER JOIN ancestors a ON a.parent_id = p.id
+     )
+     SELECT 1 AS ok
+     FROM ancestors
+     WHERE id = $2::uuid
+       AND location_id = $3
+       AND status = 'active'
+     LIMIT 1`,
+    [nodeId, rootFolderId, locationId]
+  );
+  return res.rows.length > 0;
+}
+
+export async function isNodeVisibleToSharedAudience(
+  db: FileQueries,
+  nodeId: string,
+  constraint: Pick<ResolvedFilesAudienceConstraint, 'isShared' | 'otherMemberActors'>
 ): Promise<boolean> {
   if (!constraint.isShared || constraint.otherMemberActors.length === 0) return true;
   for (const peer of constraint.otherMemberActors) {
-    const access = await checkNodeAccess(pool, peer, nodeId, 'read');
+    const access = await checkNodeAccess(db, peer, nodeId, 'read');
     if (!access.allowed) return false;
   }
   return true;
 }
 
+/**
+ * Unified 4-way intersection check required for every file tool operation:
+ *   Allowed = ActorPermission(requiredAccess)
+ *           ∩ SharedAudienceReadable(otherMemberActors)
+ *           ∩ ProjectRootSubtree(lockedLocationId, lockedRootFolderId)
+ *           ∩ NonPersonalInSharedMode
+ */
+export async function checkUnifiedFileToolNodeScope(params: {
+  db: FileQueries;
+  fileActor: FileActor;
+  nodeId: string;
+  requiredAccess: RequiredNodeAccess;
+  audience: ResolvedFilesAudienceConstraint;
+}): Promise<
+  | { ok: true; node: ScopedFileNode }
+  | {
+      ok: false;
+      reason:
+        | 'missing_project_space'
+        | 'actor_denied'
+        | 'personal_blocked'
+        | 'outside_project_root'
+        | 'audience_denied';
+      message: string;
+    }
+> {
+  const { db, fileActor, nodeId, requiredAccess, audience } = params;
+  if (audience.missingProjectSpace) {
+    return {
+      ok: false,
+      reason: 'missing_project_space',
+      message: missingProjectSpaceSummary(audience.projectId),
+    };
+  }
+
+  const access = await checkNodeAccess(db, fileActor, nodeId, requiredAccess);
+  if (!access.allowed || !access.node) {
+    return {
+      ok: false,
+      reason: 'actor_denied',
+      message: '目标文件或目录不存在，或当前账号缺少所需操作权限',
+    };
+  }
+
+  if (audience.excludePersonal && access.node.location_category === 'personal') {
+    return {
+      ok: false,
+      reason: 'personal_blocked',
+      message: '多人会话已屏蔽个人私有空间文件，请前往智能体 1v1 私聊或 AI 工作台操作',
+    };
+  }
+
+  if (audience.lockedLocationId && audience.lockedRootFolderId) {
+    const inProjectTree =
+      access.node.location_id === audience.lockedLocationId &&
+      (await isNodeWithinFolderSubtree(
+        db,
+        nodeId,
+        audience.lockedLocationId,
+        audience.lockedRootFolderId
+      ));
+    if (!inProjectTree) {
+      return {
+        ok: false,
+        reason: 'outside_project_root',
+        message: audience.lockedProjectLabel
+          ? `目标对象不属于当前项目「${audience.lockedProjectLabel}」文件目录范围，已拒绝跨项目操作`
+          : '目标对象不属于当前项目文件目录范围，已拒绝跨项目操作',
+      };
+    }
+  }
+
+  if (!(await isNodeVisibleToSharedAudience(db, nodeId, audience))) {
+    return {
+      ok: false,
+      reason: 'audience_denied',
+      message: '目标对象不在当前会话全体成员共享可见范围内，请前往智能体 1v1 私聊或 AI 工作台操作',
+    };
+  }
+
+  return { ok: true, node: access.node };
+}
+
 export async function resolveConvertSourceNodeIds(
   pool: Pool,
   fileActor: FileActor,
-  ctx: BackendAiToolExecutionContext
+  ctx: BackendAiToolExecutionContext,
+  audience: ResolvedFilesAudienceConstraint
 ): Promise<{ ok: true; nodeIds: string[] } | { ok: false; error: string }> {
+  if (audience.missingProjectSpace) {
+    return { ok: false, error: missingProjectSpaceSummary(audience.projectId) };
+  }
+
   const rawIds = Array.isArray(ctx.input.nodeIds)
     ? ctx.input.nodeIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x))
     : [];
@@ -187,24 +320,59 @@ export async function resolveConvertSourceNodeIds(
   if (!query) return { ok: true, nodeIds: [] };
 
   const esc = query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-  const excludePersonal = ctx.audienceScope?.mode === 'shared';
+  const hasLockedTree = Boolean(audience.lockedLocationId && audience.lockedRootFolderId);
   const found = await pool.query<{ id: string }>(
-    `SELECT n.id
-     FROM fs_nodes n
-     INNER JOIN fs_locations l ON l.id = n.location_id
-     WHERE l.enabled = true AND l.category <> 'chat'
-       AND ($4::boolean = false OR l.category <> 'personal')
-       AND n.status = 'active'
-       AND NOT fs_hidden_by_parent(n.parent_id)
-       AND ${clearanceSqlPredicate('n', '$1')}
-       AND n.name ILIKE $2 ESCAPE '\\'
-     ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
-     LIMIT 15`,
-    [fileActor.id, `%${esc}%`, query, excludePersonal]
+    hasLockedTree
+      ? `WITH RECURSIVE scope_tree AS (
+           SELECT id FROM fs_nodes WHERE id = $5::uuid AND location_id = $6 AND status = 'active'
+           UNION ALL
+           SELECT c.id FROM fs_nodes c INNER JOIN scope_tree s ON c.parent_id = s.id WHERE c.status = 'active'
+         )
+         SELECT n.id
+         FROM fs_nodes n
+         INNER JOIN fs_locations l ON l.id = n.location_id
+         WHERE l.enabled = true AND l.category <> 'chat'
+           AND ($4::boolean = false OR l.category <> 'personal')
+           AND n.location_id = $6
+           AND n.parent_id IN (SELECT id FROM scope_tree)
+           AND n.status = 'active'
+           AND NOT fs_hidden_by_parent(n.parent_id)
+           AND ${clearanceSqlPredicate('n', '$1')}
+           AND n.name ILIKE $2 ESCAPE '\\'
+         ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
+         LIMIT 15`
+      : `SELECT n.id
+         FROM fs_nodes n
+         INNER JOIN fs_locations l ON l.id = n.location_id
+         WHERE l.enabled = true AND l.category <> 'chat'
+           AND ($4::boolean = false OR l.category <> 'personal')
+           AND n.status = 'active'
+           AND NOT fs_hidden_by_parent(n.parent_id)
+           AND ${clearanceSqlPredicate('n', '$1')}
+           AND n.name ILIKE $2 ESCAPE '\\'
+         ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
+         LIMIT 15`,
+    hasLockedTree
+      ? [
+          fileActor.id,
+          `%${esc}%`,
+          query,
+          audience.excludePersonal,
+          audience.lockedRootFolderId,
+          audience.lockedLocationId,
+        ]
+      : [fileActor.id, `%${esc}%`, query, audience.excludePersonal]
   );
+
   for (const row of found.rows) {
-    const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-    if (access.allowed) return { ok: true, nodeIds: [row.id] };
+    const scopeCheck = await checkUnifiedFileToolNodeScope({
+      db: pool,
+      fileActor,
+      nodeId: row.id,
+      requiredAccess: 'read',
+      audience,
+    });
+    if (scopeCheck.ok) return { ok: true, nodeIds: [row.id] };
   }
   return { ok: true, nodeIds: [] };
 }

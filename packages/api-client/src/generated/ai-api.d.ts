@@ -125,6 +125,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/admin/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all platform-registered cross-app AI tool descriptors for agent policy authoring (Admin) */
+        get: operations["listAdminAiTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/admin/usage": {
         parameters: {
             query?: never;
@@ -1430,6 +1447,106 @@ export interface operations {
             };
         };
     };
+    listAdminAiTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            appId: string | "system";
+                            appName: string;
+                            tool: {
+                                description: string;
+                                examples?: string[];
+                                /**
+                                 * @default backend
+                                 * @enum {string}
+                                 */
+                                executionTarget: "backend" | "client";
+                                id: string;
+                                inputSchema: {
+                                    properties: {
+                                        [key: string]: {
+                                            default?: string | number | boolean;
+                                            description: string;
+                                            enum?: string[];
+                                            maximum?: number;
+                                            maxItems?: number;
+                                            maxLength?: number;
+                                            minimum?: number;
+                                            minLength?: number;
+                                            /** @enum {string} */
+                                            type: "string" | "number" | "integer" | "boolean" | "string_array";
+                                        };
+                                    };
+                                    /** @default [] */
+                                    required: string[];
+                                };
+                                /** @enum {string} */
+                                kind: "query" | "mutation" | "ui_action";
+                                requiredPermission?: string;
+                                /**
+                                 * @default markdown
+                                 * @enum {string}
+                                 */
+                                resultRenderer: "file-list" | "stats" | "mutation-plan" | "resource-list" | "markdown";
+                                title: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getAiAdminUsageOverview: {
         parameters: {
             query?: never;
@@ -2303,6 +2420,15 @@ export interface operations {
                                 renderer: "markdown";
                                 title?: string;
                             })[];
+                            /** @default {} */
+                            planStates: {
+                                [key: string]: {
+                                    /** @enum {string} */
+                                    status: "pending_confirmation" | "executing" | "succeeded" | "partially_succeeded" | "failed" | "unverified";
+                                    summary?: string;
+                                    updatedAt?: string;
+                                };
+                            };
                             /** @default null */
                             reasoningContent: string | null;
                             /** @enum {string} */
@@ -2646,6 +2772,15 @@ export interface operations {
                                 renderer: "markdown";
                                 title?: string;
                             })[];
+                            /** @default {} */
+                            planStates: {
+                                [key: string]: {
+                                    /** @enum {string} */
+                                    status: "pending_confirmation" | "executing" | "succeeded" | "partially_succeeded" | "failed" | "unverified";
+                                    summary?: string;
+                                    updatedAt?: string;
+                                };
+                            };
                             /** @default null */
                             reasoningContent: string | null;
                             /** @enum {string} */
@@ -2896,6 +3031,15 @@ export interface operations {
                                 renderer: "markdown";
                                 title?: string;
                             })[];
+                            /** @default {} */
+                            planStates: {
+                                [key: string]: {
+                                    /** @enum {string} */
+                                    status: "pending_confirmation" | "executing" | "succeeded" | "partially_succeeded" | "failed" | "unverified";
+                                    summary?: string;
+                                    updatedAt?: string;
+                                };
+                            };
                             /** @default null */
                             reasoningContent: string | null;
                             /** @enum {string} */
@@ -3125,6 +3269,8 @@ export interface operations {
                                 /** @enum {string} */
                                 type: "client.tool";
                             })[];
+                            /** @enum {string} */
+                            executionStatus?: "pending_confirmation" | "executing" | "succeeded" | "partially_succeeded" | "failed" | "unverified";
                             ok: boolean;
                             output?: {
                                 items: {
@@ -3511,6 +3657,15 @@ export interface operations {
                                 renderer: "markdown";
                                 title?: string;
                             })[];
+                            /** @default {} */
+                            planStates: {
+                                [key: string]: {
+                                    /** @enum {string} */
+                                    status: "pending_confirmation" | "executing" | "succeeded" | "partially_succeeded" | "failed" | "unverified";
+                                    summary?: string;
+                                    updatedAt?: string;
+                                };
+                            };
                             /** @default null */
                             reasoningContent: string | null;
                             /** @enum {string} */

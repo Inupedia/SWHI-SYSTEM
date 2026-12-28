@@ -5,6 +5,8 @@ import {
   type AiAgentRunResponse,
   type AiClientAction,
   type AiMutationCommitResponse,
+  type AiPlanExecutionRecord,
+  type AiPlanExecutionStatus,
   type AiToolRichOutput,
   type MessageCard,
   type MessageCardAction,
@@ -151,9 +153,16 @@ export function validateAgentCallbackTarget(params: {
       message: '该变更令牌不属于当前智能体消息',
     };
   }
+  const planStates =
+    meta.planStates && typeof meta.planStates === 'object'
+      ? (meta.planStates as Record<string, AiPlanExecutionRecord>)
+      : {};
+  const priorState = planStates[planToken]?.status;
   if (
-    Array.isArray(meta.committedPlanTokens) &&
-    meta.committedPlanTokens.includes(planToken)
+    (Array.isArray(meta.committedPlanTokens) &&
+      meta.committedPlanTokens.includes(planToken)) ||
+    priorState === 'succeeded' ||
+    priorState === 'partially_succeeded'
   ) {
     return {
       ok: false,
@@ -211,6 +220,19 @@ export function mergeCommittedPlanIntoMessage(params: {
   const committedSet = new Set([...prevCommitted, planToken]);
   meta.committedPlanTokens = Array.from(committedSet);
 
+  const prevPlanStates =
+    meta.planStates && typeof meta.planStates === 'object' && !Array.isArray(meta.planStates)
+      ? { ...(meta.planStates as Record<string, AiPlanExecutionRecord>) }
+      : {};
+  const execStatus: AiPlanExecutionStatus =
+    commitResult.executionStatus ?? 'succeeded';
+  prevPlanStates[planToken] = {
+    status: execStatus,
+    summary: commitResult.summary.slice(0, 600),
+    updatedAt: new Date().toISOString(),
+  };
+  meta.planStates = prevPlanStates;
+
   const prevOutputs = Array.isArray(meta.toolOutputs) ? [...meta.toolOutputs] : [];
   if (commitResult.output) {
     prevOutputs.push(commitResult.output);
@@ -254,6 +276,43 @@ export function mergeCommittedPlanIntoMessage(params: {
     updatedAt: new Date().toISOString(),
   };
 
+  return { card: updatedCard, metadata: meta };
+}
+
+export function mergeFailedPlanIntoMessage(params: {
+  currentCard: MessageCard | null | undefined;
+  currentMetadata: Record<string, unknown> | null | undefined;
+  planToken: string;
+  status: 'failed' | 'unverified';
+  summary: string;
+}): {
+  card: MessageCard | null;
+  metadata: Record<string, unknown>;
+} {
+  const { currentCard, currentMetadata, planToken, status, summary } = params;
+  const meta: Record<string, unknown> = { ...(currentMetadata ?? {}) };
+  const prevPlanStates =
+    meta.planStates && typeof meta.planStates === 'object' && !Array.isArray(meta.planStates)
+      ? { ...(meta.planStates as Record<string, AiPlanExecutionRecord>) }
+      : {};
+  prevPlanStates[planToken] = {
+    status,
+    summary: summary.slice(0, 600),
+    updatedAt: new Date().toISOString(),
+  };
+  meta.planStates = prevPlanStates;
+  meta.lastCommitSummary = summary.slice(0, 600);
+
+  if (!currentCard) {
+    return { card: null, metadata: meta };
+  }
+  const updatedCard: MessageCard = {
+    ...currentCard,
+    subtitle: summary.slice(0, 240),
+    statusLabel: status === 'unverified' ? '结果待核实' : '执行失败 · 可重试',
+    statusTone: status === 'unverified' ? 'warning' : 'danger',
+    updatedAt: new Date().toISOString(),
+  };
   return { card: updatedCard, metadata: meta };
 }
 

@@ -159,6 +159,29 @@ export function collectAuthorizedTools(
   return descriptors.slice(0, 120);
 }
 
+export async function collectAllDeclaredTools(pool: Pool): Promise<AppAiToolDescriptor[]> {
+  const descriptors: AppAiToolDescriptor[] = SYSTEM_BUILTIN_TOOLS.map((tool) => ({
+    appId: 'system',
+    appName: '系统桌面',
+    tool,
+  }));
+  const appsRes = await pool.query<{ id: string; manifest: unknown }>(
+    `SELECT id, manifest FROM apps WHERE enabled = true ORDER BY id ASC`
+  );
+  for (const row of appsRes.rows) {
+    const parsed = AppManifestSchema.safeParse(row.manifest);
+    if (!parsed.success) continue;
+    for (const tool of parsed.data.aiTools ?? []) {
+      descriptors.push({
+        appId: row.id,
+        appName: parsed.data.name,
+        tool,
+      });
+    }
+  }
+  return descriptors.slice(0, 120);
+}
+
 export function resolveAppAiToolEndpoint(
   config: PlatformApiConfig,
   appId: string

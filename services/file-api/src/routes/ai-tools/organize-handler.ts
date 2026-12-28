@@ -13,6 +13,12 @@ import type { FileEventBus } from '../../events/node-events.js';
 import { extractExtension, sanitizeNodeName } from '../../storage/mime.js';
 import { requireInternalActor } from '../internal-bridge-helpers.js';
 import {
+  isNodeVisibleToSharedAudience,
+  isNodeWithinFolderSubtree,
+  missingProjectSpaceSummary,
+  resolveFilesAudienceConstraint,
+} from './audience-scope.js';
+import {
   CATEGORY_FOLDER_NAMES,
   classifyFileCategory,
   extractFilesContextHints,
@@ -50,16 +56,23 @@ export async function handleFilesOrganizeTool(
     );
   }
 
-  const hints = extractFilesContextHints(ctx.activeContext);
-  const isSharedAudience = ctx.audienceScope?.mode === 'shared';
-  if (isSharedAudience && !ctx.audienceScope?.projectId) {
+  const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
+  if (audience.isShared && !audience.projectId) {
     return {
       ok: false,
       summary: '普通多人会话不支持批量整理文件目录，请前往项目协同群、智能体 1v1 私聊或 AI 工作台操作',
       clientActions: [],
     };
   }
+  if (audience.missingProjectSpace) {
+    return {
+      ok: false,
+      summary: missingProjectSpaceSummary(audience.projectId),
+      clientActions: [],
+    };
+  }
 
+  const hints = extractFilesContextHints(ctx.activeContext);
   const requestedOnlySelected = ctx.input.onlySelected === true;
   if (requestedOnlySelected) {
     if (hints.selectedIds.length === 0) {
@@ -79,14 +92,32 @@ export async function handleFilesOrganizeTool(
   }
 
   const strategy = typeof ctx.input.strategy === 'string' ? ctx.input.strategy : 'by_category';
-  const folderId =
+  const explicitOrHintFolderId =
     typeof ctx.input.folderId === 'string' && UUID_RE.test(ctx.input.folderId)
       ? ctx.input.folderId
       : hints.folderId;
-  let locationId =
-    typeof ctx.input.locationId === 'string' && ctx.input.locationId.trim()
+  const folderId = audience.lockedRootFolderId
+    ? (explicitOrHintFolderId ?? audience.lockedRootFolderId)
+    : explicitOrHintFolderId;
+
+  let locationId = audience.lockedLocationId
+    ? audience.lockedLocationId
+    : typeof ctx.input.locationId === 'string' && ctx.input.locationId.trim()
       ? ctx.input.locationId.trim()
       : hints.locationId;
+
+  if (
+    audience.lockedLocationId &&
+    typeof ctx.input.locationId === 'string' &&
+    ctx.input.locationId.trim() &&
+    ctx.input.locationId.trim() !== audience.lockedLocationId
+  ) {
+    return {
+      ok: false,
+      summary: '项目群聊仅允许整理当前项目关联文件空间，禁止跨空间整理',
+      clientActions: [],
+    };
+  }
 
   if (folderId && !locationId) {
     const parentLookup = await pool.query<{ location_id: string }>(
@@ -96,7 +127,7 @@ export async function handleFilesOrganizeTool(
     locationId = parentLookup.rows[0]?.location_id ?? null;
   }
   if (!locationId) {
-    if (isSharedAudience) {
+    if (audience.isShared) {
       return {
         ok: false,
         summary: '项目群聊整理文件请明确指定项目目录，避免误触个人空间',
@@ -105,10 +136,28 @@ export async function handleFilesOrganizeTool(
     }
     locationId = 'space.personal';
   }
-  if (isSharedAudience && locationId === 'space.personal') {
+  if (audience.excludePersonal && locationId === 'space.personal') {
     return {
       ok: false,
       summary: '群聊会话已屏蔽个人私有空间（space.personal）整理操作，请前往 1v1 私聊或 AI 工作台执行',
+      clientActions: [],
+    };
+  }
+
+  if (
+    audience.lockedLocationId &&
+    audience.lockedRootFolderId &&
+    (!folderId ||
+      !(await isNodeWithinFolderSubtree(
+        pool,
+        folderId,
+        audience.lockedLocationId,
+        audience.lockedRootFolderId
+      )))
+  ) {
+    return {
+      ok: false,
+      summary: '目标整理目录不属于当前项目文件目录范围，已拒绝跨项目整理',
       clientActions: [],
     };
   }
@@ -132,6 +181,13 @@ export async function handleFilesOrganizeTool(
     ) {
       return { ok: false, summary: '您在目标目录没有新建文件夹与整理写入权限', clientActions: [] };
     }
+    if (!(await isNodeVisibleToSharedAudience(pool, folderId, audience))) {
+      return {
+        ok: false,
+        summary: '目标整理目录不在当前会话全体成员共享可见范围内，已拒绝操作',
+        clientActions: [],
+      };
+    }
     folderLabel = `${location.name} / ${parentAccess.node.name}`;
   } else if (permission !== 'write' && permission !== 'admin') {
     return { ok: false, summary: `您在空间「${location.name}」根目录没有整理写入权限`, clientActions: [] };
@@ -140,13 +196,15 @@ export async function handleFilesOrganizeTool(
   const onlySelected = requestedOnlySelected;
   const candidateRes = await pool.query<{
     id: string;
+    parent_id: string | null;
     name: string;
     extension: string | null;
+    version: number;
     updated_at: Date | string;
     etag: string | null;
   }>(
     onlySelected
-      ? `SELECT n.id, n.name, n.extension, n.updated_at, n.etag
+      ? `SELECT n.id, n.parent_id, n.name, n.extension, n.version, n.updated_at, n.etag
          FROM fs_nodes n
          WHERE n.location_id = $1
            AND n.parent_id IS NOT DISTINCT FROM $2::uuid
@@ -156,7 +214,7 @@ export async function handleFilesOrganizeTool(
            AND ($3::boolean = false OR ${personalOwnerMatchSql('n', '$4', '$5')})
          ORDER BY n.name ASC
          LIMIT 200`
-      : `SELECT n.id, n.name, n.extension, n.updated_at, n.etag
+      : `SELECT n.id, n.parent_id, n.name, n.extension, n.version, n.updated_at, n.etag
          FROM fs_nodes n
          WHERE n.location_id = $1
            AND n.parent_id IS NOT DISTINCT FROM $2::uuid
@@ -164,7 +222,7 @@ export async function handleFilesOrganizeTool(
            AND n.status = 'active'
            AND ($3::boolean = false OR ${personalOwnerMatchSql('n', '$4', '$5')})
          ORDER BY n.name ASC
-         LIMIT 120`,
+         LIMIT 200`,
     onlySelected
       ? [location.id, folderId, location.category === 'personal', fileActor.id, fileActor.login, hints.selectedIds]
       : [location.id, folderId, location.category === 'personal', fileActor.id, fileActor.login]
@@ -189,6 +247,7 @@ export async function handleFilesOrganizeTool(
     if (selectedFilter && !selectedFilter.has(row.id)) continue;
     const editAccess = await checkNodeAccess(pool, fileActor, row.id, 'edit');
     if (!editAccess.allowed) continue;
+    if (!(await isNodeVisibleToSharedAudience(pool, row.id, audience))) continue;
 
     if (strategy === 'batch_rename') {
       let stemNext = row.name;
@@ -202,7 +261,9 @@ export async function handleFilesOrganizeTool(
       if (!cleanNext || cleanNext === row.name) continue;
       operations.push({
         nodeId: row.id,
+        expectedParentId: row.parent_id,
         sourceName: row.name,
+        expectedVersion: Number(row.version ?? 1) || 1,
         nextName: cleanNext,
       });
       if (changes.length < 35) {
@@ -236,7 +297,9 @@ export async function handleFilesOrganizeTool(
 
     operations.push({
       nodeId: row.id,
+      expectedParentId: row.parent_id,
       sourceName: row.name,
+      expectedVersion: Number(row.version ?? 1) || 1,
       targetSubfolder: cleanSub,
       nextName: row.name,
     });
@@ -272,6 +335,18 @@ export async function handleFilesOrganizeTool(
     folderId,
     strategy,
     operations,
+    ...(audience.lockedLocationId && audience.lockedRootFolderId
+      ? {
+          lockedLocationId: audience.lockedLocationId,
+          lockedRootFolderId: audience.lockedRootFolderId,
+        }
+      : {}),
+    ...(audience.isShared
+      ? {
+          isSharedAudience: true,
+          audienceMemberUserIds: [...audience.audienceMemberUserIds],
+        }
+      : {}),
   };
 
   return {

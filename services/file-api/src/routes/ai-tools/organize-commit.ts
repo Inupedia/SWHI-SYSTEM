@@ -5,6 +5,7 @@ import {
   checkNodeAccess,
   personalOwnerMatchSql,
   resolveLocationPermission,
+  type ScopedFileNode,
 } from '../../auth/scope.js';
 import type { FileEventBus, NodeChangedEvent } from '../../events/node-events.js';
 import { enqueueOutboxEvent, type OutboxRecordRow } from '../../events/outbox.js';
@@ -17,10 +18,17 @@ import {
 } from '../../storage/tree.js';
 import { publishFileEvents } from '../files/shared.js';
 import type { requireInternalActor } from '../internal-bridge-helpers.js';
+import {
+  isNodeVisibleToSharedAudience,
+  isNodeWithinFolderSubtree,
+  loadPeerFileActors,
+} from './audience-scope.js';
 
 export interface PlannedOrganizeOperation {
   nodeId: string;
+  expectedParentId?: string | null;
   sourceName: string;
+  expectedVersion?: number;
   targetSubfolder?: string;
   nextName: string;
 }
@@ -30,6 +38,10 @@ export interface OrganizeCommitPayload {
   folderId: string | null;
   strategy: string;
   operations: PlannedOrganizeOperation[];
+  lockedLocationId?: string;
+  lockedRootFolderId?: string;
+  isSharedAudience?: boolean;
+  audienceMemberUserIds?: string[];
 }
 
 export async function commitOrganizePlan(
@@ -41,7 +53,14 @@ export async function commitOrganizePlan(
 ): Promise<AiToolExecutionResult> {
   const operations = Array.isArray(payload?.operations) ? payload.operations : [];
   if (!payload?.locationId || operations.length === 0) {
-    return { ok: false, summary: '整理方案载荷为空或已失效', clientActions: [] };
+    return { ok: false, executionStatus: 'failed', summary: '整理方案载荷为空或已失效', clientActions: [] };
+  }
+
+  if (payload.isSharedAudience && payload.locationId === 'space.personal') {
+    return { ok: false, executionStatus: 'failed', summary: '多人会话禁止对个人私有空间执行整理落盘', clientActions: [] };
+  }
+  if (payload.lockedLocationId && payload.locationId !== payload.lockedLocationId) {
+    return { ok: false, executionStatus: 'failed', summary: '整理方案目标空间与当前项目锁定空间不一致，已拒绝执行', clientActions: [] };
   }
 
   const outboxRows: Array<OutboxRecordRow | null> = [];
@@ -51,23 +70,126 @@ export async function commitOrganizePlan(
     await lockFileLocation(db, payload.locationId);
     const { location, permission } = await resolveLocationPermission(db, fileActor, payload.locationId);
     if (!location || location.readOnly || location.category === 'chat') {
-      return { ok: false, message: '目标空间不可写' };
+      return { ok: false as const, message: '目标空间不可写' };
+    }
+    if (payload.isSharedAudience && location.category === 'personal') {
+      return { ok: false as const, message: '多人会话禁止写入个人私有空间' };
     }
 
-    let baseVirtualPath = '';
     const parentId = payload.folderId ?? null;
+    if (
+      payload.lockedLocationId &&
+      payload.lockedRootFolderId &&
+      (!parentId ||
+        !(await isNodeWithinFolderSubtree(
+          db,
+          parentId,
+          payload.lockedLocationId,
+          payload.lockedRootFolderId
+        )))
+    ) {
+      return { ok: false as const, message: '整理目标目录已脱离当前项目文件目录范围，请重新生成方案' };
+    }
+
+    const otherMemberActors = payload.isSharedAudience
+      ? await loadPeerFileActors(db, payload.audienceMemberUserIds ?? [], fileActor.id)
+      : [];
+    const sharedConstraint = {
+      isShared: Boolean(payload.isSharedAudience),
+      otherMemberActors,
+    };
+
+    let baseVirtualPath = '';
     if (parentId) {
       const pAccess = await checkNodeAccess(db, fileActor, parentId, 'upload');
       if (!pAccess.allowed || !pAccess.node || pAccess.node.kind !== 'folder') {
-        return { ok: false, message: '目标目录写入权限已变更' };
+        return { ok: false as const, message: '目标目录写入权限已变更' };
+      }
+      if (!(await isNodeVisibleToSharedAudience(db, parentId, sharedConstraint))) {
+        return { ok: false as const, message: '目标目录不再对会话全体成员共享可见，已中止执行' };
       }
       baseVirtualPath = pAccess.node.virtual_path;
     } else if (permission !== 'write' && permission !== 'admin') {
-      return { ok: false, message: '空间根目录写入权限不足' };
+      return { ok: false as const, message: '空间根目录写入权限不足' };
+    }
+
+    // Phase 1 preflight inside locked transaction: verify zero drift across ALL planned files
+    // (parent directory, filename, version, edit permission, edit locks, and shared project scope)
+    // before mutating a single row.
+    const verifiedNodes = new Map<string, ScopedFileNode>();
+    for (const op of operations) {
+      const access = await checkNodeAccess(db, fileActor, op.nodeId, 'edit');
+      if (
+        !access.allowed ||
+        !access.node ||
+        access.node.kind !== 'file' ||
+        access.node.status !== 'active' ||
+        access.node.location_id !== location.id
+      ) {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」已被删除、移出该空间或编辑权限已变更，请重新生成整理预览方案`,
+        };
+      }
+      const expectedParent = op.expectedParentId !== undefined ? op.expectedParentId : parentId;
+      if ((access.node.parent_id ?? null) !== (expectedParent ?? null)) {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」所在目录自预览后已发生移动，请重新生成最新整理方案`,
+        };
+      }
+      if (access.node.name !== op.sourceName) {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」已更名为「${access.node.name}」，方案已过期，请重新生成预览`,
+        };
+      }
+      if (
+        op.expectedVersion !== undefined &&
+        Number(access.node.version ?? 1) !== Number(op.expectedVersion)
+      ) {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」已更新至新版本（V${access.node.version}），为避免覆盖最新协同状态，请重新生成预览方案`,
+        };
+      }
+      if (
+        payload.lockedLocationId &&
+        payload.lockedRootFolderId &&
+        !(await isNodeWithinFolderSubtree(
+          db,
+          op.nodeId,
+          payload.lockedLocationId,
+          payload.lockedRootFolderId
+        ))
+      ) {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」不在当前项目文件目录范围内，已拒绝执行`,
+        };
+      }
+      if (!(await isNodeVisibleToSharedAudience(db, op.nodeId, sharedConstraint))) {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」不在会话全员共享可见范围内，已中止执行`,
+        };
+      }
+      try {
+        await assertEditLockAllowsMutation(db, {
+          nodeId: op.nodeId,
+          actor: fileActor,
+          currentEtag: access.node.etag,
+        });
+      } catch {
+        return {
+          ok: false as const,
+          message: `文件「${op.sourceName}」当前存在他人独占编辑锁，请待解锁后重新发起整理`,
+        };
+      }
+      verifiedNodes.set(op.nodeId, access.node);
     }
 
     const subfolderCache = new Map<string, { id: string; virtualPath: string }>();
-
     const ensureSubfolder = async (rawName: string): Promise<{ id: string; virtualPath: string }> => {
       const cleanName = sanitizeNodeName(rawName) || '归档整理';
       const cached = subfolderCache.get(cleanName);
@@ -126,27 +248,7 @@ export async function commitOrganizePlan(
       location.category === 'personal' ? { userId: fileActor.id, login: fileActor.login } : null;
 
     for (const op of operations) {
-      const access = await checkNodeAccess(db, fileActor, op.nodeId, 'edit');
-      if (
-        !access.allowed ||
-        !access.node ||
-        access.node.kind !== 'file' ||
-        access.node.status !== 'active' ||
-        access.node.location_id !== location.id
-      ) {
-        continue;
-      }
-
-      try {
-        await assertEditLockAllowsMutation(db, {
-          nodeId: op.nodeId,
-          actor: fileActor,
-          currentEtag: access.node.etag,
-        });
-      } catch {
-        continue;
-      }
-
+      const node = verifiedNodes.get(op.nodeId)!;
       let destParentId = parentId;
       let destParentPath = baseVirtualPath;
       if (op.targetSubfolder) {
@@ -155,7 +257,7 @@ export async function commitOrganizePlan(
         destParentPath = sub.virtualPath;
       }
 
-      const desiredName = sanitizeNodeName(op.nextName || access.node.name) || access.node.name;
+      const desiredName = sanitizeNodeName(op.nextName || node.name) || node.name;
       const finalName = await availableSiblingName(
         db,
         { locationId: location.id, parentId: destParentId, owner: ownerScope },
@@ -220,11 +322,16 @@ export async function commitOrganizePlan(
       ]
     );
 
-    return { ok: true, movedCount, foldersCount: subfolderCache.size, locationName: location.name };
+    return { ok: true as const, movedCount, foldersCount: subfolderCache.size, locationName: location.name };
   });
 
   if (!outcome.ok) {
-    return { ok: false, summary: outcome.message ?? '目录整理执行失败', clientActions: [] };
+    return {
+      ok: false,
+      executionStatus: 'failed',
+      summary: outcome.message ?? '目录整理执行失败',
+      clientActions: [],
+    };
   }
 
   publishFileEvents(eventBus, outboxRows, fallbackEvents);
@@ -232,6 +339,7 @@ export async function commitOrganizePlan(
   const summary = `整理完成：已在「${outcome.locationName}」处理 ${outcome.movedCount} 个文件${outcome.foldersCount ? `（涉及 ${outcome.foldersCount} 个分类目录）` : ''}`;
   return {
     ok: true,
+    executionStatus: 'succeeded',
     summary,
     clientActions: [
       {
