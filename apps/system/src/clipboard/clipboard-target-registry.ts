@@ -258,6 +258,28 @@ export function captureClipboardPasteOrigin(focusedWindowId: string | null): voi
   capturedOrigin = null;
 }
 
+export function captureHostElementPasteOrigin(
+  element: HTMLElement | null,
+  selectionStart?: number,
+  selectionEnd?: number,
+  fallbackWindowId: string | null = null
+): void {
+  if (isEligibleHostTextControl(element)) {
+    capturedOrigin = {
+      kind: 'host-input',
+      element,
+      selectionStart: selectionStart ?? element.selectionStart ?? element.value.length,
+      selectionEnd: selectionEnd ?? element.selectionEnd ?? element.value.length,
+    };
+    return;
+  }
+  if (isEligibleHostContentEditable(element)) {
+    capturedOrigin = { kind: 'host-contenteditable', element };
+    return;
+  }
+  captureClipboardPasteOrigin(fallbackWindowId);
+}
+
 export type ClipboardDeliveryOutcome = 'pasted-host' | 'pasted-window' | 'copied-only';
 
 /**

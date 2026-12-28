@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as ContextMenuPrimitive from "@animate-ui/react/primitives/radix-ui/context-menu"
+import { SWHI_DISMISS_LOCAL_CONTEXT_MENU_EVENT } from "@swhi/system-contracts"
 import { Check, ChevronRight, Circle } from "lucide-react"
 
 import { cn } from "../lib/cn"
@@ -60,22 +61,56 @@ ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName
 const ContextMenuContent = React.forwardRef<
   React.ElementRef<typeof ContextMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content>
->(({ className, children, sideOffset = 0, collisionPadding = 8, ...props }, ref) => (
-  <ContextMenuPrimitive.Portal>
-    <ContextMenuPrimitive.Content
-      ref={ref}
-      sideOffset={sideOffset}
-      collisionPadding={collisionPadding}
-      className={cn(
-        "macos-popover-glass relative z-[var(--z-popover)] flex max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-context-menu-content-transform-origin)",
-        className
-      )}
-      {...props}
-    >
-      <ScrollArea className="flex-1">{children}</ScrollArea>
-    </ContextMenuPrimitive.Content>
-  </ContextMenuPrimitive.Portal>
-))
+>(({ className, children, sideOffset = 0, collisionPadding = 8, ...props }, ref) => {
+  const innerRef = React.useRef<HTMLDivElement | null>(null)
+  const setRefs = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      innerRef.current = node
+      if (typeof ref === "function") {
+        ref(node)
+      } else if (ref) {
+        ;(ref as React.MutableRefObject<HTMLDivElement | null>).current = node
+      }
+    },
+    [ref]
+  )
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return
+    const onDismiss = () => {
+      const el = innerRef.current
+      if (el && el.isConnected && el.dataset.state === "open") {
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+          })
+        )
+      }
+    }
+    window.addEventListener(SWHI_DISMISS_LOCAL_CONTEXT_MENU_EVENT, onDismiss)
+    return () => window.removeEventListener(SWHI_DISMISS_LOCAL_CONTEXT_MENU_EVENT, onDismiss)
+  }, [])
+
+  return (
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.Content
+        ref={setRefs}
+        sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
+        className={cn(
+          "macos-popover-glass relative z-[var(--z-popover)] flex max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-context-menu-content-transform-origin)",
+          className
+        )}
+        {...props}
+      >
+        <ScrollArea className="flex-1">{children}</ScrollArea>
+      </ContextMenuPrimitive.Content>
+    </ContextMenuPrimitive.Portal>
+  )
+})
 ContextMenuContent.displayName = ContextMenuPrimitive.Content.displayName
 
 const ContextMenuItem = React.forwardRef<

@@ -38,6 +38,7 @@ import {
   type DrawerWidgetDragState,
 } from './WidgetGalleryDrawer';
 import { CalendarWidgetView, ClockWidgetView, StandardDataWidgetView } from './WidgetRenderers';
+import { useWidgetBoardEditState } from './useWidgetBoardEditState';
 
 type ActiveWidgetDragPhase = 'dragging' | 'dropping' | 'canceling';
 
@@ -85,7 +86,11 @@ export const WidgetBoard: React.FC = () => {
   const [activeDrag, setActiveDrag] = useState<ActiveWidgetDrag | null>(null);
   const [previewLayout, setPreviewLayout] = useState<PlacedWidgetLayout[] | null>(null);
   const [editingInstanceId, setEditingInstanceId] = useState<string | null>(null);
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useWidgetBoardEditState(
+    activeOverlay,
+    drawerOpen,
+    setDrawerOpen
+  );
   const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
     width: typeof window !== 'undefined' ? Math.max(360, window.innerWidth - 48) : 1200,
     height: typeof window !== 'undefined' ? Math.max(360, window.innerHeight - 136) : 720,
@@ -151,26 +156,6 @@ export const WidgetBoard: React.FC = () => {
       window.removeEventListener('resize', syncViewport);
     };
   }, []);
-
-  // Mutual exclusion: close Widget Gallery Drawer / Edit Mode if a shell overlay opens
-  useEffect(() => {
-    if (activeOverlay !== 'none') {
-      if (drawerOpen) setDrawerOpen(false);
-      if (editMode) setEditMode(false);
-    }
-  }, [activeOverlay, drawerOpen, editMode]);
-
-  useEffect(() => {
-    if (!editMode) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setEditMode(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editMode]);
 
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);

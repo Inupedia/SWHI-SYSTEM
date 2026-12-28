@@ -32,6 +32,12 @@ import { BadgeCheck } from '@swhi/system-ui/icons';
 import { SettingsBody, type SettingsTab } from './SettingsBody';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { openHostLocalContextMenu } from '../context-menu/context-menu-coordinator';
+import { buildSettingsTitlebarContextMenu } from '../context-menu/host-context-menu-builders';
+import {
+  consumePendingSettingsTab,
+  subscribeSettingsTabRequest,
+} from '../desktop/shell-surface-actions';
 import { useMissionControl } from '../mission-control/MissionControlContext';
 import { MissionControlWindowOverlay } from '../windows/MissionControlWindowOverlay';
 import { useWindowInteraction } from '../windows/useWindowInteraction';
@@ -80,6 +86,15 @@ export const SettingsWindow: React.FC = () => {
   const reduceMotion = prefs.accessibility.reduceMotion;
   const minimizeEffect: MinimizeEffect = prefs.dock.minimizeEffect ?? 'scale';
   const missionControl = useMissionControl();
+
+  useEffect(() => {
+    const pending = consumePendingSettingsTab();
+    if (pending) setTab(pending);
+    return subscribeSettingsTabRequest((requested) => {
+      consumePendingSettingsTab();
+      setTab(requested);
+    });
+  }, []);
 
   // Re-center on fresh open (not when un-minimizing)
   useEffect(() => {
@@ -343,6 +358,24 @@ export const SettingsWindow: React.FC = () => {
                       maximizeTestId="settings-window-maximize"
                       onPointerDown={startDrag}
                       onDoubleClick={() => setMaximized((current) => !current)}
+                      onContextMenu={(event) => {
+                        if (inLiveOverview) return;
+                        if (event.target instanceof Element && event.target.closest('button')) {
+                          return;
+                        }
+                        event.preventDefault();
+                        const built = buildSettingsTitlebarContextMenu({
+                          core,
+                          maximized,
+                          onToggleMaximize: () => setMaximized((current) => !current),
+                        });
+                        openHostLocalContextMenu({
+                          x: event.clientX,
+                          y: event.clientY,
+                          items: built.items,
+                          onSelectCustom: (id) => built.handlers.get(id)?.(),
+                        });
+                      }}
                       onClose={() => core.setSettingsOpen(false)}
                       onMinimize={() => core.setSettingsMinimized(true)}
                       onMaximize={() => setMaximized((current) => !current)}

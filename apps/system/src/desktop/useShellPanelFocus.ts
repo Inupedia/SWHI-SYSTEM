@@ -66,9 +66,10 @@ export function useShellPanelDismiss(
   const disableEscape = options?.disableEscape ?? false;
   useEffect(() => {
     if (!open) return;
+    const menuIgnore = '[data-overlay-trigger], [role="menu"][data-state="open"], [data-slot="system-context-menu"]';
     const ignoreSelector = ignoreModalDialogs
-      ? `[data-overlay-trigger], ${OPEN_MODAL_OVERLAY_SELECTOR}, ${OPEN_OVERLAY_SELECTOR}, [role="alertdialog"], [role="dialog"], [role="menu"]`
-      : '[data-overlay-trigger]';
+      ? `${menuIgnore}, ${OPEN_MODAL_OVERLAY_SELECTOR}, ${OPEN_OVERLAY_SELECTOR}, [role="alertdialog"], [role="dialog"], [role="menu"]`
+      : menuIgnore;
     const onDown = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(ignoreSelector)) return;
@@ -78,6 +79,9 @@ export function useShellPanelDismiss(
     };
     const onKey = (e: KeyboardEvent) => {
       if (disableEscape || e.key !== 'Escape') return;
+      if (isOverlayOpen({ includeMenus: true })) {
+        return;
+      }
       if (ignoreModalDialogs && isOverlayOpen()) {
         return;
       }

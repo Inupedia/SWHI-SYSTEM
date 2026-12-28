@@ -23,6 +23,8 @@ import {
 import { ThemeWindowChrome } from '@swhi/system-ui/desktop-themes';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { openHostLocalContextMenu } from '../context-menu/context-menu-coordinator';
+import { buildAppWindowTitlebarContextMenu } from '../context-menu/host-context-menu-builders';
 import { useMissionControl } from '../mission-control/MissionControlContext';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { MissionControlWindowOverlay } from './MissionControlWindowOverlay';
@@ -307,6 +309,25 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                     onPointerDown={startDrag}
                     onDoubleClick={() => {
                       if (!inLiveOverview && win.maximizable) core.maximizeWindow(win.id);
+                    }}
+                    onContextMenu={(event) => {
+                      if (inLiveOverview) return;
+                      if (event.target instanceof Element && event.target.closest('button')) {
+                        return;
+                      }
+                      event.preventDefault();
+                      const built = buildAppWindowTitlebarContextMenu({
+                        core,
+                        win,
+                        edgeSnapEnabled,
+                        onRequestClose: handleCloseClick,
+                      });
+                      openHostLocalContextMenu({
+                        x: event.clientX,
+                        y: event.clientY,
+                        items: built.items,
+                        onSelectCustom: (id) => built.handlers.get(id)?.(),
+                      });
                     }}
                     onClose={handleCloseClick}
                     onMinimize={() => core.minimizeWindow(win.id)}

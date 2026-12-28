@@ -42,6 +42,7 @@ export interface ClipboardSdk {
 
 export interface InternalClipboardModule {
   readonly sdk: ClipboardSdk;
+  rememberEditableTarget(target: HTMLElement | null): void;
   bindIframeDomBridge(): () => void;
   dispose(): void;
 }
@@ -227,6 +228,11 @@ export function createClipboardModule(transport: RpcTransport): InternalClipboar
 
   return {
     sdk,
+    rememberEditableTarget(target: HTMLElement | null) {
+      if (isEditableElement(target) && !isSensitiveElement(target)) {
+        lastEditableTarget = target;
+      }
+    },
     bindIframeDomBridge,
     dispose() {
       unsubPasteEvent();

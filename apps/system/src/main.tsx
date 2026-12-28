@@ -9,6 +9,12 @@ if (!rootEl) {
   throw new Error('Root element #root not found');
 }
 
+window.addEventListener('contextmenu', (event) => {
+  if (!event.defaultPrevented) {
+    event.preventDefault();
+  }
+});
+
 const controller = createWorkspaceApp();
 window.addEventListener('beforeunload', () => {
   void controller.dispose();

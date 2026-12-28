@@ -265,9 +265,15 @@ export function useFilesClipboardDropAndPaste(params: {
     },
   };
 
+  const openClipboardShelf = useCallback(() => {
+    void sdkClientRef.current?.clipboard.open().catch(() => {});
+  }, [sdkClientRef]);
+
   return {
     activeClipboardDrag,
     overlayMode,
+    hostConnected,
+    openClipboardShelf,
     copyEntriesToDestination,
     shellDropProps,
   };

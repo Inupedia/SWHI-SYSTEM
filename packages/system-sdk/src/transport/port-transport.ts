@@ -38,7 +38,11 @@ function estimateByteLength(value: unknown): number {
  * subscriber is attached (e.g., an unhandled `spotlight.executeCommand` must fail fast
  * with `HANDLER_NOT_REGISTERED` instead of replaying stale input to a late-bound handler).
  */
-const NON_BUFFERED_EVENTS = new Set<RpcEventName>(['spotlight.executeCommand']);
+const NON_BUFFERED_EVENTS = new Set<RpcEventName>([
+  'spotlight.executeCommand',
+  'contextMenu.action',
+  'contextMenu.dismissLocal',
+]);
 
 function createClientConnectionId(): string {
   const bytes = new Uint8Array(8);

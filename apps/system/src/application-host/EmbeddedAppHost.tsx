@@ -5,45 +5,38 @@ import {
   type GrantedApp,
   type WindowInstance,
 } from '@swhi/system-contracts';
-import { selectGrantedApps } from '@swhi/system-core';
 import { Lock } from '@swhi/system-ui/icons';
 import { useSystemCore } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import {
-  notifySpotlightBridgeStateChanged,
   registerSpotlightWindowExecutor,
   unregisterSpotlightWindowExecutor,
 } from '../spotlight/command-dispatcher';
 import {
-  invokeRegisteredClientAiTool,
-  notifyClientAiToolBridgeStateChanged,
   registerClientAiToolExecutor,
   unregisterClientAiToolExecutor,
 } from '../spotlight/client-ai-tool-registry';
 import {
-  broadcastClipboardDragState,
-  captureClipboardPasteOrigin,
-  clearCapturedClipboardOrigin,
   registerClipboardWindowTarget,
   unregisterClipboardWindowTarget,
 } from '../clipboard/clipboard-target-registry';
+import {
+  registerContextMenuWindowTarget,
+  unregisterContextMenuWindowTarget,
+} from '../context-menu/context-menu-coordinator';
 import {
   HostRpcBridge,
   resolveHandshakeReadyAction,
   resolveIframeLoadTransition,
 } from './host-rpc-bridge';
-import { FilesIntentError } from './files-intent-router';
 import {
-  assertAuthorizedClientAiTool,
   buildIframeAllowAttribute,
   buildIframeSrc,
   buildSandboxAttribute,
 } from './iframe-sandbox';
 import { AppLaunchSplash, renderEmbeddedAppGuardState } from './EmbeddedAppStates';
-import {
-  toSdkActiveBusinessContext,
-  useEmbeddedAppBridgeSync,
-} from './useEmbeddedAppBridgeSync';
+import { useEmbeddedAppBridgeSync } from './useEmbeddedAppBridgeSync';
+import { buildEmbeddedAppBridgeHandlers } from './useEmbeddedAppRpcHandlers';
 
 export interface EmbeddedAppHostProps {
   win: WindowInstance;
@@ -176,6 +169,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         const previousToken = bridgeRef.current.bridgeToken;
         bridgeRef.current.dispose();
         unregisterSpotlightWindowExecutor(win.id, previousToken);
+        unregisterContextMenuWindowTarget(win.id, previousToken);
         core.clearWindowCommands(win.id);
         workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_reloaded');
       }
@@ -188,6 +182,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         generationRef.current !== capturedGeneration ||
         workspace.getSnapshot().sessionEpoch !== capturedEpoch;
 
+      let createdBridge: HostRpcBridge | null = null;
       const bridge = new HostRpcBridge({
         grantedApp: currentApp,
         instanceId: win.instanceId,
@@ -196,214 +191,24 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         sessionEpoch: capturedEpoch,
         initialState: opts?.initialState ?? 'STARTING',
         handshakeTimeoutMs: 25_000,
-        handlers: {
-          getTheme: () => workspace.getThemePayloadForApp(currentApp.manifest),
-          getUserSummary: () => {
-            if (isStale()) return null;
-            const snap = workspace.getSnapshot();
-            if (snap.session?.status !== 'authenticated' || !snap.session.user) return null;
-            const u = snap.session.user;
-            return {
-              id: u.id,
-              displayName: u.displayName,
-              login: u.login,
-              ...(u.enterpriseLogin ? { enterpriseLogin: u.enterpriseLogin } : {}),
-              ...(u.avatar !== undefined ? { avatar: u.avatar } : {}),
-              ...(u.avatarRevision !== undefined ? { avatarRevision: u.avatarRevision } : {}),
-            };
-          },
-          getLaunchTicket: async () => {
-            if (isStale()) {
-              throw new Error('Stale window generation or session epoch');
-            }
-            return workspace.createLaunchTicket(currentApp.manifest.id);
-          },
-          getCurrentRoute: () => core.getState().windows[win.id]?.route ?? '/',
-          onReady: () => {
-            if (isStale()) return;
-            core.markAppReady(win.instanceId);
-          },
-          onHandshakeFailed: (code, message) => {
-            if (isStale()) return;
-            core.markAppFailed(win.instanceId, code, message);
-          },
-          onSetTitle: (title) => {
-            if (isStale()) return;
-            core.setWindowTitle(win.id, title);
-          },
-          onRequestClose: () => {
-            if (isStale()) return;
-            window.dispatchEvent(
-              new CustomEvent('swhi-window-action', { detail: { id: win.id, action: 'close' } })
-            );
-          },
-          onMinimize: () => {
-            if (isStale()) return;
-            core.minimizeWindow(win.id);
-          },
-          onFocus: () => {
-            if (isStale()) return;
-            core.focusWindow(win.id);
-          },
-          onSetDirty: (dirty) => {
-            if (isStale()) return;
-            core.setWindowDirty(win.id, dirty);
-          },
-          onCreateNotification: async (input) => {
-            if (isStale()) {
-              throw new Error('Stale window generation or session epoch');
-            }
-            const created = await workspace.createNotification({
-              sourceAppId: currentApp.manifest.id,
-              title: input.title,
-              body: input.body,
-              action: input.route
-                ? {
-                    kind: 'open-app',
-                    appId: currentApp.manifest.id,
-                    route: input.route,
-                    label: '查看详情',
-                  }
-                : undefined,
-            });
-            return { id: created.id };
-          },
-          onPublishContext: (context) => {
-            if (isStale()) return;
-            core.publishContext(win.id, context);
-          },
-          onClearContext: () => {
-            if (isStale()) return;
-            core.clearContext(win.id);
-          },
-          onGetActiveBusinessContext: () => {
-            if (isStale()) return null;
-            const currentState = core.getState();
-            return toSdkActiveBusinessContext(currentState, currentState.lastBusinessContext);
-          },
-          onSetSpotlightCommands: (commands) => {
-            if (isStale()) return;
-            core.setWindowCommands(win.id, commands);
-          },
-          onOpenSpotlight: () => {
-            if (isStale()) return;
-            core.setOverlay('spotlight');
-          },
-          onClipboardRecordCopy: ({ text }) => {
-            if (isStale()) return;
-            workspace.clipboard.recordCopy({
-              text,
-              sourceAppId: currentApp.manifest.id,
-              sourceLabel: currentApp.manifest.name,
-              sourceIcon: currentApp.manifest.icon,
-            });
-          },
-          onOpenClipboard: () => {
-            if (isStale()) return;
-            if (core.getState().activeOverlay === 'clipboard') {
-              core.setOverlay('none');
-            } else {
-              captureClipboardPasteOrigin(win.id);
-              core.setOverlay('clipboard');
-            }
-          },
-          onClipboardCompleteDrop: () => {
-            if (isStale()) return;
-            broadcastClipboardDragState({ active: false });
-            clearCapturedClipboardOrigin();
-            if (core.getState().activeOverlay === 'clipboard') core.setOverlay('none');
-          },
-          onOpenApp: async ({ appId, route, clientTool }) => {
-            if (isStale()) throw new Error('Stale window generation or session epoch');
-            if (clientTool) {
-              assertAuthorizedClientAiTool(selectGrantedApps(core.getState()), appId, clientTool.toolId);
-            }
-            const res = workspace.openDeepLink(appId, route ?? '/');
-            if (!res.ok) throw new Error(res.error ?? '无法打开目标应用');
-            if (clientTool) {
-              const ctx = core.getState().activeContext;
-              await invokeRegisteredClientAiTool({
-                appId,
-                toolId: clientTool.toolId,
-                args: clientTool.args,
-                activeContext: ctx?.appId === appId ? ctx.context : null,
-              });
-            }
-          },
-          onGetAiAvailability: () => {
-            if (isStale()) throw new Error('Stale window generation or session epoch');
-            return workspace.api.getAiAvailability(currentApp.manifest.id);
-          },
-          onConnectionStateChange: () => {
-            if (isStale()) return;
-            notifySpotlightBridgeStateChanged(win.id, bridge.bridgeToken);
-            notifyClientAiToolBridgeStateChanged();
-          },
-          onLivenessRecovered: () => {
-            if (isStale() || bridgeRef.current !== bridge || bridge.isDisposed()) return;
+        handlers: buildEmbeddedAppBridgeHandlers({
+          core,
+          workspace,
+          windowId: win.id,
+          instanceId: win.instanceId,
+          currentApp,
+          isStale,
+          getBridge: () => createdBridge,
+          getActiveBridgeRef: () => bridgeRef.current,
+          onMarkLoadSeen: () => {
             loadSeenForCurrentBridgeRef.current = true;
           },
-          onConfirmedDisconnected: () => {
-            if (isStale() || bridgeRef.current !== bridge || bridge.isDisposed()) return;
-            workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_disconnected');
+          onConfirmedDisconnectedReset: () => {
             resetBridgeForDisconnectedRef.current?.();
           },
-          onFactoryRefreshCatalog: async () => {
-            if (isStale()) {
-              throw new Error('Stale window generation or session epoch');
-            }
-            await workspace.refreshCatalog();
-          },
-          onFactoryOpenPreview: async ({ previewId }) => {
-            if (isStale()) {
-              throw new Error('Stale window generation or session epoch');
-            }
-            await workspace.openPreview(previewId);
-          },
-          onFilesPick: async (input) => {
-            if (isStale()) {
-              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
-            }
-            return workspace.filesIntentRouter.startPick(
-              {
-                callerAppId: currentApp.manifest.id,
-                callerInstanceId: win.instanceId,
-              },
-              input
-            );
-          },
-          onFilesOpen: ({ ref }) => {
-            if (isStale()) {
-              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
-            }
-            workspace.filesIntentRouter.openReference('open', ref);
-          },
-          onFilesPreview: ({ ref }) => {
-            if (isStale()) {
-              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
-            }
-            workspace.filesIntentRouter.openReference('preview', ref);
-          },
-          onFilesReveal: ({ ref }) => {
-            if (isStale()) {
-              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
-            }
-            workspace.filesIntentRouter.openReference('reveal', ref);
-          },
-          onFilesIntentResolve: (payload) => {
-            if (isStale()) {
-              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
-            }
-            workspace.filesIntentRouter.resolvePickIntent(currentApp.manifest.id, payload);
-          },
-          onFilesIntentCancel: (payload) => {
-            if (isStale()) {
-              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
-            }
-            workspace.filesIntentRouter.cancelPickIntent(currentApp.manifest.id, payload);
-          },
-        },
+        }),
       });
+      createdBridge = bridge;
 
       if (workspace.getSnapshot().session?.status === 'locked') {
         bridge.setFrozen(true);
@@ -434,6 +239,14 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         focusIframe: () => iframeRef.current?.focus({ preventScroll: true }),
         sendPaste: (payload) => bridge.sendEvent('clipboard.pasteText', payload),
         sendDragState: (payload) => bridge.sendEvent('clipboard.dragStateChanged', payload),
+      });
+      registerContextMenuWindowTarget(win.id, {
+        token: bridge.bridgeToken,
+        grantedApp: currentApp,
+        getIframeElement: () => iframeRef.current,
+        focusIframe: () => iframeRef.current?.focus({ preventScroll: true }),
+        sendAction: (payload) => bridge.sendEvent('contextMenu.action', payload),
+        sendDismissLocal: () => bridge.sendEvent('contextMenu.dismissLocal', {}),
       });
       bridge.armHandshakeTimeout();
       return bridge;
@@ -517,6 +330,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       const previousToken = bridgeRef.current?.bridgeToken;
       unregisterSpotlightWindowExecutor(win.id, previousToken ?? generationRef.current);
       unregisterClipboardWindowTarget(win.id, previousToken ?? generationRef.current);
+      unregisterContextMenuWindowTarget(win.id, previousToken ?? generationRef.current);
       unregisterClientAiToolExecutor(win.id);
       core.clearWindowCommands(win.id);
       workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_unmounted');

@@ -2,6 +2,8 @@ import {
   AiClientToolResultPayloadSchema,
   BootInfoSchema,
   ClipboardRecordCopyPayloadSchema,
+  ContextMenuClosePayloadSchema,
+  ContextMenuOpenPayloadSchema,
   isWithinClipboardByteBudget,
   RPC_VERSION,
   SdkNotificationPayloadSchema,
@@ -223,6 +225,28 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
 
   registry.register('clipboard.completeDrop', (ctx, requestId) => {
     ctx.handlers.onClipboardCompleteDrop?.();
+    ctx.replyOk(requestId, { ok: true });
+  });
+
+  registry.register('contextMenu.open', (ctx, requestId, payload) => {
+    const parsed = ContextMenuOpenPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid contextMenu.open payload');
+      return;
+    }
+    const res = ctx.handlers.onContextMenuOpen
+      ? ctx.handlers.onContextMenuOpen(parsed.data)
+      : { opened: false, reason: 'inactive' as const };
+    ctx.replyOk(requestId, res);
+  });
+
+  registry.register('contextMenu.close', (ctx, requestId, payload) => {
+    const parsed = ContextMenuClosePayloadSchema.safeParse(payload ?? {});
+    if (!parsed.success) {
+      ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid contextMenu.close payload');
+      return;
+    }
+    ctx.handlers.onContextMenuClose?.(parsed.data);
     ctx.replyOk(requestId, { ok: true });
   });
 

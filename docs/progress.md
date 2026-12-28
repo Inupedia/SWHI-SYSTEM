@@ -1,13 +1,13 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
 > **最后更新**：2026-12-28  
-> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-036）。
+> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-037）。
 
 ## 1. 现役子系统状态矩阵
 
 | 子系统 / 域 | 代码入口 | 状态 | 权威规格与决策 |
 |---|---|---|---|
-| **桌面宿主与无头内核** | `apps/system`、`packages/system-core`、`packages/system-runtime` | **现役稳定** | [架构总览](architecture/overview.md)、[ADR-003](adr/ADR-003-core-store-and-lifecycle.md)、[ADR-004](adr/ADR-004-application-host-and-trust-boundary.md)、[ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)、[ADR-036](adr/ADR-036-system-clipboard-and-pinboards.md) |
+| **桌面宿主与无头内核** | `apps/system`、`packages/system-core`、`packages/system-runtime` | **现役稳定** | [架构总览](architecture/overview.md)、[ADR-003](adr/ADR-003-core-store-and-lifecycle.md)、[ADR-004](adr/ADR-004-application-host-and-trust-boundary.md)、[ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)、[ADR-036](adr/ADR-036-system-clipboard-and-pinboards.md)、[ADR-037](adr/ADR-037-system-context-menu-and-sdk-protocol.md) |
 | **设计系统与主题引擎** | `packages/system-ui`、`packages/system-theme`、`packages/system-theme-adapters` | **现役稳定** | [DESIGN.md](../DESIGN.md)、[组件 API](design/component-api.md)、[ADR-033](adr/ADR-033-theme-system-v3-dynamic-immersion-skins.md) |
 | **桌面小组件体系 V2** | `packages/system-core/src/widgets`、`packages/system-sdk/src/widgets.ts`、`packages/system-ui/src/widgets` | **现役稳定** | [SDK 接入指南](sdk/integration-guide.md)、[ADR-012](adr/ADR-012-widget-registry-and-todo-provider-boundary.md)、[ADR-024](adr/ADR-024-desktop-widget-system-v2.md) |
 | **平台认证、权限与核心 API** | `services/platform-api`、`packages/system-contracts`、`packages/service-kit` | **现役稳定** | [威胁模型](security/threat-model.md)、[ADR-005](adr/ADR-005-auth-session-and-lock.md)、[ADR-011](adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](adr/ADR-022-enterprise-login.md) |
@@ -20,6 +20,8 @@
 | **部署网关与工程治理门禁** | `infra/`、`scripts/deploy/`、`scripts/check-*.mjs`、`.githooks/` | **现役稳定** | [AGENTS.md](../AGENTS.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 
 ## 2. 近期关键里程碑（Rolling Highlights）
+
+- **2026-12-28 · System SDK 全局右键接管、跨源顶层毛玻璃上下文菜单与目录空白区补齐（ADR-037）**：通过 `#root`（局部 `<ContextMenu>`）→ `document`（`@swhi/system-sdk` 桥接）→ `window`（`SystemUIProvider` / `installContextMenuGuard` 兜底）三层确定性冒泡链路，在宿主、登录/锁屏页与全部子应用 100% 封锁浏览器原生右键；新增 `client.contextMenu`（`open` / `close` / `registerResolver`）与 `contextMenu.*` RPC 契约，在宿主顶层基于 Radix 焦点栈渲染 `<SystemContextMenuSurface>`（突破小窗 `<iframe>` 裁剪、保护 `<Dialog>` 内输入框部分选区不被重置，并通过最前焦点窗口 + `elementFromPoint` 阻断跨源遮挡点击劫持）；全站自动提供输入框剪切/复制/粘贴/系统粘贴板定点回填/全选（密码框契约级禁传选区）、选中文本联动 Spotlight 预填与 AI 工作台草稿冷热投递、安全协议链接打开/复制、桌面壁纸与窗口标题栏系统菜单，并在 `apps/files` 补齐空目录与浏览空白处右键操作，同时拆分 `EmbeddedAppHost.tsx` 等大文件进一步锁紧棘轮基线。
 
 - **2026-12-28 · 统一 Agent Runtime V2、多窗口精准上下文、群聊可见范围隔离、水利/PMO 专业工具链与 AI 个人工作台重构（ADR-035）**：在 `@swhi/system-core` 按窗口跟踪 `windowContexts` 并随 `focusedWindowId` 动态派生 `activeContext` 与 `lastBusinessContext`（`context:read` 跨应用订阅），`WorkspaceContextRef` 扩展 200 项完整 `selectionIds` 且写工具 `onlySelected` 严格 Fail-Closed；在 `file-api`、`production-api` 与 `platform-api` 前置实施群聊 `AiAudienceScope` 全体成员可读交集裁剪（阻断共享群查询个人空间、锁定项目群 `projectId` 并披露 `omittedPrivateCount`），收口 `computeProjectStats` 消除业务 API 与 AI 完成率口径偏差，为文件统计补齐 `exact/sampled` 完整性标记；移除 Spotlight 500ms 自动模型触发，打通 Spotlight 面板内临时多轮追问、Message 16 轮富引用上下文与 AI 中心「个人工作台」三端统一 LangGraph 工具编排及 `#1..#N` 对象引用摘要；落地单任务硬预算 `budget_finalize` 零超支收口与 `ai_usage_ledger.model_calls` 任务轮次/模型请求双口径计量；新增 `toolPolicy` 白名单隔离及技术文档正文校审、版本锁与提资依赖核查、里程碑提资打回追踪、项目群二阶段催办卡片 4 项专业工具，并将 `apps/ai` 重构为面向普通员工的个人工作台/无术语目录与面向管理员的平台治理双层体验。
 
@@ -43,4 +45,4 @@
 - **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md) · [`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md) · [`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与备份恢复**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md) · [`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-036）
+- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-037）

@@ -50,7 +50,7 @@ function readControlSelection(node: EventTarget | Element | null): string {
     typeof HTMLInputElement !== 'undefined' &&
     (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
   ) {
-    if (node instanceof HTMLInputElement && node.type.toLowerCase() === 'password') {
+    if (isSensitiveElement(node)) {
       return '';
     }
     const start = node.selectionStart ?? 0;
@@ -62,6 +62,19 @@ function readControlSelection(node: EventTarget | Element | null): string {
   return '';
 }
 
+export function isSelectionTouchingSensitiveElement(selection: Selection | null): boolean {
+  if (!selection || selection.rangeCount === 0) return false;
+  const toElement = (n: Node | null): Element | null =>
+    !n ? null : n instanceof Element ? n : n.parentElement;
+  if (isSensitiveElement(toElement(selection.anchorNode))) return true;
+  if (isSensitiveElement(toElement(selection.focusNode))) return true;
+  for (let i = 0; i < selection.rangeCount; i += 1) {
+    const r = selection.getRangeAt(i);
+    if (isSensitiveElement(toElement(r.commonAncestorContainer))) return true;
+  }
+  return false;
+}
+
 export function readSelectedTextFromTarget(target: EventTarget | null): string {
   const fromTarget = readControlSelection(target);
   if (fromTarget) return fromTarget;
@@ -70,7 +83,9 @@ export function readSelectedTextFromTarget(target: EventTarget | null): string {
     if (fromActive) return fromActive;
   }
   if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
-    return window.getSelection()?.toString() ?? '';
+    const sel = window.getSelection();
+    if (isSelectionTouchingSensitiveElement(sel)) return '';
+    return sel?.toString() ?? '';
   }
   return '';
 }

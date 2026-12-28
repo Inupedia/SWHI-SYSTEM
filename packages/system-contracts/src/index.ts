@@ -25,6 +25,7 @@ export * from './external-tool-protocol.js';
 export * from './files-intent.js';
 export * from './file-clipboard.js';
 export * from './clipboard.js';
+export * from './context-menu.js';
 export * from './storage-admin.js';
 export * from './files-platform.js';
 export * from './ai.js';

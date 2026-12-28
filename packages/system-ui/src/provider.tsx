@@ -6,6 +6,7 @@ import { TooltipProvider } from './ui/tooltip';
 import { Toaster } from './ui/sonner';
 import { ConfirmProvider } from './patterns/confirm-dialog';
 import { FeedbackDialogProvider } from './patterns/feedback-dialog';
+import { StandaloneContextMenuController } from './components/StandaloneContextMenuController';
 
 function readOsReduceMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -81,6 +82,12 @@ export interface SystemUIProviderProps {
   tempo?: number;
   /** Optional explicit reduced-motion override; omits to inherit OS + InupediaOS DOM flags. */
   reducedMotion?: boolean;
+  /**
+   * Render standalone fallback SystemContextMenuSurface when no parent Workspace Host RPC bridge
+   * handled the right-click (default `true`; set `false` in `apps/system` where `<SystemContextMenuHost />` owns desktop rendering).
+   * Native browser `contextmenu` suppression remains active regardless.
+   */
+  standaloneContextMenu?: boolean;
 }
 
 /**
@@ -96,6 +103,7 @@ export function SystemUIProvider({
   tooltipDelayDuration = 240,
   tempo = 0.8,
   reducedMotion,
+  standaloneContextMenu = true,
 }: SystemUIProviderProps) {
   const effectiveReduce = useEffectiveReduceMotion(reducedMotion);
   const reducedMotionMode = effectiveReduce ? 'always' : 'user';
@@ -125,6 +133,7 @@ export function SystemUIProvider({
             <FeedbackDialogProvider>
               <ConfirmProvider>
                 {children}
+                <StandaloneContextMenuController enabled={standaloneContextMenu} />
                 {toaster && (
                   <Toaster
                     position="top-center"

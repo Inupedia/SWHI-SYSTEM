@@ -1,6 +1,9 @@
 import type {
   AiAvailability,
   AppCapability,
+  ContextMenuClosePayload,
+  ContextMenuOpenPayload,
+  ContextMenuOpenResult,
   FilesIntentCancelPayload,
   FilesIntentResolvePayload,
   FilesOpenPayload,
@@ -67,6 +70,8 @@ export interface HostBridgeHandlers {
   onClipboardRecordCopy?(input: { text: string }): void;
   onOpenClipboard?(): void;
   onClipboardCompleteDrop?(): void;
+  onContextMenuOpen?(payload: ContextMenuOpenPayload): ContextMenuOpenResult;
+  onContextMenuClose?(payload: ContextMenuClosePayload): void;
   onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
   onGetAiAvailability?(): Promise<AiAvailability>;
   /** Called whenever the explicit bridge connection lifecycle state changes. */

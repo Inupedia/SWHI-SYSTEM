@@ -79,7 +79,7 @@
   - `ConfirmProvider`（由 `SystemUIProvider` 自动挂载）+ `useConfirm()`：统一危险操作与不可逆操作模态确认；
   - `LogDialog`：三段式 `<Dialog>` 日志与诊断详情弹窗（固定头部 + 独立 `<ScrollArea>` + 一键复制与关闭底部栏）。
 - **Tooltip、HoverCard 与 MiddleTruncate**：`Tooltip` 使用弹出层的不透明表面、边框和 `text-caption`，不使用强调色填充；按钮优先通过 `tooltip` 属性挂载，禁止交互按钮使用原生 `title=`。`HoverCard`（`openDelay=250`）用于成员名片等富信息悬停预览。`<MiddleTruncate>` 用于文件名中间省略（保留末尾版本号与扩展名，仅在溢出时显示 `Tooltip`）。
-- **快捷键弹层感知**：`isOverlayOpen()`（`@swhi/system-ui`）统一检测当前文档是否存在打开的 `Dialog` / `AlertDialog` / 菜单浮层，供全局快捷键与路由焦点管理调用。
+- **快捷键弹层感知与系统级右键表面**：`isOverlayOpen()`（`@swhi/system-ui`）统一检测当前文档是否存在打开的 `Dialog` / `AlertDialog` / 菜单浮层，供全局快捷键与路由焦点管理调用。`SystemContextMenuSurface` 基于 Radix `DropdownMenu` 虚拟坐标锚点提供顶层 `.macos-popover-glass` 上下文菜单（暂停底层 `Dialog` 焦点陷阱、不破坏输入框部分选区），由宿主 `SystemContextMenuHost` 与 `SystemUIProvider`（默认开启独立模式兜底与全局原生浏览器 `contextmenu` 屏蔽，详见 [ADR-037](../adr/ADR-037-system-context-menu-and-sdk-protocol.md)）统一复用；局部 `ContextMenu` 支持 `swhi:dismiss-local-context-menu` 跨窗口安全收起。
 
 ## 程序坞
 

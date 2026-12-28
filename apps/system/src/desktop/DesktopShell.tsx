@@ -208,9 +208,6 @@ export const DesktopShell: React.FC = () => {
           core.setOverlay('none');
         }
       }}
-      onContextMenu={(e) => {
-        if (e.target === e.currentTarget) e.preventDefault();
-      }}
     >
       <WallpaperLayer
         themeId={themeId}

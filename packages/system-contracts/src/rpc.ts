@@ -75,6 +75,8 @@ export const RpcMethodSchema = z.enum([
   'clipboard.recordCopy',
   'clipboard.open',
   'clipboard.completeDrop',
+  'contextMenu.open',
+  'contextMenu.close',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -90,6 +92,8 @@ export const RpcEventNameSchema = z.enum([
   'ai.executeClientTool',
   'clipboard.pasteText',
   'clipboard.dragStateChanged',
+  'contextMenu.action',
+  'contextMenu.dismissLocal',
   'context.businessChanged',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;

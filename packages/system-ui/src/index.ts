@@ -1,80 +1,30 @@
 export { cn } from './lib/cn';
 export { copyTextToClipboard, type CopyTextOptions } from './lib/clipboard';
 export {
-  MOTION_DURATIONS,
-  MOTION_EASINGS,
-  MOTION_SPRINGS,
-  EASE_APPLE,
-  EASE_LAUNCHPAD,
-  EASE_GENIE,
-  EASE_DISMISS,
-  SPRING_PRESS,
-  SPRING_WINDOW,
-  SPRING_POPOVER,
-  SPRING_DRAWER,
-  SPRING_REFLOW,
-  SPRING_DOCK_MAGNIFY,
-  INSTANT_TRANSITION,
-  REDUCED_OPACITY_TRANSITION,
-  motionTransitions,
-  pickTransition,
+  MOTION_DURATIONS, MOTION_EASINGS, MOTION_SPRINGS,
+  EASE_APPLE, EASE_LAUNCHPAD, EASE_GENIE, EASE_DISMISS,
+  SPRING_PRESS, SPRING_WINDOW, SPRING_POPOVER, SPRING_DRAWER, SPRING_REFLOW, SPRING_DOCK_MAGNIFY,
+  INSTANT_TRANSITION, REDUCED_OPACITY_TRANSITION, motionTransitions, pickTransition,
 } from './lib/motion';
 export { notify, messageOf, type FeedbackOptions } from './lib/feedback';
+export { SystemUIProvider, useEffectiveReduceMotion, type SystemUIProviderProps } from './provider';
 export {
-  SystemUIProvider,
-  useEffectiveReduceMotion,
-  type SystemUIProviderProps,
-} from './provider';
-export {
-  AppShell,
-  AppShellBrand,
-  AppShellCollapsibleSection,
-  AppShellIdentityFooter,
-  AppShellNavGroup,
-  AppShellNavItem,
-  type AppShellBrandProps,
-  type AppShellCollapsibleSectionProps,
-  type AppShellNavGroupProps,
-  type AppShellNavItemProps,
-  type AppShellProps,
-  type AppShellUserInfo,
+  AppShell, AppShellBrand, AppShellCollapsibleSection, AppShellIdentityFooter, AppShellNavGroup, AppShellNavItem,
+  type AppShellBrandProps, type AppShellCollapsibleSectionProps, type AppShellNavGroupProps,
+  type AppShellNavItemProps, type AppShellProps, type AppShellUserInfo,
 } from './patterns/app-shell';
 export {
-  ControlSizeContext,
-  ControlSizeProvider,
-  useControlSize,
-  type ControlSize,
-  type ControlSizeProviderProps,
+  ControlSizeContext, ControlSizeProvider, useControlSize,
+  type ControlSize, type ControlSizeProviderProps,
 } from './ui/control-size';
 export {
-  AppPage,
-  PageHeader,
-  PageToolbar,
-  PageToolbarContext,
-  usePageToolbarContext,
-  ToolbarGroup,
-  ToolbarButtonGroup,
-  ToolbarSeparator,
-  ToolbarFilterPopover,
-  ToolbarOverflowMenu,
-  ContentSurface,
-  PageBody,
-  PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE,
-  type AppPageLayout,
-  type AppPageWidth,
-  type AppPageProps,
-  type PageHeaderProps,
-  type PageToolbarVariant,
-  type PageToolbarDensity,
-  type PageToolbarContextValue,
-  type PageToolbarSlot,
-  type PageToolbarProps,
-  type ToolbarGroupProps,
-  type ToolbarFilterPopoverProps,
-  type ToolbarOverflowMenuProps,
-  type ContentSurfaceVariant,
-  type ContentSurfaceProps,
-  type PageBodyProps,
+  AppPage, PageHeader, PageToolbar, PageToolbarContext, usePageToolbarContext,
+  ToolbarGroup, ToolbarButtonGroup, ToolbarSeparator, ToolbarFilterPopover, ToolbarOverflowMenu,
+  ContentSurface, PageBody, PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE,
+  type AppPageLayout, type AppPageWidth, type AppPageProps, type PageHeaderProps,
+  type PageToolbarVariant, type PageToolbarDensity, type PageToolbarContextValue, type PageToolbarSlot,
+  type PageToolbarProps, type ToolbarGroupProps, type ToolbarFilterPopoverProps,
+  type ToolbarOverflowMenuProps, type ContentSurfaceVariant, type ContentSurfaceProps, type PageBodyProps,
 } from './patterns/page';
 export {
   Empty,
@@ -451,6 +401,15 @@ export {
 export { GlassPanel, type GlassPanelProps } from './components/GlassPanel';
 export { BrandLogo, type BrandLogoProps } from './components/BrandLogo';
 export { AppIcon, type AppIconProps } from './components/AppIcon';
+export {
+  SystemContextMenuSurface,
+  type SystemContextMenuSurfaceProps,
+} from './components/SystemContextMenuSurface';
+export {
+  captureLocalContextDomSnapshot,
+  executeLocalContextBuiltinAction,
+  type LocalContextDomSnapshot,
+} from './lib/context-menu-dom-target';
 export {
   GlassSearchField,
   type GlassSearchFieldProps,

@@ -13,6 +13,7 @@ import type { AiClientAction, SpotlightAiResolvedAction } from '@swhi/system-con
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
+import { consumePendingSpotlightQuery } from '../desktop/shell-surface-actions';
 import { buildBuiltinSpotlightCommands } from './builtin-commands';
 import {
   defaultSpotlightRegistry,
@@ -576,14 +577,12 @@ export const SpotlightOverlay: React.FC = () => {
       );
       activeSessionIdRef.current = null;
       abortInFlightSubmission();
-      setQuery('');
+      setQuery(consumePendingSpotlightQuery());
       setActiveIndex(0);
       setActiveInputSession(null);
       setDraftText('');
       setExecutionError(null);
       setRecoveryAction(null);
-      // Cancel on close: a delayed focus could otherwise land after the overlay
-      // is dismissed and steal focus from the restored opener.
       const focusTimer = window.setTimeout(() => {
         window.focus();
         inputRef.current?.focus();

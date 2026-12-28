@@ -32,6 +32,11 @@ import {
   type InternalClipboardModule,
 } from './modules/clipboard-module.js';
 import {
+  createContextMenuModule,
+  type ContextMenuSdk,
+  type InternalContextMenuModule,
+} from './modules/context-menu-module.js';
+import {
   createCollaborationClient,
   type CollaborationHttpTransportOptions,
   type CollaborationSdk,
@@ -56,6 +61,18 @@ export type {
   ClipboardPasteHandler,
   ClipboardSdk,
 } from './modules/clipboard-module.js';
+export type {
+  ContextMenuResolveContext,
+  ContextMenuResolver,
+  ContextMenuResolverResult,
+  ContextMenuSdk,
+  OpenContextMenuInput,
+  ResolverContextMenuActionItem,
+  ResolverContextMenuEntry,
+  ResolverContextMenuLabel,
+  ResolverContextMenuSeparator,
+  ResolverContextMenuSubmenu,
+} from './modules/context-menu-module.js';
 export type { CollaborationHttpTransportOptions, CollaborationSdk } from './modules/collaboration-module.js';
 export type { FilesSdk } from './modules/files-module.js';
 export type { SpotlightCommandHandler, SpotlightSdk } from './modules/spotlight-module.js';
@@ -101,6 +118,8 @@ export interface WorkspaceClient {
   readonly spotlight: SpotlightSdk;
   /** System clipboard shelf & cross-origin copy/paste bridge. */
   readonly clipboard: ClipboardSdk;
+  /** Host-rendered system context menu & global browser right-click suppression facade. */
+  readonly contextMenu: ContextMenuSdk;
   /** Host-integration actions reserved for the trusted App Factory workspace app. */
   readonly factory: {
     refreshCatalog(): Promise<void>;
@@ -134,10 +153,14 @@ export function createWorkspaceClientFromTransport(
   filesBridgeOptions?: FilesHttpTransportOptions,
   collaborationOptions?: CollaborationHttpTransportOptions,
   aiBridgeOptions?: AiHttpTransportOptions,
-  existingClipboardModule?: InternalClipboardModule
+  existingClipboardModule?: InternalClipboardModule,
+  existingContextMenuModule?: InternalContextMenuModule
 ): WorkspaceClient {
   const spotlightModule = createSpotlightModule(transport);
   const clipboardModule = existingClipboardModule ?? createClipboardModule(transport);
+  const contextMenuModule =
+    existingContextMenuModule ??
+    createContextMenuModule(transport, (el) => clipboardModule.rememberEditableTarget(el));
   const filesModule = createFilesModule(transport, filesBridgeOptions);
   const aiModule = createAiModule(transport, aiBridgeOptions);
   const collaborationModule = createCollaborationClient(collaborationOptions);
@@ -296,6 +319,7 @@ export function createWorkspaceClientFromTransport(
 
     spotlight: spotlightModule.api,
     clipboard: clipboardModule.sdk,
+    contextMenu: contextMenuModule.sdk,
 
     factory: {
       async refreshCatalog() {
@@ -324,6 +348,7 @@ export function createWorkspaceClientFromTransport(
     dispose() {
       spotlightModule.dispose();
       clipboardModule.dispose();
+      contextMenuModule.dispose();
       aiModule.dispose();
       transport.dispose();
     },
@@ -336,12 +361,16 @@ export async function createWorkspaceClient(
   const isIframeHandshake = !options.transport;
   const transport = options.transport ?? (await connectIframePortTransport(options));
   const clipboardModule = isIframeHandshake ? createClipboardModule(transport) : undefined;
+  const contextMenuModule = isIframeHandshake
+    ? createContextMenuModule(transport, (el) => clipboardModule?.rememberEditableTarget(el))
+    : undefined;
   const client = createWorkspaceClientFromTransport(
     transport,
     options.filesBridge,
     options.collaboration,
     options.aiBridge,
-    clipboardModule
+    clipboardModule,
+    contextMenuModule
   );
   if (options.autoReady !== false) {
     await client.app.ready();
@@ -362,12 +391,16 @@ export async function createWorkspaceClient(
     };
     window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
     const unbindClipboardDom = clipboardModule ? clipboardModule.bindIframeDomBridge() : () => {};
+    const unbindContextMenuDom = contextMenuModule
+      ? contextMenuModule.bindIframeDomBridge()
+      : () => {};
     const origDispose = client.dispose.bind(client);
     return {
       ...client,
       dispose() {
         window.removeEventListener('pointerdown', onPointerDown, { capture: true });
         unbindClipboardDom();
+        unbindContextMenuDom();
         origDispose();
       },
     };

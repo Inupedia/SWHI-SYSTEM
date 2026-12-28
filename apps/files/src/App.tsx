@@ -1,38 +1,17 @@
 import React from 'react';
 import {
-  AppPage,
-  AppShell,
-  Button,
-  ContentSurface,
-  DropOverlay,
-  FeedbackModal,
-  PageBody,
-  PageHeader,
-  PageToolbar,
-  SearchInput,
-  SegmentedControl,
-  StageTransition,
-  ToneBadge,
-  ToolbarGroup,
+  AppPage, AppShell, Button, ContentSurface, DropOverlay, FeedbackModal,
+  PageBody, PageHeader, PageToolbar, SearchInput, SegmentedControl,
+  StageTransition, ToneBadge, ToolbarGroup,
 } from '@swhi/system-ui';
 import { Empty } from '@swhi/system-ui/patterns';
-import {
-  FolderOpen,
-  HardDrive,
-  LayoutGrid,
-  List,
-  RefreshCw,
-  Upload,
-} from '@swhi/system-ui/icons';
+import { FolderOpen, LayoutGrid, List, RefreshCw, Upload } from '@swhi/system-ui/icons';
 import { updateFolderShortcut } from './api';
-import {
-  triggerDirectDownload,
-  useFilesWorkspace,
-  type FilesViewMode as ViewMode,
-} from './app/useFilesWorkspace';
+import { triggerDirectDownload, useFilesWorkspace, type FilesViewMode as ViewMode } from './app/useFilesWorkspace';
 import { FilesLoadingSkeleton } from './features/browser/FilesLoadingSkeleton';
 import { NodesBrowser } from './features/browser/NodesBrowser';
 import { FileContextMenu } from './features/file-operations/FileContextMenu';
+import { useFilesBlankContextMenu } from './features/file-operations/useFilesBlankContextMenu';
 import { FilesPickerBanner, FilesPickerFooter } from './features/intents/FilesPickerBar';
 import { LocalLocationsView } from './features/local-files/LocalLocationsView';
 import { FilesBreadcrumb } from './features/navigator/FilesBreadcrumb';
@@ -42,11 +21,49 @@ import { FilesHeaderActions } from './features/workspace/FilesHeaderActions';
 import { FilesModalsHost } from './features/workspace/FilesModalsHost';
 import { FilesPreviewHost } from './features/workspace/FilesPreviewHost';
 import { FilesReferenceStage } from './features/workspace/FilesReferenceStage';
+import {
+  FilesHiddenUploadInputs,
+  FilesLoadMoreFooter,
+  FilesRemoteAuthCard,
+} from './features/workspace/FilesStageChrome';
 import { FilesToolbarFilters } from './features/workspace/FilesToolbarFilters';
 
 export const App: React.FC = () => {
   const ws = useFilesWorkspace();
   const purgeableTrashNodes = ws.section.kind === 'smart' && ws.section.view === 'trash' ? ws.nodes.filter((n) => n.capabilities.includes('purge')) : [];
+
+  useFilesBlankContextMenu({
+    section: ws.section,
+    hostConnected: ws.clipboardDrop.hostConnected,
+    hasReferenceView: Boolean(ws.reference.referenceView),
+    needsRemoteAuth: Boolean(ws.needsRemoteAuth && ws.currentLocation),
+    canWriteHere: ws.canWriteHere,
+    currentDestination: ws.currentDestination,
+    clipboard: ws.ops.clipboard,
+    viewMode: ws.viewMode,
+    itemCount: ws.nodes.length,
+    selectionCount: ws.selectionIds.length,
+    inPickerMode: Boolean(ws.picker.pickerSession),
+    pickerAllowsMultiple: Boolean(ws.picker.pickerSession?.multiple),
+    hasLocalMount: Boolean(ws.localMount),
+    purgeableTrashNodes,
+    onClearSelection: ws.picker.pickerSession ? undefined : ws.clearSelection,
+    onNewFolder: () => ws.ops.setFolderDialogOpen(true),
+    onUploadFile: () => ws.uploadInputRef.current?.click(),
+    onUploadDirectory: () => ws.directoryUploadRef.current?.click(),
+    onPasteInAppClipboard: (clip, dest) => void ws.ops.transferFiles(clip, dest, 'keepBoth'),
+    onCopyCrossAppEntries: (entries, dest) => ws.clipboardDrop.copyEntriesToDestination(entries, dest),
+    onOpenSystemClipboard: ws.clipboardDrop.openClipboardShelf,
+    onSelectAll: ws.picker.pickerSession && !ws.picker.pickerSession.multiple ? undefined : () => void ws.selectCurrentDirectory(),
+    onChangeViewMode: ws.setViewMode,
+    onRefresh: () => {
+      if (ws.section.kind === 'local') ws.localLocations.refresh();
+      else void ws.refreshNodes();
+    },
+    onConnectLocalDirectory: () => void ws.handleConnectLocalDirectory(),
+    onEmptyTrash: (nodes) => ws.ops.setPurgeTarget(nodes),
+    onNotify: ws.showToast,
+  });
 
   if (ws.authState === 'connecting') {
     return (
@@ -68,34 +85,13 @@ export const App: React.FC = () => {
 
   return (
     <>
-      <input
-        ref={ws.uploadInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files) { ws.handleUploadFiles(e.target.files); e.target.value = ''; }
-        }}
-      />
-      <input
-        ref={ws.directoryUploadRef}
-        type="file"
-        multiple
-        {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
-        className="hidden"
-        onChange={(event) => {
-          if (event.target.files?.length) ws.handleUploadFiles(event.target.files, true);
-          else ws.showToast('目录选择器只能读取文件。可以将整个文件夹拖入可写目录以保留空文件夹。');
-          event.target.value = '';
-        }}
-      />
-      <input
-        ref={ws.localFallbackInputRef}
-        type="file"
-        multiple
-        {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
-        className="hidden"
-        onChange={(e) => { ws.handleFallbackDirectoryChange(e.target.files); e.target.value = ''; }}
+      <FilesHiddenUploadInputs
+        uploadInputRef={ws.uploadInputRef}
+        directoryUploadRef={ws.directoryUploadRef}
+        localFallbackInputRef={ws.localFallbackInputRef}
+        onUploadFiles={ws.handleUploadFiles}
+        onFallbackDirectoryChange={ws.handleFallbackDirectoryChange}
+        onNotify={ws.showToast}
       />
 
       <AppShell
@@ -311,7 +307,7 @@ export const App: React.FC = () => {
 
             <PageBody>
               <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div data-files-stage="true" className="flex min-h-0 min-w-0 flex-1 flex-col">
                   {ws.reference.referenceView ? (
                     <FilesReferenceStage
                       referenceView={ws.reference.referenceView}
@@ -364,28 +360,10 @@ export const App: React.FC = () => {
                       onNotify={ws.showToast}
                     />
                   ) : ws.needsRemoteAuth && ws.currentLocation ? (
-                    <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
-                      <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
-                        <HardDrive className="size-6" />
-                      </div>
-                      <h2 className="text-detail-title font-semibold text-foreground">
-                        {ws.currentLocation.connectionStatus === 'auth_failed'
-                          ? `${ws.currentLocation.name} 账号认证已失效`
-                          : `连接 ${ws.currentLocation.name}`}
-                      </h2>
-                      <p className="mt-2 text-body leading-relaxed text-muted-foreground">
-                        请使用您的个人 NAS 账号登录，以只读方式浏览授权范围内的共享目录与文件。
-                        凭据将加密保存，也可选择仅本次会话有效或随时解绑。
-                      </p>
-                      <Button
-                        type="button"
-                        data-testid="btn-connect-nas"
-                        className="mt-5"
-                        onClick={() => ws.setConnectNasTarget(ws.currentLocation)}
-                      >
-                        {ws.currentLocation.connectionStatus === 'auth_failed' ? '重新输入 NAS 账号' : '输入个人 NAS 账号'}
-                      </Button>
-                    </div>
+                    <FilesRemoteAuthCard
+                      location={ws.currentLocation}
+                      onConnect={ws.setConnectNasTarget}
+                    />
                   ) : ws.showSkeleton ? (
                     <FilesLoadingSkeleton mode={ws.viewMode === 'grid' ? 'grid' : 'list'} />
                   ) : ws.nodes.length === 0 && !ws.loading ? (
@@ -491,23 +469,13 @@ export const App: React.FC = () => {
                 </div>
               </div>
 
-              {(ws.loadPrevious || ws.loadNext) && (
-                <div className="flex shrink-0 items-center justify-center gap-2 border-t border-border/80 px-3.5 py-1.5">
-                  {ws.loadPrevious && (
-                    <Button type="button" variant="outline" size="xs" disabled={ws.loading} onClick={() => void ws.loadPrevious!()}>
-                      上一页
-                    </Button>
-                  )}
-                  <span className="tabular text-supporting text-muted-foreground">
-                    已加载 {ws.nodes.length} / {ws.total} 项
-                  </span>
-                  {ws.loadNext && (
-                    <Button type="button" variant="outline" size="xs" disabled={ws.loading} onClick={() => void ws.loadNext!()}>
-                      {ws.loading ? '正在加载…' : '加载更多'}
-                    </Button>
-                  )}
-                </div>
-              )}
+              <FilesLoadMoreFooter
+                loadedCount={ws.nodes.length}
+                totalCount={ws.total}
+                loading={ws.loading}
+                onLoadPrevious={ws.loadPrevious ? () => void ws.loadPrevious!() : undefined}
+                onLoadNext={ws.loadNext ? () => void ws.loadNext!() : undefined}
+              />
 
               {ws.picker.pickerSession && (
                 <FilesPickerFooter
