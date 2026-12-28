@@ -38,7 +38,7 @@ export function ToneBadge({
       data-slot="tone-badge"
       variant="outline"
       className={cn(
-        'min-h-5 gap-1 rounded-full border px-2 text-supporting font-medium',
+        'min-h-5 shrink-0 gap-1 whitespace-nowrap rounded-full border px-2 text-supporting font-medium',
         toneClass[resolved],
         className,
       )}

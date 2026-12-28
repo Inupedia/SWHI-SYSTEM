@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiAgentSummary,
-  AiClientAction,
   AiPlaygroundMessage,
   AiPlaygroundThread,
-  AppId,
-  FileRef,
   SdkActiveBusinessContext,
 } from '@swhi/system-contracts';
 import type { WorkspaceClient } from '@swhi/system-sdk';
 import {
-  copyTextToClipboard,
   notify,
   useConfirm,
   type AiPromptStreamStatus,
@@ -20,15 +16,17 @@ import {
   createPlaygroundThreadApi,
   deletePlaygroundThreadApi,
   describeAiError,
-  fetchAiTaskContextApi,
   fetchPlaygroundMessagesApi,
   fetchPlaygroundThreads,
   stopPlaygroundStreamApi,
   streamPlaygroundMessageApi,
 } from '../../api';
+import { buildPromptWithFileRefs } from '../shared/ai-labels';
 import type { LivePlaygroundTurn } from './PlaygroundTurnList';
+import { usePlaygroundSdkActions } from './usePlaygroundSdkActions';
 
 export interface UsePlaygroundControllerParams {
+  enabled: boolean;
   configured: boolean;
   agents: readonly AiAgentSummary[];
   workspaceClient: WorkspaceClient | null;
@@ -37,11 +35,10 @@ export interface UsePlaygroundControllerParams {
   initialAgentSlug?: string | null;
   draftPrompt?: string;
   onDraftConsumed?: () => void;
-  handoffTaskId?: string | null;
-  onHandoffTaskConsumed?: () => void;
 }
 
 export function usePlaygroundController({
+  enabled,
   configured,
   agents,
   workspaceClient,
@@ -50,8 +47,6 @@ export function usePlaygroundController({
   initialAgentSlug,
   draftPrompt,
   onDraftConsumed,
-  handoffTaskId,
-  onHandoffTaskConsumed,
 }: UsePlaygroundControllerParams) {
   const confirm = useConfirm();
   const [threads, setThreads] = useState<AiPlaygroundThread[]>([]);
@@ -61,10 +56,8 @@ export function usePlaygroundController({
   const [input, setInput] = useState('');
   const [streamStatus, setStreamStatus] = useState<AiPromptStreamStatus>('ready');
   const [liveTurn, setLiveTurn] = useState<LivePlaygroundTurn | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [committingPlanToken, setCommittingPlanToken] = useState<string | null>(null);
-  const [dismissedContextKey, setDismissedContextKey] = useState<string | null>(null);
-  const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null);
+  const [detachedContextKey, setDetachedContextKey] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
   activeThreadIdRef.current = activeThreadId;
@@ -72,8 +65,25 @@ export function usePlaygroundController({
   const contextKey = activeBusinessContext
     ? `${activeBusinessContext.appId}:${activeBusinessContext.context.type}:${activeBusinessContext.context.id}`
     : null;
-  const visibleBusinessContext =
-    activeBusinessContext && contextKey !== dismissedContextKey ? activeBusinessContext : null;
+  const isContextAttached = Boolean(activeBusinessContext && contextKey !== detachedContextKey);
+  const effectiveBusinessContext = isContextAttached ? activeBusinessContext : null;
+
+  const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
+  const activeAgentMeta = useMemo(() => {
+    const slug = activeThread
+      ? activeThread.agentSlug
+      : selectedAgent === '__none__'
+        ? null
+        : selectedAgent;
+    return slug ? agents.find((a) => a.slug === slug) : undefined;
+  }, [activeThread, agents, selectedAgent]);
+
+  const sdkActions = usePlaygroundSdkActions({
+    workspaceClient,
+    sdkCapabilities,
+    effectiveBusinessContext,
+    activeAgentName: activeAgentMeta?.name,
+  });
 
   const workbenchAgents = useMemo(
     () =>
@@ -84,17 +94,25 @@ export function usePlaygroundController({
   );
 
   const loadThreads = useCallback(async () => {
+    if (!enabled) return;
     try {
       const list = await fetchPlaygroundThreads();
       setThreads(list);
     } catch (err) {
       notify.error(describeAiError(err));
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    void loadThreads();
-  }, [loadThreads]);
+    if (enabled) {
+      void loadThreads();
+    } else {
+      setThreads([]);
+      setActiveThreadId(null);
+      setMessages([]);
+      sdkActions.setAttachedFiles([]);
+    }
+  }, [enabled, loadThreads, sdkActions.setAttachedFiles]);
 
   useEffect(() => {
     if (
@@ -115,25 +133,6 @@ export function usePlaygroundController({
   }, [initialAgentSlug]);
 
   useEffect(() => {
-    if (!handoffTaskId) return;
-    const tid = handoffTaskId;
-    onHandoffTaskConsumed?.();
-    setLinkedTaskId(tid);
-    setActiveThreadId(null);
-    setMessages([]);
-    void fetchAiTaskContextApi(tid)
-      .then((ctx) => {
-        if (ctx.agentSlug) setSelectedAgent(ctx.agentSlug);
-        const objLines = ctx.referencedObjects
-          .slice(0, 10)
-          .map((o, i) => `  #${i + 1} [${o.type}] id=${o.id}${o.versionId ? ` | versionId=${o.versionId}` : ''}${o.label ? ` | ${o.label}` : ''}`)
-          .join('\n');
-        const hydrated = [ctx.query, objLines ? `[关联对象引用]\n${objLines}` : ''].filter(Boolean).join('\n\n');
-        if (hydrated) setInput(hydrated);
-      })
-      .catch((err) => notify.error(describeAiError(err)));
-  }, [handoffTaskId, onHandoffTaskConsumed]);
-  useEffect(() => {
     if (draftPrompt) {
       setActiveThreadId(null);
       setMessages([]);
@@ -150,7 +149,7 @@ export function usePlaygroundController({
   }, []);
 
   useEffect(() => {
-    if (!activeThreadId) {
+    if (!enabled || !activeThreadId) {
       setMessages([]);
       return;
     }
@@ -165,19 +164,9 @@ export function usePlaygroundController({
     return () => {
       cancelled = true;
     };
-  }, [activeThreadId]);
+  }, [activeThreadId, enabled]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
-
-  const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
-  const activeAgentMeta = useMemo(() => {
-    const slug = activeThread
-      ? activeThread.agentSlug
-      : selectedAgent === '__none__'
-        ? null
-        : selectedAgent;
-    return slug ? agents.find((a) => a.slug === slug) : undefined;
-  }, [activeThread, agents, selectedAgent]);
 
   const resolveRoleForAgent = (slug: string) =>
     agents.find((a) => a.slug === slug)?.role ?? 'chat';
@@ -204,32 +193,36 @@ export function usePlaygroundController({
     [activeThread]
   );
 
-  const handleCreateThread = () => {
+  const handleCreateThread = useCallback(() => {
     setActiveThreadId(null);
     setMessages([]);
-  };
+    sdkActions.setAttachedFiles([]);
+  }, [sdkActions.setAttachedFiles]);
 
-  const handleDeleteThread = async (threadId: string) => {
-    const target = threads.find((t) => t.id === threadId);
-    const ok = await confirm({
-      title: target ? `删除工作台任务「${target.title}」？` : '删除这个工作台任务？',
-      description: '删除后该任务的历史对话与工具卡片将永久移除，无法恢复。',
-      confirmLabel: '确认删除',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    try {
-      if (liveTurn?.threadId === threadId) abortRef.current?.abort();
-      await deletePlaygroundThreadApi(threadId);
-      setThreads((prev) => prev.filter((t) => t.id !== threadId));
-      if (activeThreadId === threadId) {
-        setActiveThreadId(null);
-        setMessages([]);
+  const handleDeleteThread = useCallback(
+    async (threadId: string) => {
+      const target = threads.find((t) => t.id === threadId);
+      const ok = await confirm({
+        title: target ? `删除工作台任务「${target.title}」？` : '删除这个工作台任务？',
+        description: '删除后该任务的历史对话与工具卡片将永久移除，无法恢复。',
+        confirmLabel: '确认删除',
+        tone: 'danger',
+      });
+      if (!ok) return;
+      try {
+        if (liveTurn?.threadId === threadId) abortRef.current?.abort();
+        await deletePlaygroundThreadApi(threadId);
+        setThreads((prev) => prev.filter((t) => t.id !== threadId));
+        if (activeThreadId === threadId) {
+          setActiveThreadId(null);
+          setMessages([]);
+        }
+      } catch (err) {
+        notify.error(describeAiError(err));
       }
-    } catch (err) {
-      notify.error(describeAiError(err));
-    }
-  };
+    },
+    [activeThreadId, confirm, liveTurn?.threadId, threads]
+  );
 
   const handleStop = useCallback(() => {
     const streamingTid = liveTurn?.threadId;
@@ -240,14 +233,21 @@ export function usePlaygroundController({
   }, [liveTurn?.threadId]);
 
   const submitPrompt = async (promptOverride?: string) => {
-    const trimmed = (promptOverride ?? input).trim();
-    if (!trimmed || streamStatus !== 'ready') return;
+    const rawText = (promptOverride ?? input).trim();
+    const filesForTurn = promptOverride ? [] : sdkActions.attachedFiles;
+    if ((!rawText && filesForTurn.length === 0) || streamStatus !== 'ready') return;
     if (!configured) {
       notify.error('当前尚未启用模型服务，请联系管理员在「模型连接」完成配置');
       return;
     }
 
-    if (!promptOverride) setInput('');
+    const composedPrompt = buildPromptWithFileRefs(rawText, filesForTurn);
+    const titleSeed = rawText || `文件分析（${filesForTurn.length} 份资料）`;
+
+    if (!promptOverride) {
+      setInput('');
+      sdkActions.setAttachedFiles([]);
+    }
     setStreamStatus('submitted');
     const controller = new AbortController();
     abortRef.current = controller;
@@ -257,7 +257,7 @@ export function usePlaygroundController({
     try {
       if (!targetTid) {
         const created = await createPlaygroundThreadApi({
-          title: trimmed.slice(0, 28),
+          title: titleSeed.slice(0, 28),
           agentSlug: selectedAgent === '__none__' ? null : selectedAgent,
           role: resolveRoleForAgent(selectedAgent),
         });
@@ -269,7 +269,7 @@ export function usePlaygroundController({
 
       setLiveTurn({
         threadId: targetTid,
-        userPrompt: trimmed,
+        userPrompt: composedPrompt,
         reasoningText: '',
         contentText: '',
         steps: [],
@@ -278,11 +278,28 @@ export function usePlaygroundController({
         startedAt: Date.now(),
       });
 
-      await streamPlaygroundMessageApi(targetTid, trimmed, {
-        activeContext: visibleBusinessContext
-          ? { appId: visibleBusinessContext.appId, context: visibleBusinessContext.context }
-          : null,
-        taskId: linkedTaskId,
+      const pinnedFiles = filesForTurn.map((f) => f.ref);
+      const turnActiveContext = effectiveBusinessContext
+        ? {
+            appId: effectiveBusinessContext.appId,
+            context: effectiveBusinessContext.context,
+            ...(pinnedFiles.length > 0 ? { pinnedFiles } : {}),
+          }
+        : pinnedFiles.length > 0
+          ? {
+              appId: 'files.workspace' as const,
+              context: {
+                type: 'file_selection',
+                id: pinnedFiles[0]!.resourceId,
+                label: `已选 ${pinnedFiles.length} 份文件`,
+                selectionIds: pinnedFiles.map((r) => r.resourceId),
+              },
+              pinnedFiles,
+            }
+          : null;
+
+      await streamPlaygroundMessageApi(targetTid, composedPrompt, {
+        activeContext: turnActiveContext,
         signal: controller.signal,
         onEvent: (ev) => {
           if (ev.type === 'reasoning.delta') {
@@ -346,7 +363,10 @@ export function usePlaygroundController({
     } catch (err) {
       if (controller.signal.aborted) {
         if (!hasReceivedDelta) {
-          if (!promptOverride) setInput((cur) => cur || trimmed);
+          if (!promptOverride) {
+            setInput((cur) => cur || rawText);
+            if (filesForTurn.length > 0) sdkActions.setAttachedFiles(filesForTurn);
+          }
           setLiveTurn(null);
         } else if (targetTid) {
           await stopPlaygroundStreamApi(targetTid).catch(() => {});
@@ -358,7 +378,10 @@ export function usePlaygroundController({
         }
       } else {
         setLiveTurn(null);
-        if (!promptOverride) setInput((cur) => cur || trimmed);
+        if (!promptOverride) {
+          setInput((cur) => cur || rawText);
+          if (filesForTurn.length > 0) sdkActions.setAttachedFiles(filesForTurn);
+        }
         notify.error(describeAiError(err));
       }
     } finally {
@@ -366,54 +389,6 @@ export function usePlaygroundController({
       setStreamStatus('ready');
     }
   };
-
-  const handlePreviewFile = useCallback(
-    (ref: FileRef) => {
-      if (!workspaceClient || !sdkCapabilities.includes('files:preview')) return;
-      void workspaceClient.files.preview({ ref }).catch((err) => notify.error(describeAiError(err)));
-    },
-    [sdkCapabilities, workspaceClient]
-  );
-
-  const handleRevealFile = useCallback(
-    (ref: FileRef) => {
-      if (!workspaceClient || !sdkCapabilities.includes('files:reveal')) return;
-      void workspaceClient.files.reveal({ ref }).catch((err) => notify.error(describeAiError(err)));
-    },
-    [sdkCapabilities, workspaceClient]
-  );
-
-  const handleOpenApp = useCallback(
-    (targetAppId: string, route?: string) => {
-      if (!workspaceClient || !sdkCapabilities.includes('navigation:open-app')) return;
-      void workspaceClient.navigation
-        .openApp({ appId: targetAppId as AppId, ...(route ? { route } : {}) })
-        .catch((err) => notify.error(describeAiError(err)));
-    },
-    [sdkCapabilities, workspaceClient]
-  );
-
-  const handleOpenDirectory = useCallback(
-    (locationId: string, folderId?: string | null) => {
-      const route = folderId
-        ? `/location/${encodeURIComponent(locationId)}/folder/${encodeURIComponent(folderId)}`
-        : `/location/${encodeURIComponent(locationId)}`;
-      handleOpenApp('files.workspace', route);
-    },
-    [handleOpenApp]
-  );
-
-  const handleRunClientAction = useCallback(
-    (action: AiClientAction) => {
-      if (action.type === 'files.preview' && action.fileRef) handlePreviewFile(action.fileRef);
-      else if (action.type === 'files.reveal' && action.fileRef) handleRevealFile(action.fileRef);
-      else if (action.type === 'files.open_directory' && action.locationId)
-        handleOpenDirectory(action.locationId, action.folderId);
-      else if (action.type === 'app.open' && action.appId)
-        handleOpenApp(action.appId, action.route);
-    },
-    [handleOpenApp, handleOpenDirectory, handlePreviewFile, handleRevealFile]
-  );
 
   const handleConfirmPlan = useCallback(
     async (messageId: string, planToken: string) => {
@@ -455,17 +430,10 @@ export function usePlaygroundController({
     [activeThreadId, committingPlanToken, refreshMessages]
   );
 
-  const handleCopy = (id: string, text: string) => {
-    void copyTextToClipboard(text).then((ok) => {
-      if (!ok) return;
-      setCopiedId(id);
-      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
-    });
-  };
-
   return {
     workbenchAgents,
     threads,
+    activeThread,
     activeThreadId,
     handleSelectThread,
     messages,
@@ -475,22 +443,20 @@ export function usePlaygroundController({
     setInput,
     streamStatus,
     liveTurn,
-    copiedId,
     committingPlanToken,
     activeAgentMeta,
-    visibleBusinessContext,
-    dismissContext: () => setDismissedContextKey(contextKey),
+    activeBusinessContext,
+    isContextAttached,
+    detachContext: () => setDetachedContextKey(contextKey),
+    reattachContext: () => setDetachedContextKey(null),
     isLiveOnActive: Boolean(liveTurn && activeThreadId && liveTurn.threadId === activeThreadId),
     handleCreateThread,
     handleDeleteThread,
     handleStop,
     submitPrompt,
-    handleCopy,
-    handlePreviewFile,
-    handleRevealFile,
-    handleOpenDirectory,
-    handleOpenApp,
-    handleRunClientAction,
     handleConfirmPlan,
+    ...sdkActions,
   };
 }
+
+export type PlaygroundController = ReturnType<typeof usePlaygroundController>;

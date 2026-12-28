@@ -1,8 +1,3 @@
-import type {
-  AiAgentSummary,
-  SdkActiveBusinessContext,
-} from '@swhi/system-contracts';
-import type { WorkspaceClient } from '@swhi/system-sdk';
 import {
   AiActiveContextPill,
   AiConversation,
@@ -10,35 +5,25 @@ import {
   AiPromptInputFooter,
   AiPromptInputSubmit,
   AiPromptInputTextarea,
-  AppPage,
   Button,
-  ContentSurface,
+  ControlSizeProvider,
   IconButton,
-  PageHeader,
-  ScrollArea,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  ToneBadge,
+  Spinner,
 } from '@swhi/system-ui';
-import { Plus, Trash2 } from '@swhi/system-ui/icons';
+import { Bot, Eye, FileText, Paperclip, X } from '@swhi/system-ui/icons';
 import { PlaygroundTurnList } from './PlaygroundTurnList';
-import { usePlaygroundController } from './usePlaygroundController';
+import type { PlaygroundController } from './usePlaygroundController';
 
 export interface PlaygroundPanelProps {
   configured: boolean;
-  agents: readonly AiAgentSummary[];
   isAdmin?: boolean;
-  workspaceClient?: WorkspaceClient | null;
-  sdkCapabilities?: readonly string[];
-  activeBusinessContext?: SdkActiveBusinessContext | null;
-  initialAgentSlug?: string | null;
-  draftPrompt?: string;
-  onDraftConsumed?: () => void;
-  handoffTaskId?: string | null;
-  onHandoffTaskConsumed?: () => void;
+  controller: PlaygroundController;
+  onOpenModelSettings?: () => void;
 }
 
 const DEFAULT_STARTERS: Record<string, readonly string[]> = {
@@ -61,177 +46,166 @@ const DEFAULT_STARTERS: Record<string, readonly string[]> = {
 
 export function PlaygroundPanel({
   configured,
-  agents,
   isAdmin = false,
-  workspaceClient = null,
-  sdkCapabilities = [],
-  activeBusinessContext = null,
-  initialAgentSlug,
-  draftPrompt,
-  onDraftConsumed,
-  handoffTaskId,
-  onHandoffTaskConsumed,
+  controller: ctrl,
+  onOpenModelSettings,
 }: PlaygroundPanelProps) {
-  const ctrl = usePlaygroundController({
-    configured,
-    agents,
-    workspaceClient,
-    sdkCapabilities,
-    activeBusinessContext,
-    initialAgentSlug,
-    draftPrompt,
-    onDraftConsumed,
-    handoffTaskId,
-    onHandoffTaskConsumed,
-  });
-
   const starterPrompts =
     DEFAULT_STARTERS[ctrl.selectedAgent] ?? DEFAULT_STARTERS['swhi-assistant']!;
+  const canSend =
+    (Boolean(ctrl.input.trim()) || ctrl.attachedFiles.length > 0) && configured;
 
   return (
-    <AppPage layout="viewport" width="full">
-      <PageHeader
-        size="compact"
-        title="个人工作台"
-        description="结合当前业务窗口上下文与专业工具链完成查询、校审与方案起草，支持多轮追问，仅本人可见。"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={ctrl.selectedAgent} onValueChange={ctrl.handleSelectAgent}>
-              <SelectTrigger className="w-52" aria-label="选择协同智能体">
-                <SelectValue placeholder="选择智能体" />
-              </SelectTrigger>
-              <SelectContent>
-                {ctrl.workbenchAgents.map((a) => (
-                  <SelectItem key={a.slug} value={a.slug}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-                {isAdmin ? (
-                  <SelectItem value="__none__">通用助手（无预设角色）</SelectItem>
-                ) : null}
-              </SelectContent>
-            </Select>
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <AiConversation threadKey={ctrl.activeThreadId} className="min-h-0 flex-1">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-5 px-4 py-5 @2xl/ai-stage:px-6">
+          <PlaygroundTurnList
+            configured={configured}
+            isAdmin={isAdmin}
+            canOpenApps={ctrl.canOpenApps}
+            messages={ctrl.messages}
+            activeAgentMeta={ctrl.activeAgentMeta}
+            starterPrompts={starterPrompts}
+            streamStatus={ctrl.streamStatus}
+            liveTurn={ctrl.liveTurn}
+            isLiveOnActive={ctrl.isLiveOnActive}
+            copiedId={ctrl.copiedId}
+            committingPlanToken={ctrl.committingPlanToken}
+            onCopy={ctrl.handleCopy}
+            onShareToMessage={(txt) => void ctrl.handleShareToMessage(txt)}
+            onOpenModelSettings={onOpenModelSettings}
+            onSubmitPrompt={(val) => void ctrl.submitPrompt(val)}
+            onPreviewFile={ctrl.handlePreviewFile}
+            onRevealFile={ctrl.handleRevealFile}
+            onOpenDirectory={ctrl.handleOpenDirectory}
+            onOpenApp={ctrl.handleOpenApp}
+            onRunClientAction={ctrl.handleRunClientAction}
+            onConfirmPlan={(mid, token) => void ctrl.handleConfirmPlan(mid, token)}
+          />
+        </div>
+      </AiConversation>
 
-            <Button onClick={ctrl.handleCreateThread}>
-              <Plus className="size-4" aria-hidden="true" />
-              新建任务草稿
-            </Button>
-          </div>
-        }
-      />
+      <div className="shrink-0 border-t border-border/75 bg-background/95 px-4 py-3 @2xl/ai-stage:px-6">
+        <div className="mx-auto max-w-3xl space-y-2">
+          {ctrl.activeBusinessContext ? (
+            <AiActiveContextPill
+              context={ctrl.activeBusinessContext}
+              attached={ctrl.isContextAttached}
+              onDismiss={ctrl.detachContext}
+              onReattach={ctrl.reattachContext}
+              onOpenSource={ctrl.canOpenApps ? ctrl.handleOpenContextSource : undefined}
+            />
+          ) : null}
 
-      <ContentSurface
-        variant="split"
-        className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[252px_1fr]"
-      >
-        <ScrollArea className="border-b border-border/75 lg:border-r lg:border-b-0">
-          <div className="space-y-1 p-2.5">
-            {ctrl.activeThreadId === null ? (
-              <div className="rounded-lg border border-primary/30 bg-primary/[0.06] px-2.5 py-2 text-left">
-                <div className="truncate text-control font-medium text-foreground">
-                  新任务草稿 · {ctrl.activeAgentMeta?.name ?? '通用助手'}
-                </div>
-                <div className="text-caption text-muted-foreground">发送首条指令后自动建档</div>
-              </div>
-            ) : null}
-            {ctrl.threads.length === 0 ? (
-              <p className="p-3 text-caption text-muted-foreground">暂无历史工作台记录</p>
-            ) : (
-              ctrl.threads.map((t) => (
-                <div
-                  key={t.id}
-                  className={`flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition-colors ${
-                    t.id === ctrl.activeThreadId
-                      ? 'bg-accent text-accent-foreground'
-                      : 'hover:bg-muted/60'
-                  }`}
+          {ctrl.attachedFiles.length > 0 ? (
+            <div
+              data-testid="ai-attached-files-strip"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {ctrl.attachedFiles.map((item) => (
+                <span
+                  key={item.key}
+                  className="inline-flex items-center gap-1 rounded-md border border-border/85 bg-card pl-2 pr-1 py-0.5 text-caption text-foreground shadow-soft"
                 >
-                  <button
-                    type="button"
-                    data-ui-surface="custom-trigger"
-                    className="min-w-0 flex-1 text-left"
-                    onClick={() => ctrl.handleSelectThread(t.id)}
-                  >
-                    <div className="truncate text-control font-medium">{t.title}</div>
-                    <div className="tabular text-caption text-muted-foreground">
-                      {t.messageCount} 条记录
-                    </div>
-                  </button>
+                  <FileText className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="tabular font-medium">{item.label}</span>
+                  {ctrl.canPreviewFiles ? (
+                    <IconButton
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`预览 ${item.label}`}
+                      tooltip="快速预览文件"
+                      onClick={() => ctrl.handlePreviewFile(item.ref)}
+                    >
+                      <Eye className="size-3" aria-hidden="true" />
+                    </IconButton>
+                  ) : null}
                   <IconButton
+                    type="button"
                     size="xs"
                     variant="ghost"
-                    aria-label={`删除任务 ${t.title}`}
-                    tooltip="删除任务记录"
-                    onClick={() => void ctrl.handleDeleteThread(t.id)}
+                    aria-label={`移除 ${item.label}`}
+                    tooltip="移除附件"
+                    onClick={() => ctrl.handleRemoveAttachedFile(item.key)}
                   >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    <X className="size-3" aria-hidden="true" />
                   </IconButton>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          <AiPromptInput onSubmit={() => void ctrl.submitPrompt()}>
+            <AiPromptInputTextarea
+              data-testid="ai-playground-input"
+              value={ctrl.input}
+              onValueChange={ctrl.setInput}
+              onSubmit={() => void ctrl.submitPrompt()}
+              disabled={ctrl.streamStatus !== 'ready'}
+              placeholder="输入查询、文档校审或协同任务…（Enter 发送，Shift + Enter 换行）"
+            />
+            <AiPromptInputFooter className="flex-wrap gap-y-1.5">
+              <ControlSizeProvider value="xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <Select
+                    value={ctrl.selectedAgent}
+                    onValueChange={ctrl.handleSelectAgent}
+                    disabled={ctrl.streamStatus !== 'ready'}
+                  >
+                    <SelectTrigger
+                      data-testid="ai-workbench-agent-select"
+                      aria-label="选择协同智能体"
+                      className="w-auto max-w-52 gap-1.5 border-border/80 bg-muted/40"
+                    >
+                      <Bot className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <SelectValue placeholder="选择智能体" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ctrl.workbenchAgents.map((a) => (
+                        <SelectItem key={a.slug} value={a.slug}>
+                          {a.name}
+                        </SelectItem>
+                      ))}
+                      {isAdmin ? (
+                        <SelectItem value="__none__">通用助手（无预设角色）</SelectItem>
+                      ) : null}
+                    </SelectContent>
+                  </Select>
+
+                  {ctrl.canPickFiles ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      data-testid="ai-pick-files-btn"
+                      disabled={ctrl.streamStatus !== 'ready' || ctrl.pickingFiles}
+                      tooltip="从文件资源中心选择工程文档或成果作为分析依据"
+                      onClick={() => void ctrl.handlePickFiles()}
+                    >
+                      {ctrl.pickingFiles ? (
+                        <Spinner className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <Paperclip className="size-3.5" aria-hidden="true" />
+                      )}
+                      <span>选文件</span>
+                    </Button>
+                  ) : null}
+
+                  <span className="hidden px-1 text-caption text-muted-foreground @xl/ai-stage:inline">
+                    私密工作台 · 仅本人可见
+                  </span>
                 </div>
-              ))
-            )}
-          </div>
-        </ScrollArea>
+              </ControlSizeProvider>
 
-        <div className="flex min-h-0 flex-col bg-background">
-          <AiConversation threadKey={ctrl.activeThreadId} className="min-h-0 flex-1">
-            <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-5 px-4 py-5 sm:px-6">
-              <PlaygroundTurnList
-                configured={configured}
-                messages={ctrl.messages}
-                activeAgentMeta={ctrl.activeAgentMeta}
-                starterPrompts={starterPrompts}
-                streamStatus={ctrl.streamStatus}
-                liveTurn={ctrl.liveTurn}
-                isLiveOnActive={ctrl.isLiveOnActive}
-                copiedId={ctrl.copiedId}
-                committingPlanToken={ctrl.committingPlanToken}
-                onCopy={ctrl.handleCopy}
-                onSubmitPrompt={(val) => void ctrl.submitPrompt(val)}
-                onPreviewFile={ctrl.handlePreviewFile}
-                onRevealFile={ctrl.handleRevealFile}
-                onOpenDirectory={ctrl.handleOpenDirectory}
-                onOpenApp={ctrl.handleOpenApp}
-                onRunClientAction={ctrl.handleRunClientAction}
-                onConfirmPlan={(mid, token) => void ctrl.handleConfirmPlan(mid, token)}
+              <AiPromptInputSubmit
+                status={ctrl.streamStatus}
+                canSubmit={canSend}
+                onStop={ctrl.handleStop}
               />
-            </div>
-          </AiConversation>
-
-          <div className="border-t border-border/75 bg-background/95 px-4 py-3 sm:px-6">
-            <div className="mx-auto max-w-3xl space-y-2">
-              {ctrl.visibleBusinessContext ? (
-                <AiActiveContextPill
-                  context={ctrl.visibleBusinessContext}
-                  onDismiss={ctrl.dismissContext}
-                />
-              ) : null}
-              <AiPromptInput onSubmit={() => void ctrl.submitPrompt()}>
-                <AiPromptInputTextarea
-                  data-testid="ai-playground-input"
-                  value={ctrl.input}
-                  onValueChange={ctrl.setInput}
-                  onSubmit={() => void ctrl.submitPrompt()}
-                  disabled={ctrl.streamStatus !== 'ready'}
-                  placeholder="描述你要完成的查询、文档校审或项目协同任务…（Enter 发送，Shift + Enter 换行）"
-                />
-                <AiPromptInputFooter>
-                  <div className="flex items-center gap-2 px-1 text-caption text-muted-foreground">
-                    <ToneBadge tone="neutral">
-                      {ctrl.activeAgentMeta?.name ?? 'SWHI 智能助手'}
-                    </ToneBadge>
-                    <span className="hidden sm:inline">私密工作台 · 仅本人可见</span>
-                  </div>
-                  <AiPromptInputSubmit
-                    status={ctrl.streamStatus}
-                    canSubmit={Boolean(ctrl.input.trim()) && configured}
-                    onStop={ctrl.handleStop}
-                  />
-                </AiPromptInputFooter>
-              </AiPromptInput>
-            </div>
-          </div>
+            </AiPromptInputFooter>
+          </AiPromptInput>
         </div>
-      </ContentSurface>
-    </AppPage>
+      </div>
+    </div>
   );
 }

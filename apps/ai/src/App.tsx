@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AiAgentSummary } from '@swhi/system-contracts';
 import {
   AppShell,
+  AppShellCollapsibleSection,
   AppShellNavGroup,
   AppShellNavItem,
   Breadcrumb,
@@ -17,6 +18,7 @@ import {
   EmptyMedia,
   EmptyState,
   EmptyTitle,
+  IconButton,
   Spinner,
   StageTransition,
   notify,
@@ -25,11 +27,15 @@ import {
   Activity,
   Bot,
   Lock,
+  MessageSquare,
+  Plus,
   Server,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SquarePen,
+  Trash2,
 } from '@swhi/system-ui/icons';
 import {
   describeAiError,
@@ -41,6 +47,7 @@ import { AdminAgentsPanel } from './features/agents/AdminAgentsPanel';
 import { AgentDirectoryPanel } from './features/agents/AgentDirectoryPanel';
 import { ModelConnectionsPanel } from './features/models/ModelConnectionsPanel';
 import { PlaygroundPanel } from './features/playground/PlaygroundPanel';
+import { usePlaygroundController } from './features/playground/usePlaygroundController';
 import { AppPoliciesPanel } from './features/policies/AppPoliciesPanel';
 import { UsageAuditPanel } from './features/usage/UsageAuditPanel';
 import { AI_VIEW_META, useAiSession, type AiAuthStatus, type AiView } from './useAiSession';
@@ -97,12 +104,24 @@ export function App() {
   const [agents, setAgents] = useState<AiAgentSummary[]>([]);
   const [playgroundAgent, setPlaygroundAgent] = useState<string | null>(null);
   const [draftPrompt, setDraftPrompt] = useState<string>('');
-  const [handoffTaskId, setHandoffTaskId] = useState<string | null>(null);
 
   const auth = useAiSession({
     onNavigate: setView,
     onDraftPrompt: setDraftPrompt,
-    onHandoffTaskId: setHandoffTaskId,
+  });
+
+  const authenticated = auth.status === 'authenticated' && Boolean(auth.session);
+
+  const playground = usePlaygroundController({
+    enabled: authenticated,
+    configured: Boolean(availability?.configured),
+    agents,
+    workspaceClient: auth.client,
+    sdkCapabilities: auth.sdkCapabilities,
+    activeBusinessContext: auth.activeBusinessContext,
+    initialAgentSlug: playgroundAgent,
+    draftPrompt,
+    onDraftConsumed: () => setDraftPrompt(''),
   });
 
   const refreshSummary = useCallback(async () => {
@@ -116,17 +135,21 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (auth.status === 'authenticated') {
+    if (authenticated) {
       void refreshSummary();
     }
-  }, [auth.status, refreshSummary]);
+  }, [authenticated, refreshSummary]);
 
   useEffect(() => {
     if (!auth.client || !auth.sdkCapabilities.includes('window:title')) return;
-    void auth.client.window.setTitle(`AI 中心 · ${AI_VIEW_META[view].title}`).catch(() => {});
-  }, [auth.client, auth.sdkCapabilities, view]);
+    const suffix =
+      view === 'playground' && playground.activeThread
+        ? `${playground.activeThread.title} · 个人工作台`
+        : AI_VIEW_META[view].title;
+    void auth.client.window.setTitle(`AI 中心 · ${suffix}`).catch(() => {});
+  }, [auth.client, auth.sdkCapabilities, playground.activeThread, view]);
 
-  if (auth.status !== 'authenticated' || !auth.session) {
+  if (!authenticated || !auth.session) {
     return (
       <GateScreen
         status={auth.status === 'authenticated' ? 'connecting' : auth.status}
@@ -140,6 +163,12 @@ export function App() {
   const isAdmin = auth.session.isAdmin;
   const canOpenApps = auth.sdkCapabilities.includes('navigation:open-app');
   const activeMeta = AI_VIEW_META[view];
+  const recentThreads = playground.threads.slice(0, 12);
+
+  const handleStartNewWorkbenchTask = () => {
+    playground.handleCreateThread();
+    setView('playground');
+  };
 
   const handleChatInMessage = (agentSlug: string) => {
     if (!auth.client) return;
@@ -153,6 +182,8 @@ export function App() {
 
   const handleStartInWorkbench = (agentSlug: string, starterPrompt?: string) => {
     setPlaygroundAgent(agentSlug);
+    playground.handleSelectAgent(agentSlug);
+    playground.handleCreateThread();
     if (starterPrompt) {
       setDraftPrompt(starterPrompt);
     }
@@ -162,9 +193,24 @@ export function App() {
   return (
     <AppShell
       appTitle="AI 中心"
-      appSubtitle="SWHI Workspace Assistant"
+      appSubtitle="智能协同工作空间"
       appIcon={<Sparkles className="size-4" aria-hidden="true" />}
-      onBrandClick={() => setView('playground')}
+      onBrandClick={handleStartNewWorkbenchTask}
+      brandAction={
+        <IconButton
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label="新建工作台任务"
+          tooltip="新建工作台任务"
+          data-testid="ai-sidebar-new-task"
+          onClick={handleStartNewWorkbenchTask}
+        >
+          <SquarePen className="size-4" aria-hidden="true" />
+        </IconButton>
+      }
+      scrollStage={view !== 'playground'}
+      stageClassName="@container/ai-stage min-w-0"
       storageKey="swhi.ai.sidebar"
       testId="ai-workspace-shell"
       user={{
@@ -175,9 +221,9 @@ export function App() {
         avatar: auth.hostUser?.avatar,
       }}
       breadcrumb={
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="min-w-0 flex-nowrap">
+            <BreadcrumbItem className="shrink-0">
               <BreadcrumbLink asChild>
                 <Button variant="ghost" size="xs" onClick={() => setView('playground')}>
                   AI 中心
@@ -185,19 +231,67 @@ export function App() {
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>{activeMeta.title}</BreadcrumbPage>
-            </BreadcrumbItem>
+            {view === 'playground' && playground.activeThread ? (
+              <>
+                <BreadcrumbItem className="shrink-0">
+                  <BreadcrumbLink asChild>
+                    <Button variant="ghost" size="xs" onClick={handleStartNewWorkbenchTask}>
+                      {activeMeta.title}
+                    </Button>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbPage className="max-w-64 truncate">
+                    {playground.activeThread.title}
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
+            ) : (
+              <BreadcrumbItem className="min-w-0">
+                <BreadcrumbPage className="truncate">{activeMeta.title}</BreadcrumbPage>
+              </BreadcrumbItem>
+            )}
           </BreadcrumbList>
         </Breadcrumb>
       }
+      headerRight={
+        view === 'playground' ? (
+          <div className="flex items-center gap-1.5">
+            {playground.activeThread ? (
+              <IconButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={`删除任务 ${playground.activeThread.title}`}
+                tooltip="删除当前任务记录"
+                onClick={() => void playground.handleDeleteThread(playground.activeThread!.id)}
+              >
+                <Trash2 className="size-4 text-muted-foreground" aria-hidden="true" />
+              </IconButton>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant={playground.activeThread ? 'outline' : 'ghost'}
+              onClick={handleStartNewWorkbenchTask}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>新建任务</span>
+            </Button>
+          </div>
+        ) : null
+      }
       renderNavigation={(collapsed, closeMobile) => (
         <>
-          <AppShellNavGroup label="我的工作空间" collapsed={collapsed}>
+          <AppShellNavGroup label="我的工作空间" first collapsed={collapsed}>
             <AppShellNavItem
               label="个人工作台"
               icon={<Sparkles className="size-4" aria-hidden="true" />}
-              active={view === 'playground'}
+              active={
+                view === 'playground' &&
+                (!playground.activeThreadId || collapsed)
+              }
               collapsed={collapsed}
               onClick={() => {
                 setView('playground');
@@ -207,6 +301,7 @@ export function App() {
             <AppShellNavItem
               label="智能体目录"
               icon={<Bot className="size-4" aria-hidden="true" />}
+              count={agents.length > 0 ? agents.length : undefined}
               active={view === 'agents'}
               collapsed={collapsed}
               onClick={() => {
@@ -215,6 +310,49 @@ export function App() {
               }}
             />
           </AppShellNavGroup>
+
+          {recentThreads.length > 0 ? (
+            <AppShellCollapsibleSection collapsed={collapsed}>
+              <AppShellNavGroup label="最近任务" collapsible collapsed={collapsed}>
+                {recentThreads.map((thread) => {
+                  const isThreadActive =
+                    view === 'playground' && playground.activeThreadId === thread.id;
+                  return (
+                    <div key={thread.id} className="group/thread relative">
+                      <AppShellNavItem
+                        icon={<MessageSquare className="size-4" aria-hidden="true" />}
+                        label={thread.title}
+                        active={!collapsed && isThreadActive}
+                        collapsed={collapsed}
+                        className="pr-8"
+                        onClick={() => {
+                          playground.handleSelectThread(thread.id);
+                          setView('playground');
+                          closeMobile?.();
+                        }}
+                      />
+                      {!collapsed ? (
+                        <IconButton
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          aria-label={`删除任务 ${thread.title}`}
+                          tooltip="删除任务记录"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void playground.handleDeleteThread(thread.id);
+                          }}
+                          className="absolute right-1 top-1/2 z-20 -translate-y-1/2 opacity-0 transition-opacity group-hover/thread:opacity-100 focus-visible:opacity-100"
+                        >
+                          <Trash2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                        </IconButton>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </AppShellNavGroup>
+            </AppShellCollapsibleSection>
+          ) : null}
 
           {isAdmin ? (
             <AppShellNavGroup label="平台治理" collapsed={collapsed}>
@@ -263,7 +401,7 @@ export function App() {
         </>
       )}
     >
-      <StageTransition transitionKey={view} className="h-full">
+      <StageTransition transitionKey={view} className={view === 'playground' ? 'h-full' : 'min-w-0'}>
         {view === 'agents' ? (
           <AgentDirectoryPanel
             availability={availability}
@@ -272,30 +410,26 @@ export function App() {
             canOpenApps={canOpenApps}
             onChatInMessage={handleChatInMessage}
             onTryInPlayground={handleStartInWorkbench}
-            onOpenAdminAgents={() => setView('admin-agents')}
             onOpenModelSettings={() => setView('models')}
             onOpenPolicies={() => setView('policies')}
           />
         ) : view === 'playground' ? (
           <PlaygroundPanel
-            configured={Boolean(availability?.configured && availability?.appEnabled !== false)}
-            agents={agents}
+            configured={Boolean(availability?.configured)}
             isAdmin={isAdmin}
-            workspaceClient={auth.client}
-            sdkCapabilities={auth.sdkCapabilities}
-            activeBusinessContext={auth.activeBusinessContext}
-            initialAgentSlug={playgroundAgent}
-            draftPrompt={draftPrompt}
-            onDraftConsumed={() => setDraftPrompt('')}
-            handoffTaskId={handoffTaskId}
-            onHandoffTaskConsumed={() => setHandoffTaskId(null)}
+            controller={playground}
+            onOpenModelSettings={isAdmin ? () => setView('models') : undefined}
           />
         ) : view === 'admin-agents' && isAdmin ? (
           <AdminAgentsPanel onSaved={() => void refreshSummary()} />
         ) : view === 'models' && isAdmin ? (
           <ModelConnectionsPanel onSaved={() => void refreshSummary()} />
         ) : view === 'policies' && isAdmin ? (
-          <AppPoliciesPanel onUpdated={() => void refreshSummary()} />
+          <AppPoliciesPanel
+            canOpenApps={canOpenApps}
+            onOpenApp={(targetAppId) => playground.handleOpenApp(targetAppId)}
+            onUpdated={() => void refreshSummary()}
+          />
         ) : (
           <UsageAuditPanel />
         )}

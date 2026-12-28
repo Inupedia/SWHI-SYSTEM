@@ -24,6 +24,7 @@ import {
   AiToolOutputCard,
   Button,
   Spinner,
+  ToneBadge,
   type AiPromptStreamStatus,
 } from '@swhi/system-ui';
 import {
@@ -32,11 +33,15 @@ import {
   CheckCircle2,
   Copy,
   Eye,
+  FileText,
   FolderOpen,
+  MessageSquareShare,
   RotateCcw,
+  Settings,
   ShieldAlert,
   Sparkles,
 } from '@swhi/system-ui/icons';
+import { splitUserPromptAttachments } from '../shared/ai-labels';
 
 export interface LivePlaygroundTurn {
   threadId: string;
@@ -52,6 +57,8 @@ export interface LivePlaygroundTurn {
 
 export interface PlaygroundTurnListProps {
   configured: boolean;
+  isAdmin?: boolean;
+  canOpenApps?: boolean;
   messages: readonly AiPlaygroundMessage[];
   activeAgentMeta?: AiAgentSummary;
   starterPrompts: readonly string[];
@@ -61,6 +68,8 @@ export interface PlaygroundTurnListProps {
   copiedId: string | null;
   committingPlanToken?: string | null;
   onCopy: (id: string, text: string) => void;
+  onShareToMessage?: (text: string) => void;
+  onOpenModelSettings?: () => void;
   onSubmitPrompt: (prompt: string) => void;
   onPreviewFile?: (ref: FileRef) => void;
   onRevealFile?: (ref: FileRef) => void;
@@ -97,8 +106,55 @@ function StepChips({ steps }: { steps: readonly AiAgentToolStep[] }) {
   );
 }
 
+function UserBubbleBody({
+  rawContent,
+  onPreviewFile,
+}: {
+  rawContent: string;
+  onPreviewFile?: (ref: FileRef) => void;
+}) {
+  const { cleanText, attachments } = splitUserPromptAttachments(rawContent);
+  return (
+    <div className="space-y-2">
+      <div className="whitespace-pre-wrap">{cleanText}</div>
+      {attachments.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {attachments.map((att) => {
+            const ref: FileRef = att.versionId
+              ? { v: 1, resourceId: att.resourceId, revision: { mode: 'pinned', versionId: att.versionId } }
+              : { v: 1, resourceId: att.resourceId, revision: { mode: 'latest' } };
+            const label = `文件 ${att.resourceId.slice(0, 8)} · ${att.versionId ? '锁定版本' : '最新版本'}`;
+            return onPreviewFile ? (
+              <button
+                key={`${att.resourceId}:${att.versionId ?? 'latest'}`}
+                type="button"
+                data-ui-surface="custom-trigger"
+                onClick={() => onPreviewFile(ref)}
+                className="inline-flex items-center gap-1 rounded-md border border-current/20 bg-background/15 px-2 py-0.5 text-caption transition-colors hover:bg-background/25"
+              >
+                <FileText className="size-3 shrink-0" aria-hidden="true" />
+                <span className="tabular">{label}</span>
+              </button>
+            ) : (
+              <span
+                key={`${att.resourceId}:${att.versionId ?? 'latest'}`}
+                className="inline-flex items-center gap-1 rounded-md border border-current/20 bg-background/15 px-2 py-0.5 text-caption"
+              >
+                <FileText className="size-3 shrink-0" aria-hidden="true" />
+                <span className="tabular">{label}</span>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function PlaygroundTurnList({
   configured,
+  isAdmin = false,
+  canOpenApps = false,
   messages,
   activeAgentMeta,
   starterPrompts,
@@ -108,6 +164,8 @@ export function PlaygroundTurnList({
   copiedId,
   committingPlanToken,
   onCopy,
+  onShareToMessage,
+  onOpenModelSettings,
   onSubmitPrompt,
   onPreviewFile,
   onRevealFile,
@@ -126,24 +184,21 @@ export function PlaygroundTurnList({
     return (
       <AiConversationEmptyState
         icon={<Sparkles className="size-6" aria-hidden="true" />}
-        title={activeAgentMeta ? `${activeAgentMeta.name} · 个人工作台` : '个人 AI 工作台'}
+        title={activeAgentMeta ? activeAgentMeta.name : '个人 AI 工作台'}
         description={
           configured
             ? activeAgentMeta?.description ||
-              '结合当前窗口上下文、文件空间与生产管理系统数据执行连续查询、校审与方案编排。'
-            : '当前尚未启用模型服务，请联系管理员在「平台治理 · 模型连接」完成配置。'
+              '自动关联活动业务窗口，或直接从文件中心选取工程资料执行查询、校审与方案起草。'
+            : '企业 AI 模型服务尚未连接，配置完成后即可开始任务。'
         }
       >
         {deliverables.length > 0 ? (
-          <div className="mx-auto mb-3 flex max-w-xl flex-wrap items-center justify-center gap-1.5">
+          <div className="mx-auto mb-2 flex max-w-xl flex-wrap items-center justify-center gap-1.5">
             {deliverables.map((item) => (
-              <span
-                key={item}
-                className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 py-1 text-caption text-foreground"
-              >
+              <ToneBadge key={item} tone="neutral">
                 <CheckCircle2 className="size-3 text-primary" aria-hidden="true" />
                 <span>{item}</span>
-              </span>
+              </ToneBadge>
             ))}
           </div>
         ) : null}
@@ -153,6 +208,11 @@ export function PlaygroundTurnList({
               <AiSuggestion key={prompt} suggestion={prompt} onSelect={onSubmitPrompt} />
             ))}
           </AiSuggestions>
+        ) : isAdmin && onOpenModelSettings ? (
+          <Button size="sm" onClick={onOpenModelSettings}>
+            <Settings className="size-4" aria-hidden="true" />
+            前往配置模型连接
+          </Button>
         ) : null}
       </AiConversationEmptyState>
     );
@@ -164,8 +224,8 @@ export function PlaygroundTurnList({
         if (m.sender === 'user') {
           return (
             <AiMessage key={m.id} from="user">
-              <AiMessageContent from="user" className="whitespace-pre-wrap">
-                {m.content}
+              <AiMessageContent from="user">
+                <UserBubbleBody rawContent={m.content} onPreviewFile={onPreviewFile} />
               </AiMessageContent>
             </AiMessage>
           );
@@ -252,6 +312,14 @@ export function PlaygroundTurnList({
                     <Copy className="size-3.5" aria-hidden="true" />
                   )}
                 </AiMessageAction>
+                {onShareToMessage && m.content.trim() ? (
+                  <AiMessageAction
+                    label={canOpenApps ? '分享到即时通讯' : '复制为分享摘要'}
+                    onClick={() => onShareToMessage(m.content)}
+                  >
+                    <MessageSquareShare className="size-3.5" aria-hidden="true" />
+                  </AiMessageAction>
+                ) : null}
                 {prevUser && streamStatus === 'ready' ? (
                   <AiMessageAction
                     label="重新执行"
@@ -269,8 +337,8 @@ export function PlaygroundTurnList({
       {isLiveOnActive && liveTurn ? (
         <>
           <AiMessage from="user">
-            <AiMessageContent from="user" className="whitespace-pre-wrap">
-              {liveTurn.userPrompt}
+            <AiMessageContent from="user">
+              <UserBubbleBody rawContent={liveTurn.userPrompt} onPreviewFile={onPreviewFile} />
             </AiMessageContent>
           </AiMessage>
           <AiMessage from="assistant">

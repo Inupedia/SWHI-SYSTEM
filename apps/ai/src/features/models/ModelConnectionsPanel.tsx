@@ -8,12 +8,6 @@ import {
 import {
   AppPage,
   Button,
-  Card,
-  CardContent,
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
   Input,
   PageHeader,
   Select,
@@ -21,19 +15,21 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
+  SettingsGroup,
+  SettingsRow,
   Spinner,
   Switch,
   ToneBadge,
   notify,
 } from '@swhi/system-ui';
-import { CheckCircle2, Eye, RefreshCw, Server, ShieldCheck } from '@swhi/system-ui/icons';
+import { CheckCircle2, RefreshCw, ShieldCheck } from '@swhi/system-ui/icons';
 import {
   describeAiError,
   discoverAdminProviderModels,
   fetchAdminModelSettings,
   saveAdminModelSettings,
 } from '../../api';
+import { ModelIdCombobox } from './ModelIdCombobox';
 
 const PROVIDER_KEYS = Object.keys(AI_MODEL_PROVIDERS) as AiModelProvider[];
 
@@ -103,6 +99,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
 
   const handleSelectProvider = (next: AiModelProvider) => {
     setProvider(next);
+    setDiscoveredPrimary([]);
     const meta = AI_MODEL_PROVIDERS[next];
     if (next !== 'custom') {
       setBaseUrl(meta.baseUrl);
@@ -123,6 +120,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
 
   const handleSelectVisualProvider = (next: AiModelProvider) => {
     setVisualProvider(next);
+    setDiscoveredVisual([]);
     const meta = AI_MODEL_PROVIDERS[next];
     if (next !== 'custom') {
       setVisualBaseUrl(meta.baseUrl);
@@ -151,7 +149,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
       } else {
         setDiscoveredVisual(res.models);
       }
-      notify.success(`已获取 ${res.models.length} 个候选模型`);
+      notify.success(`已同步 ${res.models.length} 个可用模型`);
     } catch (err) {
       notify.error(describeAiError(err));
     } finally {
@@ -180,7 +178,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
       setStatus(res);
       setApiKey('');
       setVisualApiKey('');
-      notify.success('模型连通性验证通过并已加密保存');
+      notify.success('模型连通性实测通过并已加密保存');
       onSaved();
     } catch (err) {
       notify.error(describeAiError(err));
@@ -193,53 +191,49 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
     <AppPage layout="scroll" width="narrow">
       <PageHeader
         title="模型连接"
-        description="全平台唯一模型密钥保险箱（AES-256-GCM 加密托管），上游 API Key 永不下发至浏览器或任务沙箱。"
+        description="全平台唯一模型密钥保险箱（AES-256-GCM 加密托管），上游密钥永不下发至客户端或任务沙箱。"
         meta={
           current ? (
             <ToneBadge tone="success">
               <CheckCircle2 className="size-3.5" aria-hidden="true" />
-              当前生效：{AI_MODEL_PROVIDERS[current.provider].label} · {current.model}
+              生效中：{AI_MODEL_PROVIDERS[current.provider].label} · {current.model}
             </ToneBadge>
           ) : (
-            <ToneBadge tone="warning">尚未保存模型配置</ToneBadge>
+            <ToneBadge tone="warning">待配置全局模型</ToneBadge>
           )
+        }
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading || saving || discovering === 'primary'}
+            onClick={() => void handleDiscover('primary')}
+          >
+            {discovering === 'primary' ? (
+              <Spinner className="size-4" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="size-4" aria-hidden="true" />
+            )}
+            拉取主模型列表
+          </Button>
         }
       />
 
       {loading ? (
-        <div className="flex items-center gap-2 p-6 text-supporting text-muted-foreground">
+        <div className="flex items-center gap-2 py-8 text-supporting text-muted-foreground">
           <Spinner className="size-4" aria-hidden="true" />
-          正在读取模型配置…
+          <span>正在读取模型连接配置…</span>
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* Primary Provider */}
-          <Card className="border-border/85 bg-card shadow-soft">
-            <CardContent className="space-y-4 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Server className="size-4 text-primary" aria-hidden="true" />
-                  <h2 className="text-section-title font-semibold">主模型服务商（对话 / 编码 / 推理）</h2>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={saving || discovering === 'primary'}
-                  onClick={() => void handleDiscover('primary')}
-                >
-                  {discovering === 'primary' ? (
-                    <Spinner className="size-3.5" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw className="size-3.5" aria-hidden="true" />
-                  )}
-                  拉取模型列表
-                </Button>
-              </div>
-
-              <FieldGroup className="gap-3.5">
-                <Field>
-                  <FieldLabel>服务商</FieldLabel>
+        <div className="space-y-6">
+          <SettingsGroup
+            title="主模型服务商（对话 / 编码 / 推理）"
+            description={AI_MODEL_PROVIDERS[provider].description}
+          >
+            <SettingsRow
+              label="模型供应商"
+              control={
+                <div className="w-72 max-w-full">
                   <Select
                     value={provider}
                     onValueChange={(v) => handleSelectProvider(v as AiModelProvider)}
@@ -255,175 +249,214 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
                       ))}
                     </SelectContent>
                   </Select>
-                  <FieldDescription>{AI_MODEL_PROVIDERS[provider].description}</FieldDescription>
-                </Field>
+                </div>
+              }
+            />
 
-                {provider === 'custom' ? (
-                  <Field>
-                    <FieldLabel htmlFor="ai-primary-base-url">OpenAI 兼容接口地址（HTTPS）</FieldLabel>
+            {provider === 'custom' ? (
+              <SettingsRow
+                label="OpenAI 兼容接口地址"
+                hint="需为受控 HTTPS 或内网白名单模型网关地址"
+                htmlFor="ai-primary-base-url"
+                control={
+                  <div className="w-80 max-w-full">
                     <Input
                       id="ai-primary-base-url"
                       value={baseUrl}
                       placeholder="https://llm-gateway.example.com/v1"
                       onChange={(e) => setBaseUrl(e.target.value)}
                     />
-                  </Field>
-                ) : null}
+                  </div>
+                }
+              />
+            ) : null}
 
-                <Field>
-                  <FieldLabel htmlFor="ai-primary-key">
-                    API Key {canReusePrimary ? '（已加密保存，留空则继续沿用）' : ''}
-                  </FieldLabel>
+            <SettingsRow
+              label="API 密钥"
+              hint={canReusePrimary ? '已加密存储，留空则继续沿用现有密钥' : '将通过服务端 AES-256-GCM 加密入库'}
+              htmlFor="ai-primary-key"
+              control={
+                <div className="flex w-80 max-w-full items-center gap-2">
                   <Input
                     id="ai-primary-key"
                     type="password"
                     autoComplete="off"
                     value={apiKey}
-                    placeholder={
-                      canReusePrimary ? '留空继续使用已保存密钥，或输入新密钥覆盖' : '粘贴服务商 API Key'
-                    }
+                    placeholder={canReusePrimary ? '留空沿用已保存密钥' : '粘贴供应商 API Key'}
                     onChange={(e) => setApiKey(e.target.value)}
                   />
-                </Field>
-
-                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                  <Field>
-                    <FieldLabel htmlFor="ai-primary-model">主对话与开发模型 ID</FieldLabel>
-                    <Input
-                      id="ai-primary-model"
-                      list="ai-primary-models-datalist"
-                      value={model}
-                      placeholder="如 deepseek-chat / qwen-plus"
-                      onChange={(e) => setModel(e.target.value)}
-                    />
-                    <datalist id="ai-primary-models-datalist">
-                      {discoveredPrimary.map((m) => (
-                        <option key={m.id} value={m.id} />
-                      ))}
-                    </datalist>
-                  </Field>
-
-                  <Field>
-                    <FieldLabel htmlFor="ai-reasoning-model">深度推理模型 ID（可选）</FieldLabel>
-                    <Input
-                      id="ai-reasoning-model"
-                      list="ai-primary-models-datalist"
-                      value={reasoningModel}
-                      placeholder="留空则默认复用主模型"
-                      onChange={(e) => setReasoningModel(e.target.value)}
-                    />
-                  </Field>
+                  {canReusePrimary && !apiKey ? (
+                    <ToneBadge tone="success">已保存</ToneBadge>
+                  ) : null}
                 </div>
-              </FieldGroup>
-            </CardContent>
-          </Card>
+              }
+            />
 
-          {/* Visual Model Routing */}
-          <Card className="border-border/85 bg-card shadow-soft">
-            <CardContent className="space-y-4 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Eye className="size-4 text-primary" aria-hidden="true" />
-                  <h2 className="text-section-title font-semibold">多模态视觉模型路由</h2>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-supporting text-muted-foreground">独立视觉服务商</span>
-                  <Switch
-                    checked={useSeparateVisual}
-                    aria-label="启用独立视觉模型服务商"
-                    onCheckedChange={setUseSeparateVisual}
+            <SettingsRow
+              label="主对话与开发模型"
+              hint="展开下拉框可检索已拉取模型或直接输入模型标识"
+              htmlFor="ai-primary-model"
+              control={
+                <div className="w-80 max-w-full">
+                  <ModelIdCombobox
+                    id="ai-primary-model"
+                    ariaLabel="主对话与开发模型 ID"
+                    value={model}
+                    placeholder="如 deepseek-chat / qwen-plus"
+                    models={discoveredPrimary}
+                    discovering={discovering === 'primary'}
+                    onDiscover={() => void handleDiscover('primary')}
+                    onChange={setModel}
                   />
                 </div>
-              </div>
+              }
+            />
 
-              {useSeparateVisual ? (
-                <FieldGroup className="gap-3.5">
-                  <div className="flex flex-wrap items-end justify-between gap-2">
-                    <Field className="min-w-[220px] flex-1">
-                      <FieldLabel>视觉服务商</FieldLabel>
-                      <Select
-                        value={visualProvider}
-                        onValueChange={(v) => handleSelectVisualProvider(v as AiModelProvider)}
-                      >
-                        <SelectTrigger aria-label="选择视觉服务商">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PROVIDER_KEYS.filter((k) => k !== 'deepseek').map((key) => (
-                            <SelectItem key={key} value={key}>
-                              {AI_MODEL_PROVIDERS[key].label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={saving || discovering === 'visual'}
-                      onClick={() => void handleDiscover('visual')}
-                    >
-                      {discovering === 'visual' ? (
-                        <Spinner className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <RefreshCw className="size-3.5" aria-hidden="true" />
-                      )}
-                      拉取视觉模型
-                    </Button>
-                  </div>
+            <SettingsRow
+              label="深度推理模型（选填）"
+              hint="供校审与复杂规划类智能体路由调用，留空则复用主模型"
+              htmlFor="ai-reasoning-model"
+              control={
+                <div className="w-80 max-w-full">
+                  <ModelIdCombobox
+                    id="ai-reasoning-model"
+                    ariaLabel="深度推理模型 ID"
+                    value={reasoningModel}
+                    placeholder="留空默认复用主模型"
+                    models={discoveredPrimary}
+                    discovering={discovering === 'primary'}
+                    onDiscover={() => void handleDiscover('primary')}
+                    onChange={setReasoningModel}
+                  />
+                </div>
+              }
+            />
+          </SettingsGroup>
 
-                  {visualProvider === 'custom' ? (
-                    <Field>
-                      <FieldLabel htmlFor="ai-visual-base-url">视觉兼容接口地址（HTTPS）</FieldLabel>
-                      <Input
-                        id="ai-visual-base-url"
-                        value={visualBaseUrl}
-                        placeholder="https://vision-gateway.example.com/v1"
-                        onChange={(e) => setVisualBaseUrl(e.target.value)}
-                      />
-                    </Field>
-                  ) : null}
-
-                  <Field>
-                    <FieldLabel htmlFor="ai-visual-key">
-                      视觉服务商 API Key {canReuseVisual ? '（已加密保存，留空沿用）' : ''}
-                    </FieldLabel>
-                    <Input
-                      id="ai-visual-key"
-                      type="password"
-                      autoComplete="off"
-                      value={visualApiKey}
-                      placeholder={
-                        canReuseVisual ? '留空继续使用已保存视觉密钥' : '粘贴视觉服务商 API Key'
-                      }
-                      onChange={(e) => setVisualApiKey(e.target.value)}
-                    />
-                  </Field>
-                </FieldGroup>
-              ) : null}
-
-              <Separator />
-
-              <Field>
-                <FieldLabel htmlFor="ai-visual-model">视觉验收与识图模型 ID</FieldLabel>
-                <Input
-                  id="ai-visual-model"
-                  list="ai-visual-models-datalist"
-                  value={visualModel}
-                  placeholder="如 qwen3-vl-plus / glm-4.6v / kimi-k2.5"
-                  onChange={(e) => setVisualModel(e.target.value)}
+          <SettingsGroup
+            title="多模态视觉模型路由"
+            description="用于识图问答与应用工厂真实浏览器视觉 QA 审查。"
+          >
+            <SettingsRow
+              label="启用独立视觉服务商"
+              hint="当主服务商不支持多模态识图（如纯文本模型）时开启独立连接"
+              htmlFor="ai-separate-visual-switch"
+              control={
+                <Switch
+                  id="ai-separate-visual-switch"
+                  checked={useSeparateVisual}
+                  aria-label="启用独立视觉模型服务商"
+                  onCheckedChange={setUseSeparateVisual}
                 />
-                <datalist id="ai-visual-models-datalist">
-                  {(useSeparateVisual ? discoveredVisual : discoveredPrimary).map((m) => (
-                    <option key={m.id} value={m.id} />
-                  ))}
-                </datalist>
-              </Field>
-            </CardContent>
-          </Card>
+              }
+            />
 
-          <div className="flex items-center justify-end gap-3">
+            {useSeparateVisual ? (
+              <>
+                <SettingsRow
+                  label="视觉服务商"
+                  control={
+                    <div className="flex w-80 max-w-full items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <Select
+                          value={visualProvider}
+                          onValueChange={(v) =>
+                            handleSelectVisualProvider(v as AiModelProvider)
+                          }
+                        >
+                          <SelectTrigger aria-label="选择视觉服务商">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PROVIDER_KEYS.filter((k) => k !== 'deepseek').map((key) => (
+                              <SelectItem key={key} value={key}>
+                                {AI_MODEL_PROVIDERS[key].label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving || discovering === 'visual'}
+                        onClick={() => void handleDiscover('visual')}
+                      >
+                        {discovering === 'visual' ? (
+                          <Spinner className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <RefreshCw className="size-3.5" aria-hidden="true" />
+                        )}
+                        拉取
+                      </Button>
+                    </div>
+                  }
+                />
+
+                {visualProvider === 'custom' ? (
+                  <SettingsRow
+                    label="视觉兼容接口地址"
+                    htmlFor="ai-visual-base-url"
+                    control={
+                      <div className="w-80 max-w-full">
+                        <Input
+                          id="ai-visual-base-url"
+                          value={visualBaseUrl}
+                          placeholder="https://vision-gateway.example.com/v1"
+                          onChange={(e) => setVisualBaseUrl(e.target.value)}
+                        />
+                      </div>
+                    }
+                  />
+                ) : null}
+
+                <SettingsRow
+                  label="视觉 API 密钥"
+                  hint={canReuseVisual ? '已加密存储，留空继续沿用' : '独立加密保存视觉供应商密钥'}
+                  htmlFor="ai-visual-key"
+                  control={
+                    <div className="flex w-80 max-w-full items-center gap-2">
+                      <Input
+                        id="ai-visual-key"
+                        type="password"
+                        autoComplete="off"
+                        value={visualApiKey}
+                        placeholder={canReuseVisual ? '留空沿用已保存视觉密钥' : '粘贴视觉服务商 API Key'}
+                        onChange={(e) => setVisualApiKey(e.target.value)}
+                      />
+                      {canReuseVisual && !visualApiKey ? (
+                        <ToneBadge tone="success">已保存</ToneBadge>
+                      ) : null}
+                    </div>
+                  }
+                />
+              </>
+            ) : null}
+
+            <SettingsRow
+              label="视觉验收与识图模型"
+              htmlFor="ai-visual-model"
+              control={
+                <div className="w-80 max-w-full">
+                  <ModelIdCombobox
+                    id="ai-visual-model"
+                    ariaLabel="视觉验收与识图模型 ID"
+                    value={visualModel}
+                    placeholder="如 qwen3-vl-plus / glm-4.6v / kimi-k2.5"
+                    models={useSeparateVisual ? discoveredVisual : discoveredPrimary}
+                    discovering={discovering === (useSeparateVisual ? 'visual' : 'primary')}
+                    onDiscover={() =>
+                      void handleDiscover(useSeparateVisual ? 'visual' : 'primary')
+                    }
+                    onChange={setVisualModel}
+                  />
+                </div>
+              }
+            />
+          </SettingsGroup>
+
+          <div className="flex items-center justify-end gap-3 pt-1">
             <Button
               data-testid="ai-save-model-settings"
               disabled={saving || !model.trim() || !visualModel.trim()}
