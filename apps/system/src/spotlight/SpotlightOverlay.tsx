@@ -50,7 +50,7 @@ const PROVIDER_SECTION: Record<SpotlightProviderId, string> = {
 
 interface SpotlightResultItem {
   id: string;
-  kind: 'app-action' | 'manifest-action' | 'app' | 'command';
+  kind: 'app-action' | 'app' | 'command';
   mode: 'navigate' | 'draft' | 'system';
   section: string;
   badge: string;
@@ -396,7 +396,7 @@ export const SpotlightOverlay: React.FC = () => {
     draftText,
   ]);
 
-  const { appActionItems, manifestActionItems, systemItems } = useMemo(() => {
+  const { appActionItems, systemItems } = useMemo(() => {
     const appActions: SpotlightResultItem[] = dynamicEntries.map((entry) => ({
       id: entry.id,
       kind: 'app-action',
@@ -409,32 +409,6 @@ export const SpotlightOverlay: React.FC = () => {
       actionLabel: entry.mode === 'draft' ? '输入内容' : '立即打开',
       keywords: entry.keywords,
       Icon: entry.mode === 'draft' ? Send : Compass,
-      execute: () => handleActivateAppEntry(entry),
-    }));
-
-    const manifestActions: SpotlightResultItem[] = staticEntries.map((entry) => ({
-      id: entry.id,
-      kind: 'manifest-action',
-      mode: entry.mode,
-      section: entry.section,
-      badge: entry.badge,
-      title: entry.title,
-      subtitle: entry.subtitle,
-      actionHint:
-        entry.mode === 'draft'
-          ? '按 Enter 输入草稿内容'
-          : entry.running
-            ? '按 Enter 跳转'
-            : '按 Enter 唤醒应用',
-      actionLabel:
-        entry.mode === 'draft'
-          ? '填入草稿'
-          : entry.running
-            ? '立即跳转'
-            : '唤醒并打开',
-      keywords: entry.keywords,
-      iconToken: entry.appIcon,
-      accentColor: entry.accentColor,
       execute: () => handleActivateAppEntry(entry),
     }));
 
@@ -465,12 +439,10 @@ export const SpotlightOverlay: React.FC = () => {
 
     return {
       appActionItems: appActions,
-      manifestActionItems: manifestActions,
       systemItems: [...appItems, ...commands],
     };
   }, [
     dynamicEntries,
-    staticEntries,
     snapshotState,
     core,
     workspace,
@@ -499,14 +471,14 @@ export const SpotlightOverlay: React.FC = () => {
     const q = query.trim().toLowerCase();
     if (!q) {
       const head = appActionItems.length > 0
-        ? [...appActionItems.slice(0, 7), ...manifestActionItems.slice(0, 4), ...systemItems.slice(0, 5)]
-        : [...manifestActionItems.slice(0, 6), ...systemItems.slice(0, 8)];
+        ? [...appActionItems.slice(0, 8), ...systemItems.slice(0, 8)]
+        : systemItems.slice(0, 12);
       return [...head, ...extensionItems].slice(0, 24);
     }
     const tokens = q.split(/\s+/).filter(Boolean);
     const matches = (item: SpotlightResultItem) => tokens.every((token) => item.keywords.some((kw) => kw.toLowerCase().includes(token)));
-    return [...appActionItems.filter(matches), ...manifestActionItems.filter(matches), ...systemItems.filter(matches), ...extensionItems].slice(0, 24);
-  }, [appActionItems, manifestActionItems, systemItems, collabHits, query, core]);
+    return [...appActionItems.filter(matches), ...systemItems.filter(matches), ...extensionItems].slice(0, 24);
+  }, [appActionItems, systemItems, collabHits, query, core]);
 
   const aiIntent = useSpotlightAiIntent({
     open: effectiveOpen,
@@ -882,8 +854,8 @@ export const SpotlightOverlay: React.FC = () => {
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={
                       focusedAppName
-                        ? `搜索「${focusedAppName}」功能、应用入口或系统命令…`
-                        : '搜索已授权应用、快捷入口或系统命令…（支持中英文/拼音）'
+                        ? `搜索「${focusedAppName}」功能、已授权应用或系统命令…`
+                        : '搜索已授权应用、资源或系统命令…（支持中英文/拼音）'
                     }
                     aria-label="Spotlight 搜索框"
                     data-testid="spotlight-input"

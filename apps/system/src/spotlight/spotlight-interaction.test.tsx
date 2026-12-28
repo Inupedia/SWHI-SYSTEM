@@ -785,23 +785,74 @@ describe('SpotlightOverlay & EmbeddedAppHost DOM interactions (P1-2, P1-3, P2-1)
       { getConnectionState: () => 'DISCONNECTED' }
     );
 
-    act(() => {
+    const runSpotlightAiMock = vi.fn(async () => ({
+      requestId: 'req-dirty-1',
+      model: 'deepseek-chat',
+      content: '为您打开未读消息列表',
+      steps: [],
+      outputs: [],
+      clientActions: [],
+      legacyAction: {
+        appId: 'im.message',
+        appName: '消息协作',
+        commandId: 'view-unread',
+        source: 'manifest' as const,
+        mode: 'navigate' as const,
+        title: '查看未读消息',
+        route: '/unread',
+      },
+      usage: { modelCalls: 1, inputTokens: 10, outputTokens: 8, totalTokens: 18 },
+    }));
+    const controllerWithAi = {
+      ...controller,
+      api: {
+        ...controller.api,
+        getAiAvailability: vi.fn(async () => ({
+          configured: true,
+          appEnabled: true,
+          supportsVision: false,
+          supportsReasoning: false,
+          provider: 'deepseek',
+          providerLabel: 'DeepSeek',
+          defaultModel: 'deepseek-chat',
+        })),
+        runSpotlightAi: runSpotlightAiMock,
+      },
+    } as unknown as WorkspaceController;
+
+    await act(async () => {
       root.render(
         <SystemUIProvider toaster={false}>
-          <WorkspaceProvider controller={controller}>
+          <WorkspaceProvider controller={controllerWithAi}>
             <SpotlightOverlay />
           </WorkspaceProvider>
         </SystemUIProvider>
       );
+      await Promise.resolve();
     });
 
-    const staticBtn = container.querySelector<HTMLElement>(
-      '[data-testid="spotlight-item-manifest-cmd:im.message:view-unread"]'
-    );
-    expect(staticBtn).not.toBeNull();
+    // Static 应用快捷入口 items are never listed directly in Spotlight
+    expect(
+      container.querySelector('[data-testid="spotlight-item-manifest-cmd:im.message:view-unread"]')
+    ).toBeNull();
+
+    const searchInput = container.querySelector<HTMLInputElement>('[data-testid="spotlight-input"]')!;
+    await act(async () => {
+      setNativeInputValue(searchInput, '打开未读消息');
+      await Promise.resolve();
+    });
+
+    const aiTriggerBtn = container.querySelector<HTMLButtonElement>('[data-testid="spotlight-ai-trigger"]')!;
+    await act(async () => {
+      aiTriggerBtn.click();
+      await Promise.resolve();
+    });
+
+    const aiConfirmBtn = container.querySelector<HTMLButtonElement>('[data-testid="spotlight-ai-confirm"]')!;
+    expect(aiConfirmBtn).not.toBeNull();
 
     await act(async () => {
-      staticBtn!.click();
+      aiConfirmBtn.click();
       await Promise.resolve();
     });
 

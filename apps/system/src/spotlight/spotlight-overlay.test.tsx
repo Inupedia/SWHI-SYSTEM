@@ -94,7 +94,7 @@ describe('SpotlightOverlay ARIA combobox, static manifest discovery & draft comp
     }
   });
 
-  it('surfaces authorized static manifest commands even before the owning app is launched', () => {
+  it('does not render static 应用快捷入口 manifest commands in Spotlight listbox while surfacing granted apps', () => {
     const html = renderToStaticMarkup(
       withMockWorkspace(<SpotlightOverlay />, {
         configureCore: (core) => {
@@ -104,8 +104,9 @@ describe('SpotlightOverlay ARIA combobox, static manifest discovery & draft comp
       })
     );
 
-    expect(html).toContain('data-testid="spotlight-item-manifest-cmd:im.message:view-unread"');
-    expect(html).toContain('查看未读消息');
+    expect(html).not.toContain('应用快捷入口');
+    expect(html).not.toContain('data-testid="spotlight-item-manifest-cmd:im.message:view-unread"');
+    expect(html).toContain('data-testid="spotlight-item-app:im.message"');
   });
 
   it('renders locked target, context-switch drift warning, and execution error in SpotlightDraftComposer as plain text', () => {
