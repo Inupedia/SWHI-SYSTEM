@@ -5,14 +5,15 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import type {
-  ConversationKind,
-  ConversationSummary,
-  FileAccessTier,
-  MessageItem,
-  MessageSegment,
-  UpdateConversationInfoInput,
-  UpdateConversationMemberSettingsInput,
+import {
+  serializeFileRefsForClipboard,
+  type ConversationKind,
+  type ConversationSummary,
+  type FileAccessTier,
+  type MessageItem,
+  type MessageSegment,
+  type UpdateConversationInfoInput,
+  type UpdateConversationMemberSettingsInput,
 } from '@swhi/system-contracts';
 import { copyTextToClipboard } from '@swhi/system-ui';
 import {
@@ -179,6 +180,24 @@ export function useConversationActions(params: {
 
   const handleCopyMessage = useCallback(
     (msg: MessageItem) => {
+      const plainBody = (
+        msg.segments && msg.segments.length > 0 ? segmentsToPlainText(msg.segments) : msg.body
+      ).trim();
+      if (!plainBody && msg.attachments.length > 0) {
+        const filePayload = serializeFileRefsForClipboard(
+          msg.attachments.map((fileRef) => ({ fileRef }))
+        );
+        if (filePayload) {
+          void copyTextToClipboard(filePayload).then((ok) => {
+            notifyStatus(
+              ok
+                ? '已复制文件到剪贴板（可拖拽或粘贴到聊天与文件中心）'
+                : '已记录文件至系统粘贴板（可按 ⌥⇧V 拖拽或粘贴）'
+            );
+          });
+          return;
+        }
+      }
       const text = formatMessageSummary(msg);
       void copyTextToClipboard(text).then((ok) => {
         notifyStatus(ok ? '已复制到剪贴板' : '已记录至系统粘贴板（可按 ⌥⇧V 粘贴）');

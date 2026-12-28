@@ -20,15 +20,9 @@ import {
   registerClientAiToolExecutor,
   unregisterClientAiToolExecutor,
 } from '../spotlight/client-ai-tool-registry';
+import { broadcastClipboardDragState, captureClipboardPasteOrigin, clearCapturedClipboardOrigin, registerClipboardWindowTarget, unregisterClipboardWindowTarget } from '../clipboard/clipboard-target-registry';
 import {
-  captureClipboardPasteOrigin,
-  registerClipboardWindowTarget,
-  unregisterClipboardWindowTarget,
-} from '../clipboard/clipboard-target-registry';
-import {
-  HostRpcBridge,
-  resolveHandshakeReadyAction,
-  resolveIframeLoadTransition,
+  HostRpcBridge, resolveHandshakeReadyAction, resolveIframeLoadTransition,
 } from './host-rpc-bridge';
 import { FilesIntentError } from './files-intent-router';
 import {
@@ -286,12 +280,14 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           },
           onOpenClipboard: () => {
             if (isStale()) return;
-            if (core.getState().activeOverlay === 'clipboard') {
-              core.setOverlay('none');
-            } else {
-              captureClipboardPasteOrigin(win.id);
-              core.setOverlay('clipboard');
-            }
+            if (core.getState().activeOverlay === 'clipboard') core.setOverlay('none');
+            else { captureClipboardPasteOrigin(win.id); core.setOverlay('clipboard'); }
+          },
+          onClipboardCompleteDrop: () => {
+            if (isStale()) return;
+            broadcastClipboardDragState({ active: false });
+            clearCapturedClipboardOrigin();
+            if (core.getState().activeOverlay === 'clipboard') core.setOverlay('none');
           },
           onOpenApp: async ({ appId, route, clientTool }) => {
             if (isStale()) throw new Error('Stale window generation or session epoch');
@@ -413,6 +409,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         token: bridge.bridgeToken,
         focusIframe: () => iframeRef.current?.focus({ preventScroll: true }),
         sendPaste: (payload) => bridge.sendEvent('clipboard.pasteText', payload),
+        sendDragState: (payload) => bridge.sendEvent('clipboard.dragStateChanged', payload),
       });
       bridge.armHandshakeTimeout();
       return bridge;

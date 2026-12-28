@@ -1,13 +1,18 @@
 import type React from 'react';
 import {
   SWHI_CLIPBOARD_DRAG_MIME,
+  SWHI_CLIPBOARD_FILE_DRAG_MIME,
+  parseClipboardNodesFromText,
   parseFilesFromClipboardText,
   type BusinessResourceRef,
   type BusinessResourceType,
   type FileRef,
 } from '@swhi/system-contracts';
+import type { ActiveClipboardDrag } from '@swhi/system-sdk';
+import { notify } from '@swhi/system-ui';
 import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type ActiveMessagePopover } from './popover-types';
+import { seedOptimisticFileClipboardMeta } from './useFileMetadataCache';
 import type { SlashCommandDefinition } from './slash-commands';
 
 export function handleRichEditorClick(
@@ -87,11 +92,13 @@ export function dispatchComposerClipboardPaste(
     return true;
   }
   const text = e.clipboardData?.getData('text/plain') ?? '';
-  const copiedFiles = text ? parseFilesFromClipboardText(text) : null;
-  if (copiedFiles && copiedFiles.length > 0) {
+  const allNodes = text ? parseClipboardNodesFromText(text) : null;
+  if (allNodes && allNodes.length > 0) {
     e.preventDefault();
     e.stopPropagation();
-    if (allowAttachments && options.onPasteFileRefs) {
+    const copiedFiles = parseFilesFromClipboardText(text);
+    if (allowAttachments && copiedFiles && copiedFiles.length > 0 && options.onPasteFileRefs) {
+      seedOptimisticFileClipboardMeta(copiedFiles);
       options.onPasteFileRefs(
         copiedFiles.map((item) => item.fileRef),
         copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
@@ -102,35 +109,63 @@ export function dispatchComposerClipboardPaste(
   return false;
 }
 
-export function hasTransferClipboardPayload(
+export function classifyIncomingMessageDrag(
   dt: DataTransfer | null | undefined,
-  options?: { requireClipboardOrFilesOnly?: boolean }
-): boolean {
-  if (!dt) return false;
-  const types = Array.from(dt.types ?? []);
-  if (types.includes('Files') || types.includes(SWHI_CLIPBOARD_DRAG_MIME)) {
-    return true;
+  options?: {
+    requireClipboardOrFilesOnly?: boolean;
+    activeClipboardDrag?: ActiveClipboardDrag | null;
+  }
+): 'file' | 'text' | null {
+  const activeDrag = options?.activeClipboardDrag;
+  const types = Array.from(dt?.types ?? []);
+  if (
+    types.includes('Files') ||
+    (dt?.files?.length ?? 0) > 0 ||
+    types.includes(SWHI_CLIPBOARD_FILE_DRAG_MIME) ||
+    activeDrag?.kind === 'file-ref'
+  ) {
+    return 'file';
+  }
+  if (types.includes(SWHI_CLIPBOARD_DRAG_MIME) || Boolean(activeDrag)) {
+    return 'text';
   }
   if (options?.requireClipboardOrFilesOnly) {
-    return false;
+    return null;
   }
-  return (
-    types.includes('text/plain') ||
-    types.includes('text/uri-list') ||
-    (dt.files?.length ?? 0) > 0
-  );
+  if (types.includes('text/plain') || types.includes('text/uri-list')) {
+    return 'text';
+  }
+  return null;
+}
+
+export function hasTransferClipboardPayload(
+  dt: DataTransfer | null | undefined,
+  options?: {
+    requireClipboardOrFilesOnly?: boolean;
+    activeClipboardDrag?: ActiveClipboardDrag | null;
+  }
+): boolean {
+  return classifyIncomingMessageDrag(dt, options) !== null;
 }
 
 export function handleComposerDragOver(
   e: React.DragEvent,
-  options?: { disabled?: boolean; requireClipboardOrFilesOnly?: boolean }
-): void {
-  if (options?.disabled) return;
-  if (!hasTransferClipboardPayload(e.dataTransfer, options)) return;
+  options?: {
+    disabled?: boolean;
+    allowAttachments?: boolean;
+    requireClipboardOrFilesOnly?: boolean;
+    activeClipboardDrag?: ActiveClipboardDrag | null;
+  }
+): 'file' | 'text' | null {
+  if (options?.disabled) return null;
+  const kind = classifyIncomingMessageDrag(e.dataTransfer, options);
+  if (!kind) return null;
+  if (kind === 'file' && options?.allowAttachments === false) return null;
   e.preventDefault();
   if (e.dataTransfer) {
     e.dataTransfer.dropEffect = 'copy';
   }
+  return kind;
 }
 
 export function dispatchComposerClipboardDrop(
@@ -139,17 +174,21 @@ export function dispatchComposerClipboardDrop(
     disabled?: boolean;
     allowAttachments?: boolean;
     requireClipboardOrFilesOnly?: boolean;
+    activeClipboardDrag?: ActiveClipboardDrag | null;
     onUploadFiles?: (files: File[]) => void;
     onPasteFileRefs?: (refs: FileRef[], names: string[]) => void;
     onInsertText?: (text: string) => void;
+    onFolderDropRejected?: () => void;
+    onCompleteClipboardDrop?: () => void;
   }
 ): boolean {
   if (options.disabled || e.defaultPrevented) return false;
   const dt = e.dataTransfer;
-  if (!dt) return false;
+  const activeDrag = options.activeClipboardDrag;
+  if (!dt && !activeDrag) return false;
 
   const allowAttachments = options.allowAttachments !== false;
-  const files = Array.from(dt.files ?? []);
+  const files = Array.from(dt?.files ?? []);
   if (allowAttachments && files.length > 0 && options.onUploadFiles) {
     e.preventDefault();
     e.stopPropagation();
@@ -157,40 +196,47 @@ export function dispatchComposerClipboardDrop(
     return true;
   }
 
-  if (
-    options.requireClipboardOrFilesOnly &&
-    !Array.from(dt.types ?? []).includes(SWHI_CLIPBOARD_DRAG_MIME)
-  ) {
-    return false;
-  }
+  const fromClipboardDrag =
+    Boolean(activeDrag) ||
+    Array.from(dt?.types ?? []).some(
+      (t) => t === SWHI_CLIPBOARD_DRAG_MIME || t === SWHI_CLIPBOARD_FILE_DRAG_MIME
+    );
 
-  const text = dt.getData('text/plain') || dt.getData('text/uri-list') || '';
+  const rawFromDt = dt?.getData('text/plain') || dt?.getData('text/uri-list') || '';
+  const text = rawFromDt || activeDrag?.text || '';
   if (!text) return false;
 
-  const copiedFiles =
-    allowAttachments && options.onPasteFileRefs
-      ? parseFilesFromClipboardText(text)
-      : null;
-  if (copiedFiles && copiedFiles.length > 0) {
+  const allNodes = parseClipboardNodesFromText(text);
+  if (allNodes && allNodes.length > 0) {
     e.preventDefault();
     e.stopPropagation();
-    options.onPasteFileRefs!(
-      copiedFiles.map((item) => item.fileRef),
-      copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
-    );
+    const copiedFiles = parseFilesFromClipboardText(text);
+    if (allowAttachments && copiedFiles && copiedFiles.length > 0 && options.onPasteFileRefs) {
+      seedOptimisticFileClipboardMeta(copiedFiles);
+      options.onPasteFileRefs(
+        copiedFiles.map((item) => item.fileRef),
+        copiedFiles.flatMap((item) => (item.name ? [item.name] : []))
+      );
+    } else if (allowAttachments && allNodes.every((n) => n.nodeKind === 'folder')) {
+      if (options.onFolderDropRejected) {
+        options.onFolderDropRejected();
+      } else {
+        notify.info('即时通讯暂不支持直接发送文件夹，请先在文件中心压缩为 ZIP 或选择具体文件');
+      }
+    }
+    if (fromClipboardDrag) options.onCompleteClipboardDrop?.();
     return true;
   }
 
-  if (parseFilesFromClipboardText(text)) {
-    e.preventDefault();
-    e.stopPropagation();
-    return true;
+  if (options.requireClipboardOrFilesOnly && !fromClipboardDrag) {
+    return false;
   }
 
   if (options.onInsertText) {
     e.preventDefault();
     e.stopPropagation();
     options.onInsertText(text);
+    if (fromClipboardDrag) options.onCompleteClipboardDrop?.();
     return true;
   }
   return false;

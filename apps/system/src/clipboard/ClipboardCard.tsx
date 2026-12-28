@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   SWHI_CLIPBOARD_DRAG_MIME,
+  SWHI_CLIPBOARD_FILE_DRAG_MIME,
   type ClipboardItemKind,
   type ClipboardPinboard,
 } from '@swhi/system-contracts';
@@ -117,21 +118,26 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
           draggable
+          style={{ WebkitUserDrag: 'element' } as React.CSSProperties}
           data-testid={`clipboard-card-${index}`}
           data-clip-kind={classified.kind}
           onDragStart={(e) => {
             onSelect();
-            e.dataTransfer.effectAllowed = 'copyMove';
+            e.dataTransfer.effectAllowed = 'copy';
             e.dataTransfer.setData('text/plain', item.contentText);
             try {
               e.dataTransfer.setData(
                 SWHI_CLIPBOARD_DRAG_MIME,
                 JSON.stringify({
                   kind: classified.kind,
+                  previewText: classified.previewText,
                   sourceAppId: item.sourceAppId,
                   sourceLabel: item.sourceLabel,
                 })
               );
+              if (classified.kind === 'file-ref') {
+                e.dataTransfer.setData(SWHI_CLIPBOARD_FILE_DRAG_MIME, '1');
+              }
             } catch {
               // Custom MIME types may be restricted in non-standard engines
             }
@@ -163,7 +169,7 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           {/* Paste-style Source & Type Header */}
           <div
             className={cn(
-              'flex h-8 shrink-0 items-center justify-between gap-2 px-3',
+              'pointer-events-none flex h-8 shrink-0 items-center justify-between gap-2 px-3',
               HEADER_TINT_BY_KIND[classified.kind]
             )}
           >
@@ -194,7 +200,7 @@ export const ClipboardCard: React.FC<ClipboardCardProps> = ({
           </div>
 
           {/* Type-Specific Visual Preview Body */}
-          <div className="flex min-h-0 flex-1 flex-col justify-between px-3 py-2.5">
+          <div className="pointer-events-none flex min-h-0 flex-1 flex-col justify-between px-3 py-2.5">
             {item.title && (
               <div className="mb-1 truncate text-supporting font-semibold text-primary">
                 {item.title}

@@ -4,6 +4,7 @@ import type {
   FileAccessTier,
   FileRef,
   MessageItem,
+  ParsedClipboardFile,
 } from '@swhi/system-contracts';
 import { resolveResources } from './api';
 import { fileRefKey } from './chat-format';
@@ -23,6 +24,34 @@ export interface FileCardMeta {
   accessTier?: FileAccessTier;
   watermark?: boolean;
   subtitle?: string;
+}
+
+const MAX_OPTIMISTIC_SEEDS = 100;
+const optimisticClipboardSeeds = new Map<string, FileCardMeta>();
+
+export function seedOptimisticFileClipboardMeta(
+  entries: readonly ParsedClipboardFile[]
+): void {
+  for (const item of entries) {
+    const cleanName = item.name?.trim();
+    if (!cleanName) continue;
+    if (optimisticClipboardSeeds.size >= MAX_OPTIMISTIC_SEEDS) {
+      const oldestKey = optimisticClipboardSeeds.keys().next().value;
+      if (oldestKey !== undefined) optimisticClipboardSeeds.delete(oldestKey);
+    }
+    const ext = cleanName.includes('.') ? cleanName.split('.').pop() : undefined;
+    optimisticClipboardSeeds.set(fileRefKey(item.fileRef), {
+      name: cleanName,
+      ...(ext ? { extension: ext } : {}),
+      ...(item.mimeType ? { mimeType: item.mimeType } : {}),
+      ...(item.sizeBytes !== undefined ? { sizeBytes: item.sizeBytes } : {}),
+      status: 'available',
+    });
+  }
+}
+
+export function clearOptimisticFileClipboardMeta(): void {
+  optimisticClipboardSeeds.clear();
 }
 
 export function useFileMetadataCache(
@@ -128,5 +157,15 @@ export function useFileMetadataCache(
     };
   }, [allRefs, enabled, cache]);
 
-  return cache;
+  return useMemo(() => {
+    if (optimisticClipboardSeeds.size === 0) return cache;
+    const merged: Record<string, FileCardMeta> = { ...cache };
+    for (const [key] of allRefs) {
+      if (!merged[key]) {
+        const seed = optimisticClipboardSeeds.get(key);
+        if (seed) merged[key] = seed;
+      }
+    }
+    return merged;
+  }, [allRefs, cache]);
 }

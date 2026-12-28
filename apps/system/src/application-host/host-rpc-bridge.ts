@@ -136,26 +136,20 @@ export class HostRpcBridge {
   isHandshakeComplete(): boolean { return this.handshakeCompleted && !this.disposed; }
   isDisposed(): boolean { return this.disposed; }
 
-  /**
-   * Freezes/unfreezes the bridge when the desktop session is locked/unlocked (P0-04).
-   */
+  /** Freezes/unfreezes the bridge when the desktop session is locked/unlocked (P0-04). */
   setFrozen(frozen: boolean): void {
     if (this.disposed) return;
+    if (frozen && !this.frozen) this.sendEvent('clipboard.dragStateChanged', { active: false });
     this.frozen = frozen;
     if (frozen) {
-      this.spotlightTracker.settleAll(
-        'SESSION_LOCKED',
-        '会话已锁屏，命令等待已中止（如应用已收到请求，请以应用内待确认状态为准）'
-      );
+      this.spotlightTracker.settleAll('SESSION_LOCKED', '会话已锁屏，命令等待已中止（如应用已收到请求，请以应用内待确认状态为准）');
+    } else {
+      this.sendEvent('clipboard.dragStateChanged', { active: false });
     }
   }
 
   private canInvokeFactoryHandler(): boolean {
-    return (
-      !this.disposed &&
-      !this.frozen &&
-      this.opts.grantedApp.manifest.id === FACTORY_WORKSPACE_APP_ID
-    );
+    return !this.disposed && !this.frozen && this.opts.grantedApp.manifest.id === FACTORY_WORKSPACE_APP_ID;
   }
 
   private canInvokeFilesBrokerHandler(): boolean {

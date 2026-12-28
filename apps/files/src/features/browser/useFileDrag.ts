@@ -1,5 +1,10 @@
-import { useRef, useState, type DragEvent } from 'react';
-import type { FileNode } from '@swhi/system-contracts';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import type { FileClipboardEntry, FileNode } from '@swhi/system-contracts';
+import type { ActiveClipboardDrag } from '@swhi/system-sdk';
+import {
+  extractDroppedClipboardEntries,
+  isClipboardFileDragEvent,
+} from '../file-operations/clipboardFileDrop';
 import type { FileDestination } from '../file-operations/DestinationDialog';
 
 const fileDragType = 'application/x-swhi-files-nodes';
@@ -38,9 +43,35 @@ export function canDropItemsAt(
   );
 }
 
-export function useFileDrag(move: (items: FileNode[], destination: FileDestination) => void) {
+export interface ClipboardFolderDropSupport {
+  activeClipboardDrag: ActiveClipboardDrag | null;
+  canWriteDestination?: (destination: FileDestination) => boolean;
+  onCopyEntries: (entries: readonly FileClipboardEntry[], destination: FileDestination) => void;
+}
+
+export function useFileDrag(
+  move: (items: FileNode[], destination: FileDestination) => void,
+  clipboardSupport?: ClipboardFolderDropSupport
+) {
   const activeDrag = useRef<{ sourceId: string; items: FileNode[] } | null>(null);
   const [activeDropKey, setActiveDropKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!clipboardSupport?.activeClipboardDrag) {
+      setActiveDropKey((cur) => (activeDrag.current ? cur : null));
+    }
+  }, [clipboardSupport?.activeClipboardDrag]);
+
+  useEffect(() => {
+    if (!activeDropKey) return;
+    const clearDropKey = () => setActiveDropKey(null);
+    window.addEventListener('dragend', clearDropKey, { capture: true });
+    window.addEventListener('drop', clearDropKey, { capture: true });
+    return () => {
+      window.removeEventListener('dragend', clearDropKey, { capture: true });
+      window.removeEventListener('drop', clearDropKey, { capture: true });
+    };
+  }, [activeDropKey]);
 
   const start = (event: DragEvent, source: FileNode, selection: FileNode[]) => {
     const items = selection.filter((node) => node.capabilities.includes('move'));
@@ -66,11 +97,25 @@ export function useFileDrag(move: (items: FileNode[], destination: FileDestinati
       'data-drop-target': activeDropKey === key ? 'true' : undefined,
       onDragOver: (event: DragEvent) => {
         const drag = activeDrag.current;
-        if (!drag || !event.dataTransfer.types.includes(fileDragType)) return;
-        if (!canDropItemsAt(drag.items, destination, parentPath)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        setActiveDropKey((current) => (current === key ? current : key));
+        if (drag && event.dataTransfer.types.includes(fileDragType)) {
+          if (!canDropItemsAt(drag.items, destination, parentPath)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          setActiveDropKey((current) => (current === key ? current : key));
+          return;
+        }
+        if (
+          clipboardSupport &&
+          isClipboardFileDragEvent(event.dataTransfer, clipboardSupport.activeClipboardDrag) &&
+          (clipboardSupport.canWriteDestination
+            ? clipboardSupport.canWriteDestination(destination)
+            : true)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = 'copy';
+          setActiveDropKey((current) => (current === key ? current : key));
+        }
       },
       onDragLeave: (event: DragEvent) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -78,12 +123,32 @@ export function useFileDrag(move: (items: FileNode[], destination: FileDestinati
       },
       onDrop: (event: DragEvent) => {
         const drag = activeDrag.current;
-        if (!drag || event.dataTransfer.getData(fileDragType) !== drag.sourceId) return;
-        event.preventDefault();
-        event.stopPropagation();
-        end();
-        const items = filterDropCandidates(drag.items, destination, parentPath);
-        if (items.length) move(items, destination);
+        if (drag && event.dataTransfer.getData(fileDragType) === drag.sourceId) {
+          event.preventDefault();
+          event.stopPropagation();
+          end();
+          const items = filterDropCandidates(drag.items, destination, parentPath);
+          if (items.length) move(items, destination);
+          return;
+        }
+        if (clipboardSupport) {
+          const entries = extractDroppedClipboardEntries(
+            event.dataTransfer,
+            clipboardSupport.activeClipboardDrag
+          );
+          if (
+            entries &&
+            entries.length > 0 &&
+            (clipboardSupport.canWriteDestination
+              ? clipboardSupport.canWriteDestination(destination)
+              : true)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            end();
+            clipboardSupport.onCopyEntries(entries, destination);
+          }
+        }
       },
     };
   };

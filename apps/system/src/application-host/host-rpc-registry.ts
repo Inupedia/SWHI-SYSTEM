@@ -211,6 +211,11 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
     ctx.replyOk(requestId, { ok: true });
   });
 
+  registry.register('clipboard.completeDrop', (ctx, requestId) => {
+    ctx.handlers.onClipboardCompleteDrop?.();
+    ctx.replyOk(requestId, { ok: true });
+  });
+
   registry.register('spotlight.commandResult', (ctx, requestId, payload) => {
     const parsed = SpotlightCommandResultPayloadSchema.safeParse(payload);
     if (!parsed.success) {

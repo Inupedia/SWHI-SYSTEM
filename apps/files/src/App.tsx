@@ -38,7 +38,6 @@ import { LocalLocationsView } from './features/local-files/LocalLocationsView';
 import { FilesBreadcrumb } from './features/navigator/FilesBreadcrumb';
 import { FilesSidebar } from './features/navigator/FilesSidebar';
 import { personalRoot, smartViewLabels } from './features/navigator/useFilesNavigation';
-import { readDroppedUploads } from './features/transfers/directoryUploads';
 import { FilesHeaderActions } from './features/workspace/FilesHeaderActions';
 import { FilesModalsHost } from './features/workspace/FilesModalsHost';
 import { FilesPreviewHost } from './features/workspace/FilesPreviewHost';
@@ -132,28 +131,7 @@ export const App: React.FC = () => {
             onNavigateLocal={ws.navigateLocal}
           />
         }
-        onDragOver={(e) => {
-          if (!ws.canWriteHere || !e.dataTransfer.types.includes('Files')) return;
-          e.preventDefault();
-          ws.setDragOver(true);
-        }}
-        onDragLeave={(e) => {
-          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-          ws.setDragOver(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          ws.setDragOver(false);
-          if (!ws.canWriteHere || ws.section.kind !== 'location' || !e.dataTransfer.types.includes('Files')) return;
-          const destination = { locationId: ws.section.locationId, parentId: ws.parentId };
-          void readDroppedUploads(e.dataTransfer)
-            .then((sources) => {
-              if (!sources.length) return;
-              ws.uploads.enqueueSources(sources, destination);
-              ws.showToast(`已加入上传队列，共 ${sources.length} 项`);
-            })
-            .catch((error: unknown) => ws.showToast(error instanceof Error ? error.message : '无法读取拖入的文件夹'));
-        }}
+        {...ws.clipboardDrop.shellDropProps}
         renderNavigation={(collapsed, closeMobile) => (
           <FilesSidebar
             collapsed={collapsed}
@@ -264,9 +242,23 @@ export const App: React.FC = () => {
           <ContentSurface variant="card" className="relative">
             <DropOverlay
               open={ws.dragOver}
-              icon={<Upload className="size-8" aria-hidden="true" />}
-              title="松开鼠标即可上传到当前目录"
-              description="支持批量文件与文件夹拖入上传"
+              icon={
+                ws.clipboardDrop.overlayMode === 'clipboard-copy' ? (
+                  <FolderOpen className="size-8" aria-hidden="true" />
+                ) : (
+                  <Upload className="size-8" aria-hidden="true" />
+                )
+              }
+              title={
+                ws.clipboardDrop.overlayMode === 'clipboard-copy'
+                  ? `松开鼠标即可复制${ws.clipboardDrop.activeClipboardDrag?.previewText ? `「${ws.clipboardDrop.activeClipboardDrag.previewText}」` : '文件'}到当前目录`
+                  : '松开鼠标即可上传到当前目录'
+              }
+              description={
+                ws.clipboardDrop.overlayMode === 'clipboard-copy'
+                  ? '同名文件将自动保留副本，也可直接拖放到任意子文件夹或侧栏目录'
+                  : '支持批量文件与文件夹拖入上传'
+              }
               testId="files-drop-overlay"
               className="rounded-2xl"
             />

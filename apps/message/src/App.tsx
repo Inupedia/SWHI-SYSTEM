@@ -31,7 +31,7 @@ import {
 } from './MessageTimeline';
 import { MessageUtilityModals } from './MessageUtilityModals';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
-import { dispatchComposerClipboardDrop, handleComposerDragOver } from './rich-editor-handlers';
+import { MessageStageDropZone } from './MessageStageDropZone';
 import { ResponsiveRightDetailPanel } from './RightDetailPanel';
 import { extractDraftTodoDefaults } from './slash-commands';
 import { useFileMetadataCache } from './useFileMetadataCache';
@@ -331,19 +331,15 @@ export function App() {
         }
       >
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div
-            className="relative flex min-w-0 flex-1 flex-col"
-            onDragOver={(e) => handleComposerDragOver(e, { disabled: !activeConv, requireClipboardOrFilesOnly: true })}
-            onDrop={(e) =>
-              dispatchComposerClipboardDrop(e, {
-                disabled: !activeConv,
-                allowAttachments: !ws.editingMessage,
-                requireClipboardOrFilesOnly: true,
-                onUploadFiles: (files) => void ws.handleUploadFiles(files),
-                onPasteFileRefs: ws.handleAttachFileRefs,
-                onInsertText: (t) => { editorRef.current?.insertText(t); editorRef.current?.focus(); },
-              })
-            }
+          <MessageStageDropZone
+            sdkRef={ws.sdkRef}
+            sdkConnected={ws.sdkConnected}
+            disabled={!activeConv}
+            conversationTitle={activeConv?.title}
+            allowAttachments={!ws.editingMessage}
+            onUploadFiles={(files) => void ws.handleUploadFiles(files)}
+            onPasteFileRefs={ws.handleAttachFileRefs}
+            onInsertText={(t) => { editorRef.current?.insertText(t); editorRef.current?.focus(); }}
           >
             {activeConv ? (
               <>
@@ -455,7 +451,7 @@ export function App() {
             ) : (
               <MessageEmptyStage onCreateNew={() => ui.openNewConversation('default')} />
             )}
-          </div>
+          </MessageStageDropZone>
 
           {isWideSplit ? <ResponsiveRightDetailPanel isWideSplit {...detailPanelProps} /> : null}
         </div>

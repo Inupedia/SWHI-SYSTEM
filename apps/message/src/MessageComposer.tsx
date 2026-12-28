@@ -37,6 +37,7 @@ import type {
   AnchorBox,
 } from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
+import { useMessageStageDragContext } from './MessageStageDropZone';
 import {
   dispatchComposerClipboardDrop,
   dispatchComposerClipboardPaste,
@@ -137,6 +138,7 @@ export function MessageComposer({
   onStopAgent,
   onOpenAgentConversation,
 }: MessageComposerProps) {
+  const stageDrag = useMessageStageDragContext();
   if (selectionMode) {
     return (
       <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
@@ -201,13 +203,21 @@ export function MessageComposer({
             onPasteFileRefs,
           });
         }}
-        onDragOver={(e) => handleComposerDragOver(e, { disabled })}
+        onDragOver={(e) =>
+          handleComposerDragOver(e, {
+            disabled,
+            allowAttachments: !editingTarget,
+            activeClipboardDrag: stageDrag.activeClipboardDrag,
+          })
+        }
         onDrop={(e) =>
           dispatchComposerClipboardDrop(e, {
             disabled,
             allowAttachments: !editingTarget,
+            activeClipboardDrag: stageDrag.activeClipboardDrag,
             onUploadFiles,
             onPasteFileRefs,
+            onCompleteClipboardDrop: stageDrag.completeClipboardDrop,
             onInsertText: (text) => {
               editorRef.current?.insertText(text);
               editorRef.current?.focus();

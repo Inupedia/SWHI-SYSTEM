@@ -8,6 +8,7 @@ import {
 } from '../api';
 import { useFilesSession } from '../features/auth/useFilesSession';
 import { useFileDrag } from '../features/browser/useFileDrag';
+import { useFilesClipboardDropAndPaste } from '../features/file-operations/clipboardFileDrop';
 import { useFileOperations } from '../features/file-operations/useFileOperations';
 import type { FilesIntentRoute } from '../features/intents/files-intent';
 import { fetchProjectFileSpace } from '../features/intents/project-space-api';
@@ -193,7 +194,7 @@ export function useFilesWorkspace() {
     setSearchDialogOpen(false);
   }, [navigate]);
 
-  const { authState, authMessage, userSummary, abortRouteRequest, setWindowDirty, resolveIntent, cancelIntent, openApp, publishWorkspaceContext } = useFilesSession({
+  const { authState, authMessage, userSummary, sdkClientRef, hostConnected, abortRouteRequest, setWindowDirty, resolveIntent, cancelIntent, openApp, publishWorkspaceContext } = useFilesSession({
     section, locations: locationsState.items, locationsOwner: locationsState.owner, currentLocation, localMount,
     onNavigate: navigate, onIntentRoute: (intent) => handleIntentRouteRef.current(intent),
     onOpenTransfers: () => setTransfersOpen(true), onCloseTransfers: () => setTransfersOpen(false),
@@ -545,7 +546,20 @@ export function useFilesWorkspace() {
   }, [collectAll, feedbackDialog, listing, localVisibleEntries, nodes, section.kind, selectAll, selectingAll, total]);
 
   const selectionFor = (node: FileNode) => (selectionIds.includes(node.id) ? selectedNodes : [node]);
-  const fileDrag = useFileDrag((items, destination) => void ops.transferFiles({ mode: 'move', items }, destination));
+  const clipboardDrop = useFilesClipboardDropAndPaste({
+    sdkClientRef, hostConnected, pickerMode: Boolean(picker.pickerSession),
+    hasInMemoryClipboard: Boolean(ops.clipboard), canWriteHere, section, parentId,
+    currentDestination, setDragOver, enqueueUploadSources: uploads.enqueueSources,
+    refreshNodes, refreshLocations, setSelectedId, notify: showToast,
+  });
+  const fileDrag = useFileDrag(
+    (items, destination) => void ops.transferFiles({ mode: 'move', items }, destination),
+    {
+      activeClipboardDrag: clipboardDrop.activeClipboardDrag,
+      canWriteDestination: (dest) => !picker.pickerSession && Boolean(locationsById.get(dest.locationId)?.canCreate),
+      onCopyEntries: clipboardDrop.copyEntriesToDestination,
+    }
+  );
 
   const rowSelection = (node: FileNode, event: React.MouseEvent) => {
     if (picker.pickerSession) {
@@ -672,52 +686,18 @@ export function useFilesWorkspace() {
     searchInput,
     setSearchInput,
     searchQuery,
-    setSearchQuery,
-    shareDirectionFilter,
-    setShareDirectionFilter,
-    shareUserFilter,
-    setShareUserFilter,
-    sharedUsers,
-    sourcesTarget,
-    setSourcesTarget,
-    sortBy,
-    setSortBy,
-    sortOptions,
-    defaultSortLabel,
-    searchDialogOpen,
-    setSearchDialogOpen,
-    viewMode,
-    setViewMode,
-    setGridColumns,
-    inspectorTarget,
-    setInspectorTarget,
-    dragOver,
-    setDragOver,
-    mountsOpen,
-    setMountsOpen,
-    connectNasTarget,
-    setConnectNasTarget,
-    transfersOpen,
-    setTransfersOpen,
-    selectionIds,
-    selectedId,
-    multiSelectMode,
-    setSelectedId,
-    enterMultiSelect,
-    selectMany,
-    toggleItemSelection,
-    selectedNodes,
-    selectingAll,
-    browserFocusNonce,
-    toggleSelection,
-    clearSelection,
-    selectCurrentDirectory,
-    selectionFor,
-    rowSelection,
-    fileDrag,
-    dragStart,
-    nodes,
-    breadcrumbs,
+    setSearchQuery, shareDirectionFilter, setShareDirectionFilter,
+    shareUserFilter, setShareUserFilter, sharedUsers,
+    sourcesTarget, setSourcesTarget, sortBy, setSortBy,
+    sortOptions, defaultSortLabel, searchDialogOpen, setSearchDialogOpen,
+    viewMode, setViewMode, setGridColumns,
+    inspectorTarget, setInspectorTarget, dragOver, setDragOver,
+    mountsOpen, setMountsOpen, connectNasTarget, setConnectNasTarget,
+    transfersOpen, setTransfersOpen, selectionIds, selectedId,
+    multiSelectMode, setSelectedId, enterMultiSelect, selectMany,
+    toggleItemSelection, selectedNodes, selectingAll, browserFocusNonce,
+    toggleSelection, clearSelection, selectCurrentDirectory, selectionFor,
+    rowSelection, fileDrag, clipboardDrop, dragStart, nodes, breadcrumbs,
     total,
     loading, showSkeleton,
     loadingMore,

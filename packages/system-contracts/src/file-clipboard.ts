@@ -8,6 +8,7 @@ const SWHI_FILE_RESOURCE_PREFIX = 'swhi:file:';
 export interface FileClipboardEntry {
   resourceId: string;
   name: string;
+  nodeKind?: 'file' | 'folder';
   locationId?: string;
   mimeType?: string;
   sizeBytes?: number;
@@ -22,6 +23,8 @@ export interface FileClipboardPayload {
 export interface ParsedClipboardFile {
   fileRef: FileRef;
   name?: string;
+  mimeType?: string;
+  sizeBytes?: number;
 }
 
 function normalizeFileUuid(raw: unknown): string | null {
@@ -34,8 +37,8 @@ function normalizeFileUuid(raw: unknown): string | null {
 }
 
 /**
- * Serializes copied file nodes into a portable JSON text envelope so files copied
- * in `apps/files` can be pasted directly into `apps/message` (even across origins).
+ * Serializes copied file/folder nodes from `apps/files` into a portable JSON envelope
+ * so items can be dragged or pasted across `apps/files`, `apps/message`, and the System Clipboard.
  */
 export function serializeFilesForClipboard(
   items: ReadonlyArray<{
@@ -51,13 +54,14 @@ export function serializeFilesForClipboard(
   const files: FileClipboardEntry[] = [];
   const seen = new Set<string>();
   for (const item of items) {
-    if (item.kind !== 'file') continue;
+    if (item.kind !== 'file' && item.kind !== 'folder') continue;
     const uuid = normalizeFileUuid(item.id);
     if (!uuid || seen.has(uuid)) continue;
     seen.add(uuid);
     files.push({
       resourceId: uuid,
       name: item.name,
+      ...(item.kind === 'folder' ? { nodeKind: 'folder' as const } : { nodeKind: 'file' as const }),
       ...(item.locationId ? { locationId: item.locationId } : {}),
       ...(item.mimeType ? { mimeType: item.mimeType } : {}),
       ...(typeof item.sizeBytes === 'number' ? { sizeBytes: item.sizeBytes } : {}),
@@ -75,11 +79,51 @@ export function serializeFilesForClipboard(
 }
 
 /**
- * Parses clipboard plain text copied via `apps/files` ("复制" or "复制资源引用")
- * into typed `FileRef[]` entries ready to attach in chat.
- * Returns `null` for ordinary text so normal paste behavior is untouched.
+ * Serializes chat/collaboration `FileRef` attachments into the same `swhi-files-clipboard:v1`
+ * envelope so chat files can be copied into the System Clipboard and dragged into `apps/files` or other chats.
  */
-export function parseFilesFromClipboardText(rawText: string): ParsedClipboardFile[] | null {
+export function serializeFileRefsForClipboard(
+  items: ReadonlyArray<{
+    fileRef: FileRef;
+    name?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+  }>
+): string | null {
+  const files: FileClipboardEntry[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const uuid = normalizeFileUuid(item.fileRef.resourceId);
+    if (!uuid || seen.has(uuid)) continue;
+    seen.add(uuid);
+    const versionId =
+      item.fileRef.revision.mode === 'pinned' && UUID_RE.test(item.fileRef.revision.versionId)
+        ? item.fileRef.revision.versionId
+        : null;
+    const cleanName = item.name?.trim();
+    files.push({
+      resourceId: uuid,
+      name: cleanName && cleanName.length > 0 ? cleanName : `文件 ${uuid.slice(0, 8)}`,
+      nodeKind: 'file',
+      ...(item.mimeType ? { mimeType: item.mimeType } : {}),
+      ...(typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0
+        ? { sizeBytes: Math.floor(item.sizeBytes) }
+        : {}),
+      ...(versionId ? { versionId } : {}),
+    });
+  }
+  if (files.length === 0) return null;
+  return JSON.stringify({
+    kind: SWHI_FILE_CLIPBOARD_MARKER,
+    files,
+  } satisfies FileClipboardPayload);
+}
+
+/**
+ * Parses `swhi-files-clipboard:v1` (or single `ResourceRef`) text into full `FileClipboardEntry[]`
+ * preserving both `'file'` and `'folder'` entries plus rich metadata (`name`, `mimeType`, `sizeBytes`).
+ */
+export function parseClipboardNodesFromText(rawText: string): FileClipboardEntry[] | null {
   const trimmed = rawText.trim();
   if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
 
@@ -93,7 +137,7 @@ export function parseFilesFromClipboardText(rawText: string): ParsedClipboardFil
   const obj = parsed as Record<string, unknown>;
 
   if (obj.kind === SWHI_FILE_CLIPBOARD_MARKER && Array.isArray(obj.files)) {
-    const out: ParsedClipboardFile[] = [];
+    const out: FileClipboardEntry[] = [];
     const seen = new Set<string>();
     for (const raw of obj.files) {
       if (!raw || typeof raw !== 'object') continue;
@@ -101,35 +145,72 @@ export function parseFilesFromClipboardText(rawText: string): ParsedClipboardFil
       const uuid = normalizeFileUuid(rec.resourceId);
       if (!uuid || seen.has(uuid)) continue;
       seen.add(uuid);
+      const nodeKind = rec.nodeKind === 'folder' ? 'folder' : 'file';
       const versionId =
         typeof rec.versionId === 'string' && UUID_RE.test(rec.versionId) ? rec.versionId : null;
+      const rawName = typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim() : '';
       out.push({
-        fileRef: {
-          v: 1,
-          resourceId: uuid,
-          revision: versionId ? { mode: 'pinned', versionId } : { mode: 'latest' },
-        },
-        ...(typeof rec.name === 'string' && rec.name.trim() ? { name: rec.name.trim() } : {}),
+        resourceId: uuid,
+        name: rawName || (nodeKind === 'folder' ? `文件夹 ${uuid.slice(0, 8)}` : `文件 ${uuid.slice(0, 8)}`),
+        nodeKind,
+        ...(typeof rec.locationId === 'string' && rec.locationId.trim()
+          ? { locationId: rec.locationId.trim() }
+          : {}),
+        ...(typeof rec.mimeType === 'string' && rec.mimeType.length > 0 && rec.mimeType.length <= 128
+          ? { mimeType: rec.mimeType }
+          : {}),
+        ...(typeof rec.sizeBytes === 'number' && Number.isFinite(rec.sizeBytes) && rec.sizeBytes >= 0
+          ? { sizeBytes: Math.floor(rec.sizeBytes) }
+          : {}),
+        ...(versionId ? { versionId } : {}),
       });
     }
     return out.length > 0 ? out : null;
   }
 
-  // Also accept a single ResourceRef JSON copied via "复制资源引用"
   if (
-    obj.kind === 'file' &&
+    (obj.kind === 'file' || obj.kind === 'folder') &&
     typeof obj.resourceId === 'string' &&
     obj.resourceId.startsWith(SWHI_FILE_RESOURCE_PREFIX)
   ) {
     const uuid = normalizeFileUuid(obj.resourceId);
     if (!uuid) return null;
+    const nodeKind = obj.kind === 'folder' ? 'folder' : 'file';
+    const rawName = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : '';
     return [
       {
-        fileRef: { v: 1, resourceId: uuid, revision: { mode: 'latest' } },
-        ...(typeof obj.name === 'string' && obj.name.trim() ? { name: obj.name.trim() } : {}),
+        resourceId: uuid,
+        name: rawName || (nodeKind === 'folder' ? `文件夹 ${uuid.slice(0, 8)}` : `文件 ${uuid.slice(0, 8)}`),
+        nodeKind,
       },
     ];
   }
 
   return null;
+}
+
+/**
+ * Parses clipboard plain text into file-only `FileRef[]` entries ready to attach in chat.
+ * Folder entries are excluded here because chat attachments reference concrete `file` resources.
+ */
+export function parseFilesFromClipboardText(rawText: string): ParsedClipboardFile[] | null {
+  const entries = parseClipboardNodesFromText(rawText);
+  if (!entries) return null;
+  const out: ParsedClipboardFile[] = [];
+  for (const entry of entries) {
+    if (entry.nodeKind === 'folder') continue;
+    out.push({
+      fileRef: {
+        v: 1,
+        resourceId: entry.resourceId,
+        revision: entry.versionId
+          ? { mode: 'pinned', versionId: entry.versionId }
+          : { mode: 'latest' },
+      },
+      name: entry.name,
+      ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
+      ...(entry.sizeBytes !== undefined ? { sizeBytes: entry.sizeBytes } : {}),
+    });
+  }
+  return out.length > 0 ? out : null;
 }

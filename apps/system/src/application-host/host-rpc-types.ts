@@ -61,6 +61,7 @@ export interface HostBridgeHandlers {
   onOpenSpotlight?(): void;
   onClipboardRecordCopy?(input: { text: string }): void;
   onOpenClipboard?(): void;
+  onClipboardCompleteDrop?(): void;
   onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
   onGetAiAvailability?(): Promise<AiAvailability>;
   /** Called whenever the explicit bridge connection lifecycle state changes. */

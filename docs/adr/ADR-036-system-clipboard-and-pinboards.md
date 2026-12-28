@@ -16,7 +16,9 @@
   1. **底部横向 Liquid Glass 卡片架（`ClipboardShelfOverlay`）**：归入 `@swhi/system-core` `OverlayKind`（`'clipboard'`），采用 `.swhi-glass-regular` 与 `--z-panel (680)`；当程序坞位于底部时自动平滑下沉退让；通过无浏览器热键冲突的 `⌥⇧V`（`Alt+Shift+V`，基于 `event.code === 'KeyV'` 兼容 macOS 字符映射）、顶栏按钮、系统菜单及 `Spotlight (⌘K)` 唤起。
   2. **五类零外网纯文本派生卡片**：`@swhi/system-contracts` 的 `classifyClipboardContent` 纯前端识别 `text`（纯文本）、`code`（代码片段）、`link`（结构化域名与路径）、`color`（白名单正则校验的 CSS 色值色板，阻断样式注入）与 `file-ref`（直接复用 `parseFilesFromClipboardText` 将 `swhi-files-clipboard:v1` 渲染为带 `<MiddleTruncate>` 的文件卡片并联动 `SystemFilePreviewModal`）。
   3. **自定义固定板（Pinboards）与键盘效率流**：支持多颜色分类固定板、`SegmentedControl` 类型快筛、`<SearchInput>` 浅深双模全文过滤、`←/→` 选择、`1–9` 快选、`Space` 打开 `<PreviewModal>` 全文预览（`Escape` 分层仅关闭预览弹窗不误关抽屉）及 `Enter` 一键回填或复制。
-  4. **原生 HTML5 拖拽直投（Drag-and-Drop）**：每张粘贴板卡片均原生 `draggable`，携带 `text/plain`、`application/x-swhi-clipboard` 元数据及链接 `text/uri-list`。起拖下一帧抽屉自动切为 `pointer-events-none` 半透明避让态以显露底部被遮挡的窗口输入框（拖拽期间暂停定时清理并由 `dragend` / `pointermove` / `pointerdown` 多重兜底复位，防止跨域投递后遮罩残留）；拖入 `apps/message` 会话区或输入框时，文本/代码/链接/色值自动插入草稿，SWHI `file-ref` 卡片自动挂载为聊天附件卡片（编辑消息模式及普通 `<input>/<textarea>` 则拦截原始 JSON 误灌入）。
+  4. **双通道跨源拖拽直投与文件双向流转（Drag-and-Drop & Bidirectional File Copy）**：每张粘贴板卡片均原生 `draggable`（显式声明 `-webkit-user-drag: element` 兼容 Safari/WebKit 并屏蔽子元素抢拖），携带 `text/plain`、`application/x-swhi-clipboard`、`application/x-swhi-clipboard-file` 与链接 `text/uri-list`，同时由宿主在起拖/收尾时经 `MessagePort` 向活跃应用窗口广播 `clipboard.dragStateChanged`（仅暴露当前正在被用户主动拖拽的单张卡片元数据与载荷，突破 HTML5 `dragover` 保护态不可读及 Safari 跨源剥离自定义 MIME 的浏览器限制），起拖下一帧抽屉自动下沉半透明避让（`pointer-events-none`）并在目标应用回传 `clipboard.completeDrop` 后即时收起：
+     - **拖入即时通讯（`apps/message`）**：全会话窗口展示 `<DropOverlay>` 投放引导；投放文件卡片时即时注入乐观文件元数据，零闪烁呈现与粘贴文件完全一致的待发送附件卡片及访问权限条（聊天消息附件亦支持一键反向复制为 `swhi-files-clipboard:v1` 粘贴板文件卡）；投放文本/代码/链接/色值直接插入草稿。
+     - **拖入或粘贴至文件中心（`apps/files`）**：支持直接拖放到当前打开目录、任意子文件夹行、面包屑父目录或侧栏空间（及聚焦时点击粘贴板文件卡片/`⌘V`），自动调用 `POST /api/v1/nodes/{id}/copy`（`keepBoth` 防重名）落盘生成文件或目录树副本并高亮新节点。
 - **明确不做**：不做跨团队共享看板（协同归口 `Message` / `Files`）、不做后台网页外链爬虫抓 OG 图（防 SSRF）、不做富文本 `dangerouslySetInnerHTML` 回放（防 XSS）、不在未授权无手势后台伪造系统剪贴板轮询（提供显式「读取系统剪贴板」按钮导入外部软件复制内容）。
 
 ### 2.2 全应用复制按钮联动与 HTTP 局域网兼容桥接

@@ -6,9 +6,14 @@ import type { FileRef, MessageSegment } from '@swhi/system-contracts';
 import {
   SWHI_CLIPBOARD_DRAG_MIME,
   SWHI_CLIPBOARD_WRITE_EVENT,
+  parseClipboardNodesFromText,
   serializeFilesForClipboard,
 } from '@swhi/system-contracts';
+import type { ActiveClipboardDrag, ClipboardDragStateHandler, WorkspaceClient } from '@swhi/system-sdk';
 import { AgentTurnRow } from '../AgentTurnRow';
+import { AttachmentButton } from '../AttachmentButton';
+import { MessageStageDropZone } from '../MessageStageDropZone';
+import { useFileMetadataCache } from '../useFileMetadataCache';
 import {
   formatFileSize,
   getAvatarToneClass,
@@ -800,6 +805,172 @@ describe('AppShell canonical sidebar collapse & member search + unified popover 
       expect(pasteEvt.defaultPrevented).toBe(true);
       expect(attachedRefs).toHaveLength(1);
       expect(segmentsHistory.length).toBe(beforeEditCount);
+
+      // 5. Full chat window stage drop (Safari cross-origin simulation where custom MIME is stripped)
+      //    + 0ms optimistic attachment card preview + copying attachment from chat to clipboard
+      let dragStateListener: ClipboardDragStateHandler | null = null;
+      const completeDropSpy = vi.fn().mockResolvedValue(undefined);
+      let activeDrag: ActiveClipboardDrag | null = {
+        active: true,
+        kind: 'file-ref',
+        previewText: '水轮机选型报告.pdf',
+        text: serializeFilesForClipboard([
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            kind: 'file',
+            name: '水轮机选型报告.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 307_200,
+          },
+        ])!,
+      };
+      const fakeSdkRef = {
+        current: {
+          clipboard: {
+            getActiveDrag: () => activeDrag,
+            onDragStateChange: (fn: ClipboardDragStateHandler) => {
+              dragStateListener = fn;
+              return () => {
+                dragStateListener = null;
+              };
+            },
+            completeDrop: async () => {
+              activeDrag = null;
+              await completeDropSpy();
+            },
+          },
+        } as unknown as WorkspaceClient,
+      };
+
+      function StageHarness() {
+        const [draftAtts, setDraftAtts] = React.useState<FileRef[]>([]);
+        const metaByKey = useFileMetadataCache(false, [], draftAtts);
+        return (
+          <SystemUIProvider toaster={false} reducedMotion>
+            <MessageStageDropZone
+              sdkRef={fakeSdkRef}
+              sdkConnected
+              disabled={false}
+              conversationTitle="机电专业校审群"
+              allowAttachments
+              onUploadFiles={() => {}}
+              onPasteFileRefs={(refs) => setDraftAtts(refs)}
+              onInsertText={() => {}}
+            >
+              <MessageComposer
+                editorRef={editorRef}
+                disabled={false}
+                canSend={draftAtts.length > 0}
+                currentUserId="u-self"
+                members={[]}
+                attachments={draftAtts}
+                fileMetaByKey={metaByKey}
+                replyTarget={null}
+                unseenBelowCount={0}
+                showScrollToLatest={false}
+                activePopover={null}
+                onSetPopover={() => {}}
+                onSegmentsChange={() => {}}
+                onPasteFileRefs={(refs) => setDraftAtts(refs)}
+                onRemoveAttachment={() => {}}
+                onPreviewAttachment={() => {}}
+                onCancelReply={() => {}}
+                onOpenResourcePicker={() => {}}
+                onPickFiles={() => {}}
+                onSend={() => {}}
+                onScrollToLatest={() => {}}
+              />
+              <AttachmentButton
+                file={{
+                  v: 1,
+                  resourceId: '55555555-5555-4555-8555-555555555555',
+                  revision: { mode: 'latest' },
+                }}
+                meta={{
+                  name: '导流洞施工图.dwg',
+                  extension: 'dwg',
+                  mimeType: 'image/vnd.dwg',
+                  sizeBytes: 512_000,
+                  status: 'available',
+                }}
+                onPreview={() => {}}
+              />
+            </MessageStageDropZone>
+          </SystemUIProvider>
+        );
+      }
+
+      await act(async () => {
+        root!.render(<StageHarness />);
+      });
+
+      const stageZone = container.querySelector<HTMLElement>(
+        '[data-testid="message-stage-drop-zone"]'
+      )!;
+      // Drag over chat stage with ONLY ['text/plain'] (Safari stripped custom MIME; SDK broadcast supplies kind)
+      const stageDragOver = new Event('dragover', { bubbles: true, cancelable: true });
+      Object.defineProperty(stageDragOver, 'dataTransfer', {
+        value: { types: ['text/plain'], files: [], dropEffect: 'none' },
+      });
+      await act(async () => {
+        stageZone.dispatchEvent(stageDragOver);
+      });
+      expect(stageDragOver.defaultPrevented).toBe(true);
+      expect(container.querySelector('[data-testid="message-drop-overlay"]')?.textContent).toContain(
+        '水轮机选型报告.pdf'
+      );
+
+      // Drop onto chat stage -> immediately renders attachment card with real filename (0ms optimistic seed) & notifies Host
+      const stageDrop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(stageDrop, 'dataTransfer', {
+        value: {
+          types: ['text/plain'],
+          files: [],
+          getData: () => '',
+        },
+      });
+      await act(async () => {
+        stageZone.dispatchEvent(stageDrop);
+      });
+      expect(completeDropSpy).toHaveBeenCalledTimes(1);
+      expect(container.textContent).toContain('水轮机选型报告.pdf');
+      expect(container.textContent).not.toContain('正在读取附件…');
+      expect(dragStateListener).not.toBeNull();
+
+      // Click "复制文件 ... 到粘贴板" on a chat message attachment -> emits valid swhi-files-clipboard:v1
+      const copyAttBtn = container.querySelector<HTMLButtonElement>(
+        '[aria-label="复制文件 导流洞施工图.dwg 到粘贴板"]'
+      )!;
+      await act(async () => {
+        copyAttBtn.click();
+      });
+      const lastCopied = recordedTexts.at(-1) ?? '';
+      expect(parseClipboardNodesFromText(lastCopied)?.[0]?.name).toBe('导流洞施工图.dwg');
+
+      // Dropping directly onto inner `.msg-editor` also calls completeDrop via MessageStageDragContext!
+      activeDrag = {
+        active: true,
+        kind: 'file-ref',
+        previewText: '导流洞施工图.dwg',
+        text: lastCopied,
+      };
+      await act(async () => {
+        dragStateListener?.(activeDrag!);
+      });
+      const innerEditor = container.querySelector<HTMLElement>('.msg-editor')!;
+      const innerDrop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(innerDrop, 'dataTransfer', {
+        value: {
+          types: ['text/plain'],
+          files: [],
+          getData: (mime: string) => (mime === 'text/plain' ? lastCopied : ''),
+        },
+      });
+      await act(async () => {
+        innerEditor.dispatchEvent(innerDrop);
+      });
+      expect(completeDropSpy).toHaveBeenCalledTimes(2);
+      expect(container.textContent).toContain('导流洞施工图.dwg');
     } finally {
       window.removeEventListener(SWHI_CLIPBOARD_WRITE_EVENT, onClipboardWrite);
       Object.defineProperty(navigator, 'clipboard', {

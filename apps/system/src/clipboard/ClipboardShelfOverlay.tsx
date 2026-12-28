@@ -28,7 +28,10 @@ import {
   buildPinboardDisplayCards,
   type ClipboardDisplayCard,
 } from './clipboard-presentation';
-import { clearCapturedClipboardOrigin } from './clipboard-target-registry';
+import {
+  broadcastClipboardDragState,
+  clearCapturedClipboardOrigin,
+} from './clipboard-target-registry';
 import { useClipboard, useClipboardSnapshot } from './useClipboard';
 import { useClipboardShelfActions } from './useClipboardShelfActions';
 import { useClipboardShelfHotkeys } from './useClipboardShelfHotkeys';
@@ -89,6 +92,7 @@ export const ClipboardShelfOverlay: React.FC = () => {
     if (!open) {
       setPreviewItem(null);
       setDraggingCard(false);
+      broadcastClipboardDragState({ active: false });
       setBoardDialog((prev) => (prev.open ? { ...prev, open: false } : prev));
       return;
     }
@@ -106,20 +110,25 @@ export const ClipboardShelfOverlay: React.FC = () => {
 
   useEffect(() => {
     if (!draggingCard) return;
-    const resetDrag = () => setDraggingCard(false);
-    // During an active HTML5 drag, browsers suppress pointermove/pointerdown; their first firing
-    // guarantees the drag session has ended even if drop finished inside a cross-origin iframe.
-    window.addEventListener('dragend', resetDrag, { capture: true });
-    window.addEventListener('drop', resetDrag, { capture: true });
-    window.addEventListener('pointermove', resetDrag, { capture: true });
-    window.addEventListener('pointerdown', resetDrag, { capture: true });
-    window.addEventListener('keydown', resetDrag, { capture: true });
+    const finishDrag = () => {
+      setDraggingCard(false);
+      broadcastClipboardDragState({ active: false });
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      // Only reset when no mouse button is pressed (drag genuinely ended outside host frame).
+      if ((e.buttons ?? 0) === 0) finishDrag();
+    };
+    window.addEventListener('dragend', finishDrag, { capture: true });
+    window.addEventListener('drop', finishDrag, { capture: true });
+    window.addEventListener('pointermove', onPointerMove, { capture: true });
+    window.addEventListener('pointerdown', finishDrag, { capture: true });
+    window.addEventListener('keydown', finishDrag, { capture: true });
     return () => {
-      window.removeEventListener('dragend', resetDrag, { capture: true });
-      window.removeEventListener('drop', resetDrag, { capture: true });
-      window.removeEventListener('pointermove', resetDrag, { capture: true });
-      window.removeEventListener('pointerdown', resetDrag, { capture: true });
-      window.removeEventListener('keydown', resetDrag, { capture: true });
+      window.removeEventListener('dragend', finishDrag, { capture: true });
+      window.removeEventListener('drop', finishDrag, { capture: true });
+      window.removeEventListener('pointermove', onPointerMove, { capture: true });
+      window.removeEventListener('pointerdown', finishDrag, { capture: true });
+      window.removeEventListener('keydown', finishDrag, { capture: true });
     };
   }, [draggingCard]);
 
@@ -222,8 +231,8 @@ export const ClipboardShelfOverlay: React.FC = () => {
             data-dragging={draggingCard ? 'true' : undefined}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 44, scale: 0.99 }}
             animate={{
-              opacity: draggingCard ? 0.15 : 1,
-              y: 0,
+              opacity: draggingCard ? 0.08 : 1,
+              y: draggingCard ? 190 : 0,
               scale: 1,
               transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_DRAWER,
             }}
@@ -292,6 +301,12 @@ export const ClipboardShelfOverlay: React.FC = () => {
                         if (card.historyId) clipboard.removeHistoryItem(card.historyId);
                       }}
                       onDragStartCard={() => {
+                        broadcastClipboardDragState({
+                          active: true,
+                          kind: card.classified.kind,
+                          previewText: card.classified.previewText.slice(0, 200) || '剪贴板内容',
+                          text: card.contentText,
+                        });
                         if (dragRafRef.current !== null) {
                           window.cancelAnimationFrame(dragRafRef.current);
                         }
@@ -306,6 +321,7 @@ export const ClipboardShelfOverlay: React.FC = () => {
                           dragRafRef.current = null;
                         }
                         setDraggingCard(false);
+                        broadcastClipboardDragState({ active: false });
                         if (
                           dropEffect === 'copy' ||
                           dropEffect === 'move' ||

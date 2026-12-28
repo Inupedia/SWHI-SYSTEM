@@ -474,6 +474,8 @@ export function useFilesSession({
     authState,
     authMessage,
     userSummary,
+    sdkClientRef,
+    hostConnected,
     abortRouteRequest,
     setWindowDirty,
     resolveIntent,

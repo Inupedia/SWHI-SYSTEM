@@ -48,7 +48,12 @@ import {
 } from './transport/port-transport.js';
 
 export type { AiSdk } from './modules/ai-module.js';
-export type { ClipboardPasteHandler, ClipboardSdk } from './modules/clipboard-module.js';
+export type {
+  ActiveClipboardDrag,
+  ClipboardDragStateHandler,
+  ClipboardPasteHandler,
+  ClipboardSdk,
+} from './modules/clipboard-module.js';
 export type { CollaborationHttpTransportOptions, CollaborationSdk } from './modules/collaboration-module.js';
 export type { FilesSdk } from './modules/files-module.js';
 export type { SpotlightCommandHandler, SpotlightSdk } from './modules/spotlight-module.js';

@@ -1,11 +1,9 @@
 import { z } from 'zod';
-import {
-  SWHI_FILE_CLIPBOARD_MARKER,
-  parseFilesFromClipboardText,
-} from './file-clipboard.js';
+import { parseClipboardNodesFromText } from './file-clipboard.js';
 
 export const SWHI_CLIPBOARD_WRITE_EVENT = 'swhi:clipboard-write' as const;
 export const SWHI_CLIPBOARD_DRAG_MIME = 'application/x-swhi-clipboard' as const;
+export const SWHI_CLIPBOARD_FILE_DRAG_MIME = 'application/x-swhi-clipboard-file' as const;
 
 export const CLIPBOARD_TEXT_MAX_CHARS = 32_768;
 export const CLIPBOARD_RPC_MAX_UTF8_BYTES = 48 * 1024;
@@ -37,6 +35,7 @@ export type ClipboardPinboardColor = z.infer<typeof ClipboardPinboardColorSchema
 export const ClipboardFileSummarySchema = z.object({
   resourceId: z.string().uuid(),
   name: z.string().min(1).max(255),
+  nodeKind: z.enum(['file', 'folder']).optional(),
   mimeType: z.string().min(1).max(128).optional(),
   sizeBytes: z.number().int().nonnegative().optional(),
   versionId: z.string().uuid().nullable().optional(),
@@ -190,6 +189,19 @@ export const ClipboardPasteTextEventSchema = z.object({
 });
 export type ClipboardPasteTextEvent = z.infer<typeof ClipboardPasteTextEventSchema>;
 
+export const ClipboardDragStateEventSchema = z.discriminatedUnion('active', [
+  z.object({
+    active: z.literal(true),
+    kind: ClipboardItemKindSchema,
+    previewText: z.string().min(1).max(240),
+    text: z.string().min(1).max(CLIPBOARD_TEXT_MAX_CHARS),
+  }),
+  z.object({
+    active: z.literal(false),
+  }),
+]);
+export type ClipboardDragStateEvent = z.infer<typeof ClipboardDragStateEventSchema>;
+
 export interface ClassifiedClipboardContent {
   kind: ClipboardItemKind;
   previewText: string;
@@ -248,47 +260,17 @@ export function isSafeCssColorLiteral(raw: string): boolean {
 }
 
 function extractRichFileSummaries(rawText: string): ClipboardFileSummary[] | null {
-  const parsedRefs = parseFilesFromClipboardText(rawText);
-  if (!parsedRefs || parsedRefs.length === 0) return null;
+  const entries = parseClipboardNodesFromText(rawText);
+  if (!entries || entries.length === 0) return null;
 
-  let rawEntriesByUuid = new Map<
-    string,
-    { mimeType?: string; sizeBytes?: number }
-  >();
-  try {
-    const obj = JSON.parse(rawText.trim()) as Record<string, unknown>;
-    if (obj?.kind === SWHI_FILE_CLIPBOARD_MARKER && Array.isArray(obj.files)) {
-      for (const entry of obj.files) {
-        if (!entry || typeof entry !== 'object') continue;
-        const rec = entry as Record<string, unknown>;
-        if (typeof rec.resourceId === 'string') {
-          rawEntriesByUuid.set(rec.resourceId.toLowerCase(), {
-            ...(typeof rec.mimeType === 'string' && rec.mimeType.length <= 128
-              ? { mimeType: rec.mimeType }
-              : {}),
-            ...(typeof rec.sizeBytes === 'number' &&
-            Number.isFinite(rec.sizeBytes) &&
-            rec.sizeBytes >= 0
-              ? { sizeBytes: Math.floor(rec.sizeBytes) }
-              : {}),
-          });
-        }
-      }
-    }
-  } catch {
-    rawEntriesByUuid = new Map();
-  }
-
-  return parsedRefs.map(({ fileRef, name }) => {
-    const extra = rawEntriesByUuid.get(fileRef.resourceId.toLowerCase());
-    return {
-      resourceId: fileRef.resourceId,
-      name: name ?? `文件 ${fileRef.resourceId.slice(0, 8)}`,
-      ...(extra?.mimeType ? { mimeType: extra.mimeType } : {}),
-      ...(extra?.sizeBytes !== undefined ? { sizeBytes: extra.sizeBytes } : {}),
-      versionId: fileRef.revision.mode === 'pinned' ? fileRef.revision.versionId : null,
-    };
-  });
+  return entries.map((entry) => ({
+    resourceId: entry.resourceId,
+    name: entry.name,
+    ...(entry.nodeKind ? { nodeKind: entry.nodeKind } : {}),
+    ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
+    ...(entry.sizeBytes !== undefined ? { sizeBytes: entry.sizeBytes } : {}),
+    versionId: entry.versionId ?? null,
+  }));
 }
 
 function looksLikeCodeSnippet(trimmed: string, lineCount: number): boolean {

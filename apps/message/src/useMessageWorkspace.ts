@@ -21,6 +21,7 @@ import { dispatchMessageRoute, type NewConversationDialogMode } from './messageS
 import type { ConversationFilterTab } from './ConversationSidebar';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { useConversationActions } from './useConversationActions';
+import { clearOptimisticFileClipboardMeta } from './useFileMetadataCache';
 import { useDraftSync } from './useDraftSync';
 import {
   EMPTY_DRAFT,
@@ -149,6 +150,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     },
     onSessionReset: () => {
       sessionReadyRef.current = false;
+      clearOptimisticFileClipboardMeta();
       setConversations([]); setActiveConvId(null); setReactionsByMsg({}); evictConversationState(new Set());
     },
   });

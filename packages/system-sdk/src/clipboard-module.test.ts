@@ -236,4 +236,33 @@ describe('@swhi/system-sdk clipboard module & cross-origin DOM bridge', () => {
       });
     }
   });
+
+  it('tracks Host clipboard.dragStateChanged broadcasts and notifies clipboard.completeDrop on consumed drops', async () => {
+    const { transport, requests, emitHostEvent } = createMockTransport();
+    const mod = createClipboardModule(transport);
+    const states: boolean[] = [];
+    const unsub = mod.sdk.onDragStateChange?.((st) => states.push(st.active));
+
+    emitHostEvent('clipboard.dragStateChanged', {
+      active: true,
+      kind: 'file-ref',
+      previewText: '水工计算书.pdf',
+      text: '{"kind":"swhi-files-clipboard:v1","files":[{"resourceId":"11111111-1111-4111-8111-111111111111","name":"水工计算书.pdf"}]}',
+    });
+    expect(mod.sdk.getActiveDrag?.()?.kind).toBe('file-ref');
+    expect(mod.sdk.getActiveDrag?.()?.previewText).toBe('水工计算书.pdf');
+
+    await mod.sdk.completeDrop?.();
+    expect(mod.sdk.getActiveDrag?.()).toBeNull();
+    expect(requests).toContainEqual({
+      method: 'clipboard.completeDrop',
+      payload: undefined,
+    });
+
+    emitHostEvent('clipboard.dragStateChanged', { active: false });
+    expect(states).toEqual([true, false]);
+
+    unsub?.();
+    mod.dispose();
+  });
 });

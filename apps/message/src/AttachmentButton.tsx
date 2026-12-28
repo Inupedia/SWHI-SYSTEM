@@ -1,7 +1,14 @@
 import React from 'react';
-import type { FileRef } from '@swhi/system-contracts';
-import { cn, IconButton, MiddleTruncate, ToneBadge } from '@swhi/system-ui';
-import { Expand, FolderOpen } from '@swhi/system-ui/icons';
+import { serializeFileRefsForClipboard, type FileRef } from '@swhi/system-contracts';
+import {
+  cn,
+  copyTextToClipboard,
+  IconButton,
+  MiddleTruncate,
+  notify,
+  ToneBadge,
+} from '@swhi/system-ui';
+import { Copy, Expand, FolderOpen } from '@swhi/system-ui/icons';
 import { formatFileSize, getDocBadgeMeta } from './chat-format';
 import { formatChatAccessTierShortLabel } from './FileSharePermissionBar';
 import type { FileCardMeta } from './useFileMetadataCache';
@@ -37,6 +44,7 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
     ? formatChatAccessTierShortLabel(meta.accessTier)
     : null;
   const canShowReveal = !draft && Boolean(onReveal) && meta?.status === 'available' && meta.canReveal === true;
+  const canCopyFileRef = !draft && meta?.status === 'available';
 
   return (
     <div
@@ -74,6 +82,34 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview, onRevea
         </span>
         {!draft && <Expand className="size-4 shrink-0 text-muted-foreground group-hover/file:text-foreground" />}
       </button>
+      {canCopyFileRef ? (
+        <IconButton
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label={`复制文件 ${name} 到粘贴板`}
+          tooltip="复制文件到粘贴板"
+          onClick={(e) => {
+            e.stopPropagation();
+            const payload = serializeFileRefsForClipboard([
+              {
+                fileRef: file,
+                name: meta?.name,
+                mimeType: meta?.mimeType,
+                sizeBytes: meta?.sizeBytes,
+              },
+            ]);
+            if (!payload) return;
+            void copyTextToClipboard(payload).then((ok) => {
+              notify.success(
+                ok ? `已复制「${name}」到剪贴板` : `已记录「${name}」至系统粘贴板`
+              );
+            });
+          }}
+        >
+          <Copy className="size-3.5 text-muted-foreground" />
+        </IconButton>
+      ) : null}
       {canShowReveal ? (
         <IconButton
           type="button"

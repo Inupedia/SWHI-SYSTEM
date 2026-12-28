@@ -18,6 +18,7 @@ import { cn } from '@swhi/system-ui';
 import { useActiveThemeMeta } from '@swhi/system-ui/themed-emoji';
 import type { ConversationMemberItem } from './api';
 import { EditorPopovers } from './EditorPopovers';
+import { useMessageStageDragContext } from './MessageStageDropZone';
 import { RichEditorContextMenu } from './RichEditorContextMenu';
 import type {
   ActiveMessagePopover,
@@ -104,6 +105,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
     ref
   ) {
     const domTheme = useActiveThemeMeta();
+    const stageDrag = useMessageStageDragContext();
   const emojiTheme = useMemo<EditorEmojiTheme>(() => ({ themeId: domTheme.themeId, enabled: domTheme.emojiEnabled }), [domTheme.themeId, domTheme.emojiEnabled]);
   const emojiThemeRef = useRef(emojiTheme);
   emojiThemeRef.current = emojiTheme;
@@ -449,13 +451,11 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
               emitChange();
               refreshMentionState();
             }}
-            onDragOver={(e) => handleComposerDragOver(e, { disabled })}
+            onDragOver={(e) => handleComposerDragOver(e, { disabled, allowAttachments: !disableSlashCommands, activeClipboardDrag: stageDrag.activeClipboardDrag })}
             onDrop={(e) => {
               dispatchComposerClipboardDrop(e, {
-                disabled,
-                allowAttachments: !disableSlashCommands,
-                onUploadFiles,
-                onPasteFileRefs,
+                disabled, allowAttachments: !disableSlashCommands, activeClipboardDrag: stageDrag.activeClipboardDrag,
+                onUploadFiles, onPasteFileRefs, onCompleteClipboardDrop: stageDrag.completeClipboardDrop,
                 onInsertText: (t) => { insertNodeAtRange(t); refreshMentionState(); },
               });
             }}

@@ -8,6 +8,9 @@ import {
   isClipboardToggleShortcut,
   isSafeCssColorLiteral,
   isWithinClipboardByteBudget,
+  parseClipboardNodesFromText,
+  parseFilesFromClipboardText,
+  serializeFileRefsForClipboard,
   serializeFilesForClipboard,
   utf8ByteLength,
 } from './index.js';
@@ -52,6 +55,7 @@ describe('@swhi/system-contracts clipboard contracts & classification', () => {
       {
         resourceId: '11111111-1111-4111-8111-111111111111',
         name: '大坝渗流计算书_v3.pdf',
+        nodeKind: 'file',
         mimeType: 'application/pdf',
         sizeBytes: 204_800,
         versionId: null,
@@ -113,5 +117,47 @@ describe('@swhi/system-contracts clipboard contracts & classification', () => {
     expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: 30 }).success).toBe(true);
     expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: 31 }).success).toBe(false);
     expect(UpdateClipboardSettingsRequestSchema.safeParse({ retentionDays: -1 }).success).toBe(false);
+  });
+
+  it('preserves both files and folders for Files directory drops while filtering folders out of chat FileRef attachments', () => {
+    const mixed = serializeFilesForClipboard([
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        kind: 'file',
+        name: '初设说明.docx',
+        sizeBytes: 12_800,
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        kind: 'folder',
+        name: '附图目录',
+      },
+    ]);
+    expect(mixed).not.toBeNull();
+    const nodes = parseClipboardNodesFromText(mixed!);
+    expect(nodes).toHaveLength(2);
+    expect(nodes?.[1]?.nodeKind).toBe('folder');
+
+    const chatFiles = parseFilesFromClipboardText(mixed!);
+    expect(chatFiles).toHaveLength(1);
+    expect(chatFiles?.[0]?.name).toBe('初设说明.docx');
+
+    const fromChat = serializeFileRefsForClipboard([
+      {
+        fileRef: { v: 1, resourceId: '33333333-3333-4333-8333-333333333333', revision: { mode: 'latest' } },
+        name: '聊天附件图纸.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 64_000,
+      },
+    ]);
+    expect(parseClipboardNodesFromText(fromChat!)).toEqual([
+      {
+        resourceId: '33333333-3333-4333-8333-333333333333',
+        name: '聊天附件图纸.pdf',
+        nodeKind: 'file',
+        mimeType: 'application/pdf',
+        sizeBytes: 64_000,
+      },
+    ]);
   });
 });

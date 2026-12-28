@@ -18,7 +18,9 @@ export type {
 export {
   createWorkspaceClient,
   createWorkspaceClientFromTransport,
+  type ActiveClipboardDrag,
   type AiSdk,
+  type ClipboardDragStateHandler,
   type ClipboardPasteHandler,
   type ClipboardSdk,
   type CollaborationHttpTransportOptions,

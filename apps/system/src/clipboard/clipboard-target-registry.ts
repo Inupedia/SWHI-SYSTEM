@@ -1,4 +1,8 @@
-import type { ClipboardItemKind, ClipboardPasteTextEvent } from '@swhi/system-contracts';
+import type {
+  ClipboardDragStateEvent,
+  ClipboardItemKind,
+  ClipboardPasteTextEvent,
+} from '@swhi/system-contracts';
 import type { SystemCore } from '@swhi/system-core';
 import type { SystemRuntime } from '@swhi/system-runtime';
 
@@ -6,6 +10,7 @@ export interface ClipboardWindowTarget {
   readonly token: string | symbol | number;
   focusIframe(): void;
   sendPaste(payload: ClipboardPasteTextEvent): boolean;
+  sendDragState?(payload: ClipboardDragStateEvent): boolean;
 }
 
 type CapturedPasteOrigin =
@@ -65,6 +70,16 @@ export function resetClipboardWindowTargets(): void {
 
 export function clearCapturedClipboardOrigin(): void {
   capturedOrigin = null;
+}
+
+export function broadcastClipboardDragState(payload: ClipboardDragStateEvent): void {
+  for (const target of windowTargets.values()) {
+    try {
+      target.sendDragState?.(payload);
+    } catch {
+      // Isolate unresponsive bridge instances
+    }
+  }
 }
 
 function isEligibleHostTextControl(
