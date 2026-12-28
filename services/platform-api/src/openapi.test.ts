@@ -136,6 +136,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/diagnostics/probes/run',
         '/api/v1/diagnostics/traces',
         '/api/v1/me/ai-tools/commit',
+        '/api/v1/me/ai-tools/plans/{planId}',
         '/api/v1/me/ai/availability',
         '/api/v1/me/app-factory/previews/{previewId}',
         '/api/v1/me/apps',
@@ -166,7 +167,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(72);
+      expect(operations).toHaveLength(73);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -202,6 +203,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'getHealthLive',
         'getHealthReady',
         'getMeAiAvailability',
+        'getMeAiMutationPlanStatus',
         'getMyClipboardState',
         'getMyPreferences',
         'getMyWidgetData',

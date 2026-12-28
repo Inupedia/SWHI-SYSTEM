@@ -1,12 +1,89 @@
 import type {
   AiAgentToolStep,
   AiChatMessage,
+  AiRuntimeBudget,
   AiToolDefinition,
   AiUsageCounters,
 } from '@swhi/system-contracts';
 
 const MIN_COMPLETION_TOKENS = 16;
-const MAX_SINGLE_CALL_COMPLETION_TOKENS = 4_096;
+const DEFAULT_MAX_SINGLE_COMPLETION_TOKENS = 4_096;
+const DEFAULT_MAX_TOOL_CALLS = 12;
+const HARD_SCHEMA_MAX_TOOL_STEPS = 16;
+const DEFAULT_MAX_MUTATION_PLANS = 4;
+const DEFAULT_MAX_EVIDENCE_BYTES = 64 * 1024;
+const DEFAULT_DEADLINE_MS = 120_000;
+
+export interface ResolvedRuntimeBudget {
+  readonly maxModelCalls: number;
+  readonly maxToolCalls: number;
+  readonly maxMutationPlans: number;
+  readonly maxInputTokens: number;
+  readonly maxOutputTokens: number;
+  readonly maxTotalTokens: number;
+  readonly maxEvidenceBytes: number;
+  readonly deadlineMs: number;
+}
+
+export function resolveEffectiveRuntimeBudget(params: {
+  maxSteps?: number;
+  maxModelCalls?: number;
+  maxTokensBudget?: number;
+  deadlineMinutes?: number;
+  runtimeBudget?: Partial<AiRuntimeBudget>;
+}): ResolvedRuntimeBudget {
+  const stepCap = Math.min(Math.max(1, params.maxSteps ?? 5), 10);
+  const policyCalls =
+    params.maxModelCalls && params.maxModelCalls > 0 ? params.maxModelCalls : stepCap;
+  const requestedCalls = params.runtimeBudget?.maxModelCalls ?? Math.min(stepCap, policyCalls);
+  const maxModelCalls = Math.min(Math.max(1, requestedCalls), policyCalls, 30);
+
+  const requestedTools = params.runtimeBudget?.maxToolCalls ?? DEFAULT_MAX_TOOL_CALLS;
+  const maxToolCalls = Math.min(
+    Math.max(0, requestedTools),
+    HARD_SCHEMA_MAX_TOOL_STEPS
+  );
+
+  const maxMutationPlans = Math.min(
+    Math.max(0, params.runtimeBudget?.maxMutationPlans ?? DEFAULT_MAX_MUTATION_PLANS),
+    8
+  );
+  const maxTotalTokens =
+    params.maxTokensBudget && params.maxTokensBudget > 0 ? params.maxTokensBudget : 0;
+  const maxInputTokens = Math.max(0, params.runtimeBudget?.maxInputTokens ?? 0);
+  const maxOutputTokens = Math.min(
+    16_384,
+    Math.max(
+      MIN_COMPLETION_TOKENS,
+      params.runtimeBudget?.maxOutputTokens && params.runtimeBudget.maxOutputTokens > 0
+        ? params.runtimeBudget.maxOutputTokens
+        : DEFAULT_MAX_SINGLE_COMPLETION_TOKENS
+    )
+  );
+  const maxEvidenceBytes = Math.min(
+    512 * 1024,
+    Math.max(2_048, params.runtimeBudget?.maxEvidenceBytes ?? DEFAULT_MAX_EVIDENCE_BYTES)
+  );
+  const policyDeadlineMs =
+    params.deadlineMinutes && params.deadlineMinutes > 0
+      ? params.deadlineMinutes * 60_000
+      : DEFAULT_DEADLINE_MS;
+  const deadlineMs = Math.min(
+    600_000,
+    Math.max(2_000, params.runtimeBudget?.deadlineMs ?? policyDeadlineMs)
+  );
+
+  return {
+    maxModelCalls,
+    maxToolCalls,
+    maxMutationPlans,
+    maxInputTokens,
+    maxOutputTokens,
+    maxTotalTokens,
+    maxEvidenceBytes,
+    deadlineMs,
+  };
+}
 
 /**
  * Conservative BPE token estimator calibrated across GPT-4o, DeepSeek-V3, and Qwen2.5:
@@ -62,29 +139,48 @@ export interface PlannedModelCallBudget {
 }
 
 /**
- * Pre-call hard token budget planner:
- * - Estimates prompt + tool-schema input tokens before hitting the upstream provider.
- * - Reserves at least `MIN_COMPLETION_TOKENS` for output; blocks the call upfront if
- *   remaining budget cannot cover `estimatedInputTokens + MIN_COMPLETION_TOKENS`.
- * - Caps upstream `max_tokens` (`maxCompletionTokens`) to `remainingTokens - estimatedInputTokens`
- *   (bounded by provider-safe `4096`) so a single generation cannot silently exceed `hardTokenCap`.
+ * Pre-call hard token & context budget planner:
+ * - Separates single-call `maxInputTokens` (context ceiling), single-call `maxOutputTokens`
+ *   (generation ceiling), and cumulative `hardTokenCap` (task total budget).
+ * - Reserves safety margin for tokenizer approximation variance and minimum completion output.
  */
 export function planNextModelCallBudget(params: {
   hardTokenCap: number;
+  maxInputTokens?: number;
+  maxOutputTokens?: number;
   currentTotalTokens: number;
   messages: readonly AiChatMessage[];
   tools?: readonly AiToolDefinition[];
 }): PlannedModelCallBudget {
   const estimatedInputTokens = estimateModelRequestInputTokens(params.messages, params.tools);
+  const perCallOutputCap =
+    params.maxOutputTokens && params.maxOutputTokens > 0
+      ? params.maxOutputTokens
+      : DEFAULT_MAX_SINGLE_COMPLETION_TOKENS;
+
+  if (params.maxInputTokens && params.maxInputTokens > 0 && estimatedInputTokens > params.maxInputTokens) {
+    return {
+      allowCall: false,
+      estimatedInputTokens,
+      remainingTokens:
+        params.hardTokenCap > 0 ? params.hardTokenCap - params.currentTotalTokens : null,
+      blockNotice: `单轮模型输入上下文超出上限（预估输入 ${estimatedInputTokens} Token > 上下文限制 ${params.maxInputTokens} Token），已停止请求并提示分段处理。`,
+    };
+  }
+
   if (params.hardTokenCap <= 0) {
     return {
       allowCall: true,
+      ...(params.maxOutputTokens && params.maxOutputTokens > 0
+        ? { maxCompletionTokens: perCallOutputCap }
+        : {}),
       estimatedInputTokens,
       remainingTokens: null,
     };
   }
 
   const remainingTokens = params.hardTokenCap - params.currentTotalTokens;
+  const safetyHeadroom = Math.min(64, Math.max(0, Math.floor(estimatedInputTokens * 0.05)));
   if (remainingTokens < estimatedInputTokens + MIN_COMPLETION_TOKENS) {
     return {
       allowCall: false,
@@ -94,10 +190,11 @@ export function planNextModelCallBudget(params: {
     };
   }
 
-  const maxCompletionTokens = Math.min(
-    MAX_SINGLE_CALL_COMPLETION_TOKENS,
-    Math.max(MIN_COMPLETION_TOKENS, remainingTokens - estimatedInputTokens)
+  const availableCompletion = Math.max(
+    MIN_COMPLETION_TOKENS,
+    remainingTokens - estimatedInputTokens - safetyHeadroom
   );
+  const maxCompletionTokens = Math.min(perCallOutputCap, availableCompletion);
   return {
     allowCall: true,
     maxCompletionTokens,
@@ -133,4 +230,3 @@ export function synthesizeBudgetFinalizeOutput(params: {
     : synthesized;
   return { synthesized, notice, streamDelta };
 }
-

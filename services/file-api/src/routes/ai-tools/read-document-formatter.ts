@@ -1,4 +1,4 @@
-import type { AiToolExecutionResult } from '@swhi/system-contracts';
+import type { AiToolEvidenceItem, AiToolExecutionResult } from '@swhi/system-contracts';
 import type { ScopedFileNode } from '../../auth/scope.js';
 import { buildPinnedOrLatestFileRef } from './declarations.js';
 import type { DocSection, ParsedSpreadsheetExtract } from './document-parsers.js';
@@ -16,6 +16,7 @@ export function buildDocumentReadExecutionResult(params: {
   baseTruncationReasons: readonly string[];
   sectionQuery: string;
   maxChars: number;
+  charOffset?: number;
 }): AiToolExecutionResult {
   const {
     node,
@@ -30,6 +31,7 @@ export function buildDocumentReadExecutionResult(params: {
     sectionQuery,
     maxChars,
   } = params;
+  const requestedOffset = Math.max(0, Math.floor(params.charOffset ?? 0));
 
   const truncationReasons = [...params.baseTruncationReasons];
   if (sheetExtract?.rowTruncated) {
@@ -78,17 +80,27 @@ export function buildDocumentReadExecutionResult(params: {
     };
   }
 
-  const charTruncated = fullFormatted.length > maxChars;
-  if (charTruncated) {
+  const safeOffset = Math.min(requestedOffset, fullFormatted.length);
+  const endOffset = Math.min(fullFormatted.length, safeOffset + maxChars);
+  const rawSlice = fullFormatted.slice(safeOffset, endOffset);
+  const hasLeadingOffset = safeOffset > 0;
+  const hasTrailingMore = endOffset < fullFormatted.length;
+  const nextCharOffset = hasTrailingMore ? endOffset : null;
+
+  if (hasLeadingOffset || hasTrailingMore) {
     truncationReasons.push(
-      `正文超出单次字符上限（已读取前 ${maxChars.toLocaleString()} / 共 ${fullFormatted.length.toLocaleString()} 字符），可通过 sectionQuery 按章节分段读取`
+      `正文分段提取：当前窗口字符 [${safeOffset.toLocaleString()}..${endOffset.toLocaleString()}) / 共 ${fullFormatted.length.toLocaleString()} 字符${
+        nextCharOffset !== null
+          ? `（后续可传入 charOffset=${nextCharOffset}${effectiveVersionId ? ` 与 versionId=${effectiveVersionId}` : ''} 继续读取）`
+          : '（已读至末尾）'
+      }`
     );
   }
 
   const isTruncated = truncationReasons.length > 0;
-  const excerpt = charTruncated
-    ? `${fullFormatted.slice(0, maxChars)}\n\n…（后续内容已截断）`
-    : fullFormatted;
+  const displayExcerpt = hasTrailingMore
+    ? `${rawSlice}\n\n…（后续内容未读完，可从 charOffset=${nextCharOffset} 续读）`
+    : rawSlice;
 
   const versionBadge =
     effectiveVersionId && targetVersionNumber !== latestVersionNumber
@@ -98,7 +110,7 @@ export function buildDocumentReadExecutionResult(params: {
         : `V${targetVersionNumber}（当前最新）`;
   const rangeLabel = sheetExtract
     ? `工作表「${sheetExtract.sheetName}」(${workbookSheetNames.indexOf(sheetExtract.sheetName) + 1 || 1}/${Math.max(1, workbookSheetNames.length)}) · 行 ${sheetExtract.rowRange ?? '无'} (${sheetExtract.readRows}/${sheetExtract.totalRows}) · 列 ${sheetExtract.colRange ?? '无'} (${sheetExtract.readCols}/${sheetExtract.totalCols})`
-    : `章节 ${selectedSections.length}/${sections.length} · 字符 ${Math.min(fullFormatted.length, maxChars).toLocaleString()}/${fullFormatted.length.toLocaleString()}`;
+    : `章节 ${selectedSections.length}/${sections.length} · 字符 ${safeOffset.toLocaleString()}..${endOffset.toLocaleString()}/${fullFormatted.length.toLocaleString()}`;
 
   const provenanceHeaderLines = [
     `> **来源文件**：\`${node.virtual_path || node.name}\`（\`nodeId=${node.id}\`）`,
@@ -115,9 +127,44 @@ export function buildDocumentReadExecutionResult(params: {
       : []),
   ];
 
-  const markdown = `${provenanceHeaderLines.join('\n')}\n\n${excerpt}`;
+  const markdown = `${provenanceHeaderLines.join('\n')}\n\n${displayExcerpt}`;
   const summary = `已读取「${node.name}」${versionBadge}（${rangeLabel}${isTruncated ? `；注意：${truncationReasons[0]}` : '，全量完整读取'}）`;
   const fileRef = buildPinnedOrLatestFileRef(node.id, effectiveVersionId);
+
+  const evidenceItem: AiToolEvidenceItem = {
+    evidenceId: `doc:${node.id}:${effectiveVersionId ?? `v${targetVersionNumber}`}:${safeOffset}`,
+    sourceType: sheetExtract ? 'spreadsheet' : 'file_document',
+    sourceId: node.id,
+    title: `${node.name} (V${targetVersionNumber})`,
+    versionId: effectiveVersionId,
+    versionLabel: `V${targetVersionNumber}`,
+    ...(sectionQuery
+      ? { sectionLabel: `关键词「${sectionQuery}」(${selectedSections.length}/${sections.length})` }
+      : selectedSections.length > 0
+        ? { sectionLabel: `${selectedSections.length}/${sections.length} 章节` }
+        : {}),
+    ...(sheetExtract
+      ? {
+          sheetName: sheetExtract.sheetName,
+          cellRange: `${sheetExtract.colRange ?? 'A'} · 行 ${sheetExtract.rowRange ?? '1'}`,
+        }
+      : {}),
+    content: rawSlice.slice(0, 32_000),
+    coverage: {
+      unit: 'chars',
+      extracted: rawSlice.length,
+      deliveredToModel: rawSlice.length,
+      total: fullFormatted.length,
+      complete: !isTruncated,
+      totalSections: sections.length,
+      deliveredSections: selectedSections.length,
+      charOffset: safeOffset,
+      nextCharOffset,
+      ...(truncationReasons.length > 0
+        ? { truncationReason: truncationReasons.join('；').slice(0, 320) }
+        : {}),
+    },
+  };
 
   return {
     ok: true,
@@ -127,6 +174,7 @@ export function buildDocumentReadExecutionResult(params: {
       title: `文档校审原文提取 · ${node.name} (V${targetVersionNumber})`,
       markdown: markdown.slice(0, 11_950),
     },
+    evidence: [evidenceItem],
     clientActions: [],
     data: {
       nodeId: node.id,
@@ -155,7 +203,10 @@ export function buildDocumentReadExecutionResult(params: {
             readSections: selectedSections.length,
             totalSections: sections.length,
           }),
-      extractedChars: Math.min(fullFormatted.length, maxChars),
+      charOffset: safeOffset,
+      nextCharOffset,
+      extractedChars: rawSlice.length,
+      deliveredToModelChars: rawSlice.length,
       totalChars: fullFormatted.length,
       truncated: isTruncated,
       truncationReasons,

@@ -8,24 +8,20 @@ import {
   AiPlaygroundThreadSchema,
   AiRoleSchema,
   ApiErrorEnvelopeSchema,
-  type AiChatMessage,
-  type AiPlaygroundMessage,
 } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { recordAiAudit, recordAiUsage } from '../audit/audit.js';
+import { recordAiTaskRun } from '../audit/task-runs.js';
 import { requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { UpstreamInferenceError } from '../inference/upstream.js';
-import { ModelKeyDecryptionError, readDecryptedAiModelSettings } from '../models/settings.js';
 import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
-import { formatOutputsReferenceDigest } from '../orchestrator/agent-prompt.js';
 import {
   createPlatformAiToolBrokerClient,
   type AiToolBrokerAdapter,
 } from '../orchestrator/tool-broker-client.js';
-import { getAiAppPolicy } from '../policies/store.js';
 import { registerAiPlaygroundStreamRoutes } from './playground-stream.js';
 import { validateAiAgentForCaller } from './store.js';
 import {
@@ -37,29 +33,13 @@ import {
   listPlaygroundMessages,
   listPlaygroundThreads,
 } from './thread-store.js';
+import {
+  buildWorkbenchHistoryMessages,
+  prepareWorkbenchAgentTurn,
+  recordWorkbenchTurnSuccess,
+} from './workbench-turn.js';
 
-export function buildWorkbenchHistoryMessages(
-  history: readonly AiPlaygroundMessage[],
-  userPrompt: string
-): AiChatMessage[] {
-  const chatMessages: AiChatMessage[] = [];
-  for (const item of history.slice(-20)) {
-    if (item.sender === 'assistant' && item.outputs.length > 0) {
-      const digest = formatOutputsReferenceDigest(item.outputs, {
-        committedPlanTokens: new Set(item.committedPlanTokens),
-        planStates: item.planStates,
-      });
-      chatMessages.push({
-        role: 'assistant',
-        content: digest ? `${item.content}\n\n[上轮工具返回对象索引]\n${digest}` : item.content,
-      });
-    } else {
-      chatMessages.push({ role: item.sender, content: item.content });
-    }
-  }
-  chatMessages.push({ role: 'user', content: userPrompt });
-  return chatMessages;
-}
+export { buildWorkbenchHistoryMessages };
 
 export function registerAiPlaygroundRoutes(
   app: FastifyInstance,
@@ -130,6 +110,7 @@ export function registerAiPlaygroundRoutes(
         response: {
           201: AiPlaygroundThreadSchema,
           401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
         },
       },
       preValidation: requireUser,
@@ -232,6 +213,7 @@ export function registerAiPlaygroundRoutes(
           .object({
             content: z.string().trim().min(1).max(16_000),
             activeContext: AiActiveWorkspaceContextSchema.nullable().optional(),
+            taskId: z.string().uuid().nullable().optional(),
           })
           .strict(),
         response: {
@@ -243,6 +225,7 @@ export function registerAiPlaygroundRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           422: ApiErrorEnvelopeSchema,
+          429: ApiErrorEnvelopeSchema,
           502: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -252,60 +235,35 @@ export function registerAiPlaygroundRoutes(
     async (request, reply) => {
       const startedAt = Date.now();
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
-      const thread = await getPlaygroundThreadForOwner(db, request.params.threadId, session.user.id);
-      if (!thread) {
-        return sendAiError(reply, 404, 'THREAD_NOT_FOUND', '工作台会话不存在', request.id);
-      }
+      const prepared = await prepareWorkbenchAgentTurn({
+        db,
+        config,
+        threadId: request.params.threadId,
+        actorUserId: session.user.id,
+        userPrompt: request.body.content,
+        activeContext: request.body.activeContext ?? null,
+        taskId: request.body.taskId ?? null,
+        reply,
+        requestId: request.id,
+      });
+      if (!prepared) return;
 
-      let settings;
-      try {
-        settings = await readDecryptedAiModelSettings(db, config);
-      } catch (error) {
-        if (error instanceof ModelKeyDecryptionError) {
-          return sendAiError(reply, 503, 'AI_NOT_CONFIGURED', error.message, request.id);
-        }
-        throw error;
-      }
-      if (!settings) {
-        return sendAiError(
-          reply,
-          503,
-          'AI_NOT_CONFIGURED',
-          '尚未配置模型服务商与 API Key，请由管理员在「模型连接」完成配置',
-          request.id
-        );
-      }
-
-      let agent = null;
-      if (thread.agentSlug) {
-        const agentCheck = await validateAiAgentForCaller(
-          db,
-          thread.agentSlug,
-          AI_WORKSPACE_APP_ID
-        );
-        if (!agentCheck.ok) {
-          return sendAiError(
-            reply,
-            agentCheck.status,
-            agentCheck.code,
-            agentCheck.message,
-            request.id
-          );
-        }
-        agent = agentCheck.agent;
-      }
-
-      const [history, policy] = await Promise.all([
-        listPlaygroundMessages(db, thread.id),
-        getAiAppPolicy(db, AI_WORKSPACE_APP_ID),
-      ]);
-      const chatMessages = buildWorkbenchHistoryMessages(history, request.body.content);
-      const resolvedRole =
-        thread.role === 'chat' && agent && agent.role !== 'chat' ? agent.role : thread.role;
+      const {
+        runId,
+        thread,
+        agent,
+        resolvedRole,
+        policy,
+        settings,
+        chatMessages,
+        effectiveActiveContext,
+      } = prepared;
 
       let partialUsage = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
       try {
         const runRes = await runLangGraphAgent({
+          runId,
+          ...(request.body.taskId ? { taskId: request.body.taskId } : {}),
           settings,
           role: resolvedRole,
           actorUserId: session.user.id,
@@ -314,11 +272,12 @@ export function registerAiPlaygroundRoutes(
           toolPolicy: agent?.toolPolicy ?? 'all_authorized',
           allowedToolIds: agent?.allowedToolIds ?? [],
           messages: chatMessages,
-          activeContext: request.body.activeContext ?? null,
+          activeContext: effectiveActiveContext,
           maxSteps: 6,
           maxModelCalls: policy.maxModelCallsPerTask > 0 ? policy.maxModelCallsPerTask : 6,
           softTokensBudget: policy.softTokensPerTask,
           maxTokensBudget: policy.maxTokensPerTask,
+          deadlineMinutes: policy.deadlineMinutes,
           allowedOrigins: config.allowedModelOrigins,
           toolBroker,
           fetchImpl,
@@ -338,16 +297,15 @@ export function registerAiPlaygroundRoutes(
           clientActions: runRes.clientActions,
           budgetTruncated: runRes.budgetTruncated,
         });
-        await recordAiUsage(db, {
-          callerAppId: AI_WORKSPACE_APP_ID,
+        await recordWorkbenchTurnSuccess({
+          db,
           actorUserId: session.user.id,
           actorLogin: session.user.login,
-          correlationId: thread.id,
-          model: runRes.model,
-          role: resolvedRole,
-          ...runRes.usage,
-          durationMs: Date.now() - startedAt,
-          outcome: 'success',
+          thread,
+          resolvedRole,
+          taskId: request.body.taskId ?? null,
+          runRes,
+          startedAt,
         });
         return reply.code(200).send(saved);
       } catch (error) {
@@ -355,18 +313,39 @@ export function registerAiPlaygroundRoutes(
           error instanceof UpstreamInferenceError
             ? error
             : new UpstreamInferenceError(502, 'AI_UPSTREAM_UNAVAILABLE', '模型调用失败');
-        await recordAiUsage(db, {
-          callerAppId: AI_WORKSPACE_APP_ID,
-          actorUserId: session.user.id,
-          actorLogin: session.user.login,
-          correlationId: thread.id,
-          model: settings.model,
-          role: resolvedRole,
-          ...partialUsage,
-          durationMs: Date.now() - startedAt,
-          outcome: 'error',
-          errorCode: err.code,
-        });
+        await Promise.all([
+          recordAiUsage(db, {
+            callerAppId: AI_WORKSPACE_APP_ID,
+            actorUserId: session.user.id,
+            actorLogin: session.user.login,
+            correlationId: thread.id,
+            model: settings.model,
+            role: resolvedRole,
+            ...partialUsage,
+            durationMs: Date.now() - startedAt,
+            outcome: 'error',
+            errorCode: err.code,
+          }),
+          recordAiTaskRun(db, {
+            runId,
+            taskId: request.body.taskId ?? null,
+            callerAppId: AI_WORKSPACE_APP_ID,
+            agentSlug: thread.agentSlug,
+            actorUserId: session.user.id,
+            actorLogin: session.user.login,
+            correlationId: thread.id,
+            model: settings.model,
+            role: resolvedRole,
+            status: 'failed',
+            modelCalls: partialUsage.modelCalls,
+            steps: [],
+            evidenceCount: 0,
+            mutationPlanCount: 0,
+            totalTokens: partialUsage.totalTokens,
+            durationMs: Date.now() - startedAt,
+            errorCode: err.code,
+          }).catch(() => {}),
+        ]);
         return sendAiError(reply, err.statusCode, err.code, err.message, request.id);
       }
     }
@@ -419,11 +398,7 @@ export function registerAiPlaygroundRoutes(
         return sendAiError(reply, 400, 'PLAN_TOKEN_MISMATCH', '该确认凭据不属于当前工作台消息', request.id);
       }
       const priorStatus = target.planStates?.[planToken]?.status;
-      if (
-        target.committedPlanTokens.includes(planToken) ||
-        priorStatus === 'succeeded' ||
-        priorStatus === 'partially_succeeded'
-      ) {
+      if (target.committedPlanTokens.includes(planToken) || priorStatus === 'succeeded') {
         return sendAiError(reply, 409, 'PLAN_ALREADY_COMMITTED', '该方案已确认执行，请勿重复提交', request.id);
       }
       if (priorStatus === 'executing') {

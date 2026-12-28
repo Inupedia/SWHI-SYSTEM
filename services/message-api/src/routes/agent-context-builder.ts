@@ -208,6 +208,7 @@ export async function buildConversationAgentExecutionContext(params: {
   audienceScope: AiAudienceScope;
   snapshotMemberIds: string[];
   effectiveMinSeq: number;
+  audienceInvalidatedBeforeStart?: boolean;
 }> {
   const {
     pool,
@@ -227,6 +228,28 @@ export async function buildConversationAgentExecutionContext(params: {
     : await queryConversationHumanAudienceState(pool, conversationId, visibleFromSeq);
 
   const effectiveMinSeq = audienceState.maxVisibleFromSeq;
+  const audienceScope: AiAudienceScope = isDirectAgentChat
+    ? { mode: 'private', conversationKind: 'direct' }
+    : {
+        mode: 'shared',
+        conversationKind,
+        projectId,
+        memberUserIds: audienceState.memberUserIds,
+      };
+
+  // If a new member joined immediately after `triggerMessage.seq` (so `effectiveMinSeq > triggerMessage.seq`),
+  // the trigger message itself is outside the current audience's visible window — abort before calling the LLM!
+  if (!isDirectAgentChat && triggerMessage.seq < effectiveMinSeq) {
+    return {
+      chatMessages: [],
+      activeContext: null,
+      audienceScope,
+      snapshotMemberIds: audienceState.memberUserIds,
+      effectiveMinSeq,
+      audienceInvalidatedBeforeStart: true,
+    };
+  }
+
   const effectiveMaxSeq = Math.max(effectiveMinSeq, triggerMessage.seq);
 
   const historyRes = await pool.query<HistoryMessageRow>(
@@ -242,15 +265,6 @@ export async function buildConversationAgentExecutionContext(params: {
      LIMIT 14`,
     [conversationId, effectiveMinSeq, effectiveMaxSeq]
   );
-
-  const audienceScope: AiAudienceScope = isDirectAgentChat
-    ? { mode: 'private', conversationKind: 'direct' }
-    : {
-        mode: 'shared',
-        conversationKind,
-        projectId,
-        memberUserIds: audienceState.memberUserIds,
-      };
 
   const boundedRows = historyRes.rows.filter((r) => {
     if (r.seq === undefined || r.seq === null) return true;
@@ -315,8 +329,16 @@ export async function buildConversationAgentExecutionContext(params: {
         ? firstAtt.revision.versionId
         : pinnedByResource.get(firstAtt.resourceId);
     const pinnedMapStr = pinnedPairs.join(',').slice(0, 155);
+    const structuredPinnedFiles = Array.from(pinnedByResource.entries()).map(
+      ([resourceId, versionId]) => ({
+        v: 1 as const,
+        resourceId,
+        revision: { mode: 'pinned' as const, versionId },
+      })
+    );
     activeContext = {
       appId: 'files.workspace',
+      ...(structuredPinnedFiles.length > 0 ? { pinnedFiles: structuredPinnedFiles } : {}),
       context: {
         type: 'files.selection',
         id: ids[0]!,

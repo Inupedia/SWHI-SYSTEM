@@ -1,6 +1,8 @@
 import { WorkspaceContextRefSchema } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
+import { batchEvaluateAudienceNodeAccess } from '../../auth/batch-authorize.js';
+import { satisfiesRequiredAccess, type ScopedFileNode } from '../../auth/scope.js';
 import {
   checkUnifiedFileToolNodeScope,
   type ResolvedFilesAudienceConstraint,
@@ -16,6 +18,7 @@ import {
   parseXlsxSheetXml,
   parseXlsxWorkbookManifest,
 } from './document-parsers.js';
+import { commitConvertPlan } from './convert-commit.js';
 import { commitOrganizePlan } from './organize-commit.js';
 import { handleFilesOrganizeTool } from './organize-handler.js';
 import { buildDocumentReadExecutionResult } from './read-document-formatter.js';
@@ -444,5 +447,385 @@ describe('files.workspace AI SDK tool declarations, full selections, and fail-cl
       audience: { ...projectAAudience, missingProjectSpace: true, lockedRootFolderId: null },
     });
     expect(denyMissingSpace.ok).toBe(false);
+  });
+
+  it('separates browse permission from ai_content_read, preserves >3 structured pinnedFiles versions, and evaluates 100x10 audience ACLs in O(1) batch SQL queries', async () => {
+    const sampleNode = {
+      id: eightFileIds[0]!,
+      location_category: 'project',
+      location_read_only: false,
+    } as unknown as ScopedFileNode;
+
+    // 1. `browse`-only grant satisfies metadata `read`, but MUST NOT satisfy `ai_content_read`!
+    expect(satisfiesRequiredAccess('read', sampleNode, new Set(['browse']))).toBe(true);
+    expect(satisfiesRequiredAccess('ai_content_read', sampleNode, new Set(['browse']))).toBe(false);
+    expect(satisfiesRequiredAccess('ai_content_read', sampleNode, new Set(['preview']))).toBe(true);
+    expect(satisfiesRequiredAccess('ai_content_read', sampleNode, new Set(['download']))).toBe(true);
+
+    // 2. Structured `pinnedFiles` preserves all 3+ locked attachment versionIds without 155-char string truncation
+    const v1 = '11111111-aaaa-4111-8111-111111111101';
+    const v2 = '11111111-aaaa-4111-8111-111111111102';
+    const v3 = '11111111-aaaa-4111-8111-111111111103';
+    const hints = extractFilesContextHints({
+      appId: 'files.workspace',
+      context: { type: 'files.selection', id: eightFileIds[0]! },
+      pinnedFiles: [
+        { v: 1, resourceId: eightFileIds[0]!, revision: { mode: 'pinned', versionId: v1 } },
+        { v: 1, resourceId: eightFileIds[1]!, revision: { mode: 'pinned', versionId: v2 } },
+        { v: 1, resourceId: eightFileIds[2]!, revision: { mode: 'pinned', versionId: v3 } },
+      ],
+    });
+    expect(hints.pinnedVersionsByNodeId[eightFileIds[0]!]).toBe(v1);
+    expect(hints.pinnedVersionsByNodeId[eightFileIds[1]!]).toBe(v2);
+    expect(hints.pinnedVersionsByNodeId[eightFileIds[2]!]).toBe(v3);
+
+    // 3. Batch authorization: 100 nodes * 10 group members (1,000 checks) executes <= 7 SQL queries total!
+    const hundredNodeIds = Array.from(
+      { length: 100 },
+      (_, idx) => `44444444-4444-4444-8444-${String(idx + 1).padStart(12, '0')}`
+    );
+    const primaryActor = {
+      id: '99999999-0000-4000-8000-000000000001',
+      login: 'member_1',
+      roles: ['designer'],
+    };
+    const ninePeers = Array.from({ length: 9 }, (_, idx) => ({
+      id: `99999999-0000-4000-8000-${String(idx + 2).padStart(12, '0')}`,
+      login: `member_${idx + 2}`,
+      roles: ['designer'],
+    }));
+
+    let sqlQueryCount = 0;
+    const batchPool = {
+      async query(sql: string) {
+        sqlQueryCount += 1;
+        if (sql.includes('WITH RECURSIVE tree AS')) {
+          return {
+            rows: [
+              {
+                id: FOLDER_ID,
+                parent_id: null,
+                acl_inherit: true,
+                kind: 'folder',
+                status: 'active',
+                location_id: 'space.project',
+                location_category: 'project',
+                location_read_only: false,
+                location_adapter_kind: 'managed_posix',
+                owner_user_id: null,
+                owner_login: 'member_1',
+                virtual_path: '/东江枢纽',
+                sensitivity_level: 'internal',
+                no_external_share: false,
+                max_access_tier: 'full',
+                root_project_id: 'PRJ-DJ',
+                root_project_status: 'active',
+                root_dept_id: null,
+                hidden_by_parent: false,
+                current_version_id: null,
+              },
+              ...hundredNodeIds.map((id, idx) => ({
+                id,
+                parent_id: FOLDER_ID,
+                acl_inherit: true,
+                kind: 'file',
+                status: 'active',
+                location_id: 'space.project',
+                location_category: 'project',
+                location_read_only: false,
+                location_adapter_kind: 'managed_posix',
+                owner_user_id: null,
+                owner_login: 'member_1',
+                virtual_path: `/东江枢纽/报告_${idx}.docx`,
+                // Last 5 files require `controlled` clearance; peer #9 only has `internal` clearance!
+                sensitivity_level: idx >= 95 ? 'controlled' : 'internal',
+                no_external_share: false,
+                max_access_tier: 'full',
+                root_project_id: null,
+                root_project_status: null,
+                root_dept_id: null,
+                hidden_by_parent: false,
+                current_version_id: null,
+              })),
+            ],
+          };
+        }
+        if (sql.includes('FROM fs_space_memberships')) {
+          return {
+            rows: [primaryActor, ...ninePeers].map((a) => ({
+              location_id: 'space.project',
+              user_id: a.id,
+              lower_login: a.login,
+              permission: 'read',
+            })),
+          };
+        }
+        if (sql.includes('FROM fs_platform_users')) {
+          return {
+            rows: [primaryActor, ...ninePeers].map((a, idx) => ({
+              platform_user_id: a.id,
+              clearance_level: idx === 9 ? 'internal' : 'controlled',
+            })),
+          };
+        }
+        return { rows: [] };
+      },
+    } as unknown as Pool;
+
+    const decisions = await batchEvaluateAudienceNodeAccess({
+      db: batchPool,
+      nodeIds: hundredNodeIds,
+      primaryActor: primaryActor as never,
+      peerActors: ninePeers as never,
+      requiredAccess: 'read',
+    });
+
+    expect(sqlQueryCount).toBeLessThanOrEqual(7);
+    expect(decisions.get(hundredNodeIds[0]!)).toEqual({ actorAllowed: true, sharedAllowed: true });
+    // Node 98 is `controlled` -> primaryActor (`controlled`) can read, but peer #9 (`internal`) cannot -> sharedAllowed: false!
+    expect(decisions.get(hundredNodeIds[98]!)).toEqual({ actorAllowed: true, sharedAllowed: false });
+  });
+
+  it('enforces per-item idempotency via fs_ai_plan_item_receipts so retrying a partially failed batch conversion skips completed items without duplicate files', async () => {
+    const PLAN_ID = '77777777-7777-4777-8777-777777777777';
+    const srcIds = [
+      '33333333-0000-4000-8000-000000000001',
+      '33333333-0000-4000-8000-000000000002',
+      '33333333-0000-4000-8000-000000000003',
+    ];
+
+    const receipts = new Map<string, string>();
+    const createdNodes = new Map<string, { id: string; name: string; storageKey: string }>();
+    let failOnThirdItem = true;
+    let stageUploadCalls = 0;
+
+    const txQuery = async (sql: string, params: unknown[] = []) => {
+      const norm = sql.replace(/\s+/g, ' ').trim();
+      if (norm.includes('FROM fs_ai_plan_item_receipts r INNER JOIN fs_nodes n')) {
+        const key = `${String(params[0])}:${String(params[1])}`;
+        const nodeId = receipts.get(key);
+        return { rows: nodeId && createdNodes.has(nodeId) ? [{ created_node_id: nodeId }] : [] };
+      }
+      if (norm.startsWith('INSERT INTO fs_ai_plan_item_receipts')) {
+        const key = `${String(params[0])}:${String(params[1])}`;
+        if (params[4]) receipts.set(key, String(params[4]));
+        return { rows: [] };
+      }
+      if (norm.includes('WITH RECURSIVE anc AS')) {
+        const id = String(params[0]);
+        if (id === FOLDER_ID) {
+          return {
+            rows: [
+              {
+                id: FOLDER_ID,
+                name: '转换输出',
+                kind: 'folder',
+                status: 'active',
+                parent_id: null,
+                location_id: 'space.project',
+                location_category: 'project',
+                location_read_only: false,
+                location_adapter_kind: 'managed_posix',
+                owner_user_id: '11111111-1111-4111-8111-111111111199',
+                owner_login: 'chenwy',
+                version: 1,
+                virtual_path: '/转换输出',
+                membership: 'write',
+                sensitivity_level: 'internal',
+                no_external_share: false,
+                max_access_tier: 'full',
+                acl_chain: [{ id: FOLDER_ID, depth: 0, aclInherit: true }],
+                acl_rules: [],
+                matched_grants: [],
+              },
+            ],
+          };
+        }
+        const idx = srcIds.indexOf(id);
+        if (idx === -1) return { rows: [] };
+        return {
+          rows: [
+            {
+              id,
+              name: `监测表_${idx + 1}.csv`,
+              kind: 'file',
+              extension: 'csv',
+              status: 'active',
+              parent_id: FOLDER_ID,
+              location_id: 'space.project',
+              location_category: 'project',
+              location_read_only: false,
+              location_adapter_kind: 'managed_posix',
+              storage_key: `src-key-${idx + 1}`,
+              owner_user_id: '11111111-1111-4111-8111-111111111199',
+              owner_login: 'chenwy',
+              version: 1,
+              virtual_path: `/项目空间/监测表_${idx + 1}.csv`,
+              membership: 'write',
+              sensitivity_level: 'internal',
+              no_external_share: false,
+              max_access_tier: 'full',
+              acl_chain: [{ id, depth: 0, aclInherit: true }],
+              acl_rules: [],
+              matched_grants: [],
+            },
+          ],
+        };
+      }
+      if (norm.includes('FROM fs_locations') && norm.includes('WHERE l.id = $1')) {
+        return {
+          rows: [
+            {
+              id: 'space.project',
+              name: '项目空间',
+              category: 'project',
+              read_only: false,
+              adapter_kind: 'managed_posix',
+              enabled: true,
+              permission: 'write',
+            },
+          ],
+        };
+      }
+      if (norm.includes('FROM fs_nodes n') && norm.includes('WHERE n.id = $1')) {
+        const id = String(params[0]);
+        if (id === FOLDER_ID) {
+          return {
+            rows: [
+              {
+                id: FOLDER_ID,
+                name: '转换输出',
+                kind: 'folder',
+                status: 'active',
+                parent_id: null,
+                location_id: 'space.project',
+                location_category: 'project',
+                location_read_only: false,
+                location_adapter_kind: 'managed_posix',
+                virtual_path: '/转换输出',
+                membership: 'write',
+              },
+            ],
+          };
+        }
+      }
+      if (norm.startsWith('INSERT INTO fs_nodes')) {
+        if (failOnThirdItem && createdNodes.size === 2) {
+          throw new Error('模拟第 3 项存储落盘短暂中断');
+        }
+        const id = String(params[0]);
+        const name = String(params[3] ?? 'output.json');
+        createdNodes.set(id, { id, name, storageKey: String(params[5] ?? '') });
+        return { rows: [{ id }] };
+      }
+      if (norm.includes('WHERE n.id = ANY($1::uuid[])')) {
+        const ids = (params[0] as string[]) ?? [];
+        return {
+          rows: ids
+            .map((id) => createdNodes.get(id))
+            .filter(Boolean)
+            .map((n) => ({
+              id: n!.id,
+              name: n!.name,
+              kind: 'file',
+              extension: 'json',
+              size_bytes: 64,
+              updated_at: new Date(),
+              virtual_path: `/转换输出/${n!.name}`,
+              location_id: 'space.project',
+              location_name: '项目空间',
+            })),
+        };
+      }
+      return { rows: [] };
+    };
+
+    const mockConvertPool = {
+      query: txQuery,
+      async connect() {
+        return { query: txQuery, release() {} };
+      },
+    } as unknown as Pool;
+
+    const { Readable } = await import('node:stream');
+    const mockAdapters = {
+      managed: {
+        kind: 'managed_posix',
+        async openReadStream() {
+          return { stream: Readable.from(Buffer.from('测点,水位\nP1,128.5', 'utf8')) };
+        },
+        async putStream(stream: NodeJS.ReadableStream) {
+          stageUploadCalls += 1;
+          const chunks: Buffer[] = [];
+          for await (const ch of stream) chunks.push(Buffer.from(ch as Uint8Array));
+          const buf = Buffer.concat(chunks);
+          return {
+            storageKey: `managed/${stageUploadCalls}`,
+            sizeBytes: buf.length,
+            sha256: 'a'.repeat(64),
+            etag: `"etag-${stageUploadCalls}"`,
+          };
+        },
+        async discardUpload() {},
+      },
+    } as never;
+
+    const mockConfig = {
+      maxUploadBytes: 10 * 1024 * 1024,
+      personalQuotaBytes: 100 * 1024 * 1024,
+      sharedQuotaBytes: 100 * 1024 * 1024,
+    } as never;
+    const actor = {
+      id: '11111111-1111-4111-8111-111111111199',
+      login: 'chenwy',
+      roles: ['designer'],
+    } as never;
+
+    // Attempt 1: Files 1 & 2 succeed, File 3 fails -> returns partially_succeeded with 2 files recorded!
+    const attempt1 = await commitConvertPlan(
+      mockConvertPool,
+      mockConfig,
+      mockAdapters,
+      undefined,
+      actor,
+      {
+        _planId: PLAN_ID,
+        targetFormat: 'json',
+        sourceNodeIds: srcIds,
+        destinationLocationId: 'space.project',
+        destinationFolderId: FOLDER_ID,
+        outputName: '监测汇总.json',
+      },
+      'req-conv-1',
+      new AbortController().signal
+    );
+    expect(attempt1.ok).toBe(false);
+    expect(attempt1.executionStatus).toBe('partially_succeeded');
+    expect(createdNodes.size).toBe(2);
+    expect(stageUploadCalls).toBe(3);
+
+    // Attempt 2: Retry with same _planId -> skips Files 1 & 2 (stageUploadCalls increases by ONLY 1 -> 4 total, createdNodes = 3!)
+    failOnThirdItem = false;
+    const attempt2 = await commitConvertPlan(
+      mockConvertPool,
+      mockConfig,
+      mockAdapters,
+      undefined,
+      actor,
+      {
+        _planId: PLAN_ID,
+        targetFormat: 'json',
+        sourceNodeIds: srcIds,
+        destinationLocationId: 'space.project',
+        destinationFolderId: FOLDER_ID,
+        outputName: '监测汇总.json',
+      },
+      'req-conv-2',
+      new AbortController().signal
+    );
+    expect(attempt2.ok).toBe(true);
+    expect(attempt2.executionStatus).toBe('succeeded');
+    expect(createdNodes.size).toBe(3);
+    expect(stageUploadCalls).toBe(4);
   });
 });

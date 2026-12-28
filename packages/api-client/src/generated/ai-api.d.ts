@@ -149,7 +149,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read aggregated AI token usage by application and recent ledger records */
+        /** Read aggregated AI token usage by application, recent ledger records, and task/agent/tool observability */
         get: operations["getAiAdminUsageOverview"];
         put?: never;
         post?: never;
@@ -236,6 +236,23 @@ export interface paths {
         };
         /** Inspect current AI business session and obtain CSRF token */
         get: operations["getAiSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/task-contexts/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hydrate an owner-bound cross-surface AI TaskContext for Workbench continuation */
+        get: operations["getAiTaskContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1563,6 +1580,16 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        byAgent?: {
+                            agentSlug: string;
+                            avgModelCalls: number;
+                            avgTokensPerRun: number;
+                            avgToolCalls: number;
+                            evidenceBackedRuns: number;
+                            succeededRuns: number;
+                            successRatePct: number;
+                            totalRuns: number;
+                        }[];
                         byApp: {
                             activeLeases: number;
                             callCount: number;
@@ -1574,6 +1601,15 @@ export interface operations {
                             /** @default 0 */
                             taskCount: number;
                             totalTokens: number;
+                        }[];
+                        byTool?: {
+                            appId: string;
+                            callCount: number;
+                            failureCount: number;
+                            failureRatePct: number;
+                            /** @default 0 */
+                            permissionDeniedCount: number;
+                            toolId: string;
                         }[];
                         recent: {
                             actorLogin: string | null;
@@ -1595,6 +1631,32 @@ export interface operations {
                             outputTokens: number;
                             /** @enum {string} */
                             role: "chat" | "reasoning" | "vision" | "structured";
+                            totalTokens: number;
+                        }[];
+                        taskRuns?: {
+                            actorLogin: string | null;
+                            actorUserId: string | null;
+                            agentSlug: string | null;
+                            callerAppId: string | "system.spotlight";
+                            /** Format: date-time */
+                            createdAt: string;
+                            durationMs: number;
+                            errorCode?: string | null;
+                            evidenceCount: number;
+                            failedToolCalls: number;
+                            model: string;
+                            modelCalls: number;
+                            /** @default 0 */
+                            mutationPlanCount: number;
+                            /** @default 0 */
+                            permissionDeniedCount: number;
+                            /** @enum {string} */
+                            role: "chat" | "reasoning" | "vision" | "structured";
+                            runId: string;
+                            /** @enum {string} */
+                            status: "succeeded" | "awaiting_confirmation" | "budget_truncated" | "failed" | "aborted";
+                            taskId?: string | null;
+                            toolCalls: number;
                             totalTokens: number;
                         }[];
                     };
@@ -1994,6 +2056,237 @@ export interface operations {
             };
         };
     };
+    getAiTaskContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        activeContext?: {
+                            appId: string;
+                            context: {
+                                attributes?: {
+                                    [key: string]: string | number | boolean;
+                                };
+                                id: string;
+                                label?: string;
+                                selectionIds?: string[];
+                                selectionTruncated?: boolean;
+                                type: string;
+                            };
+                            pinnedFiles?: {
+                                /** Format: uuid */
+                                resourceId: string;
+                                revision: {
+                                    /** @enum {string} */
+                                    mode: "latest";
+                                } | {
+                                    /** @enum {string} */
+                                    mode: "pinned";
+                                    /** Format: uuid */
+                                    versionId: string;
+                                };
+                                /** @enum {number} */
+                                v: 1;
+                            }[];
+                            referencedObjects?: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            }[];
+                        } | null;
+                        agentSlug?: string | null;
+                        assistantSummary?: string | null;
+                        /**
+                         * @default private
+                         * @enum {string}
+                         */
+                        audienceMode: "private" | "shared";
+                        conversationId?: string | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** @default [] */
+                        evidenceRefs: {
+                            cellRange?: string;
+                            coverage: {
+                                /** @default 0 */
+                                charOffset: number;
+                                complete: boolean;
+                                deliveredSections?: number;
+                                deliveredToModel: number;
+                                extracted: number;
+                                nextCharOffset?: number | null;
+                                total: number;
+                                totalSections?: number;
+                                truncationReason?: string;
+                                /**
+                                 * @default chars
+                                 * @enum {string}
+                                 */
+                                unit: "chars" | "sections" | "rows";
+                            };
+                            evidenceId: string;
+                            sectionLabel?: string;
+                            sheetName?: string;
+                            sourceId: string;
+                            /**
+                             * @default file_document
+                             * @enum {string}
+                             */
+                            sourceType: "file_document" | "spreadsheet" | "business_record";
+                            title: string;
+                            versionId?: string | null;
+                            versionLabel?: string;
+                        }[];
+                        /** Format: date-time */
+                        expiresAt: string;
+                        ownerLogin: string;
+                        /** Format: uuid */
+                        ownerUserId: string;
+                        /** @default [] */
+                        planTokens: string[];
+                        query: string;
+                        /** @default [] */
+                        referencedObjects: {
+                            id: string;
+                            label?: string;
+                            projectId?: string;
+                            provider: string;
+                            route?: string;
+                            type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                            /**
+                             * @default 1
+                             * @enum {number}
+                             */
+                            v: 1;
+                            versionId?: string;
+                        }[];
+                        sourceAppId: string;
+                        /** Format: uuid */
+                        taskId: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     listPlaygroundThreads: {
         parameters: {
             query?: never;
@@ -2092,6 +2385,25 @@ export interface operations {
             };
             /** @description Default Response */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2531,8 +2843,38 @@ export interface operations {
                             selectionTruncated?: boolean;
                             type: string;
                         };
+                        pinnedFiles?: {
+                            /** Format: uuid */
+                            resourceId: string;
+                            revision: {
+                                /** @enum {string} */
+                                mode: "latest";
+                            } | {
+                                /** @enum {string} */
+                                mode: "pinned";
+                                /** Format: uuid */
+                                versionId: string;
+                            };
+                            /** @enum {number} */
+                            v: 1;
+                        }[];
+                        referencedObjects?: {
+                            id: string;
+                            label?: string;
+                            projectId?: string;
+                            provider: string;
+                            route?: string;
+                            type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                            /**
+                             * @default 1
+                             * @enum {number}
+                             */
+                            v?: 1;
+                            versionId?: string;
+                        }[];
                     } | null;
                     content: string;
+                    taskId?: string | null;
                 };
             };
         };
@@ -3142,6 +3484,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3426,6 +3787,8 @@ export interface operations {
                                 renderer: "markdown";
                                 title?: string;
                             };
+                            /** Format: uuid */
+                            planId?: string;
                             summary: string;
                             toolId: string;
                         };
@@ -3831,8 +4194,38 @@ export interface operations {
                             selectionTruncated?: boolean;
                             type: string;
                         };
+                        pinnedFiles?: {
+                            /** Format: uuid */
+                            resourceId: string;
+                            revision: {
+                                /** @enum {string} */
+                                mode: "latest";
+                            } | {
+                                /** @enum {string} */
+                                mode: "pinned";
+                                /** Format: uuid */
+                                versionId: string;
+                            };
+                            /** @enum {number} */
+                            v: 1;
+                        }[];
+                        referencedObjects?: {
+                            id: string;
+                            label?: string;
+                            projectId?: string;
+                            provider: string;
+                            route?: string;
+                            type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                            /**
+                             * @default 1
+                             * @enum {number}
+                             */
+                            v?: 1;
+                            versionId?: string;
+                        }[];
                     } | null;
                     content: string;
+                    taskId?: string | null;
                 };
             };
         };
@@ -3886,6 +4279,25 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

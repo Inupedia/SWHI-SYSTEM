@@ -74,10 +74,15 @@ export function buildWorkbenchHandoffDraft(params: {
   return lines.join('\n').trim().slice(0, 1950);
 }
 
-export function buildSafeWorkbenchRoute(handoffPrompt: string): string {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function buildSafeWorkbenchRoute(handoffPrompt: string, taskId?: string | null): string {
+  if (taskId && UUID_RE.test(taskId.trim())) {
+    return `/workbench?taskId=${encodeURIComponent(taskId.trim())}`;
+  }
   const trimmed = handoffPrompt.trim();
   if (!trimmed) return '/workbench';
-  // Cap so encoded `/workbench?draft=...` stays strictly <= 500 chars (`SafeRelativeRouteSchema` <= 512)
+  // Fallback cap when no persisted taskId exists (`SafeRelativeRouteSchema` <= 512)
   let sliceLen = Math.min(trimmed.length, 140);
   while (sliceLen > 0) {
     const encoded = encodeURIComponent(trimmed.slice(0, sliceLen)).replace(/\.\./g, '%2E%2E');
@@ -411,8 +416,9 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     action: SpotlightAiResolvedAction | null;
     fallbackRoute: string;
   } => {
-    const fallbackRoute = buildSafeWorkbenchRoute(handoffDraft);
-    if (!handoffDraft) {
+    const persistedTaskId = runResult?.taskId ?? null;
+    const fallbackRoute = buildSafeWorkbenchRoute(handoffDraft, persistedTaskId);
+    if (!handoffDraft && !persistedTaskId) {
       return { action: null, fallbackRoute };
     }
     const liveWorkbenchCmd = dynamicEntries.find(
@@ -427,9 +433,12 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
           source: 'instance',
           mode: liveWorkbenchCmd.mode,
           title: liveWorkbenchCmd.title,
-          route: '/workbench',
+          route: persistedTaskId ? `/workbench?taskId=${encodeURIComponent(persistedTaskId)}` : '/workbench',
           inputText: handoffDraft,
-          params: { prompt: handoffDraft },
+          params: {
+            prompt: handoffDraft,
+            ...(persistedTaskId ? { taskId: persistedTaskId } : {}),
+          },
           windowId: liveWorkbenchCmd.windowId,
           instanceId: liveWorkbenchCmd.instanceId,
         },
@@ -437,7 +446,7 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
       };
     }
     return { action: null, fallbackRoute };
-  }, [dynamicEntries, handoffDraft]);
+  }, [dynamicEntries, handoffDraft, runResult?.taskId]);
 
   return {
     aiEnabled,

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
+  AiAgentRunResponseSchema,
   toOpenAiParametersJsonSchema,
   toOpenAiToolName,
   type AiActiveWorkspaceContext,
@@ -11,7 +12,9 @@ import {
   type AiAudienceScope,
   type AiChatMessage,
   type AiClientAction,
+  type AiEvidenceReceipt,
   type AiRole,
+  type AiRuntimeBudget,
   type AiToolCall,
   type AiToolDefinition,
   type AiToolRichOutput,
@@ -27,18 +30,17 @@ import {
 import type { DecryptedAiModelSettings } from '../models/settings.js';
 import {
   planNextModelCallBudget,
+  resolveEffectiveRuntimeBudget,
   synthesizeBudgetFinalizeOutput,
 } from './agent-budget.js';
 import {
   buildOrchestratorSystemPrompt,
   buildSpotlightNavToolDef,
   filterToolsByAgentPolicy,
-  resolveSpotlightNavToolCall,
-  safeParseJsonObject,
-  SPOTLIGHT_NAV_TOOL_NAME,
-  summarizeRichOutputForModel,
 } from './agent-prompt.js';
+import { executeAgentToolBatch } from './agent-tool-executor.js';
 import type { AiToolBrokerAdapter } from './tool-broker-client.js';
+import { selectRoutedToolsForTurn } from './tool-router.js';
 
 const AgentGraphAnnotation = Annotation.Root({
   messages: Annotation<AiChatMessage[]>({ reducer: (_p, n) => n, default: () => [] }),
@@ -51,11 +53,15 @@ const AgentGraphAnnotation = Annotation.Root({
   steps: Annotation<AiAgentToolStep[]>({ reducer: (_p, n) => n, default: () => [] }),
   outputs: Annotation<AiToolRichOutput[]>({ reducer: (_p, n) => n, default: () => [] }),
   clientActions: Annotation<AiClientAction[]>({ reducer: (_p, n) => n, default: () => [] }),
+  evidenceReceipts: Annotation<AiEvidenceReceipt[]>({ reducer: (_p, n) => n, default: () => [] }),
+  evidenceBytesUsed: Annotation<number>({ reducer: (_p, n) => n, default: () => 0 }),
+  mutationPlanCount: Annotation<number>({ reducer: (_p, n) => n, default: () => 0 }),
   legacyAction: Annotation<SpotlightAiResolvedAction | null>({
     reducer: (_p, n) => n,
     default: () => null,
   }),
   awaitingConfirmation: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
+  toolBudgetExhausted: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
   budgetPreBlocked: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
   budgetTruncated: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
   budgetNotice: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
@@ -70,6 +76,8 @@ const AgentGraphAnnotation = Annotation.Root({
 });
 
 export interface RunLangGraphAgentOptions {
+  runId?: string;
+  taskId?: string;
   settings: DecryptedAiModelSettings;
   role: AiRole;
   actorUserId: string;
@@ -85,6 +93,8 @@ export interface RunLangGraphAgentOptions {
   maxModelCalls?: number;
   softTokensBudget?: number;
   maxTokensBudget?: number;
+  deadlineMinutes?: number;
+  runtimeBudget?: Partial<AiRuntimeBudget>;
   allowedOrigins: readonly string[];
   toolBroker: AiToolBrokerAdapter;
   fetchImpl?: typeof fetch;
@@ -96,50 +106,67 @@ export interface RunLangGraphAgentOptions {
 /**
  * Executes a multi-step cross-app SWHI Agent turn orchestrated via `@langchain/langgraph` `StateGraph`:
  * `START -> discover_context -> reason_model <-> execute_tools -> (budget_finalize | END)`.
- * Enforces zero-overrun hard budget cutoffs on both `maxTokensBudget` and `maxModelCalls`.
+ * Enforces `ResolvedRuntimeBudget` across model calls, tool calls (<= 16), mutation plans,
+ * evidence bytes, input/output token limits, and deadline, plus pre-inference Tool Routing.
  */
 export async function runLangGraphAgent(
   options: RunLangGraphAgentOptions
 ): Promise<AiAgentRunResponse> {
-  const stepCap = Math.min(Math.max(1, options.maxSteps ?? 5), 6);
-  const hardCallCap =
-    options.maxModelCalls && options.maxModelCalls > 0
-      ? Math.min(stepCap, options.maxModelCalls)
-      : stepCap;
-  const hardTokenCap =
-    options.maxTokensBudget && options.maxTokensBudget > 0 ? options.maxTokensBudget : 0;
+  const runId = options.runId ?? randomUUID();
+  const budget = resolveEffectiveRuntimeBudget({
+    maxSteps: options.maxSteps,
+    maxModelCalls: options.maxModelCalls,
+    maxTokensBudget: options.maxTokensBudget,
+    deadlineMinutes: options.deadlineMinutes,
+    runtimeBudget: options.runtimeBudget,
+  });
+  const hardCallCap = budget.maxModelCalls;
+  const hardTokenCap = budget.maxTotalTokens;
   const softTokenCap =
     options.softTokensBudget && options.softTokensBudget > 0 ? options.softTokensBudget : 0;
+  const deadlineAtMs = Date.now() + budget.deadlineMs;
 
   const activeContext = options.activeContext ?? null;
   const audienceScope = options.audienceScope ?? null;
   const availableActions = options.availableActions ?? [];
+  const latestUserQuery =
+    [...options.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
 
   const isHardBudgetExhausted = (usage: AiUsageCounters): boolean =>
-    usage.modelCalls >= hardCallCap || (hardTokenCap > 0 && usage.totalTokens >= hardTokenCap);
+    usage.modelCalls >= hardCallCap ||
+    (hardTokenCap > 0 && usage.totalTokens >= hardTokenCap) ||
+    Date.now() >= deadlineAtMs;
 
   const graph = new StateGraph(AgentGraphAnnotation)
     .addNode('discover_context', async () => {
       const catalog = await options.toolBroker.fetchCatalog(options.actorUserId, options.signal);
-      const scopedTools = filterToolsByAgentPolicy(
+      // 1. Filter by Agent allowlist BEFORE any Tool Router selection
+      const agentAllowedTools = filterToolsByAgentPolicy(
         catalog.tools,
         options.toolPolicy,
         options.allowedToolIds
       );
-      const lookup = new Map<string, AppAiToolDescriptor>();
-      const openAiTools: AiToolDefinition[] = [];
+      // 2. Deterministic Tool Router selects focused tools for the current intent & context
+      const routed = selectRoutedToolsForTurn({
+        authorizedTools: agentAllowedTools,
+        userQuery: latestUserQuery,
+        activeContext,
+        audienceScope,
+      });
 
-      for (const desc of scopedTools) {
-        const fnName = toOpenAiToolName(desc.tool.id);
-        lookup.set(fnName, desc);
+      const lookup = new Map<string, AppAiToolDescriptor>();
+      // Allow lookup on all agent-authorized tools while sending only routed OpenAI tool schemas
+      for (const desc of agentAllowedTools) {
+        lookup.set(toOpenAiToolName(desc.tool.id), desc);
         lookup.set(desc.tool.id, desc);
-        openAiTools.push({
-          name: fnName,
-          description: `[${desc.appName}] ${desc.tool.title}：${desc.tool.description}`,
-          parameters: toOpenAiParametersJsonSchema(desc.tool.inputSchema),
-          requiresApproval: desc.tool.kind === 'mutation',
-        });
       }
+
+      const openAiTools: AiToolDefinition[] = routed.selectedTools.map((desc) => ({
+        name: toOpenAiToolName(desc.tool.id),
+        description: `[${desc.appName}] ${desc.tool.title}：${desc.tool.description}`,
+        parameters: toOpenAiParametersJsonSchema(desc.tool.inputSchema),
+        requiresApproval: desc.tool.kind === 'mutation',
+      }));
 
       const spotlightTool =
         options.toolPolicy === 'none' ? null : buildSpotlightNavToolDef(availableActions);
@@ -153,7 +180,7 @@ export async function runLangGraphAgent(
         actorLogin: options.actorLogin || catalog.actor.login,
         activeContext,
         audienceScope,
-        tools: scopedTools,
+        tools: routed.selectedTools,
         availableActions: options.toolPolicy === 'none' ? [] : availableActions,
       });
 
@@ -167,18 +194,34 @@ export async function runLangGraphAgent(
     })
     .addNode('reason_model', async (state) => {
       if (isHardBudgetExhausted(state.usage)) {
-        return { pendingToolCalls: [], budgetPreBlocked: true };
+        const hitDeadline = Date.now() >= deadlineAtMs;
+        return {
+          pendingToolCalls: [],
+          budgetPreBlocked: true,
+          ...(hitDeadline
+            ? {
+                budgetNotice: `已达单任务执行时限预算（${Math.round(budget.deadlineMs / 1000)}s），已输出当前阶段结论。`,
+              }
+            : {}),
+        };
       }
       const hitSoftTokens = softTokenCap > 0 && state.usage.totalTokens >= softTokenCap;
+      const hitToolCap =
+        state.toolBudgetExhausted ||
+        state.steps.length >= budget.maxToolCalls ||
+        budget.maxToolCalls === 0;
       const allowToolsOnThisStep =
         !state.awaitingConfirmation &&
         !hitSoftTokens &&
+        !hitToolCap &&
         state.iteration + 1 < hardCallCap &&
         state.openAiTools.length > 0;
 
       const toolsForCall = allowToolsOnThisStep ? state.openAiTools : undefined;
       const budgetPlan = planNextModelCallBudget({
         hardTokenCap,
+        maxInputTokens: budget.maxInputTokens,
+        maxOutputTokens: budget.maxOutputTokens,
         currentTotalTokens: state.usage.totalTokens,
         messages: state.messages,
         tools: toolsForCall,
@@ -188,7 +231,7 @@ export async function runLangGraphAgent(
           pendingToolCalls: [],
           budgetPreBlocked: true,
           budgetTruncated: true,
-          budgetNotice: budgetPlan.blockNotice ?? '',
+          budgetNotice: budgetPlan.blockNotice ?? state.budgetNotice,
         };
       }
 
@@ -261,9 +304,22 @@ export async function runLangGraphAgent(
       const hitDirectTokenCap =
         hardTokenCap > 0 &&
         (nextUsage.totalTokens >= hardTokenCap || completion.finishReason === 'length');
-      let directBudgetNotice = state.budgetNotice;
+      const hitToolBudgetConvergence = hitToolCap && budget.maxToolCalls > 0;
+      let directBudgetNotice =
+        state.budgetNotice ||
+        (hitToolBudgetConvergence
+          ? `已达单任务工具执行次数预算上限（${state.steps.length}/${budget.maxToolCalls}），已停止继续调用工具并汇总当前结果。`
+          : '');
       if (hitDirectTokenCap) {
         directBudgetNotice = `已达单任务 Token 硬预算上限（${nextUsage.totalTokens}/${hardTokenCap}），输出已按硬预算边界截断。`;
+        const quote = `> ${directBudgetNotice}`;
+        combinedContent = combinedContent ? `${combinedContent}\n\n${quote}` : quote;
+        options.onEvent?.({ type: 'text.delta', delta: `\n\n${quote}` });
+      } else if (
+        (state.budgetTruncated || hitToolBudgetConvergence) &&
+        directBudgetNotice &&
+        !combinedContent.includes(directBudgetNotice)
+      ) {
         const quote = `> ${directBudgetNotice}`;
         combinedContent = combinedContent ? `${combinedContent}\n\n${quote}` : quote;
         options.onEvent?.({ type: 'text.delta', delta: `\n\n${quote}` });
@@ -277,148 +333,50 @@ export async function runLangGraphAgent(
         finalContent: combinedContent,
         reasoningContent: nextReasoning,
         usage: nextUsage,
-        ...(hitDirectTokenCap ? { budgetTruncated: true, budgetNotice: directBudgetNotice } : {}),
+        ...(hitDirectTokenCap || hitToolBudgetConvergence
+          ? { budgetTruncated: true, budgetNotice: directBudgetNotice }
+          : {}),
       };
     })
     .addNode('execute_tools', async (state) => {
-      const nextMessages = [...state.messages];
-      const nextSteps = [...state.steps];
-      const nextOutputs = [...state.outputs];
-      const nextClientActions = [...state.clientActions];
-      let nextLegacyAction = state.legacyAction;
-      let nextAwaitingConfirmation = state.awaitingConfirmation;
-
-      for (const tc of state.pendingToolCalls) {
-        const parsedArgs = safeParseJsonObject(tc.argumentsJson);
-
-        if (tc.name === SPOTLIGHT_NAV_TOOL_NAME) {
-          const nav = resolveSpotlightNavToolCall(availableActions, parsedArgs);
-          if (nav.legacyAction) nextLegacyAction = nav.legacyAction;
-          nextMessages.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: nav.toolPayload });
-          continue;
-        }
-
-        const descriptor = state.toolLookup.get(tc.name);
-        if (!descriptor) {
-          nextMessages.push({
-            role: 'tool',
-            toolCallId: tc.id,
-            name: tc.name,
-            content: JSON.stringify({ ok: false, summary: `未知或未授权的工具 ${tc.name}` }),
-          });
-          continue;
-        }
-
-        const runningStep: AiAgentToolStep = {
-          callId: tc.id,
-          toolId: descriptor.tool.id,
-          title: descriptor.tool.title,
-          appId: descriptor.appId,
-          appName: descriptor.appName,
-          kind: descriptor.tool.kind,
-          status: 'running',
-        };
-        options.onEvent?.({ type: 'tool.start', step: runningStep });
-
-        if (descriptor.tool.executionTarget === 'client' && descriptor.appId !== 'system') {
-          const clientAction: AiClientAction = {
-            type: 'client.tool',
-            appId: descriptor.appId,
-            toolId: descriptor.tool.id,
-            args: parsedArgs,
-            title: descriptor.tool.title,
-          };
-          nextClientActions.push(clientAction);
-          const doneStep: AiAgentToolStep = {
-            ...runningStep,
-            status: 'completed',
-            summary: `已向「${descriptor.appName}」前端窗口下发指令`,
-          };
-          nextSteps.push(doneStep);
-          options.onEvent?.({
-            type: 'tool.result',
-            step: doneStep,
-            clientActions: [clientAction],
-          });
-          nextMessages.push({
-            role: 'tool',
-            toolCallId: tc.id,
-            name: tc.name,
-            content: JSON.stringify({ ok: true, summary: doneStep.summary }),
-          });
-          continue;
-        }
-
-        const phase = descriptor.tool.kind === 'mutation' ? 'plan' : 'query';
-        const outcome = await options.toolBroker.executeTool(
-          {
-            actorUserId: options.actorUserId,
-            toolId: descriptor.tool.id,
-            phase,
-            input: parsedArgs,
-            activeContext,
-            audienceScope,
-          },
-          options.signal
-        );
-
-        const isPendingConfirm =
-          outcome.ok &&
-          descriptor.tool.kind === 'mutation' &&
-          outcome.output?.renderer === 'mutation-plan';
-        if (isPendingConfirm) {
-          nextAwaitingConfirmation = true;
-        }
-
-        const finishedStep: AiAgentToolStep = {
-          ...runningStep,
-          status: !outcome.ok
-            ? 'error'
-            : isPendingConfirm
-              ? 'awaiting_confirmation'
-              : 'completed',
-          summary: outcome.summary,
-        };
-        nextSteps.push(finishedStep);
-        if (outcome.output && nextOutputs.length < 12) {
-          nextOutputs.push(outcome.output);
-        }
-        for (const action of outcome.clientActions) {
-          if (nextClientActions.length < 8) {
-            nextClientActions.push(action);
-          }
-        }
-
-        options.onEvent?.({
-          type: 'tool.result',
-          step: finishedStep,
-          ...(outcome.output ? { output: outcome.output } : {}),
-          ...(outcome.clientActions.length > 0 ? { clientActions: outcome.clientActions } : {}),
-        });
-
-        nextMessages.push({
-          role: 'tool',
-          toolCallId: tc.id,
-          name: tc.name,
-          content: JSON.stringify({
-            ok: outcome.ok,
-            phase,
-            awaitingUserConfirmation: isPendingConfirm,
-            summary: outcome.summary,
-            ...(outcome.data ? { data: outcome.data } : {}),
-            ...(outcome.output ? { outputSummary: summarizeRichOutputForModel(outcome.output) } : {}),
-          }).slice(0, 12_000),
-        });
-      }
+      const batch = await executeAgentToolBatch({
+        pendingToolCalls: state.pendingToolCalls,
+        messages: state.messages,
+        steps: state.steps,
+        outputs: state.outputs,
+        clientActions: state.clientActions,
+        evidenceReceipts: state.evidenceReceipts,
+        evidenceBytesUsed: state.evidenceBytesUsed,
+        mutationPlanCount: state.mutationPlanCount,
+        legacyAction: state.legacyAction,
+        awaitingConfirmation: state.awaitingConfirmation,
+        toolLookup: state.toolLookup,
+        availableActions,
+        actorUserId: options.actorUserId,
+        activeContext,
+        audienceScope,
+        usage: state.usage,
+        budget,
+        deadlineAtMs,
+        toolBroker: options.toolBroker,
+        signal: options.signal,
+        onEvent: options.onEvent,
+      });
 
       return {
-        messages: nextMessages,
+        messages: batch.messages,
         pendingToolCalls: [],
-        steps: nextSteps,
-        outputs: nextOutputs,
-        clientActions: nextClientActions,
-        legacyAction: nextLegacyAction,
-        awaitingConfirmation: nextAwaitingConfirmation,
+        steps: batch.steps,
+        outputs: batch.outputs,
+        clientActions: batch.clientActions,
+        evidenceReceipts: batch.evidenceReceipts,
+        evidenceBytesUsed: batch.evidenceBytesUsed,
+        mutationPlanCount: batch.mutationPlanCount,
+        legacyAction: batch.legacyAction,
+        awaitingConfirmation: batch.awaitingConfirmation,
+        toolBudgetExhausted: state.toolBudgetExhausted || batch.toolBudgetExhausted,
+        budgetTruncated: state.budgetTruncated || batch.budgetTruncated,
+        budgetNotice: batch.budgetNotice || state.budgetNotice,
       };
     })
     .addNode('budget_finalize', async (state) => {
@@ -459,25 +417,34 @@ export async function runLangGraphAgent(
     .compile();
 
   const finalState = await graph.invoke({});
+  const safeSteps = finalState.steps.slice(0, 16);
+  const safeOutputs = finalState.outputs.slice(0, 12);
+  const safeClientActions = finalState.clientActions.slice(0, 8);
+  const safeEvidence = finalState.evidenceReceipts.slice(0, 24);
   const fallbackSummary =
-    finalState.steps[finalState.steps.length - 1]?.summary ||
+    safeSteps[safeSteps.length - 1]?.summary ||
     (finalState.legacyAction
       ? `已匹配操作：${finalState.legacyAction.appName} · ${finalState.legacyAction.title}`
       : '已完成处理。');
 
-  const response: AiAgentRunResponse = {
+  const response = AiAgentRunResponseSchema.parse({
     requestId: randomUUID(),
+    runId,
+    ...(options.taskId ? { taskId: options.taskId } : {}),
     model: finalState.model || options.settings.model,
-    content: finalState.finalContent.trim() || fallbackSummary,
-    ...(finalState.reasoningContent ? { reasoningContent: finalState.reasoningContent } : {}),
-    steps: finalState.steps,
-    outputs: finalState.outputs,
-    clientActions: finalState.clientActions,
+    content: (finalState.finalContent.trim() || fallbackSummary).slice(0, 24_000),
+    ...(finalState.reasoningContent
+      ? { reasoningContent: finalState.reasoningContent.slice(0, 24_000) }
+      : {}),
+    steps: safeSteps,
+    outputs: safeOutputs,
+    ...(safeEvidence.length > 0 ? { evidence: safeEvidence } : {}),
+    clientActions: safeClientActions,
     ...(finalState.legacyAction ? { legacyAction: finalState.legacyAction } : {}),
     ...(finalState.budgetTruncated ? { budgetTruncated: true } : {}),
-    ...(finalState.budgetNotice ? { budgetNotice: finalState.budgetNotice } : {}),
+    ...(finalState.budgetNotice ? { budgetNotice: finalState.budgetNotice.slice(0, 500) } : {}),
     usage: finalState.usage,
-  };
+  });
 
   options.onEvent?.({ type: 'done', response });
   return response;

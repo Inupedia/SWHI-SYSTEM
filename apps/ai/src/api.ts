@@ -1,6 +1,7 @@
 import type {
   AiActiveWorkspaceContext,
   AiAgentDefinition,
+  AiAgentObservabilitySummary,
   AiAgentSummary,
   AiAgentToolStep,
   AiAppPolicy,
@@ -16,6 +17,9 @@ import type {
   AiPlaygroundThread,
   AiRole,
   AiSaveModelSettings,
+  AiTaskContext,
+  AiTaskRunItem,
+  AiToolObservabilitySummary,
   AiToolRichOutput,
   AiUpdateAppPolicy,
   AiUpsertAgent,
@@ -102,6 +106,12 @@ export async function fetchAiAgents(): Promise<AiAgentSummary[]> {
     method: 'GET',
   });
   return res.items;
+}
+
+export async function fetchAiTaskContextApi(taskId: string): Promise<AiTaskContext> {
+  return aiHttpClient.requestJson(`/api/v1/ai/task-contexts/${encodeURIComponent(taskId)}`, {
+    method: 'GET',
+  });
 }
 
 export async function fetchPlaygroundThreads(): Promise<AiPlaygroundThread[]> {
@@ -211,11 +221,15 @@ export async function streamPlaygroundMessageApi(
   content: string,
   options: {
     activeContext?: AiActiveWorkspaceContext | null;
+    taskId?: string | null;
     signal?: AbortSignal;
     onEvent: (event: PlaygroundStreamEvent) => void;
   }
 ): Promise<void> {
   const csrf = aiHttpClient.getCsrfToken();
+  const payload: Record<string, unknown> = { content };
+  if (options.activeContext) payload.activeContext = options.activeContext;
+  if (options.taskId) payload.taskId = options.taskId;
   const res = await globalThis.fetch(
     `/api/v1/ai/threads/${encodeURIComponent(threadId)}/messages/stream`,
     {
@@ -226,9 +240,7 @@ export async function streamPlaygroundMessageApi(
         'Content-Type': 'application/json',
         ...(csrf ? { 'x-csrf-token': csrf } : {}),
       },
-      body: JSON.stringify(
-        options.activeContext ? { content, activeContext: options.activeContext } : { content }
-      ),
+      body: JSON.stringify(payload),
       signal: options.signal,
     }
   );
@@ -369,6 +381,9 @@ export async function updateAdminAppPolicy(
 export async function fetchAdminUsageOverview(): Promise<{
   byApp: AiUsageLedgerSummaryByApp[];
   recent: AiUsageLedgerItem[];
+  taskRuns?: AiTaskRunItem[];
+  byAgent?: AiAgentObservabilitySummary[];
+  byTool?: AiToolObservabilitySummary[];
 }> {
   return aiHttpClient.requestJson('/api/v1/ai/admin/usage', { method: 'GET' });
 }

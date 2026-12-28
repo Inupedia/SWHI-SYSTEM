@@ -77,6 +77,7 @@ export async function runStreamingAgentTurn(
     if (!delta) return;
     streamedReasoning += delta;
     syncProgress();
+    if (!isDirectAgentChat) return;
     eventBus.publishEphemeral({
       type: 'message.delta',
       conversationId,
@@ -104,11 +105,12 @@ export async function runStreamingAgentTurn(
         agentId: agentUserId,
         agentDisplayName,
         phase: 'responding',
-        detail: `${agentDisplayName} 正在回复…`,
+        detail: `${agentDisplayName} 正在组织回复…`,
       });
     }
     streamedText += delta;
     syncProgress();
+    if (!isDirectAgentChat) return;
     eventBus.publishEphemeral({
       type: 'message.delta',
       conversationId,

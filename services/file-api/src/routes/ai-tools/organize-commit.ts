@@ -23,6 +23,11 @@ import {
   isNodeWithinFolderSubtree,
   loadPeerFileActors,
 } from './audience-scope.js';
+import {
+  extractValidPlanId,
+  findPlanBatchReceipt,
+  recordPlanItemReceipt,
+} from './plan-item-receipts.js';
 
 export interface PlannedOrganizeOperation {
   nodeId: string;
@@ -42,6 +47,7 @@ export interface OrganizeCommitPayload {
   lockedRootFolderId?: string;
   isSharedAudience?: boolean;
   audienceMemberUserIds?: string[];
+  _planId?: string;
 }
 
 export async function commitOrganizePlan(
@@ -61,6 +67,28 @@ export async function commitOrganizePlan(
   }
   if (payload.lockedLocationId && payload.locationId !== payload.lockedLocationId) {
     return { ok: false, executionStatus: 'failed', summary: '整理方案目标空间与当前项目锁定空间不一致，已拒绝执行', clientActions: [] };
+  }
+
+  const planId = extractValidPlanId(payload._planId);
+  const existingBatch = await findPlanBatchReceipt(pool, planId, 'organize:batch');
+  if (existingBatch) {
+    const priorSummary =
+      typeof existingBatch.resultMeta.summary === 'string' && existingBatch.resultMeta.summary
+        ? existingBatch.resultMeta.summary
+        : `整理完成：已处理 ${operations.length} 个文件（幂等核实成功）`;
+    return {
+      ok: true,
+      executionStatus: 'succeeded',
+      summary: priorSummary,
+      clientActions: [
+        {
+          type: 'files.open_directory',
+          locationId: payload.locationId,
+          folderId: payload.folderId,
+          title: '在文件管理器中查看整理结果',
+        },
+      ],
+    };
   }
 
   const outboxRows: Array<OutboxRecordRow | null> = [];
@@ -309,6 +337,15 @@ export async function commitOrganizePlan(
       });
       movedCount += 1;
     }
+
+    const receiptSummary = `整理完成：已在「${location.name}」处理 ${movedCount} 个文件${subfolderCache.size ? `（涉及 ${subfolderCache.size} 个分类目录）` : ''}`;
+    await recordPlanItemReceipt(db, {
+      planId,
+      itemKey: 'organize:batch',
+      toolId: 'files.workspace.organize',
+      actorUserId: fileActor.id,
+      resultMeta: { movedCount, foldersCount: subfolderCache.size, summary: receiptSummary },
+    });
 
     await db.query(
       `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)

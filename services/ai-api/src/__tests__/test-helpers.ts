@@ -33,6 +33,8 @@ export function createInMemoryAiDb(): QueryableDb {
   const audits: Array<Record<string, unknown>> = [];
   const threads = new Map<string, Record<string, unknown>>();
   const messages: Array<Record<string, unknown>> = [];
+  const taskContexts = new Map<string, Record<string, unknown>>();
+  const taskRuns = new Map<string, Record<string, unknown>>();
 
   function result<T>(rows: T[], rowCount?: number): QueryResultShape<T> {
     return {
@@ -453,6 +455,74 @@ export function createInMemoryAiDb(): QueryableDb {
           t.updated_at = values[2] as Date;
         }
         return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_task_contexts')) {
+        const id = String(values[0]);
+        const ownerUserId = String(values[1]);
+        const existing = taskContexts.get(id);
+        if (existing && existing.owner_user_id !== ownerUserId) {
+          return result<T>([], 0) as never;
+        }
+        const row = {
+          id,
+          owner_user_id: ownerUserId,
+          owner_login: String(values[2]),
+          source_app_id: String(values[3]),
+          conversation_id: values[4] ?? null,
+          agent_slug: values[5] ?? null,
+          audience_mode: String(values[6]),
+          query: String(values[7]),
+          assistant_summary: values[8] ?? null,
+          active_context: values[9] ? JSON.parse(String(values[9])) : null,
+          referenced_objects: values[10] ? JSON.parse(String(values[10])) : [],
+          evidence_refs: values[11] ? JSON.parse(String(values[11])) : [],
+          plan_tokens: values[12] ? JSON.parse(String(values[12])) : [],
+          expires_at: values[13] as Date,
+          created_at: existing?.created_at ?? (values[14] as Date),
+          updated_at: values[14] as Date,
+        };
+        taskContexts.set(id, row);
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_task_contexts WHERE id = $1')) {
+        const found = taskContexts.get(String(values[0]));
+        return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_task_runs')) {
+        const runId = String(values[0]);
+        if (!taskRuns.has(runId)) {
+          taskRuns.set(runId, {
+            run_id: runId,
+            task_id: values[1] ?? null,
+            caller_app_id: String(values[2]),
+            agent_slug: values[3] ?? null,
+            actor_user_id: values[4] ?? null,
+            actor_login: values[5] ?? null,
+            correlation_id: values[6] ?? null,
+            model: String(values[7]),
+            role: String(values[8]),
+            status: String(values[9]),
+            model_calls: Number(values[10] ?? 0),
+            tool_calls: Number(values[11] ?? 0),
+            failed_tool_calls: Number(values[12] ?? 0),
+            permission_denied_count: Number(values[13] ?? 0),
+            evidence_count: Number(values[14] ?? 0),
+            mutation_plan_count: Number(values[15] ?? 0),
+            total_tokens: Number(values[16] ?? 0),
+            duration_ms: Number(values[17] ?? 0),
+            tool_steps: values[18] ? JSON.parse(String(values[18])) : [],
+            error_code: values[19] ?? null,
+            created_at: new Date(),
+          });
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_task_runs ORDER BY created_at DESC')) {
+        return result([...taskRuns.values()].reverse() as unknown as T[]) as never;
       }
 
       return result<T>([]) as never;

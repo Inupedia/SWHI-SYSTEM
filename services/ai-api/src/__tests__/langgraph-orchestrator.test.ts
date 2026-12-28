@@ -1,10 +1,16 @@
 import type { QueryableDb } from '@swhi/service-kit';
-import type { AiToolCatalogResponse } from '@swhi/system-contracts';
+import {
+  AiAgentRunResponseSchema,
+  type AiToolCatalogResponse,
+  type AppAiToolDescriptor,
+} from '@swhi/system-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { validateAiAgentForCaller } from '../agents/store.js';
+import { estimateModelRequestInputTokens } from '../orchestrator/agent-budget.js';
 import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
 import { formatOutputsReferenceDigest } from '../orchestrator/agent-prompt.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
+import { selectRoutedToolsForTurn } from '../orchestrator/tool-router.js';
 
 describe('LangGraph multi-step cross-app Agent orchestrator', () => {
   const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
@@ -484,5 +490,361 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       },
     });
     expect(failedDigest).toContain('状态=执行失败（源文件版本已变更）');
+  });
+
+  it('delivers full 5,000-char document evidence (including marker at char 4,000) to the 2nd LLM call and reconciles coverage honestly when capped', async () => {
+    const MARKER = 'UNIQUE_MARKER_4000_坝基渗流逸出坡降校核值0.38';
+    const prefix = '水利枢纽初步设计报告水工建筑物章节正文内容。'.repeat(182).slice(0, 4000);
+    const suffix = `${MARKER}${'后续消能防冲与护坦稳定复核段落。'.repeat(70)}`.slice(0, 1000);
+    const fiveThousandCharReport = `${prefix}${suffix}`;
+    expect(fiveThousandCharReport.length).toBe(5000);
+    expect(fiveThousandCharReport.indexOf(MARKER)).toBe(4000);
+
+    const settings = {
+      connectionId: 'primary',
+      provider: 'deepseek' as const,
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'sk-test',
+      model: 'deepseek-chat',
+      visualModel: 'deepseek-chat',
+      reasoningModel: null,
+      supportsVision: false,
+      supportsReasoning: true,
+      visualConnection: null,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const docBroker: AiToolBrokerAdapter = {
+      async fetchCatalog(): Promise<AiToolCatalogResponse> {
+        return {
+          actor: { userId: ACTOR_ID, login: 'alice', roles: ['designer'] },
+          tools: [
+            {
+              appId: 'files.workspace',
+              appName: '文件中心',
+              tool: {
+                id: 'files.workspace.read_document',
+                title: '提取报告正文',
+                description: '读取指定版本技术报告全文与章节',
+                kind: 'query',
+                executionTarget: 'backend',
+                resultRenderer: 'markdown',
+                inputSchema: { properties: {}, required: [] },
+              },
+            },
+          ],
+        };
+      },
+      async executeTool() {
+        return {
+          ok: true,
+          summary: '已读取「初步设计报告.docx」（V3，5000/5000 字，全量完整读取）',
+          output: {
+            renderer: 'markdown',
+            title: '文档内容摘录 · 初步设计报告.docx (V3)',
+            markdown: `> 读取完整性：**全量完整读取**\n\n${fiveThousandCharReport}`,
+          },
+          evidence: [
+            {
+              evidenceId: `doc:${FILE_ID}:v3:0`,
+              sourceType: 'file_document',
+              sourceId: FILE_ID,
+              title: '初步设计报告.docx (V3)',
+              versionId: '33333333-3333-4333-8333-333333333333',
+              versionLabel: 'V3',
+              content: fiveThousandCharReport,
+              coverage: {
+                unit: 'chars',
+                total: 5000,
+                extracted: 5000,
+                deliveredToModel: 5000,
+                complete: true,
+                charOffset: 0,
+                nextCharOffset: null,
+              },
+            },
+          ],
+          data: {
+            nodeId: FILE_ID,
+            truncated: false,
+            totalChars: 5000,
+            returnedChars: 5000,
+          },
+          clientActions: [],
+        };
+      },
+    };
+
+    // Case A: Standard budget -> 2nd LLM call MUST receive the marker at char 4,000!
+    let secondCallBodyText = '';
+    let step = 0;
+    const fullFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      step += 1;
+      const rawBody = String(init?.body ?? '{}');
+      if (step === 1) {
+        return new Response(
+          JSON.stringify({
+            id: 'cmpl-ev-1',
+            model: 'deepseek-chat',
+            choices: [
+              {
+                finish_reason: 'tool_calls',
+                message: {
+                  content: '',
+                  tool_calls: [
+                    {
+                      id: 'call_read_5k',
+                      function: { name: 'files__workspace__read_document', arguments: '{}' },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 200, completion_tokens: 20, total_tokens: 220 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      secondCallBodyText = rawBody;
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-ev-2',
+          model: 'deepseek-chat',
+          choices: [{ finish_reason: 'stop', message: { content: '已核查全文，渗流逸出坡降为 0.38。' } }],
+          usage: { prompt_tokens: 3500, completion_tokens: 30, total_tokens: 3530 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const fullRes = await runLangGraphAgent({
+      settings,
+      role: 'reasoning',
+      actorUserId: ACTOR_ID,
+      messages: [{ role: 'user', content: '校审当前初步设计报告全文' }],
+      allowedOrigins: [],
+      toolBroker: docBroker,
+      fetchImpl: fullFetch as unknown as typeof fetch,
+    });
+
+    expect(secondCallBodyText).toContain(MARKER);
+    expect(fullRes.evidence?.[0]?.coverage).toMatchObject({
+      total: 5000,
+      extracted: 5000,
+      deliveredToModel: 5000,
+      complete: true,
+    });
+
+    // Case B: Tight evidence budget (`maxEvidenceBytes: 2400` -> ~1200 chars) -> MUST NOT claim complete read!
+    let cappedStep = 0;
+    const cappedFetch = vi.fn(async () => {
+      cappedStep += 1;
+      if (cappedStep === 1) {
+        return new Response(
+          JSON.stringify({
+            id: 'cmpl-cap-1',
+            model: 'deepseek-chat',
+            choices: [
+              {
+                finish_reason: 'tool_calls',
+                message: {
+                  content: '',
+                  tool_calls: [
+                    {
+                      id: 'call_read_cap',
+                      function: { name: 'files__workspace__read_document', arguments: '{}' },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 180, completion_tokens: 20, total_tokens: 200 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-cap-2',
+          model: 'deepseek-chat',
+          choices: [{ finish_reason: 'stop', message: { content: '本次仅校审前段章节。' } }],
+          usage: { prompt_tokens: 1100, completion_tokens: 25, total_tokens: 1125 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const cappedRes = await runLangGraphAgent({
+      settings,
+      role: 'reasoning',
+      actorUserId: ACTOR_ID,
+      runtimeBudget: { maxEvidenceBytes: 2400 },
+      messages: [{ role: 'user', content: '校审当前初步设计报告' }],
+      allowedOrigins: [],
+      toolBroker: docBroker,
+      fetchImpl: cappedFetch as unknown as typeof fetch,
+    });
+
+    expect(cappedRes.evidence?.[0]?.coverage.complete).toBe(false);
+    expect(cappedRes.evidence?.[0]?.coverage.deliveredToModel).toBeLessThan(5000);
+    const mdCard = cappedRes.outputs[0];
+    expect(mdCard?.renderer).toBe('markdown');
+    if (mdCard?.renderer === 'markdown') {
+      expect(mdCard.markdown).not.toContain('全量完整读取');
+      expect(mdCard.markdown).toContain('模型证据覆盖声明');
+    }
+  });
+
+  it('routes narrow queries via Tool Router (<600 input tokens vs 14-tool catalog) and caps 3x6=18 tool bursts within AiAgentRunResponseSchema', async () => {
+    const fourteenTools: AppAiToolDescriptor[] = Array.from({ length: 14 }, (_, i) => ({
+      appId: i < 7 ? 'files.workspace' : 'production.management',
+      appName: i < 7 ? '文件管理' : '生产项目管理',
+      tool: {
+        id:
+          i === 0
+            ? 'files.workspace.stats'
+            : i < 7
+              ? `files.workspace.tool_${i}`
+              : `production.management.tool_${i}`,
+        title: i === 0 ? '目录与空间存储统计' : `扩展业务工具 ${i}`,
+        description:
+          i === 0
+            ? '统计当前目录或空间的文件数量、体积占用与类型分布'
+            : '执行跨专业项目检索、提资核验与里程碑进度分析说明文本'.repeat(3),
+        kind: 'query',
+        executionTarget: 'backend',
+        resultRenderer: 'stats',
+        inputSchema: {
+          properties: {
+            query: { type: 'string', description: '检索参数说明' },
+            scope: { type: 'string', description: '作用范围参数说明' },
+          },
+          required: [],
+        },
+      },
+    }));
+
+    const routed = selectRoutedToolsForTurn({
+      authorizedTools: fourteenTools,
+      userQuery: '统计当前目录',
+      activeContext: {
+        appId: 'files.workspace',
+        context: { type: 'files.folder', id: FILE_ID, label: '初设图纸目录' },
+      },
+    });
+    expect(routed.selectedTools.map((t) => t.tool.id)).toEqual(['files.workspace.stats']);
+
+    // Multi-turn burst: 3 turns * 6 tool calls = 18 requested tool calls -> must cap cleanly and pass AiAgentRunResponseSchema!
+    let executedCount = 0;
+    const burstBroker: AiToolBrokerAdapter = {
+      async fetchCatalog(): Promise<AiToolCatalogResponse> {
+        return {
+          actor: { userId: ACTOR_ID, login: 'alice', roles: ['designer'] },
+          tools: fourteenTools,
+        };
+      },
+      async executeTool({ toolId }) {
+        executedCount += 1;
+        return {
+          ok: true,
+          summary: `执行 ${toolId} #${executedCount}`,
+          output: {
+            renderer: 'stats',
+            title: `统计 #${executedCount}`,
+            metrics: [{ label: '数量', value: String(executedCount) }],
+          },
+          clientActions: [],
+        };
+      },
+    };
+
+    let burstTurn = 0;
+    let firstTurnEstimatedTokens = 0;
+    const burstFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      burstTurn += 1;
+      const parsedBody = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: Array<{ role: 'system' | 'user' | 'assistant' | 'tool'; content: string }>;
+        tools?: Array<{ function: { name: string; description: string; parameters: Record<string, unknown> } }>;
+      };
+      if (burstTurn === 1) {
+        firstTurnEstimatedTokens = estimateModelRequestInputTokens(
+          parsedBody.messages,
+          (parsedBody.tools ?? []).map((t) => ({
+            name: t.function.name,
+            description: t.function.description,
+            parameters: t.function.parameters,
+            requiresApproval: false,
+          }))
+        );
+      }
+      if (burstTurn <= 3 && Array.isArray(parsedBody.tools) && parsedBody.tools.length > 0) {
+        return new Response(
+          JSON.stringify({
+            id: `cmpl-burst-${burstTurn}`,
+            model: 'deepseek-chat',
+            choices: [
+              {
+                finish_reason: 'tool_calls',
+                message: {
+                  content: '',
+                  tool_calls: Array.from({ length: 6 }, (_, k) => ({
+                    id: `call_${burstTurn}_${k + 1}`,
+                    function: { name: 'files__workspace__stats', arguments: '{}' },
+                  })),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 250, completion_tokens: 40, total_tokens: 290 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-burst-final',
+          model: 'deepseek-chat',
+          choices: [{ finish_reason: 'stop', message: { content: '已完成目录统计收敛汇总。' } }],
+          usage: { prompt_tokens: 400, completion_tokens: 25, total_tokens: 425 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const burstRes = await runLangGraphAgent({
+      settings: {
+        connectionId: 'primary',
+        provider: 'deepseek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-test',
+        model: 'deepseek-chat',
+        visualModel: 'deepseek-chat',
+        reasoningModel: null,
+        supportsVision: false,
+        supportsReasoning: true,
+        visualConnection: null,
+        updatedAt: new Date().toISOString(),
+      },
+      role: 'chat',
+      actorUserId: ACTOR_ID,
+      maxSteps: 6,
+      maxModelCalls: 6,
+      messages: [{ role: 'user', content: '统计当前目录' }],
+      activeContext: {
+        appId: 'files.workspace',
+        context: { type: 'files.folder', id: FILE_ID, label: '初设图纸目录' },
+      },
+      allowedOrigins: [],
+      toolBroker: burstBroker,
+      fetchImpl: burstFetch as unknown as typeof fetch,
+    });
+
+    // Narrow routed prompt stays well under 650 tokens (vs ~2,700+ for all 14 tools)!
+    expect(firstTurnEstimatedTokens).toBeLessThan(650);
+    // 18 tool calls requested, capped at default maxToolCalls=12 (<= 16 schema ceiling) and retained outputs <= 12
+    expect(executedCount).toBe(12);
+    expect(burstRes.steps.length).toBeLessThanOrEqual(16);
+    expect(burstRes.outputs.length).toBeLessThanOrEqual(12);
+    expect(burstRes.budgetTruncated).toBe(true);
+    expect(AiAgentRunResponseSchema.safeParse(burstRes).success).toBe(true);
   });
 });

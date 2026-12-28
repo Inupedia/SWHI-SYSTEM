@@ -156,7 +156,7 @@ export function collectAuthorizedTools(
     }
   }
 
-  return descriptors.slice(0, 120);
+  return descriptors.slice(0, 500);
 }
 
 export async function collectAllDeclaredTools(pool: Pool): Promise<AppAiToolDescriptor[]> {
@@ -179,13 +179,28 @@ export async function collectAllDeclaredTools(pool: Pool): Promise<AppAiToolDesc
       });
     }
   }
-  return descriptors.slice(0, 120);
+  return descriptors.slice(0, 500);
 }
 
 export function resolveAppAiToolEndpoint(
   config: PlatformApiConfig,
   appId: string
 ): { url: string; token: string } | null {
+  const explicitAiToolsProvider = config.remoteProviders.find(
+    (entry) => entry.appId === appId && 'kind' in entry && entry.kind === 'ai-tools'
+  );
+  if (explicitAiToolsProvider) {
+    const parsedUrl = new URL(explicitAiToolsProvider.endpoint);
+    const cleanPath = parsedUrl.pathname.replace(/\/+$/, '');
+    const url =
+      cleanPath && cleanPath !== '/api/v1/internal/providers'
+        ? `${parsedUrl.origin}${cleanPath}`
+        : `${parsedUrl.origin}/api/v1/internal/ai-tools/execute`;
+    return {
+      url,
+      token: explicitAiToolsProvider.token,
+    };
+  }
   const anyRemote = config.remoteProviders.find((entry) => entry.appId === appId);
   if (anyRemote) {
     const origin = new URL(anyRemote.endpoint).origin;
@@ -383,7 +398,15 @@ export async function callUpstreamAppAiTool(params: {
     });
     text = await res.text();
   } catch {
-    return { ok: false, summary: '目标应用工具服务暂不可达，请稍后重试', clientActions: [] };
+    return {
+      ok: false,
+      ...(params.phase === 'commit' ? { executionStatus: 'unverified' as const } : {}),
+      summary:
+        params.phase === 'commit'
+          ? '调用业务服务执行超时或连接中断，结果进入待核实状态；重试前可查询执行回执'
+          : '目标应用工具服务暂不可达，请稍后重试',
+      clientActions: [],
+    };
   }
   if (!res.ok) {
     let errMsg = `目标应用工具服务返回 HTTP ${res.status}`;
@@ -393,7 +416,14 @@ export async function callUpstreamAppAiTool(params: {
     } catch {
       // ignore non-json body
     }
-    return { ok: false, summary: errMsg, clientActions: [] };
+    const isAmbiguousCommitFailure =
+      params.phase === 'commit' && (res.status >= 500 || res.status === 408);
+    return {
+      ok: false,
+      ...(isAmbiguousCommitFailure ? { executionStatus: 'unverified' as const } : {}),
+      summary: errMsg,
+      clientActions: [],
+    };
   }
   let rawJson: unknown = null;
   try {

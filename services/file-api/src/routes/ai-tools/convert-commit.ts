@@ -30,6 +30,11 @@ import {
   loadPeerFileActors,
 } from './audience-scope.js';
 import {
+  extractValidPlanId,
+  findActivePlanItemNodeId,
+  recordPlanItemReceipt,
+} from './plan-item-receipts.js';
+import {
   parseCsvToMatrix,
   parseJsonArrayToMatrix,
   serializeMatrixToCsv,
@@ -59,6 +64,7 @@ export interface ConvertCommitPayload {
   lockedRootFolderId?: string;
   isSharedAudience?: boolean;
   audienceMemberUserIds?: string[];
+  _planId?: string;
 }
 
 const SHEET_EXTS = new Set(['xls', 'xlsx', 'ods']);
@@ -180,6 +186,8 @@ export async function commitConvertPlan(
     parentId: payload.destinationFolderId ?? null,
   };
 
+  const planId = extractValidPlanId(payload._planId);
+
   if (payload.targetFormat === 'zip') {
     return commitZipArchive({
       pool,
@@ -191,6 +199,7 @@ export async function commitConvertPlan(
       destination,
       outputName: payload.outputName,
       requestId,
+      planId,
     });
   }
 
@@ -205,14 +214,40 @@ export async function commitConvertPlan(
       destination,
       outputName: payload.outputName,
       signal,
+      planId,
     });
   }
 
   const createdIds: string[] = [];
+  const respondFailureOrPartial = async (errSummary: string): Promise<AiToolExecutionResult> => {
+    if (createdIds.length > 0) {
+      const partialRes = await buildCreatedFilesResult(
+        pool,
+        createdIds,
+        `已完成 ${createdIds.length}/${payload.sourceNodeIds.length} 个 ${payload.targetFormat.toUpperCase()} 文件转换`
+      );
+      return {
+        ok: false,
+        executionStatus: 'partially_succeeded',
+        summary: `已完成 ${createdIds.length}/${payload.sourceNodeIds.length} 个文件转换，在继续处理时中止：${errSummary}（再次确认将自动跳过已生成项并仅处理剩余文件）`,
+        ...(partialRes.output ? { output: partialRes.output } : {}),
+        clientActions: partialRes.clientActions ?? [],
+      };
+    }
+    return { ok: false, executionStatus: 'failed', summary: errSummary, clientActions: [] };
+  };
+
   for (const srcId of payload.sourceNodeIds) {
+    const itemKey = `convert:${payload.targetFormat}:${srcId}`;
+    const existingNodeId = await findActivePlanItemNodeId(pool, planId, itemKey);
+    if (existingNodeId) {
+      createdIds.push(existingNodeId);
+      continue;
+    }
+
     const decision = await authorize(pool, fileActor, 'download', { resourceId: srcId });
     if (!decision.allowed || !decision.node || !decision.node.storage_key || decision.watermark) {
-      return { ok: false, summary: '转换期间源文件状态或权限发生变化，已中止', clientActions: [] };
+      return respondFailureOrPartial('转换期间源文件状态或权限发生变化，已中止');
     }
     const srcExt = (decision.node.extension || extractExtension(decision.node.name)).toLowerCase();
     const defaultName = `${stripExt(decision.node.name)}.${payload.targetFormat}`;
@@ -236,7 +271,7 @@ export async function commitConvertPlan(
     if (payload.targetFormat === 'pdf' || payload.targetFormat === 'dxf') {
       if (!config.officePreviewSocket) {
         opened.stream.destroy();
-        return { ok: false, summary: '转换沙箱未连接', clientActions: [] };
+        return respondFailureOrPartial('转换沙箱未连接');
       }
       const sidecarRoute = payload.targetFormat === 'dxf' ? 'drawing/dwg' : srcExt;
       const convertedMsg = await convertViaSidecar(
@@ -247,7 +282,7 @@ export async function commitConvertPlan(
       );
       if (convertedMsg.statusCode !== 200) {
         convertedMsg.resume();
-        return { ok: false, summary: `沙箱转换失败（状态码 ${convertedMsg.statusCode ?? 500}）`, clientActions: [] };
+        return respondFailureOrPartial(`沙箱转换失败（状态码 ${convertedMsg.statusCode ?? 500}）`);
       }
       const rawBuf = await readStreamToBuffer(convertedMsg, 80 * 1024 * 1024);
       outputBuffer =
@@ -261,7 +296,7 @@ export async function commitConvertPlan(
       if (SHEET_EXTS.has(srcExt)) {
         if (!config.officePreviewSocket) {
           opened.stream.destroy();
-          return { ok: false, summary: '表格解析沙箱未连接', clientActions: [] };
+          return respondFailureOrPartial('表格解析沙箱未连接');
         }
         const wsMsg = await convertViaSidecar(
           config.officePreviewSocket,
@@ -271,7 +306,7 @@ export async function commitConvertPlan(
         );
         if (wsMsg.statusCode !== 200) {
           wsMsg.resume();
-          return { ok: false, summary: `表格解析失败（状态码 ${wsMsg.statusCode ?? 500}）`, clientActions: [] };
+          return respondFailureOrPartial(`表格解析失败（状态码 ${wsMsg.statusCode ?? 500}）`);
         }
         const wsJson = JSON.parse(
           (await readStreamToBuffer(wsMsg, 16 * 1024 * 1024)).toString('utf8')
@@ -321,24 +356,41 @@ export async function commitConvertPlan(
           outboxRows
         );
         await db.query('DELETE FROM fs_pending_uploads WHERE id = $1', [uploadId]);
+        if (publishedId) {
+          await recordPlanItemReceipt(db, {
+            planId,
+            itemKey,
+            toolId: 'files.workspace.convert',
+            actorUserId: fileActor.id,
+            createdNodeId: publishedId,
+            resultMeta: { sourceNodeId: srcId, targetFormat: payload.targetFormat },
+          });
+        }
         return publishedId;
       });
       if (newId) {
         createdIds.push(newId);
         publishFileEvents(eventBus, outboxRows, []);
       }
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message.slice(0, 200) : '转换落盘异常';
+      return respondFailureOrPartial(msg);
     } finally {
       await cleanPendingUpload(pool, adapters.managed, uploadId).catch(() => {});
     }
   }
 
   if (createdIds.length === 0) {
-    return { ok: false, summary: '未能生成转换结果文件', clientActions: [] };
+    return { ok: false, executionStatus: 'failed', summary: '未能生成转换结果文件', clientActions: [] };
   }
 
-  return buildCreatedFilesResult(
+  const finalRes = await buildCreatedFilesResult(
     pool,
     createdIds,
     `已成功转换生成 ${createdIds.length} 个 ${payload.targetFormat.toUpperCase()} 文件`
   );
+  return {
+    ...finalRes,
+    executionStatus: 'succeeded',
+  };
 }

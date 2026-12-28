@@ -8,20 +8,20 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { recordAiUsage } from '../audit/audit.js';
+import { recordAiTaskRun } from '../audit/task-runs.js';
 import { requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { UpstreamInferenceError } from '../inference/upstream.js';
-import { ModelKeyDecryptionError, readDecryptedAiModelSettings } from '../models/settings.js';
 import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
-import { getAiAppPolicy } from '../policies/store.js';
-import { buildWorkbenchHistoryMessages } from './playground-routes.js';
-import { validateAiAgentForCaller } from './store.js';
 import {
   appendPlaygroundExchange,
   getPlaygroundThreadForOwner,
-  listPlaygroundMessages,
 } from './thread-store.js';
+import {
+  prepareWorkbenchAgentTurn,
+  recordWorkbenchTurnSuccess,
+} from './workbench-turn.js';
 
 interface ActivePlaygroundStreamEntry {
   controller: AbortController;
@@ -99,6 +99,7 @@ export function registerAiPlaygroundStreamRoutes(
           .object({
             content: z.string().trim().min(1).max(16_000),
             activeContext: AiActiveWorkspaceContextSchema.nullable().optional(),
+            taskId: z.string().uuid().nullable().optional(),
           })
           .strict(),
         response: {
@@ -106,6 +107,7 @@ export function registerAiPlaygroundStreamRoutes(
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
+          429: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
       },
@@ -114,56 +116,29 @@ export function registerAiPlaygroundStreamRoutes(
     async (request, reply) => {
       const startedAt = Date.now();
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
-      const thread = await getPlaygroundThreadForOwner(db, request.params.threadId, session.user.id);
-      if (!thread) {
-        return sendAiError(reply, 404, 'THREAD_NOT_FOUND', '工作台会话不存在', request.id);
-      }
+      const prepared = await prepareWorkbenchAgentTurn({
+        db,
+        config,
+        threadId: request.params.threadId,
+        actorUserId: session.user.id,
+        userPrompt: request.body.content,
+        activeContext: request.body.activeContext ?? null,
+        taskId: request.body.taskId ?? null,
+        reply,
+        requestId: request.id,
+      });
+      if (!prepared) return;
 
-      let settings;
-      try {
-        settings = await readDecryptedAiModelSettings(db, config);
-      } catch (error) {
-        if (error instanceof ModelKeyDecryptionError) {
-          return sendAiError(reply, 503, 'AI_NOT_CONFIGURED', error.message, request.id);
-        }
-        throw error;
-      }
-      if (!settings) {
-        return sendAiError(
-          reply,
-          503,
-          'AI_NOT_CONFIGURED',
-          '尚未配置模型服务商与 API Key，请由管理员在「模型连接」完成配置',
-          request.id
-        );
-      }
-
-      let agent = null;
-      if (thread.agentSlug) {
-        const agentCheck = await validateAiAgentForCaller(
-          db,
-          thread.agentSlug,
-          AI_WORKSPACE_APP_ID
-        );
-        if (!agentCheck.ok) {
-          return sendAiError(
-            reply,
-            agentCheck.status,
-            agentCheck.code,
-            agentCheck.message,
-            request.id
-          );
-        }
-        agent = agentCheck.agent;
-      }
-
-      const [history, policy] = await Promise.all([
-        listPlaygroundMessages(db, thread.id),
-        getAiAppPolicy(db, AI_WORKSPACE_APP_ID),
-      ]);
-      const chatMessages = buildWorkbenchHistoryMessages(history, request.body.content);
-      const resolvedRole =
-        thread.role === 'chat' && agent && agent.role !== 'chat' ? agent.role : thread.role;
+      const {
+        runId,
+        thread,
+        agent,
+        resolvedRole,
+        policy,
+        settings,
+        chatMessages,
+        effectiveActiveContext,
+      } = prepared;
 
       if (request.raw.aborted || reply.raw.destroyed) return;
 
@@ -210,6 +185,8 @@ export function registerAiPlaygroundStreamRoutes(
 
       try {
         const runRes = await runLangGraphAgent({
+          runId,
+          ...(request.body.taskId ? { taskId: request.body.taskId } : {}),
           settings,
           role: resolvedRole,
           actorUserId: session.user.id,
@@ -218,11 +195,12 @@ export function registerAiPlaygroundStreamRoutes(
           toolPolicy: agent?.toolPolicy ?? 'all_authorized',
           allowedToolIds: agent?.allowedToolIds ?? [],
           messages: chatMessages,
-          activeContext: request.body.activeContext ?? null,
+          activeContext: effectiveActiveContext,
           maxSteps: 6,
           maxModelCalls: policy.maxModelCallsPerTask > 0 ? policy.maxModelCallsPerTask : 6,
           softTokensBudget: policy.softTokensPerTask,
           maxTokensBudget: policy.maxTokensPerTask,
+          deadlineMinutes: policy.deadlineMinutes,
           allowedOrigins: config.allowedModelOrigins,
           toolBroker,
           fetchImpl,
@@ -262,17 +240,16 @@ export function registerAiPlaygroundStreamRoutes(
           clientActions: runRes.clientActions,
           budgetTruncated: runRes.budgetTruncated,
         });
-        await recordAiUsage(db, {
-          callerAppId: AI_WORKSPACE_APP_ID,
+        await recordWorkbenchTurnSuccess({
+          db,
           actorUserId: session.user.id,
           actorLogin: session.user.login,
-          correlationId: thread.id,
-          model: runRes.model,
-          role: resolvedRole,
-          ...runRes.usage,
-          durationMs: Date.now() - startedAt,
-          outcome: 'success',
-        }).catch((err) => request.log.warn({ err }, 'recordAiUsage failed on workbench stream'));
+          thread,
+          resolvedRole,
+          taskId: request.body.taskId ?? null,
+          runRes,
+          startedAt,
+        }).catch((err) => request.log.warn({ err }, 'recordWorkbenchTurnSuccess failed on stream'));
         writeFrame({
           type: 'done',
           userMessage: saved.userMessage,
@@ -297,43 +274,81 @@ export function registerAiPlaygroundStreamRoutes(
               request.log.error({ err, threadId: thread.id }, 'appendPlaygroundExchange failed on abort')
             );
           }
-          await recordAiUsage(db, {
-            callerAppId: AI_WORKSPACE_APP_ID,
-            actorUserId: session.user.id,
-            actorLogin: session.user.login,
-            correlationId: thread.id,
-            model: settings.model,
-            role: resolvedRole,
-            modelCalls: Math.max(1, partialUsage.modelCalls),
-            inputTokens: partialUsage.inputTokens,
-            outputTokens: estOut,
-            totalTokens: estTotal,
-            durationMs: Date.now() - startedAt,
-            outcome: 'error',
-            errorCode: 'CLIENT_ABORTED',
-          }).catch((err) =>
-            request.log.warn({ err }, 'recordAiUsage failed after workbench abort')
-          );
+          await Promise.all([
+            recordAiUsage(db, {
+              callerAppId: AI_WORKSPACE_APP_ID,
+              actorUserId: session.user.id,
+              actorLogin: session.user.login,
+              correlationId: thread.id,
+              model: settings.model,
+              role: resolvedRole,
+              modelCalls: Math.max(1, partialUsage.modelCalls),
+              inputTokens: partialUsage.inputTokens,
+              outputTokens: estOut,
+              totalTokens: estTotal,
+              durationMs: Date.now() - startedAt,
+              outcome: 'error',
+              errorCode: 'CLIENT_ABORTED',
+            }).catch(() => {}),
+            recordAiTaskRun(db, {
+              runId,
+              taskId: request.body.taskId ?? null,
+              callerAppId: AI_WORKSPACE_APP_ID,
+              agentSlug: thread.agentSlug,
+              actorUserId: session.user.id,
+              actorLogin: session.user.login,
+              correlationId: thread.id,
+              model: settings.model,
+              role: resolvedRole,
+              status: 'aborted',
+              modelCalls: partialUsage.modelCalls,
+              steps: [],
+              evidenceCount: 0,
+              mutationPlanCount: 0,
+              totalTokens: estTotal,
+              durationMs: Date.now() - startedAt,
+              errorCode: 'CLIENT_ABORTED',
+            }).catch(() => {}),
+          ]);
         } else {
           const err =
             error instanceof UpstreamInferenceError
               ? error
               : new UpstreamInferenceError(502, 'AI_UPSTREAM_UNAVAILABLE', '模型流式调用失败');
-          writeFrame({ type: 'error', code: err.code, message: err.message });
-          await recordAiUsage(db, {
-            callerAppId: AI_WORKSPACE_APP_ID,
-            actorUserId: session.user.id,
-            actorLogin: session.user.login,
-            correlationId: thread.id,
-            model: settings.model,
-            role: resolvedRole,
-            ...partialUsage,
-            durationMs: Date.now() - startedAt,
-            outcome: 'error',
-            errorCode: err.code,
-          }).catch((logErr) =>
-            request.log.warn({ err: logErr }, 'recordAiUsage failed after workbench stream error')
-          );
+          writeEventError(writeFrame, err.code, err.message);
+          await Promise.all([
+            recordAiUsage(db, {
+              callerAppId: AI_WORKSPACE_APP_ID,
+              actorUserId: session.user.id,
+              actorLogin: session.user.login,
+              correlationId: thread.id,
+              model: settings.model,
+              role: resolvedRole,
+              ...partialUsage,
+              durationMs: Date.now() - startedAt,
+              outcome: 'error',
+              errorCode: err.code,
+            }).catch(() => {}),
+            recordAiTaskRun(db, {
+              runId,
+              taskId: request.body.taskId ?? null,
+              callerAppId: AI_WORKSPACE_APP_ID,
+              agentSlug: thread.agentSlug,
+              actorUserId: session.user.id,
+              actorLogin: session.user.login,
+              correlationId: thread.id,
+              model: settings.model,
+              role: resolvedRole,
+              status: 'failed',
+              modelCalls: partialUsage.modelCalls,
+              steps: [],
+              evidenceCount: 0,
+              mutationPlanCount: 0,
+              totalTokens: partialUsage.totalTokens,
+              durationMs: Date.now() - startedAt,
+              errorCode: err.code,
+            }).catch(() => {}),
+          ]);
         }
       } finally {
         if (activePlaygroundStreams.get(thread.id) === entry) {
@@ -347,4 +362,12 @@ export function registerAiPlaygroundStreamRoutes(
       }
     }
   );
+}
+
+function writeEventError(
+  writeFrame: (payload: Record<string, unknown>) => void,
+  code: string,
+  message: string
+): void {
+  writeFrame({ type: 'error', code, message });
 }

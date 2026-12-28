@@ -389,23 +389,15 @@ describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
       { role: 'user', content: '总结上面的全部讨论' },
     ]);
 
+    // Shared group chat MUST suppress premature `message.delta` frames until post-generation audience verification succeeds!
     const types = observed.map((e) => e.event.type);
     expect(types).toEqual([
       'agent.status',
-      'message.delta',
       'agent.status',
-      'message.delta',
-      'message.delta',
       'message.created',
       'agent.status',
     ]);
-
-    const firstDelta = observed[1]?.event;
-    expect(firstDelta?.type).toBe('message.delta');
-    if (firstDelta?.type === 'message.delta') {
-      expect(firstDelta.reasoningDelta).toBe('先校核地质剖面参数…');
-      expect(firstDelta.senderDisplayName).toBe('SWHI 智能助手');
-    }
+    expect(types).not.toContain('message.delta');
 
     const createdEvt = observed.find((e) => e.event.type === 'message.created')?.event;
     if (createdEvt?.type === 'message.created') {
@@ -796,5 +788,207 @@ describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
       (e) => e.event.type === 'agent.status' && e.event.phase === 'idle'
     );
     expect(idleAfterAllDone).toHaveLength(1);
+  });
+
+  it('blocks pre-join triggerMessage.seq < effectiveMinSeq before calling LLM and preserves 3+ pinned attachment versionIds', async () => {
+    const conversationId = '88888888-8888-4888-8888-888888888888';
+    const senderId = '11111111-1111-4111-8111-111111111111';
+    const newbornMemberId = '22222222-2222-4222-8222-222222222222';
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 14,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '120' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    // 1. Trigger message seq=12, new member joined at visible_from_seq=13 before execution context resolved -> 0 LLM calls!
+    const preJoinPool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: null, project_id: null, kind: 'group', title: '水工审查群' }] };
+        }
+        if (sql.includes('FROM msg_conversation_members') && sql.includes('AND user_id = $2')) {
+          return { rows: [{ visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return {
+            rows: [
+              { user_id: senderId, visible_from_seq: 0 },
+              { user_id: newbornMemberId, visible_from_seq: 13 },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    const neverCalledAiClient = {
+      listAgents: vi.fn(async () => []),
+      streamAgent: vi.fn(async () => {
+        throw new Error('LLM MUST NOT be called when triggerMessage.seq < effectiveMinSeq');
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool: preJoinPool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient: neverCalledAiClient,
+      conversationId,
+      actorUserId: senderId,
+      actorLogin: 'alice',
+      triggerMessage: {
+        id: '33333333-3333-4333-8333-333333333312',
+        seq: 12,
+        conversationId,
+        senderUserId: senderId,
+        senderDisplayName: 'Alice',
+        senderKind: 'user',
+        body: '@智能体 分析刚才那条入群前机密消息',
+        mentions: [],
+        attachments: [],
+        linkedTaskId: null,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    expect(neverCalledAiClient.streamAgent).not.toHaveBeenCalled();
+    const blockedEvt = observed.find((e) => e.event.type === 'message.created')?.event;
+    if (blockedEvt?.type === 'message.created') {
+      expect(blockedEvt.message.metadata).toMatchObject({ audienceChangedAborted: true });
+    }
+
+    // 2. Three pinned-version file attachments preserve all 3 `versionId`s in `activeContext.pinnedFiles`!
+    const threeAttachments = [1, 2, 3].map((idx) => ({
+      v: 1 as const,
+      resourceId: `aaaaaaaa-0000-4000-8000-00000000000${idx}`,
+      revision: {
+        mode: 'pinned' as const,
+        versionId: `bbbbbbbb-0000-4000-8000-00000000000${idx}`,
+      },
+    }));
+
+    let capturedPinnedFiles: unknown;
+    const directPool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: `agent:${senderId}:swhi-assistant`, project_id: null, kind: 'direct', title: '智能助手' }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return { rows: [{ user_id: senderId, visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return {
+            rows: [
+              {
+                id: '33333333-3333-4333-8333-333333333320',
+                seq: 20,
+                sender_kind: 'user',
+                status: 'complete',
+                body: '对比这三份报告版本',
+                mentions: [],
+                attachments: threeAttachments,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const captureAiClient = {
+      listAgents: vi.fn(async () => []),
+      streamAgent: vi.fn(async (input, opts) => {
+        capturedPinnedFiles = input.activeContext?.pinnedFiles;
+        const res = {
+          requestId: 'req-3pin',
+          runId: '11111111-2222-4333-8444-555555555555',
+          model: 'deepseek-chat',
+          content: '已锁定三份历史版本',
+          steps: [],
+          outputs: [],
+          clientActions: [],
+          usage: { modelCalls: 1, inputTokens: 30, outputTokens: 10, totalTokens: 40 },
+        };
+        opts.onEvent({ type: 'done', response: res });
+        return res;
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool: directPool,
+      config: makeTestMessageConfig(),
+      eventBus: new MessageEventBus(),
+      aiClient: captureAiClient,
+      conversationId,
+      actorUserId: senderId,
+      actorLogin: 'alice',
+      triggerMessage: {
+        id: '33333333-3333-4333-8333-333333333320',
+        seq: 20,
+        conversationId,
+        senderUserId: senderId,
+        senderDisplayName: 'Alice',
+        senderKind: 'user',
+        body: '对比这三份报告版本',
+        mentions: [],
+        attachments: threeAttachments,
+        linkedTaskId: null,
+        createdAt: new Date().toISOString(),
+      },
+    });
+
+    expect(capturedPinnedFiles).toEqual([
+      {
+        v: 1,
+        resourceId: 'aaaaaaaa-0000-4000-8000-000000000001',
+        revision: { mode: 'pinned', versionId: 'bbbbbbbb-0000-4000-8000-000000000001' },
+      },
+      {
+        v: 1,
+        resourceId: 'aaaaaaaa-0000-4000-8000-000000000002',
+        revision: { mode: 'pinned', versionId: 'bbbbbbbb-0000-4000-8000-000000000002' },
+      },
+      {
+        v: 1,
+        resourceId: 'aaaaaaaa-0000-4000-8000-000000000003',
+        revision: { mode: 'pinned', versionId: 'bbbbbbbb-0000-4000-8000-000000000003' },
+      },
+    ]);
   });
 });

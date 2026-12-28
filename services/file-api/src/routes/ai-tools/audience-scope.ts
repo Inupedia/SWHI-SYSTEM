@@ -197,11 +197,12 @@ export async function isNodeWithinFolderSubtree(
 export async function isNodeVisibleToSharedAudience(
   db: FileQueries,
   nodeId: string,
-  constraint: Pick<ResolvedFilesAudienceConstraint, 'isShared' | 'otherMemberActors'>
+  constraint: Pick<ResolvedFilesAudienceConstraint, 'isShared' | 'otherMemberActors'>,
+  peerRequiredAccess: RequiredNodeAccess = 'read'
 ): Promise<boolean> {
   if (!constraint.isShared || constraint.otherMemberActors.length === 0) return true;
   for (const peer of constraint.otherMemberActors) {
-    const access = await checkNodeAccess(db, peer, nodeId, 'read');
+    const access = await checkNodeAccess(db, peer, nodeId, peerRequiredAccess);
     if (!access.allowed) return false;
   }
   return true;
@@ -279,7 +280,9 @@ export async function checkUnifiedFileToolNodeScope(params: {
     }
   }
 
-  if (!(await isNodeVisibleToSharedAudience(db, nodeId, audience))) {
+  const peerAccess: RequiredNodeAccess =
+    requiredAccess === 'ai_content_read' ? 'ai_content_read' : 'read';
+  if (!(await isNodeVisibleToSharedAudience(db, nodeId, audience, peerAccess))) {
     return {
       ok: false,
       reason: 'audience_denied',

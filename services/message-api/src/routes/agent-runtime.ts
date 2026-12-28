@@ -43,33 +43,21 @@ import { mapMessageRow, runInTransaction, type MessageRow } from './message-help
 const inflightPlanCommits = new Set<string>();
 
 async function persistAgentReply(params: {
-  pool: Pool;
-  eventBus: MessageEventBus;
-  conversationId: string;
-  projectId: string | null;
-  messageId: string;
-  agentUserId: string;
-  agentDisplayName: string;
-  body: string;
-  replyToMessageId: string;
-  card?: MessageCard | null;
-  agentSlug: string;
-  extraMetadata?: Record<string, unknown>;
-  status?: 'complete' | 'failed';
+  pool: Pool; eventBus: MessageEventBus; conversationId: string; projectId: string | null;
+  messageId: string; agentUserId: string; agentDisplayName: string; body: string;
+  replyToMessageId: string; card?: MessageCard | null; agentSlug: string;
+  extraMetadata?: Record<string, unknown>; status?: 'complete' | 'failed';
 }): Promise<MessageItem> {
   const {
     pool, eventBus, conversationId, projectId, messageId, agentUserId,
-    agentDisplayName, body, replyToMessageId, card, agentSlug, extraMetadata,
-    status = 'complete',
+    agentDisplayName, body, replyToMessageId, card, agentSlug, extraMetadata, status = 'complete',
   } = params;
   const previewText = body.replace(/\s+/g, ' ').trim().slice(0, 140) || `[${agentDisplayName}]`;
-
   const committed = await runInTransaction(pool, async (db) => {
     const ins = await db.query<MessageRow>(
       `INSERT INTO msg_messages
          (id, conversation_id, sender_user_id, sender_display_name, body, mentions, attachments, card, metadata, reply_to_message_id, sender_kind, status)
-       VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, '[]'::jsonb, $6::jsonb, $7::jsonb, $8, 'agent', $9)
-       RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, '[]'::jsonb, $6::jsonb, $7::jsonb, $8, 'agent', $9) RETURNING *`,
       [
         messageId, conversationId, agentUserId, agentDisplayName, body.slice(0, 8000),
         card ? JSON.stringify(card) : null, JSON.stringify({ agentSlug, ...extraMetadata }),
@@ -78,38 +66,20 @@ async function persistAgentReply(params: {
     );
     const message = mapMessageRow(ins.rows[0]!);
     await db.query(
-      `UPDATE msg_conversations
-       SET last_message_preview = $2,
-           last_message_seq = GREATEST(COALESCE(last_message_seq, 0), $3),
-           last_message_at = now(),
-           updated_at = now()
-       WHERE id = $1`,
+      `UPDATE msg_conversations SET last_message_preview = $2, last_message_seq = GREATEST(COALESCE(last_message_seq, 0), $3), last_message_at = now(), updated_at = now() WHERE id = $1`,
       [conversationId, previewText, message.seq]
     );
-    await incrementMemberUnreadCounters(db, {
-      conversationId, senderUserId: agentUserId, messageSeq: message.seq, mentions: [],
-    });
+    await incrementMemberUnreadCounters(db, { conversationId, senderUserId: agentUserId, messageSeq: message.seq, mentions: [] });
     const summary = buildConversationPatchSummary({ message, previewText, mentions: [] });
     const streamEvent = { type: 'message.created' as const, conversationId, message, summary };
     const outboxSeq = await insertOutboxStreamEvent(db, {
-      eventType: 'message.sent',
-      conversationId,
-      actorId: agentUserId,
-      projectId,
-      resource: {
-        v: 1, type: 'message', id: message.id, provider: 'system.message',
-        ...(projectId ? { projectId } : {}), label: previewText.slice(0, 80),
-      },
-      payload: { conversationId, senderKind: 'agent', agentSlug },
-      streamEvent,
+      eventType: 'message.sent', conversationId, actorId: agentUserId, projectId,
+      resource: { v: 1, type: 'message', id: message.id, provider: 'system.message', ...(projectId ? { projectId } : {}), label: previewText.slice(0, 80) },
+      payload: { conversationId, senderKind: 'agent', agentSlug }, streamEvent,
     });
     return { message, summary, outboxSeq };
   });
-
-  eventBus.publish(
-    { type: 'message.created', conversationId, message: committed.message, summary: committed.summary },
-    committed.outboxSeq
-  );
+  eventBus.publish({ type: 'message.created', conversationId, message: committed.message, summary: committed.summary }, committed.outboxSeq);
   return committed.message;
 }
 
@@ -212,6 +182,11 @@ export async function maybeTriggerConversationAgent(params: {
     phase: 'thinking', detail: `${agentDisplayName} 正在思考…`,
   });
 
+  let capturedAudienceSnapshot: {
+    snapshotMemberIds: string[];
+    effectiveMinSeq: number;
+  } | null = null;
+
   try {
     const execCtx = await buildConversationAgentExecutionContext({
       pool,
@@ -225,6 +200,27 @@ export async function maybeTriggerConversationAgent(params: {
       extractedPrompt: trigger.prompt,
       explicitActiveContext,
     });
+    capturedAudienceSnapshot = {
+      snapshotMemberIds: execCtx.snapshotMemberIds,
+      effectiveMinSeq: execCtx.effectiveMinSeq,
+    };
+
+    if (execCtx.audienceInvalidatedBeforeStart) {
+      await persistAgentReply({
+        pool,
+        eventBus,
+        conversationId,
+        projectId: conv.project_id,
+        messageId: replyMessageId,
+        agentUserId,
+        agentDisplayName,
+        body: '会话成员在提问后发生变更，触发消息已不在全体成员共享可见窗口内，请重新提问。',
+        replyToMessageId: triggerMessage.id,
+        agentSlug,
+        extraMetadata: { audienceChangedAborted: true },
+      });
+      return;
+    }
 
     const completed = await runStreamingAgentTurn({
       aiClient,
@@ -280,6 +276,34 @@ export async function maybeTriggerConversationAgent(params: {
     });
   } catch (error) {
     if (streamController.signal.aborted) {
+      if (
+        !isDirectAgentChat &&
+        capturedAudienceSnapshot &&
+        (await hasSharedConversationAudienceChanged({
+          pool,
+          conversationId,
+          snapshotMemberIds: capturedAudienceSnapshot.snapshotMemberIds,
+          effectiveMinSeq: capturedAudienceSnapshot.effectiveMinSeq,
+        }).catch(() => true))
+      ) {
+        await persistAgentReply({
+          pool,
+          eventBus,
+          conversationId,
+          projectId: conv.project_id,
+          messageId: replyMessageId,
+          agentUserId,
+          agentDisplayName,
+          body: '会话成员在智能体生成期间发生变更，已中止发送部分生成内容，请重新提问。',
+          replyToMessageId: triggerMessage.id,
+          agentSlug,
+          extraMetadata: {
+            audienceChangedAborted: true,
+            ...(streamHandle.isStoppedByUser() ? { stoppedByUser: true } : {}),
+          },
+        });
+        return;
+      }
       const thinkingSec =
         progress.streamedReasoning && progress.thinkingSeconds === undefined
           ? Math.max(1, Math.ceil((Date.now() - thinkingStartedAt) / 1000))

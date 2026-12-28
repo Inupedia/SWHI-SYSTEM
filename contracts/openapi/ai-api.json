@@ -3688,6 +3688,61 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "byAgent": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "agentSlug": {
+                            "maxLength": 64,
+                            "type": "string"
+                          },
+                          "avgModelCalls": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "avgTokensPerRun": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "avgToolCalls": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "evidenceBackedRuns": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "succeededRuns": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "successRatePct": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "totalRuns": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "agentSlug",
+                          "totalRuns",
+                          "succeededRuns",
+                          "successRatePct",
+                          "avgModelCalls",
+                          "avgToolCalls",
+                          "avgTokensPerRun",
+                          "evidenceBackedRuns"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "byApp": {
                       "items": {
                         "additionalProperties": false,
@@ -3755,6 +3810,52 @@
                           "outputTokens",
                           "totalTokens",
                           "activeLeases"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "byTool": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "appId": {
+                            "maxLength": 80,
+                            "type": "string"
+                          },
+                          "callCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "failureCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "failureRatePct": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "permissionDeniedCount": {
+                            "default": 0,
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "toolId": {
+                            "maxLength": 120,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "toolId",
+                          "appId",
+                          "callCount",
+                          "failureCount",
+                          "permissionDeniedCount",
+                          "failureRatePct"
                         ],
                         "type": "object"
                       },
@@ -3900,6 +4001,179 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "taskRuns": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "actorLogin": {
+                            "anyOf": [
+                              {
+                                "maxLength": 120,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "actorUserId": {
+                            "anyOf": [
+                              {
+                                "maxLength": 64,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "agentSlug": {
+                            "anyOf": [
+                              {
+                                "maxLength": 64,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "callerAppId": {
+                            "anyOf": [
+                              {
+                                "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                "type": "string"
+                              },
+                              {
+                                "enum": [
+                                  "system.spotlight"
+                                ],
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "durationMs": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "errorCode": {
+                            "anyOf": [
+                              {
+                                "maxLength": 64,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "evidenceCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "failedToolCalls": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "model": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
+                          "modelCalls": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "mutationPlanCount": {
+                            "default": 0,
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "permissionDeniedCount": {
+                            "default": 0,
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "role": {
+                            "enum": [
+                              "chat",
+                              "reasoning",
+                              "vision",
+                              "structured"
+                            ],
+                            "type": "string"
+                          },
+                          "runId": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "succeeded",
+                              "awaiting_confirmation",
+                              "budget_truncated",
+                              "failed",
+                              "aborted"
+                            ],
+                            "type": "string"
+                          },
+                          "taskId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "toolCalls": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "totalTokens": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "runId",
+                          "callerAppId",
+                          "agentSlug",
+                          "actorUserId",
+                          "actorLogin",
+                          "model",
+                          "role",
+                          "status",
+                          "modelCalls",
+                          "toolCalls",
+                          "failedToolCalls",
+                          "permissionDeniedCount",
+                          "evidenceCount",
+                          "mutationPlanCount",
+                          "totalTokens",
+                          "durationMs",
+                          "createdAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -4032,7 +4306,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Read aggregated AI token usage by application and recent ledger records",
+        "summary": "Read aggregated AI token usage by application, recent ledger records, and task/agent/tool observability",
         "tags": [
           "Observability"
         ]
@@ -5049,6 +5323,879 @@
         ]
       }
     },
+    "/api/v1/ai/task-contexts/{taskId}": {
+      "get": {
+        "operationId": "getAiTaskContext",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "activeContext": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "appId": {
+                              "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                              "type": "string"
+                            },
+                            "context": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "attributes": {
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 160,
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      }
+                                    ]
+                                  },
+                                  "propertyNames": {
+                                    "maxLength": 40,
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "id": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "maxLength": 120,
+                                  "type": "string"
+                                },
+                                "selectionIds": {
+                                  "items": {
+                                    "maxLength": 128,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 200,
+                                  "type": "array"
+                                },
+                                "selectionTruncated": {
+                                  "type": "boolean"
+                                },
+                                "type": {
+                                  "pattern": "^[a-z][a-z0-9._-]{2,63}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "id"
+                              ],
+                              "type": "object"
+                            },
+                            "pinnedFiles": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "resourceId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "revision": {
+                                    "oneOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "mode": {
+                                            "enum": [
+                                              "latest"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "mode"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "mode": {
+                                            "enum": [
+                                              "pinned"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "versionId": {
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "mode",
+                                          "versionId"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    ]
+                                  },
+                                  "v": {
+                                    "enum": [
+                                      1
+                                    ],
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "v",
+                                  "resourceId",
+                                  "revision"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 50,
+                              "type": "array"
+                            },
+                            "referencedObjects": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "maxLength": 160,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "maxLength": 240,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "projectId": {
+                                    "maxLength": 128,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "provider": {
+                                    "pattern": "^[a-z][a-z0-9_.-]{1,79}$",
+                                    "type": "string"
+                                  },
+                                  "route": {
+                                    "maxLength": 512,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "user",
+                                          "agent",
+                                          "department",
+                                          "project",
+                                          "discipline",
+                                          "engineering_object",
+                                          "task",
+                                          "file",
+                                          "drawing",
+                                          "model",
+                                          "message",
+                                          "conversation",
+                                          "submission",
+                                          "review",
+                                          "app"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "^[a-z][a-z0-9_.-]{1,63}$",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "v": {
+                                    "default": 1,
+                                    "enum": [
+                                      1
+                                    ],
+                                    "type": "number"
+                                  },
+                                  "versionId": {
+                                    "maxLength": 160,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "v",
+                                  "type",
+                                  "id",
+                                  "provider"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 50,
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "appId",
+                            "context"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "agentSlug": {
+                      "anyOf": [
+                        {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "assistantSummary": {
+                      "anyOf": [
+                        {
+                          "maxLength": 8000,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "audienceMode": {
+                      "default": "private",
+                      "enum": [
+                        "private",
+                        "shared"
+                      ],
+                      "type": "string"
+                    },
+                    "conversationId": {
+                      "anyOf": [
+                        {
+                          "maxLength": 128,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "evidenceRefs": {
+                      "default": [],
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "cellRange": {
+                            "maxLength": 80,
+                            "type": "string"
+                          },
+                          "coverage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "charOffset": {
+                                "default": 0,
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "complete": {
+                                "type": "boolean"
+                              },
+                              "deliveredSections": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "deliveredToModel": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "extracted": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "nextCharOffset": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "total": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "totalSections": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "truncationReason": {
+                                "maxLength": 320,
+                                "type": "string"
+                              },
+                              "unit": {
+                                "default": "chars",
+                                "enum": [
+                                  "chars",
+                                  "sections",
+                                  "rows"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "unit",
+                              "extracted",
+                              "deliveredToModel",
+                              "total",
+                              "complete",
+                              "charOffset"
+                            ],
+                            "type": "object"
+                          },
+                          "evidenceId": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sectionLabel": {
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "sheetName": {
+                            "maxLength": 120,
+                            "type": "string"
+                          },
+                          "sourceId": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sourceType": {
+                            "default": "file_document",
+                            "enum": [
+                              "file_document",
+                              "spreadsheet",
+                              "business_record"
+                            ],
+                            "type": "string"
+                          },
+                          "title": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "versionId": {
+                            "anyOf": [
+                              {
+                                "maxLength": 128,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "versionLabel": {
+                            "maxLength": 80,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "evidenceId",
+                          "sourceType",
+                          "sourceId",
+                          "title",
+                          "coverage"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 24,
+                      "type": "array"
+                    },
+                    "expiresAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "ownerLogin": {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    "ownerUserId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "planTokens": {
+                      "default": [],
+                      "items": {
+                        "maxLength": 16384,
+                        "type": "string"
+                      },
+                      "maxItems": 16,
+                      "type": "array"
+                    },
+                    "query": {
+                      "maxLength": 8000,
+                      "type": "string"
+                    },
+                    "referencedObjects": {
+                      "default": [],
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "maxLength": 160,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "label": {
+                            "maxLength": 240,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "provider": {
+                            "pattern": "^[a-z][a-z0-9_.-]{1,79}$",
+                            "type": "string"
+                          },
+                          "route": {
+                            "maxLength": 512,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "user",
+                                  "agent",
+                                  "department",
+                                  "project",
+                                  "discipline",
+                                  "engineering_object",
+                                  "task",
+                                  "file",
+                                  "drawing",
+                                  "model",
+                                  "message",
+                                  "conversation",
+                                  "submission",
+                                  "review",
+                                  "app"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "pattern": "^[a-z][a-z0-9_.-]{1,63}$",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "v": {
+                            "default": 1,
+                            "enum": [
+                              1
+                            ],
+                            "type": "number"
+                          },
+                          "versionId": {
+                            "maxLength": 160,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "v",
+                          "type",
+                          "id",
+                          "provider"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 64,
+                      "type": "array"
+                    },
+                    "sourceAppId": {
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    "taskId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "taskId",
+                    "ownerUserId",
+                    "ownerLogin",
+                    "sourceAppId",
+                    "audienceMode",
+                    "query",
+                    "referencedObjects",
+                    "evidenceRefs",
+                    "planTokens",
+                    "expiresAt",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Hydrate an owner-bound cross-surface AI TaskContext for Workbench continuation",
+        "tags": [
+          "Workspace"
+        ]
+      }
+    },
     "/api/v1/ai/threads": {
       "get": {
         "operationId": "listPlaygroundThreads",
@@ -5314,6 +6461,63 @@
             "description": "Default Response"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7037,6 +8241,147 @@
                               "id"
                             ],
                             "type": "object"
+                          },
+                          "pinnedFiles": {
+                            "items": {
+                              "properties": {
+                                "resourceId": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "oneOf": [
+                                    {
+                                      "properties": {
+                                        "mode": {
+                                          "enum": [
+                                            "latest"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "mode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "properties": {
+                                        "mode": {
+                                          "enum": [
+                                            "pinned"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "versionId": {
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "mode",
+                                        "versionId"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                "v": {
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "v",
+                                "resourceId",
+                                "revision"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 50,
+                            "type": "array"
+                          },
+                          "referencedObjects": {
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "maxLength": 160,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "maxLength": 240,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "projectId": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "provider": {
+                                  "pattern": "^[a-z][a-z0-9_.-]{1,79}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "user",
+                                        "agent",
+                                        "department",
+                                        "project",
+                                        "discipline",
+                                        "engineering_object",
+                                        "task",
+                                        "file",
+                                        "drawing",
+                                        "model",
+                                        "message",
+                                        "conversation",
+                                        "submission",
+                                        "review",
+                                        "app"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "pattern": "^[a-z][a-z0-9_.-]{1,63}$",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "v": {
+                                  "default": 1,
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                },
+                                "versionId": {
+                                  "maxLength": 160,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "id",
+                                "provider"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 50,
+                            "type": "array"
                           }
                         },
                         "required": [
@@ -7054,6 +8399,18 @@
                     "maxLength": 16000,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "taskId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -9681,6 +11038,63 @@
             },
             "description": "Default Response"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
           "502": {
             "content": {
               "application/json": {
@@ -9891,6 +11305,147 @@
                               "id"
                             ],
                             "type": "object"
+                          },
+                          "pinnedFiles": {
+                            "items": {
+                              "properties": {
+                                "resourceId": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "oneOf": [
+                                    {
+                                      "properties": {
+                                        "mode": {
+                                          "enum": [
+                                            "latest"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "mode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "properties": {
+                                        "mode": {
+                                          "enum": [
+                                            "pinned"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "versionId": {
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "mode",
+                                        "versionId"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                "v": {
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "v",
+                                "resourceId",
+                                "revision"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 50,
+                            "type": "array"
+                          },
+                          "referencedObjects": {
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "maxLength": 160,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "maxLength": 240,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "projectId": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "provider": {
+                                  "pattern": "^[a-z][a-z0-9_.-]{1,79}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "user",
+                                        "agent",
+                                        "department",
+                                        "project",
+                                        "discipline",
+                                        "engineering_object",
+                                        "task",
+                                        "file",
+                                        "drawing",
+                                        "model",
+                                        "message",
+                                        "conversation",
+                                        "submission",
+                                        "review",
+                                        "app"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "pattern": "^[a-z][a-z0-9_.-]{1,63}$",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "v": {
+                                  "default": 1,
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                },
+                                "versionId": {
+                                  "maxLength": 160,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "id",
+                                "provider"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 50,
+                            "type": "array"
                           }
                         },
                         "required": [
@@ -9908,6 +11463,18 @@
                     "maxLength": 16000,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "taskId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -10046,6 +11613,63 @@
             "description": "Default Response"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -11238,6 +12862,11 @@
                               "type": "object"
                             }
                           ]
+                        },
+                        "planId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
                         },
                         "summary": {
                           "maxLength": 1200,

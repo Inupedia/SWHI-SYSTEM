@@ -35,6 +35,39 @@ export function buildProjectAuthPredicate(
   )`;
 }
 
+/**
+ * Set-based SQL predicate enforcing shared-audience project intersection BEFORE `ORDER BY` and `LIMIT`.
+ * Requires every non-privileged peer in the shared audience to hold an active membership on `alias.id`.
+ */
+export function buildSharedPeersProjectAuthPredicate(
+  peers: readonly ScopedActor[],
+  params: unknown[],
+  alias = 'p'
+): string {
+  const requiredLogins = [
+    ...new Set(
+      peers
+        .filter((peer) => !isPrivilegedBusinessRole(peer.roles))
+        .map((peer) => peer.login)
+        .filter((login) => login.length > 0)
+    ),
+  ];
+  if (requiredLogins.length === 0) {
+    return 'true';
+  }
+  params.push(requiredLogins);
+  const loginsIdx = params.length;
+  params.push(requiredLogins.length);
+  const countIdx = params.length;
+  return `(
+    SELECT COUNT(DISTINCT m_peer.user_login)
+    FROM pm_project_memberships m_peer
+    WHERE m_peer.project_id = ${alias}.id
+      AND m_peer.active = true
+      AND m_peer.user_login = ANY($${loginsIdx}::text[])
+  ) = $${countIdx}`;
+}
+
 export async function checkProjectAccess(
   pool: Pool,
   actor: ScopedActor,

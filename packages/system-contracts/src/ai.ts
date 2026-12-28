@@ -296,6 +296,60 @@ export const AiAuditEventItemSchema = z.object({
 });
 export type AiAuditEventItem = z.infer<typeof AiAuditEventItemSchema>;
 
+export const AiTaskRunStatusSchema = z.enum([
+  'succeeded',
+  'awaiting_confirmation',
+  'budget_truncated',
+  'failed',
+  'aborted',
+]);
+export type AiTaskRunStatus = z.infer<typeof AiTaskRunStatusSchema>;
+
+export const AiTaskRunItemSchema = z.object({
+  runId: z.string().min(1).max(128),
+  taskId: z.string().uuid().nullable().optional(),
+  callerAppId: AiCallerIdSchema,
+  agentSlug: z.string().max(64).nullable(),
+  actorUserId: z.string().max(64).nullable(),
+  actorLogin: z.string().max(120).nullable(),
+  model: z.string().max(120),
+  role: AiRoleSchema,
+  status: AiTaskRunStatusSchema,
+  modelCalls: z.number().int().min(0),
+  toolCalls: z.number().int().min(0),
+  failedToolCalls: z.number().int().min(0),
+  permissionDeniedCount: z.number().int().min(0).default(0),
+  evidenceCount: z.number().int().min(0),
+  mutationPlanCount: z.number().int().min(0).default(0),
+  totalTokens: z.number().int().min(0),
+  durationMs: z.number().int().min(0),
+  errorCode: z.string().max(64).nullable().optional(),
+  createdAt: z.iso.datetime({ offset: true }),
+});
+export type AiTaskRunItem = z.infer<typeof AiTaskRunItemSchema>;
+
+export const AiAgentObservabilitySummarySchema = z.object({
+  agentSlug: z.string().max(64),
+  totalRuns: z.number().int().min(0),
+  succeededRuns: z.number().int().min(0),
+  successRatePct: z.number().min(0).max(100),
+  avgModelCalls: z.number().min(0),
+  avgToolCalls: z.number().min(0),
+  avgTokensPerRun: z.number().min(0),
+  evidenceBackedRuns: z.number().int().min(0),
+});
+export type AiAgentObservabilitySummary = z.infer<typeof AiAgentObservabilitySummarySchema>;
+
+export const AiToolObservabilitySummarySchema = z.object({
+  toolId: z.string().max(120),
+  appId: z.string().max(80),
+  callCount: z.number().int().min(0),
+  failureCount: z.number().int().min(0),
+  permissionDeniedCount: z.number().int().min(0).default(0),
+  failureRatePct: z.number().min(0).max(100),
+});
+export type AiToolObservabilitySummary = z.infer<typeof AiToolObservabilitySummarySchema>;
+
 /**
  * Spotlight IoC AI Intent Resolution contracts:
  * Allows System Spotlight (⌘K) and Message Agent to resolve natural-language

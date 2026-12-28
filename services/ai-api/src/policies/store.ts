@@ -24,6 +24,20 @@ interface PolicyRow {
 
 export const DEFAULT_AI_APP_POLICIES: readonly AiAppPolicy[] = [
   {
+    appId: AI_WORKSPACE_APP_ID,
+    label: 'AI 中心个人工作台',
+    description: '企业员工个人跨应用智能查询、技术报告校审与变更方案起草工作台',
+    enabled: true,
+    allowedRoles: ['chat', 'reasoning', 'vision', 'structured'],
+    maxModelCallsPerTask: 16,
+    maxTokensPerTask: 500_000,
+    softTokensPerTask: 0,
+    dailyTokenLimit: 0,
+    deadlineMinutes: 5,
+    onBudgetExceeded: 'fail',
+    updatedAt: null,
+  },
+  {
     appId: 'factory.workspace',
     label: '应用工厂 (App Factory)',
     description: '三阶段应用设计、代码生成与双浏览器视觉验收沙箱',
@@ -146,22 +160,6 @@ export async function getAiAppPolicy(
   db: QueryableDb,
   callerAppId: AiCallerId
 ): Promise<AiAppPolicy> {
-  if (callerAppId === AI_WORKSPACE_APP_ID) {
-    return {
-      appId: AI_WORKSPACE_APP_ID,
-      label: 'AI 中心调试沙盒',
-      description: 'AI 中心内置模型验证与提示词调试沙盒',
-      enabled: true,
-      allowedRoles: ['chat', 'reasoning', 'vision', 'structured'],
-      maxModelCallsPerTask: 30,
-      maxTokensPerTask: 1_000_000,
-      softTokensPerTask: 0,
-      dailyTokenLimit: 0,
-      deadlineMinutes: 10,
-      onBudgetExceeded: 'fail',
-      updatedAt: null,
-    };
-  }
   const all = await listAiAppPolicies(db);
   const found = all.find((p) => p.appId === callerAppId);
   if (found) return found;

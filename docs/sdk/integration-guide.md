@@ -96,9 +96,13 @@ export const widgets = defineAppWidgets('files.workspace', [recentFilesWidget]);
 
 > 标准网格规格：`sm` 为 `1×1`（`164×164`）、`md` 为 `2×1`（`344×164`）、`lg` 为 `2×2`（`344×344`），格距 `16px`。支持 `metric`、`list`、`timeline`、`progress`、`file-list`、`chart`、`calendar`、`activity`、`quick-actions` 等标准模板；详情参见 [ADR-024](../adr/ADR-024-desktop-widget-system-v2.md)。
 
-### 2.2 使用 `@swhi/system-sdk/ai-tools` 与 `@swhi/service-kit` 零硬编码接入系统 AI
+### 2.2 接入统一 AI 平台：明确区分「工具提供方」与「模型消费方」
 
-所有平铺业务应用无需各自开发聊天窗口或对接模型密钥，只需通过**三步标准 SDK**即可同时接入 `Spotlight (⌘K)` 上下文 AI 与 `Message` 多步编排智能体（[ADR-035](../adr/ADR-035-unified-ai-platform-and-ioc-actions.md)）：
+所有平铺业务应用均无需各自维护模型供应商密钥或重复开发聊天窗口，统一按职责选择以下两种标准 SDK 接入模式（可同时启用，详见 [ADR-035](../adr/ADR-035-unified-ai-platform-and-ioc-actions.md)）：
+
+#### 模式 A：工具提供方（业务应用向 Spotlight / Message / AI 工作台暴露受控业务能力）
+
+只需完成工具声明、业务 Handler 与 `kind: "ai-tools"` 服务端点配置，无需修改 `ai-api`、`platform-api`、智能体管理后台、`Spotlight` 或 `Message`：
 
 1. **Manifest 工具声明（`@swhi/system-sdk/ai-tools`）**：声明查询（`query`）、两阶段变更（`mutation`）或客户端界面动作（`ui_action`）及标准卡片渲染器（`file-list` / `stats` / `mutation-plan` / `resource-list` / `markdown`）：
 
@@ -120,7 +124,7 @@ export const myAppAiTools = defineAppAiTools('archive.management', [
 ]);
 ```
 
-2. **后端受控执行与两阶段变更确认（`@swhi/service-kit`）**：在业务服务挂载 `registerAppAiToolRoutes`（自动提供 `/api/v1/internal/ai-tools/execute`、Bearer 校验、Schema 校验、触发者身份透传及 `plan -> planToken -> commit` 写操作双阶段防护）：
+2. **挂载业务 Handler 与配置 `ai-tools` 端点（`@swhi/service-kit`）**：在业务服务挂载 `registerAppAiToolRoutes`（自动提供 `/api/v1/internal/ai-tools/execute`、Bearer 校验、Schema 校验、触发者身份透传及 `plan -> ref1.<planId>.<sig> -> commit` 持久化租约双阶段防护），并在平台 `APP_PROVIDER_ENDPOINTS` 注册 `kind: "ai-tools"` 端点（工具返回长文档正文时建议同时填充 `evidence` 覆盖度收据）：
 
 ```ts
 import { defineBackendAiTool, registerAppAiToolRoutes } from '@swhi/service-kit';
@@ -128,7 +132,7 @@ import { defineBackendAiTool, registerAppAiToolRoutes } from '@swhi/service-kit'
 registerAppAiToolRoutes(app, {
   providerToken: config.providerToken,
   tools: [
-    defineBackendAiTool(myAppAiTools[0]!, async ({ actor, input }) => ({
+    defineBackendAiTool(myAppAiTools[0]!, async ({ actor }) => ({
       ok: true,
       summary: `已按 ${actor.login} 权限汇总案卷统计`,
       output: {
@@ -140,9 +144,43 @@ registerAppAiToolRoutes(app, {
     })),
   ],
 });
+
+// APP_PROVIDER_ENDPOINTS 新增独立 ai-tools Provider 即可自动获得执行路由：
+// [{ "kind": "ai-tools", "id": "archive-ai-tools", "appId": "archive.management",
+//    "endpoint": "http://archive-api:3010/api/v1/internal/ai-tools/execute", "token": "<32+ chars>" }]
 ```
 
 3. **前端实时上下文与客户端工具注册（`@swhi/system-sdk`）**：打开应用时调用 `client.context.publish(ref)` 发布当前目录/选中项/项目上下文，按需调用 `client.ai.registerTools({ ... })` 响应宿主转发的客户端界面操作（参考现役样板 `services/file-api/src/routes/ai-tools/index.ts` 与 `services/production-api/src/routes/ai-tools.ts`）。
+
+#### 模式 B：模型消费方（业务应用主动调用统一 AI 推理、流式生成或智能体清单）
+
+当业务应用自身界面需要调用大模型（如表单智能填写、专业摘要辅助）时，通过 `@swhi/service-kit` 的 `registerAppAiBridgeRoutes` 在本应用 BFF 一行挂载 `/api/v1/ai-bridge/{agents,completions,stream}`，前端使用 `@swhi/system-sdk` 的 `createAiBridgeClient()` 同源调用，统一复用 `services/ai-api` 的应用授权、角色限制、Token 预算与用量审计（参考契约测试 `packages/service-kit/src/ai-bridge-kit.test.ts`）：
+
+```ts
+// 1. 业务服务 BFF（@swhi/service-kit）
+import { createAiInternalClient, registerAppAiBridgeRoutes } from '@swhi/service-kit';
+
+const aiInternalClient = createAiInternalClient({
+  aiApiInternalUrl: config.aiApiInternalUrl,
+  internalToken: config.aiInternalToken,
+  callerAppId: 'archive.management',
+});
+registerAppAiBridgeRoutes(app, {
+  callerAppId: 'archive.management',
+  aiClient: aiInternalClient,
+  authenticateRequest: (req, reply, { requireCsrf }) =>
+    requireAppSession(req, reply, { requireCsrf, requiredPermission: 'ai:invoke' }),
+});
+
+// 2. 业务前端（@swhi/system-sdk）
+import { createAiBridgeClient } from '@swhi/system-sdk';
+
+const aiBridge = createAiBridgeClient({ getCsrfToken: () => session.csrfToken });
+const result = await aiBridge.complete({
+  role: 'chat',
+  messages: [{ role: 'user', content: '提炼本案卷归档摘要' }],
+});
+```
 
 ## 3. 快速接入示例（含主题适配器与 React StrictMode 兼容）
 

@@ -31,7 +31,7 @@ export interface FileActor {
   roles?: string[];
 }
 
-export type RequiredNodeAccess = 'read' | 'write' | 'share' | FileAclAction;
+export type RequiredNodeAccess = 'read' | 'ai_content_read' | 'write' | 'share' | FileAclAction;
 
 export const ACL_ROLE_PRESETS: Record<
   'viewer' | 'reviewer' | 'editor' | 'submitter' | 'lead' | 'restricted',
@@ -335,6 +335,9 @@ export function satisfiesRequiredAccess(
 ): boolean {
   if (required === 'read') {
     return effective.has('browse') || effective.has('preview') || effective.has('download');
+  }
+  if (required === 'ai_content_read') {
+    return effective.has('preview') || effective.has('download');
   }
   if (required === 'write') {
     return effective.has('edit') || effective.has('upload') || effective.has('delete');

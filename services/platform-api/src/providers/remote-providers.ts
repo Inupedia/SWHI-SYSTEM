@@ -18,6 +18,7 @@ const RemoteProviderListSchema = z.array(z.discriminatedUnion('kind', [
     icon: z.string().max(64).optional(),
     actionLabel: z.string().max(64).optional(),
   }).strict(),
+  RemoteProviderCommonSchema.extend({ kind: z.literal('ai-tools') }).strict(),
 ]));
 export type RemoteProvider = z.infer<typeof RemoteProviderListSchema>[number];
 

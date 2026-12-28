@@ -5,33 +5,24 @@ import {
 } from '@swhi/service-kit';
 import {
   AiBrokerToolExecuteRequestSchema,
-  AiMutationCommitRequestSchema,
-  AiMutationCommitResponseSchema,
   AiToolCatalogResponseSchema,
   AiToolExecutionResultSchema,
   SpotlightAiRunRequestSchema,
   SpotlightAiRunResponseSchema,
   hasPermission,
-  type AiMutationCommitResponse,
-  type AiPlanExecutionStatus,
   type AiToolExecutionPhase,
 } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { recordAuditEvent } from '../audit/audit-service.js';
-import { authenticateService } from '../auth/service-credentials.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import type { TodoAggregatorService } from '../todos/todo-routes.js';
-import {
-  claimMutationPlanForExecution,
-  finalizeMutationPlanExecution,
-  persistMutationPlanSnapshot,
-} from './ai-plan-store.js';
+import { registerAiMutationPlanRoutes } from './ai-plan-routes.js';
+import { persistMutationPlanSnapshot } from './ai-plan-store.js';
 import {
   callUpstreamAppAiTool,
   collectAllDeclaredTools,
@@ -69,106 +60,7 @@ export function registerAiToolBrokerRoutes(
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
-  async function commitVerifiedPlan(
-    actorUserId: string,
-    planToken: string,
-    requestId: string
-  ): Promise<{ status: number; code?: string; message?: string; result?: AiMutationCommitResponse }> {
-    const resolved = await resolveActorAndGrants(pool, actorUserId);
-    if (!resolved) {
-      return { status: 403, code: 'FORBIDDEN', message: '当前用户会话无效或已被停用' };
-    }
-
-    const claimed = await claimMutationPlanForExecution({
-      pool,
-      secret: config.csrfSecret,
-      planToken,
-      actorUserId,
-    });
-    if (!claimed.ok) {
-      return { status: claimed.status, code: claimed.code, message: claimed.message };
-    }
-
-    const { planId, appId, toolId, commitPayload, usedDb } = claimed;
-    const failClaim = async (status: number, code: string, message: string) => {
-      await finalizeMutationPlanExecution({ pool, planId, usedDb, status: 'failed', summary: message });
-      return { status, code, message };
-    };
-    const grant = resolved.grantedApps.get(appId);
-    const declared = grant?.manifest.aiTools?.find((t) => t.id === toolId);
-    if (!grant || !declared || declared.kind !== 'mutation') {
-      return failClaim(403, 'FORBIDDEN', '您已无权执行该应用工具或工具已变更');
-    }
-    if (
-      declared.requiredPermission &&
-      !hasPermission(grant.grantedPermissions, declared.requiredPermission)
-    ) {
-      return failClaim(403, 'FORBIDDEN', '缺少执行该写操作所需的业务权限');
-    }
-
-    const endpoint = resolveAppAiToolEndpoint(config, appId);
-    if (!endpoint) {
-      return failClaim(503, 'SERVICE_UNAVAILABLE', `应用 ${appId} 后端工具网关未连接`);
-    }
-
-    let executed;
-    try {
-      executed = await callUpstreamAppAiTool({
-        endpoint,
-        toolId,
-        phase: 'commit',
-        actor: {
-          ...resolved.actor,
-          grantedPermissions: grant.grantedPermissions,
-        },
-        input: commitPayload,
-        activeContext: null,
-        fetchImpl,
-      });
-    } catch (err) {
-      await finalizeMutationPlanExecution({
-        pool,
-        planId,
-        usedDb,
-        status: 'unverified',
-        summary: '调用业务服务执行超时或连接中断，结果待核实',
-      });
-      throw err;
-    }
-
-    const executionStatus: AiPlanExecutionStatus =
-      executed.executionStatus ?? (executed.ok ? 'succeeded' : 'failed');
-    await finalizeMutationPlanExecution({
-      pool,
-      planId,
-      usedDb,
-      status: executionStatus,
-      summary: executed.summary,
-    });
-
-    await recordAuditEvent(pool, {
-      actorId: actorUserId,
-      action: 'ai.tool.commit',
-      targetType: 'ai_tool',
-      targetId: toolId,
-      outcome: executed.ok ? 'success' : 'failure',
-      requestId,
-      metadata: { appId, toolId, ok: executed.ok, executionStatus, planId },
-    }).catch(() => {});
-
-    return {
-      status: 200,
-      result: {
-        ok: executed.ok,
-        executionStatus,
-        appId,
-        toolId,
-        summary: executed.summary,
-        ...(executed.output ? { output: executed.output } : {}),
-        clientActions: executed.clientActions ?? [],
-      },
-    };
-  }
+  registerAiMutationPlanRoutes(app, pool, config, fetchImpl);
 
   typedApp.post(
     '/api/v1/internal/ai-tools/catalog',
@@ -285,15 +177,24 @@ export function registerAiToolBrokerRoutes(
         matched.tool.kind === 'mutation' &&
         outcome.output?.renderer === 'mutation-plan'
       ) {
-        const persisted = await persistMutationPlanSnapshot({
-          pool,
-          secret: config.csrfSecret,
-          actorUserId,
-          appId: matched.appId,
-          toolId,
-          title: outcome.output.title,
-          commitPayload: outcome.output.commitPayload ?? input,
-        });
+        let persisted;
+        try {
+          persisted = await persistMutationPlanSnapshot({
+            pool,
+            secret: config.csrfSecret,
+            actorUserId,
+            appId: matched.appId,
+            toolId,
+            title: outcome.output.title,
+            commitPayload: outcome.output.commitPayload ?? input,
+          });
+        } catch {
+          return reply.code(200).send({
+            ok: false,
+            summary: '变更方案持久化存储暂时不可用，为保障执行幂等与状态一致性已停止签发确认方案，请稍后重试',
+            clientActions: [],
+          });
+        }
         const { commitPayload: _internalPayload, ...publicPlanOutput } = outcome.output;
         return reply.code(200).send({
           ...outcome,
@@ -306,52 +207,6 @@ export function registerAiToolBrokerRoutes(
       }
 
       return reply.code(200).send(outcome);
-    }
-  );
-
-  typedApp.post(
-    '/api/v1/internal/ai-tools/commit',
-    {
-      schema: {
-        hide: true,
-        body: z.object({
-          actorUserId: z.string().uuid(),
-          planToken: z.string().min(16).max(16_384),
-        }),
-        response: { 200: AiMutationCommitResponseSchema },
-      },
-    },
-    async (request, reply) => {
-      const svc = authenticateService(request, config.serviceCredentials);
-      const hasBearer =
-        !svc &&
-        Boolean(
-          config.aiInternalToken &&
-            request.headers.authorization?.startsWith('Bearer ') &&
-            timingSafeEqualString(
-              request.headers.authorization.slice('Bearer '.length),
-              config.aiInternalToken
-            )
-        );
-      if (!svc && !hasBearer) {
-        return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
-      }
-
-      const committed = await commitVerifiedPlan(
-        request.body.actorUserId,
-        request.body.planToken,
-        request.id
-      );
-      if (!committed.result) {
-        return sendApiError(
-          reply,
-          committed.status,
-          committed.code ?? 'COMMIT_FAILED',
-          committed.message ?? '变更方案执行失败',
-          request.id
-        );
-      }
-      return reply.code(200).send(committed.result);
     }
   );
 
@@ -433,6 +288,7 @@ export function registerAiToolBrokerRoutes(
           activeContext: safeContext,
           availableActions: filteredActions,
           maxSteps: 5,
+          persistTaskContext: true,
           correlationId: `spotlight:${request.id}`,
         });
         return reply.code(200).send(result);
@@ -448,45 +304,6 @@ export function registerAiToolBrokerRoutes(
         }
         return sendApiError(reply, 503, 'AI_UPSTREAM_UNAVAILABLE', 'Spotlight AI 服务暂时不可用', request.id);
       }
-    }
-  );
-
-  typedApp.post(
-    '/api/v1/me/ai-tools/commit',
-    {
-      schema: {
-        tags: ['Collaboration'],
-        summary: 'Confirm and commit a signed two-phase cross-app AI mutation plan',
-        operationId: 'commitMeAiMutationPlan',
-        security: [{ sessionCookie: [], csrfToken: [] }],
-        body: AiMutationCommitRequestSchema,
-        response: {
-          200: AiMutationCommitResponseSchema,
-          400: ApiErrorEnvelopeSchema,
-          401: ApiErrorEnvelopeSchema,
-          403: ApiErrorEnvelopeSchema,
-          409: ApiErrorEnvelopeSchema,
-          423: ApiErrorEnvelopeSchema,
-          503: ApiErrorEnvelopeSchema,
-        },
-      },
-      preValidation: async (request, reply) => {
-        if (!requireUnlockedSession(request, reply, config, true)) return reply;
-      },
-    },
-    async (request, reply) => {
-      const session = request.activeSession!;
-      const committed = await commitVerifiedPlan(session.userId, request.body.planToken, request.id);
-      if (!committed.result) {
-        return sendApiError(
-          reply,
-          committed.status,
-          committed.code ?? 'COMMIT_FAILED',
-          committed.message ?? '变更方案确认执行失败',
-          request.id
-        );
-      }
-      return reply.code(200).send(committed.result);
     }
   );
 }

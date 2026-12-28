@@ -194,6 +194,9 @@ export function createPlatformSdk(
       /** Query centralized AI Center availability and policy status for Spotlight or a granted app (GET /api/v1/me/ai/availability) */
       getMeAiAvailability: (query?: NonNullable<paths["/api/v1/me/ai/availability"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/ai/availability"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/ai/availability", query !== undefined ? { params: { query } } : undefined, options),
+      /** Inspect the execution status, lease state, and persisted receipt of a two-phase AI mutation plan (GET /api/v1/me/ai-tools/plans/{planId}) */
+      getMeAiMutationPlanStatus: (params: NonNullable<paths["/api/v1/me/ai-tools/plans/{planId}"]["get"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/ai-tools/plans/{planId}"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/ai-tools/plans/{planId}", { params: { path: params } }, options),
       /** Get current user clipboard pinboards and pinned items (GET /api/v1/me/clipboard) */
       getMyClipboardState: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/clipboard"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/clipboard", undefined, options),

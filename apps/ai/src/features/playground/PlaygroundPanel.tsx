@@ -37,6 +37,8 @@ export interface PlaygroundPanelProps {
   initialAgentSlug?: string | null;
   draftPrompt?: string;
   onDraftConsumed?: () => void;
+  handoffTaskId?: string | null;
+  onHandoffTaskConsumed?: () => void;
 }
 
 const DEFAULT_STARTERS: Record<string, readonly string[]> = {
@@ -67,6 +69,8 @@ export function PlaygroundPanel({
   initialAgentSlug,
   draftPrompt,
   onDraftConsumed,
+  handoffTaskId,
+  onHandoffTaskConsumed,
 }: PlaygroundPanelProps) {
   const ctrl = usePlaygroundController({
     configured,
@@ -77,6 +81,8 @@ export function PlaygroundPanel({
     initialAgentSlug,
     draftPrompt,
     onDraftConsumed,
+    handoffTaskId,
+    onHandoffTaskConsumed,
   });
 
   const starterPrompts =

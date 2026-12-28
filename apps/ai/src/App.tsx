@@ -97,10 +97,12 @@ export function App() {
   const [agents, setAgents] = useState<AiAgentSummary[]>([]);
   const [playgroundAgent, setPlaygroundAgent] = useState<string | null>(null);
   const [draftPrompt, setDraftPrompt] = useState<string>('');
+  const [handoffTaskId, setHandoffTaskId] = useState<string | null>(null);
 
   const auth = useAiSession({
     onNavigate: setView,
     onDraftPrompt: setDraftPrompt,
+    onHandoffTaskId: setHandoffTaskId,
   });
 
   const refreshSummary = useCallback(async () => {
@@ -276,7 +278,7 @@ export function App() {
           />
         ) : view === 'playground' ? (
           <PlaygroundPanel
-            configured={Boolean(availability?.configured)}
+            configured={Boolean(availability?.configured && availability?.appEnabled !== false)}
             agents={agents}
             isAdmin={isAdmin}
             workspaceClient={auth.client}
@@ -285,6 +287,8 @@ export function App() {
             initialAgentSlug={playgroundAgent}
             draftPrompt={draftPrompt}
             onDraftConsumed={() => setDraftPrompt('')}
+            handoffTaskId={handoffTaskId}
+            onHandoffTaskConsumed={() => setHandoffTaskId(null)}
           />
         ) : view === 'admin-agents' && isAdmin ? (
           <AdminAgentsPanel onSaved={() => void refreshSummary()} />

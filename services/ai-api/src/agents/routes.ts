@@ -1,11 +1,16 @@
 import type { BasePlatformAuthClient, QueryableDb, VerifiedBusinessSession } from '@swhi/service-kit';
 import {
   AI_MODEL_PROVIDERS,
+  AI_WORKSPACE_APP_ID,
   AiAgentDefinitionSchema,
+  AiAgentObservabilitySummarySchema,
   AiAgentsListResponseSchema,
   AiAuditEventItemSchema,
   AiAvailabilitySchema,
   AiCallerIdSchema,
+  AiTaskContextSchema,
+  AiTaskRunItemSchema,
+  AiToolObservabilitySummarySchema,
   AiUpsertAgentSchema,
   AiUsageLedgerItemSchema,
   AiUsageLedgerSummaryByAppSchema,
@@ -20,6 +25,7 @@ import {
   listAiUsageOverview,
   recordAiAudit,
 } from '../audit/audit.js';
+import { queryAiTaskObservability } from '../audit/task-runs.js';
 import {
   requireAiAdminSession,
   requireAiSession,
@@ -28,6 +34,7 @@ import {
 } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { readAiModelSettingsSummary } from '../models/settings.js';
+import { getAiTaskContextForOwner } from '../orchestrator/task-context-store.js';
 import {
   createPlatformAiToolBrokerClient,
   type AiToolBrokerAdapter,
@@ -106,9 +113,10 @@ export function registerAiWorkspaceRoutes(
           ? AI_MODEL_PROVIDERS[summary.visualConnection.provider].supportsVision
           : AI_MODEL_PROVIDERS[summary.provider].supportsVision
         : false;
+      const workbenchPolicy = policies.find((p) => p.appId === AI_WORKSPACE_APP_ID);
       return reply.code(200).send({
         configured: Boolean(summary?.hasApiKey),
-        appEnabled: true,
+        appEnabled: workbenchPolicy?.enabled ?? true,
         supportsVision,
         supportsReasoning: Boolean(summary),
         provider: summary?.provider ?? null,
@@ -297,6 +305,36 @@ export function registerAiWorkspaceRoutes(
     }
   );
 
+  typedApp.get(
+    '/api/v1/ai/task-contexts/:taskId',
+    {
+      schema: {
+        tags: ['Workspace'],
+        summary: 'Hydrate an owner-bound cross-surface AI TaskContext for Workbench continuation',
+        operationId: 'getAiTaskContext',
+        security: [{ sessionCookie: [] }],
+        params: z.object({ taskId: z.string().uuid() }),
+        response: {
+          200: AiTaskContextSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireUser,
+    },
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      const loaded = await getAiTaskContextForOwner(db, request.params.taskId, session.user.id);
+      if (!loaded.ok) {
+        return sendAiError(reply, loaded.status, loaded.code, loaded.message, request.id);
+      }
+      return reply.code(200).send(loaded.context);
+    }
+  );
+
   registerAiPlaygroundRoutes(app, { ...deps, toolBroker });
 
   typedApp.get(
@@ -304,13 +342,16 @@ export function registerAiWorkspaceRoutes(
     {
       schema: {
         tags: ['Observability'],
-        summary: 'Read aggregated AI token usage by application and recent ledger records',
+        summary: 'Read aggregated AI token usage by application, recent ledger records, and task/agent/tool observability',
         operationId: 'getAiAdminUsageOverview',
         security: [{ sessionCookie: [] }],
         response: {
           200: z.object({
             byApp: z.array(AiUsageLedgerSummaryByAppSchema),
             recent: z.array(AiUsageLedgerItemSchema),
+            taskRuns: z.array(AiTaskRunItemSchema).optional(),
+            byAgent: z.array(AiAgentObservabilitySummarySchema).optional(),
+            byTool: z.array(AiToolObservabilitySummarySchema).optional(),
           }),
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
@@ -319,8 +360,18 @@ export function registerAiWorkspaceRoutes(
       preValidation: requireAdmin,
     },
     async (_request, reply) => {
-      const overview = await listAiUsageOverview(db);
-      return reply.code(200).send(overview);
+      const [overview, taskObs] = await Promise.all([
+        listAiUsageOverview(db),
+        queryAiTaskObservability(db).catch(() => ({
+          taskRuns: [],
+          byAgent: [],
+          byTool: [],
+        })),
+      ]);
+      return reply.code(200).send({
+        ...overview,
+        ...taskObs,
+      });
     }
   );
 

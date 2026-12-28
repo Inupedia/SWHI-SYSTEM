@@ -10,6 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import {
   buildProjectAuthPredicate,
+  buildSharedPeersProjectAuthPredicate,
   checkProjectAccess,
   isPrivilegedBusinessRole,
   type ScopedActor,
@@ -115,6 +116,16 @@ async function syncAndBuildScopedActor(
   return { login: actor.login, roles: actor.roles };
 }
 
+async function countOmittedPeerRows(pool: Pool, fromSql: string, baseWhere: readonly string[], baseParams: readonly unknown[], peers: readonly ScopedActor[]): Promise<number> {
+  if (peers.length === 0) return 0;
+  const omitParams = [...baseParams];
+  const peerPred = buildSharedPeersProjectAuthPredicate(peers, omitParams, 'p');
+  const res = await pool
+    .query<{ cnt: string }>(`SELECT COUNT(*)::text AS cnt FROM ${fromSql} WHERE ${baseWhere.join(' AND ')} AND NOT (${peerPred})`, omitParams)
+    .catch(() => ({ rows: [] as Array<{ cnt: string }> }));
+  return Math.max(0, Number(res.rows[0]?.cnt ?? 0) || 0);
+}
+
 export function registerProductionAiToolRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -132,26 +143,32 @@ export function registerProductionAiToolRoutes(
             : null;
 
         const params: unknown[] = [];
-        const where: string[] = [buildProjectAuthPredicate(scopedActor, params, 'p')];
-        if (config.enterprise && !lockedProjectId) where.push(`p.code NOT LIKE 'DEMO-%'`);
+        const baseWhere: string[] = [buildProjectAuthPredicate(scopedActor, params, 'p')];
+        if (config.enterprise && !lockedProjectId) baseWhere.push(`p.code NOT LIKE 'DEMO-%'`);
         if (lockedProjectId) {
           params.push(lockedProjectId);
-          where.push(`p.id = $${params.length}`);
+          baseWhere.push(`p.id = $${params.length}`);
         }
 
         const q = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
         if (q) {
           params.push(`%${escapeLike(q)}%`);
           const pIdx = `$${params.length}`;
-          where.push(`(p.name ILIKE ${pIdx} ESCAPE '\\' OR p.code ILIKE ${pIdx} ESCAPE '\\' OR p.region ILIKE ${pIdx} ESCAPE '\\')`);
+          baseWhere.push(`(p.name ILIKE ${pIdx} ESCAPE '\\' OR p.code ILIKE ${pIdx} ESCAPE '\\' OR p.region ILIKE ${pIdx} ESCAPE '\\')`);
         }
         const status = typeof ctx.input.status === 'string' ? ctx.input.status : 'all';
         if (status === '进行中' || status === '已关闭') {
           params.push(status);
-          where.push(`p.status = $${params.length}`);
+          baseWhere.push(`p.status = $${params.length}`);
+        }
+
+        const baseParamSnapshot = [...params];
+        const where: string[] = [...baseWhere];
+        if (peers.length > 0) {
+          where.push(buildSharedPeersProjectAuthPredicate(peers, params, 'p'));
         }
         const limit = typeof ctx.input.limit === 'number' ? Math.min(20, Math.max(1, ctx.input.limit)) : 10;
-        params.push(Math.min(40, limit * 2));
+        params.push(limit);
 
         const res = await pool.query<{
           id: string;
@@ -174,30 +191,29 @@ export function registerProductionAiToolRoutes(
           params
         );
 
-        const items: AiToolResourceListItem[] = [];
-        let omittedPrivateCount = 0;
-        for (const row of res.rows) {
-          if (peers.length > 0 && !(await isProjectVisibleToPeers(pool, row.id, peers))) {
-            omittedPrivateCount += 1;
-            continue;
-          }
-          items.push({
-            id: row.id,
-            title: `${row.name}（${row.code}）`,
-            subtitle: [
-              row.stage_name ? `当前阶段：${row.stage_name}` : null,
-              `负责人：${row.lead_name}`,
-              `待办任务 ${row.open_tasks} 项`,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            badge: row.status,
-            statusTone: row.status === '进行中' ? 'brand' : 'neutral',
-            appId: 'production.management',
-            route: `/projects/${encodeURIComponent(row.id)}`,
-          });
-          if (items.length >= limit) break;
-        }
+        const omittedPrivateCount = await countOmittedPeerRows(
+          pool,
+          'pm_projects p',
+          baseWhere,
+          baseParamSnapshot,
+          peers
+        );
+
+        const items: AiToolResourceListItem[] = res.rows.map((row) => ({
+          id: row.id,
+          title: `${row.name}（${row.code}）`,
+          subtitle: [
+            row.stage_name ? `当前阶段：${row.stage_name}` : null,
+            `负责人：${row.lead_name}`,
+            `待办任务 ${row.open_tasks} 项`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          badge: row.status,
+          statusTone: row.status === '进行中' ? 'brand' : 'neutral',
+          appId: 'production.management',
+          route: `/projects/${encodeURIComponent(row.id)}`,
+        }));
 
         const omitSuffix =
           omittedPrivateCount > 0
@@ -264,17 +280,12 @@ export function registerProductionAiToolRoutes(
         } else if (peers.length > 0) {
           const pParams: unknown[] = [];
           const pPred = buildProjectAuthPredicate(scopedActor, pParams, 'p');
+          const peerPred = buildSharedPeersProjectAuthPredicate(peers, pParams, 'p');
           const candProjRes = await pool.query<{ id: string }>(
-            `SELECT p.id FROM pm_projects p WHERE ${pPred}${config.enterprise ? " AND p.code NOT LIKE 'DEMO-%'" : ''}`,
+            `SELECT p.id FROM pm_projects p WHERE ${pPred} AND ${peerPred}${config.enterprise ? " AND p.code NOT LIKE 'DEMO-%'" : ''}`,
             pParams
           );
-          const sharedIds: string[] = [];
-          for (const row of candProjRes.rows) {
-            if (await isProjectVisibleToPeers(pool, row.id, peers)) {
-              sharedIds.push(row.id);
-            }
-          }
-          allowedProjectIds = sharedIds;
+          allowedProjectIds = candProjRes.rows.map((r) => r.id);
         }
 
         const stats = await queryScopedProductionStats({
@@ -371,30 +382,36 @@ export function registerProductionAiToolRoutes(
               : null;
 
         const params: unknown[] = [];
-        const where: string[] = [buildProjectAuthPredicate(scopedActor, params, 'p')];
-        if (config.enterprise && !effectiveProjectId) where.push(`p.code NOT LIKE 'DEMO-%'`);
+        const baseWhere: string[] = [buildProjectAuthPredicate(scopedActor, params, 'p')];
+        if (config.enterprise && !effectiveProjectId) baseWhere.push(`p.code NOT LIKE 'DEMO-%'`);
 
         if (!privileged && !effectiveProjectId) {
           params.push(scopedActor.login);
-          where.push(`(t.assignee_login IS NULL OR t.assignee_login = $${params.length})`);
+          baseWhere.push(`(t.assignee_login IS NULL OR t.assignee_login = $${params.length})`);
         }
         if (effectiveProjectId) {
           params.push(effectiveProjectId);
-          where.push(`p.id = $${params.length}`);
+          baseWhere.push(`p.id = $${params.length}`);
         }
         const q = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
         if (q) {
           params.push(`%${escapeLike(q)}%`);
-          where.push(`t.title ILIKE $${params.length} ESCAPE '\\'`);
+          baseWhere.push(`t.title ILIKE $${params.length} ESCAPE '\\'`);
         }
         if (ctx.input.openOnly !== false) {
-          where.push(`t.state NOT IN ('已完成', '已终止')`);
+          baseWhere.push(`t.state NOT IN ('已完成', '已终止')`);
         }
         if (ctx.input.overdueOnly === true) {
-          where.push(`t.state NOT IN ('已完成', '已终止') AND t.due_date < now()`);
+          baseWhere.push(`t.state NOT IN ('已完成', '已终止') AND t.due_date < now()`);
+        }
+
+        const baseTaskParams = [...params];
+        const where: string[] = [...baseWhere];
+        if (peers.length > 0) {
+          where.push(buildSharedPeersProjectAuthPredicate(peers, params, 'p'));
         }
         const limit = typeof ctx.input.limit === 'number' ? Math.min(25, Math.max(1, ctx.input.limit)) : 12;
-        params.push(Math.min(50, limit * 2));
+        params.push(limit);
 
         const res = await pool.query<{
           id: string;
@@ -416,26 +433,19 @@ export function registerProductionAiToolRoutes(
           params
         );
 
-        const nowMs = Date.now();
-        const items: AiToolResourceListItem[] = [];
-        let omittedPrivateCount = 0;
-        const projectPeerCache = new Map<string, boolean>();
+        const omittedPrivateCount = await countOmittedPeerRows(
+          pool,
+          'pm_tasks t INNER JOIN pm_projects p ON p.id = t.project_id',
+          baseWhere,
+          baseTaskParams,
+          peers
+        );
 
-        for (const r of res.rows) {
-          if (peers.length > 0) {
-            let shared = projectPeerCache.get(r.project_id);
-            if (shared === undefined) {
-              shared = await isProjectVisibleToPeers(pool, r.project_id, peers);
-              projectPeerCache.set(r.project_id, shared);
-            }
-            if (!shared) {
-              omittedPrivateCount += 1;
-              continue;
-            }
-          }
+        const nowMs = Date.now();
+        const items: AiToolResourceListItem[] = res.rows.map((r) => {
           const dueIso = r.due_date ? (r.due_date instanceof Date ? r.due_date.toISOString() : String(r.due_date)) : null;
           const isOverdue = Boolean(dueIso && new Date(dueIso).getTime() < nowMs && r.state !== '已完成' && r.state !== '已终止');
-          items.push({
+          return {
             id: r.id,
             title: r.title,
             subtitle: [r.project_name, r.stage_name, dueIso ? `截止 ${dueIso.slice(0, 10)}` : null]
@@ -445,9 +455,8 @@ export function registerProductionAiToolRoutes(
             statusTone: isOverdue ? 'danger' : r.state === '已完成' ? 'success' : 'brand',
             appId: 'production.management',
             route: `/projects/${encodeURIComponent(r.project_id)}`,
-          });
-          if (items.length >= limit) break;
-        }
+          };
+        });
 
         const omitSuffix =
           omittedPrivateCount > 0 ? `（另有 ${omittedPrivateCount} 项非共享项目任务未在群聊公开）` : '';

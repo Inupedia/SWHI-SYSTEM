@@ -84,6 +84,7 @@ export function buildOrchestratorSystemPrompt(params: {
         '2. 若历史消息中包含 `[上轮工具返回对象索引]`（如 `#1`、`#2`），当用户追问“打开第二个 / 校审第一个文档 / 把它们打包”时，直接提取对应序号的 `nodeId` 或 `id` 传入工具；若 `[附带文件引用]` 中标注了 `versionId=...`，调用读取或预览工具时必须同步传入该 `versionId` 以锁定附件历史版本。',
         '3. 整理目录、格式转换、任务催办等写操作（mutation）工具会自动以「预览规划（plan）」模式运行并展示带确认按钮的卡片；拿到预览结果后请简明说明变更内容并提示用户点击「确认执行」，绝不虚构已落盘或已发送状态。',
         '4. 当统计工具返回 `completeness: "sampled"`（抽样统计）时，必须明确告知用户该数字基于抽样窗口而非全量精确总数。',
+        '5. 读取报告或表格证据时，必须核对工具返回的 `evidence[].coverage`（`deliveredToModel / total` 与 `complete`）：若 `complete: false`，若有剩余预算可按 `nextCharOffset` 续读下一段，并在结论中如实声明已校审范围与未覆盖部分，严禁将部分读取伪称为“已检查全文”。',
       ].join('\n')
     );
   }
@@ -231,7 +232,13 @@ export function formatOutputsReferenceDigest(
   return lines.join('\n').slice(0, 3800);
 }
 
-export function summarizeRichOutputForModel(output: AiToolRichOutput): Record<string, unknown> {
+export function summarizeRichOutputForModel(
+  output: AiToolRichOutput,
+  options?: {
+    hasStructuredEvidence?: boolean;
+    maxMarkdownChars?: number;
+  }
+): Record<string, unknown> {
   if (output.renderer === 'file-list') {
     return {
       renderer: 'file-list',
@@ -289,5 +296,24 @@ export function summarizeRichOutputForModel(output: AiToolRichOutput): Record<st
       })),
     };
   }
-  return { renderer: 'markdown', preview: output.markdown.slice(0, 1600) };
+  if (options?.hasStructuredEvidence) {
+    return {
+      renderer: 'markdown',
+      title: output.title,
+      deliveredViaEvidence: true,
+    };
+  }
+  const maxChars = Math.max(256, options?.maxMarkdownChars ?? 32_000);
+  const fullLen = output.markdown.length;
+  const content = fullLen > maxChars ? output.markdown.slice(0, maxChars) : output.markdown;
+  return {
+    renderer: 'markdown',
+    ...(output.title ? { title: output.title } : {}),
+    content,
+    coverage: {
+      total: fullLen,
+      deliveredToModel: content.length,
+      complete: content.length >= fullLen,
+    },
+  };
 }

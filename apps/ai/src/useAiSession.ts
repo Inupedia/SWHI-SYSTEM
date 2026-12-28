@@ -75,6 +75,10 @@ const SPOTLIGHT_COMMANDS: SpotlightCommandItemInput[] = [
         description: '需要预填到个人工作台输入框的任务正文',
         required: true,
       },
+      taskId: {
+        type: 'string',
+        description: '可选跨端持久化任务上下文 ID（UUID）',
+      },
     },
   },
   {
@@ -127,6 +131,8 @@ export function parseRouteToAiView(rawRoute: string, isAdmin: boolean): AiView {
   return 'playground';
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function extractDraftPromptFromRoute(rawRoute: string): string | null {
   const qIndex = rawRoute.indexOf('?');
   if (qIndex === -1) return null;
@@ -134,6 +140,18 @@ export function extractDraftPromptFromRoute(rawRoute: string): string | null {
     const params = new URLSearchParams(rawRoute.slice(qIndex + 1));
     const draft = params.get('draft')?.trim();
     return draft && draft.length > 0 ? draft.slice(0, 4000) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function extractTaskIdFromRoute(rawRoute: string): string | null {
+  const qIndex = rawRoute.indexOf('?');
+  if (qIndex === -1) return null;
+  try {
+    const params = new URLSearchParams(rawRoute.slice(qIndex + 1));
+    const taskId = params.get('taskId')?.trim();
+    return taskId && UUID_RE.test(taskId) ? taskId : null;
   } catch {
     return null;
   }
@@ -155,6 +173,7 @@ export interface AiSessionState {
 export function useAiSession(params: {
   onNavigate: (view: AiView) => void;
   onDraftPrompt: (prompt: string) => void;
+  onHandoffTaskId?: (taskId: string) => void;
 }): AiSessionState {
   const [status, setStatus] = useState<AiAuthStatus>('connecting');
   const [message, setMessage] = useState('正在连接 InupediaOS 宿主并建立 AI 中心会话…');
@@ -230,6 +249,10 @@ export function useAiSession(params: {
         unsubRoute = workspace.navigation.onOpenRoute((route) => {
           if (route) {
             spotlightHandledNavigation = true;
+            const taskIdFromRoute = extractTaskIdFromRoute(route);
+            if (taskIdFromRoute) {
+              callbacksRef.current.onHandoffTaskId?.(taskIdFromRoute);
+            }
             const draftFromRoute = extractDraftPromptFromRoute(route);
             if (draftFromRoute) {
               callbacksRef.current.onDraftPrompt(draftFromRoute);
@@ -244,11 +267,21 @@ export function useAiSession(params: {
         unsubSpotlight = workspace.spotlight.onExecuteCommand((invocation) => {
           if (invocation.commandId === 'ai.quick-playground') {
             spotlightHandledNavigation = true;
+            const taskIdParam =
+              typeof invocation.params?.taskId === 'string' &&
+              UUID_RE.test(invocation.params.taskId.trim())
+                ? invocation.params.taskId.trim()
+                : null;
+            if (taskIdParam) {
+              callbacksRef.current.onHandoffTaskId?.(taskIdParam);
+            }
             const promptParam =
               typeof invocation.params?.prompt === 'string'
                 ? invocation.params.prompt
                 : invocation.input?.text ?? '';
-            callbacksRef.current.onDraftPrompt(promptParam);
+            if (promptParam) {
+              callbacksRef.current.onDraftPrompt(promptParam);
+            }
             callbacksRef.current.onNavigate('playground');
             return {
               status: invocation.mode === 'draft' ? 'draft_ready' : 'accepted',
@@ -321,6 +354,10 @@ export function useAiSession(params: {
         if (pendingAdminRoute && established.isAdmin) {
           callbacksRef.current.onNavigate(parseRouteToAiView(pendingAdminRoute, true));
         } else if (!spotlightHandledNavigation && bootInfo.initialRoute) {
+          const coldTaskId = extractTaskIdFromRoute(bootInfo.initialRoute);
+          if (coldTaskId) {
+            callbacksRef.current.onHandoffTaskId?.(coldTaskId);
+          }
           const coldDraft = extractDraftPromptFromRoute(bootInfo.initialRoute);
           if (coldDraft) {
             callbacksRef.current.onDraftPrompt(coldDraft);

@@ -57,3 +57,8 @@ export {
   type RegisteredBackendAiTool,
   type SignedAiMutationPlanPayload,
 } from './ai-tools-kit.js';
+export {
+  registerAppAiBridgeRoutes,
+  type AiBridgeAuthenticatedActor,
+  type RegisterAppAiBridgeRoutesOptions,
+} from './ai-bridge-kit.js';

@@ -149,10 +149,29 @@ export function extractFilesContextHints(
     (selectedIds.length > 0 && declaredCount > selectedIds.length);
 
   const pinnedVersionsByNodeId: Record<string, string> = {};
+  if (Array.isArray(activeContext.pinnedFiles)) {
+    for (const ref of activeContext.pinnedFiles) {
+      if (
+        ref &&
+        UUID_RE.test(ref.resourceId) &&
+        ref.revision.mode === 'pinned' &&
+        UUID_RE.test(ref.revision.versionId)
+      ) {
+        pinnedVersionsByNodeId[ref.resourceId] = ref.revision.versionId;
+      }
+    }
+  }
+  if (Array.isArray(activeContext.referencedObjects)) {
+    for (const obj of activeContext.referencedObjects) {
+      if (obj && UUID_RE.test(obj.id) && obj.versionId && UUID_RE.test(obj.versionId)) {
+        pinnedVersionsByNodeId[obj.id] = obj.versionId;
+      }
+    }
+  }
   if (typeof attrs.pinnedVersionMap === 'string' && attrs.pinnedVersionMap.trim()) {
     for (const pair of attrs.pinnedVersionMap.split(',')) {
       const [nid, vid] = pair.split(':').map((s) => s.trim());
-      if (nid && vid && UUID_RE.test(nid) && UUID_RE.test(vid)) {
+      if (nid && vid && UUID_RE.test(nid) && UUID_RE.test(vid) && !pinnedVersionsByNodeId[nid]) {
         pinnedVersionsByNodeId[nid] = vid;
       }
     }
@@ -360,6 +379,13 @@ export const FILES_READ_DOCUMENT_TOOL: AppAiToolDeclaration = AppAiToolDeclarati
         minimum: 1000,
         maximum: 16000,
         default: 8000,
+      },
+      charOffset: {
+        type: 'integer',
+        description: '分段续读起始字符偏移量（当上轮证据返回 nextCharOffset 时传入以继续读取后续章节正文）',
+        minimum: 0,
+        maximum: 2000000,
+        default: 0,
       },
     },
     required: [],

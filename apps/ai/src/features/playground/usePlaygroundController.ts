@@ -20,6 +20,7 @@ import {
   createPlaygroundThreadApi,
   deletePlaygroundThreadApi,
   describeAiError,
+  fetchAiTaskContextApi,
   fetchPlaygroundMessagesApi,
   fetchPlaygroundThreads,
   stopPlaygroundStreamApi,
@@ -36,6 +37,8 @@ export interface UsePlaygroundControllerParams {
   initialAgentSlug?: string | null;
   draftPrompt?: string;
   onDraftConsumed?: () => void;
+  handoffTaskId?: string | null;
+  onHandoffTaskConsumed?: () => void;
 }
 
 export function usePlaygroundController({
@@ -47,6 +50,8 @@ export function usePlaygroundController({
   initialAgentSlug,
   draftPrompt,
   onDraftConsumed,
+  handoffTaskId,
+  onHandoffTaskConsumed,
 }: UsePlaygroundControllerParams) {
   const confirm = useConfirm();
   const [threads, setThreads] = useState<AiPlaygroundThread[]>([]);
@@ -59,6 +64,7 @@ export function usePlaygroundController({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [committingPlanToken, setCommittingPlanToken] = useState<string | null>(null);
   const [dismissedContextKey, setDismissedContextKey] = useState<string | null>(null);
+  const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
   activeThreadIdRef.current = activeThreadId;
@@ -108,6 +114,25 @@ export function usePlaygroundController({
     }
   }, [initialAgentSlug]);
 
+  useEffect(() => {
+    if (!handoffTaskId) return;
+    const tid = handoffTaskId;
+    onHandoffTaskConsumed?.();
+    setLinkedTaskId(tid);
+    setActiveThreadId(null);
+    setMessages([]);
+    void fetchAiTaskContextApi(tid)
+      .then((ctx) => {
+        if (ctx.agentSlug) setSelectedAgent(ctx.agentSlug);
+        const objLines = ctx.referencedObjects
+          .slice(0, 10)
+          .map((o, i) => `  #${i + 1} [${o.type}] id=${o.id}${o.versionId ? ` | versionId=${o.versionId}` : ''}${o.label ? ` | ${o.label}` : ''}`)
+          .join('\n');
+        const hydrated = [ctx.query, objLines ? `[关联对象引用]\n${objLines}` : ''].filter(Boolean).join('\n\n');
+        if (hydrated) setInput(hydrated);
+      })
+      .catch((err) => notify.error(describeAiError(err)));
+  }, [handoffTaskId, onHandoffTaskConsumed]);
   useEffect(() => {
     if (draftPrompt) {
       setActiveThreadId(null);
@@ -255,11 +280,9 @@ export function usePlaygroundController({
 
       await streamPlaygroundMessageApi(targetTid, trimmed, {
         activeContext: visibleBusinessContext
-          ? {
-              appId: visibleBusinessContext.appId,
-              context: visibleBusinessContext.context,
-            }
+          ? { appId: visibleBusinessContext.appId, context: visibleBusinessContext.context }
           : null,
+        taskId: linkedTaskId,
         signal: controller.signal,
         onEvent: (ev) => {
           if (ev.type === 'reasoning.delta') {

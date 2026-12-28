@@ -39,6 +39,14 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_READABLE_DOC_BYTES = 24 * 1024 * 1024;
 const TEXT_EXTS = new Set(['txt', 'md', 'json', 'xml', 'yaml', 'yml', 'sql', 'log', 'rtf']);
+const SENSITIVITY_RANK: Record<string, number> = { public: 0, internal: 1, controlled: 2 };
+
+function isSensitivityAllowedForAiModel(sensitivityLevel?: string | null): boolean {
+  const configuredCap = (process.env.AI_MAX_CONTENT_SENSITIVITY ?? 'controlled').trim().toLowerCase();
+  const maxRank = SENSITIVITY_RANK[configuredCap] ?? 2;
+  const docRank = SENSITIVITY_RANK[sensitivityLevel ?? 'internal'] ?? 1;
+  return docRank <= maxRank;
+}
 
 export async function handleFilesReadDocumentTool(
   pool: Pool,
@@ -76,6 +84,10 @@ export async function handleFilesReadDocumentTool(
     typeof ctx.input.maxChars === 'number'
       ? Math.min(16_000, Math.max(1_000, Math.floor(ctx.input.maxChars)))
       : 8_000;
+  const charOffset =
+    typeof ctx.input.charOffset === 'number' && Number.isFinite(ctx.input.charOffset)
+      ? Math.max(0, Math.floor(ctx.input.charOffset))
+      : 0;
 
   let targetNodeId = rawNodeId;
   if (!targetNodeId && rawQuery) {
@@ -128,7 +140,7 @@ export async function handleFilesReadDocumentTool(
         db: pool,
         fileActor,
         nodeId: row.id,
-        requiredAccess: 'read',
+        requiredAccess: 'ai_content_read',
         audience,
       });
       if (check.ok) {
@@ -142,7 +154,7 @@ export async function handleFilesReadDocumentTool(
     return {
       ok: false,
       summary: rawQuery
-        ? `未在当前可用空间找到可读文档「${rawQuery}」`
+        ? `未在当前可用空间找到具备正文预览/读取权限的文档「${rawQuery}」`
         : '请指定要读取校审的文档名称，或在文件管理器中选中目标文档',
       clientActions: [],
     };
@@ -152,56 +164,73 @@ export async function handleFilesReadDocumentTool(
     db: pool,
     fileActor,
     nodeId: targetNodeId,
-    requiredAccess: 'read',
+    requiredAccess: 'ai_content_read',
     audience,
   });
   if (!scopeCheck.ok || scopeCheck.node.kind !== 'file') {
     return {
       ok: false,
-      summary: !scopeCheck.ok ? scopeCheck.message : '目标对象为文件夹，请选择具体文档文件读取',
+      summary: !scopeCheck.ok
+        ? scopeCheck.reason === 'actor_denied'
+          ? '目标文档不存在，或当前账号仅具备目录浏览权限、缺少正文预览/提取授权'
+          : scopeCheck.message
+        : '目标对象为文件夹，请选择具体文档文件读取',
       clientActions: [],
     };
   }
 
   const node = scopeCheck.node;
+  if (!isSensitivityAllowedForAiModel(node.sensitivity_level)) {
+    return {
+      ok: false,
+      summary: `文档「${node.name}」密级（${node.sensitivity_level}）超出当前 AI 模型内容处理策略上限，已阻断正文提取`,
+      clientActions: [],
+    };
+  }
   const explicitVersionId =
     typeof ctx.input.versionId === 'string' && UUID_RE.test(ctx.input.versionId)
       ? ctx.input.versionId
       : null;
   const pinnedContextVersionId = hints.pinnedVersionsByNodeId[node.id] ?? null;
-  const effectiveVersionId = explicitVersionId ?? pinnedContextVersionId;
+  const requestedVersionId = explicitVersionId ?? pinnedContextVersionId;
   const versionSource: 'explicit_version' | 'pinned_attachment' | 'latest' = explicitVersionId
     ? 'explicit_version'
     : pinnedContextVersionId
       ? 'pinned_attachment'
       : 'latest';
 
+  let effectiveVersionId: string | null =
+    requestedVersionId ??
+    (typeof node.current_version_id === 'string' && UUID_RE.test(node.current_version_id)
+      ? node.current_version_id
+      : null);
   let targetStorageKey = node.storage_key;
   let targetSizeBytes = Math.max(0, Number(node.size_bytes ?? 0) || 0);
   let targetVersionNumber = Number(node.version ?? 1) || 1;
   const latestVersionNumber = Number(node.version ?? 1) || 1;
 
-  if (effectiveVersionId) {
-    const verAccess = await checkVersionReadAccess(pool, fileActor, node.id, effectiveVersionId);
-    if (!verAccess.allowed) {
+  if (requestedVersionId) {
+    const verAccess = await checkVersionReadAccess(pool, fileActor, node.id, requestedVersionId);
+    if (!verAccess.allowed || (!verAccess.canPreview && !verAccess.canDownload)) {
       return {
         ok: false,
-        summary: `无法读取指定历史版本（${effectiveVersionId}）：该版本不存在、已被物理销毁或无权访问`,
+        summary: `无法读取指定历史版本（${requestedVersionId}）：该版本不存在、已被物理销毁或缺少正文预览/提取权限`,
         clientActions: [],
       };
     }
     if (audience.isShared && audience.otherMemberActors.length > 0) {
       for (const peer of audience.otherMemberActors) {
-        const peerVer = await checkVersionReadAccess(pool, peer, node.id, effectiveVersionId);
-        if (!peerVer.allowed) {
+        const peerVer = await checkVersionReadAccess(pool, peer, node.id, requestedVersionId);
+        if (!peerVer.allowed || (!peerVer.canPreview && !peerVer.canDownload)) {
           return {
             ok: false,
-            summary: '该文件的指定历史版本不在当前会话全员共享可见范围内，已拦截读取',
+            summary: '该文件的指定历史版本不在当前会话全员正文可读范围内，已拦截读取',
             clientActions: [],
           };
         }
       }
     }
+    effectiveVersionId = verAccess.version.id;
     targetStorageKey = verAccess.version.storage_key;
     targetSizeBytes = Math.max(0, Number(verAccess.version.size_bytes ?? 0) || 0);
     targetVersionNumber = Number(verAccess.version.version ?? targetVersionNumber) || targetVersionNumber;
@@ -427,5 +456,6 @@ export async function handleFilesReadDocumentTool(
     baseTruncationReasons: truncationReasons,
     sectionQuery,
     maxChars,
+    charOffset,
   });
 }

@@ -27,6 +27,7 @@ import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
 import { publishFileEvents } from '../files/shared.js';
 import { buildSyntheticSession } from '../internal-bridge-helpers.js';
 import { buildLatestFileRef } from './declarations.js';
+import { findActivePlanItemNodeId, recordPlanItemReceipt } from './plan-item-receipts.js';
 
 export async function buildCreatedFilesResult(
   pool: Pool,
@@ -107,10 +108,16 @@ export async function commitZipArchive(params: {
   destination: { locationId: string; parentId: string | null };
   outputName: string;
   requestId: string;
+  planId?: string | null;
 }): Promise<AiToolExecutionResult> {
   const { pool, config, adapters, eventBus, fileActor, sourceNodeIds, destination, requestId } = params;
-  const syntheticSession = buildSyntheticSession(fileActor);
   const cleanOutName = sanitizeNodeName(params.outputName) || '打包归档.zip';
+  const existingZipNodeId = await findActivePlanItemNodeId(pool, params.planId ?? null, 'zip:archive');
+  if (existingZipNodeId) {
+    const reused = await buildCreatedFilesResult(pool, [existingZipNodeId], `已成功打包生成「${cleanOutName}」`);
+    return { ...reused, executionStatus: 'succeeded' };
+  }
+  const syntheticSession = buildSyntheticSession(fileActor);
   const uploadId = randomUUID();
   const outboxRows: Array<OutboxRecordRow | null> = [];
   const fallbackEvents: NodeChangedEvent[] = [];
@@ -172,6 +179,14 @@ export async function commitZipArchive(params: {
       );
       await db.query('DELETE FROM fs_pending_uploads WHERE id = $1', [uploadId]);
       if (publishedId) {
+        await recordPlanItemReceipt(db, {
+          planId: params.planId ?? null,
+          itemKey: 'zip:archive',
+          toolId: 'files.workspace.convert',
+          actorUserId: fileActor.id,
+          createdNodeId: publishedId,
+          resultMeta: { sourceCount: sourceNodeIds.length },
+        });
         await db.query(
           `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
            VALUES ($1,$2,'files.archive.zip','file',$3,'success',$4,$5)`,
@@ -180,9 +195,10 @@ export async function commitZipArchive(params: {
       }
       return publishedId;
     });
-    if (!nodeId) return { ok: false, summary: '打包文件发布失败', clientActions: [] };
+    if (!nodeId) return { ok: false, executionStatus: 'failed', summary: '打包文件发布失败', clientActions: [] };
     publishFileEvents(eventBus, outboxRows, fallbackEvents);
-    return buildCreatedFilesResult(pool, [nodeId], `已成功打包生成「${cleanOutName}」`);
+    const created = await buildCreatedFilesResult(pool, [nodeId], `已成功打包生成「${cleanOutName}」`);
+    return { ...created, executionStatus: 'succeeded' };
   } finally {
     await cleanPendingUpload(pool, adapters.managed, uploadId).catch(() => {});
   }
@@ -198,9 +214,27 @@ export async function commitUnzipExtract(params: {
   destination: { locationId: string; parentId: string | null };
   outputName: string;
   signal: AbortSignal;
+  planId?: string | null;
 }): Promise<AiToolExecutionResult> {
   const { pool, config, adapters, eventBus, fileActor, zipNodeId, destination, signal } = params;
-  if (!zipNodeId) return { ok: false, summary: '缺少待解压的 ZIP 文件', clientActions: [] };
+  if (!zipNodeId) return { ok: false, executionStatus: 'failed', summary: '缺少待解压的 ZIP 文件', clientActions: [] };
+  const existingRootId = await findActivePlanItemNodeId(pool, params.planId ?? null, 'unzip:extract');
+  if (existingRootId) {
+    const reusedFolder = sanitizeNodeName(params.outputName || '解压文件') || '解压文件';
+    return {
+      ok: true,
+      executionStatus: 'succeeded',
+      summary: `已解压至文件夹「${reusedFolder}」（幂等核实已完成）`,
+      clientActions: [
+        {
+          type: 'files.open_directory',
+          locationId: destination.locationId,
+          folderId: existingRootId,
+          title: `打开 ${reusedFolder}`,
+        },
+      ],
+    };
+  }
   const syntheticSession = buildSyntheticSession(fileActor);
   const decision = await authorize(pool, fileActor, 'download', { resourceId: zipNodeId });
   if (!decision.allowed || !decision.node || !decision.node.storage_key || decision.watermark) {
@@ -338,6 +372,14 @@ export async function commitUnzipExtract(params: {
       if (leaseIds.length > 0) {
         await db.query('DELETE FROM fs_pending_uploads WHERE id = ANY($1::uuid[])', [leaseIds]);
       }
+      await recordPlanItemReceipt(db, {
+        planId: params.planId ?? null,
+        itemKey: 'unzip:extract',
+        toolId: 'files.workspace.convert',
+        actorUserId: fileActor.id,
+        createdNodeId: rootId,
+        resultMeta: { archiveId: zipNodeId, entries: entries.length, folderName: finalRootName },
+      });
       await db.query(
         `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
          VALUES ($1,$2,'files.archive.extract','folder',$3,'success',$4,$5)`,
@@ -365,6 +407,7 @@ export async function commitUnzipExtract(params: {
     publishFileEvents(eventBus, outboxRows, []);
     return {
       ok: true,
+      executionStatus: 'succeeded',
       summary: `已解压至文件夹「${rootFolderName}」（共 ${entries.length} 项）`,
       clientActions: [
         {

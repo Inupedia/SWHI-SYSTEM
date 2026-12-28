@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  AiAgentObservabilitySummary,
   AiAuditEventItem,
+  AiToolObservabilitySummary,
   AiUsageLedgerItem,
   AiUsageLedgerSummaryByApp,
 } from '@swhi/system-contracts';
@@ -29,6 +31,8 @@ import {
 export function UsageAuditPanel() {
   const [byApp, setByApp] = useState<AiUsageLedgerSummaryByApp[]>([]);
   const [recent, setRecent] = useState<AiUsageLedgerItem[]>([]);
+  const [byAgent, setByAgent] = useState<AiAgentObservabilitySummary[]>([]);
+  const [byTool, setByTool] = useState<AiToolObservabilitySummary[]>([]);
   const [audits, setAudits] = useState<AiAuditEventItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -41,6 +45,8 @@ export function UsageAuditPanel() {
       ]);
       setByApp(usage.byApp);
       setRecent(usage.recent);
+      setByAgent(usage.byAgent ?? []);
+      setByTool(usage.byTool ?? []);
       setAudits(auditItems);
     } catch (err) {
       notify.error(describeAiError(err));
@@ -121,6 +127,89 @@ export function UsageAuditPanel() {
           </TableBody>
         </Table>
       </ContentSurface>
+
+      {/* Task-Level Agent & Tool Reliability Observability */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ContentSurface variant="card">
+          <div className="border-b border-border/75 px-4 py-3">
+            <h2 className="text-section-title font-semibold">智能体任务完成率与证据覆盖</h2>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>智能体</TableHead>
+                <TableHead className="text-right">任务数</TableHead>
+                <TableHead className="text-right">成功率</TableHead>
+                <TableHead className="text-right">均模型轮次</TableHead>
+                <TableHead className="text-right">含证据任务</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {byAgent.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                    暂无智能体任务追踪记录
+                  </TableCell>
+                </TableRow>
+              ) : (
+                byAgent.map((ag) => (
+                  <TableRow key={ag.agentSlug}>
+                    <TableCell className="font-medium">{ag.agentSlug}</TableCell>
+                    <TableCell className="tabular text-right">{ag.totalRuns}</TableCell>
+                    <TableCell className="tabular text-right">
+                      <ToneBadge tone={ag.successRatePct >= 90 ? 'success' : 'warning'}>
+                        {ag.successRatePct}%
+                      </ToneBadge>
+                    </TableCell>
+                    <TableCell className="tabular text-right">{ag.avgModelCalls}</TableCell>
+                    <TableCell className="tabular text-right">{ag.evidenceBackedRuns}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </ContentSurface>
+
+        <ContentSurface variant="card">
+          <div className="border-b border-border/75 px-4 py-3">
+            <h2 className="text-section-title font-semibold">跨应用工具可靠性与权限拦截</h2>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>业务工具</TableHead>
+                <TableHead className="text-right">调用数</TableHead>
+                <TableHead className="text-right">失败数</TableHead>
+                <TableHead className="text-right">权限/范围拦截</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {byTool.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center text-muted-foreground">
+                    暂无业务工具调用统计
+                  </TableCell>
+                </TableRow>
+              ) : (
+                byTool.slice(0, 12).map((t) => (
+                  <TableRow key={t.toolId}>
+                    <TableCell className="font-mono text-caption">{t.toolId}</TableCell>
+                    <TableCell className="tabular text-right">{t.callCount}</TableCell>
+                    <TableCell className="tabular text-right">{t.failureCount}</TableCell>
+                    <TableCell className="tabular text-right">
+                      {t.permissionDeniedCount > 0 ? (
+                        <ToneBadge tone="warning">{t.permissionDeniedCount}</ToneBadge>
+                      ) : (
+                        0
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </ContentSurface>
+      </div>
 
       {/* Recent Usage Ledger */}
       <ContentSurface variant="card">

@@ -3,12 +3,19 @@ import { AiCallerIdSchema, AiRoleSchema, AiUsageCountersSchema } from './ai-mode
 import {
   AiAgentToolStepSchema,
   AiClientActionSchema,
+  AiEvidenceReceiptSchema,
   AiPlanExecutionStatusSchema,
+  AiRuntimeBudgetSchema,
+  AiToolEvidenceItemSchema,
   AiToolRichOutputSchema,
   type AiAgentToolStep,
   type AiClientAction,
+  type AiEvidenceCoverage,
+  type AiEvidenceReceipt,
   type AiPlanExecutionRecord,
   type AiPlanExecutionStatus,
+  type AiRuntimeBudget,
+  type AiToolEvidenceItem,
   type AiToolRichOutput,
 } from './ai-tool-outputs.js';
 import {
@@ -21,7 +28,9 @@ import {
   SpotlightAiResolvedActionSchema,
 } from './ai.js';
 import { AppIdSchema } from './app.js';
+import { BusinessResourceRefSchema } from './business-resource.js';
 import { WorkspaceContextRefSchema } from './context.js';
+import { FileRefSchema } from './files-intent.js';
 
 export * from './ai-tool-outputs.js';
 
@@ -37,6 +46,8 @@ export type AiToolActor = z.infer<typeof AiToolActorSchema>;
 export const AiActiveWorkspaceContextSchema = z.object({
   appId: AppIdSchema,
   context: WorkspaceContextRefSchema,
+  pinnedFiles: z.array(FileRefSchema).max(50).optional(),
+  referencedObjects: z.array(BusinessResourceRefSchema).max(50).optional(),
 });
 export type AiActiveWorkspaceContext = z.infer<typeof AiActiveWorkspaceContextSchema>;
 
@@ -74,6 +85,7 @@ export const AiToolExecutionResultSchema = z.object({
   executionStatus: AiPlanExecutionStatusSchema.optional(),
   summary: z.string().trim().min(1).max(1200),
   output: AiToolRichOutputSchema.optional(),
+  evidence: z.array(AiToolEvidenceItemSchema).max(16).optional(),
   clientActions: z.array(AiClientActionSchema).max(8).default([]),
   data: z.record(z.string().max(64), z.unknown()).optional(),
 });
@@ -88,7 +100,7 @@ export type AppAiToolDescriptor = z.infer<typeof AppAiToolDescriptorSchema>;
 
 export const AiToolCatalogResponseSchema = z.object({
   actor: AiToolActorSchema,
-  tools: z.array(AppAiToolDescriptorSchema).max(120),
+  tools: z.array(AppAiToolDescriptorSchema).max(500),
 });
 export type AiToolCatalogResponse = z.infer<typeof AiToolCatalogResponseSchema>;
 
@@ -110,6 +122,7 @@ export type AiMutationCommitRequest = z.infer<typeof AiMutationCommitRequestSche
 
 export const AiMutationCommitResponseSchema = z.object({
   ok: z.boolean(),
+  planId: z.string().uuid().optional(),
   executionStatus: AiPlanExecutionStatusSchema.optional(),
   appId: z.union([AppIdSchema, z.literal('system')]),
   toolId: AppAiToolIdSchema,
@@ -118,6 +131,29 @@ export const AiMutationCommitResponseSchema = z.object({
   clientActions: z.array(AiClientActionSchema).max(8).default([]),
 });
 export type AiMutationCommitResponse = z.infer<typeof AiMutationCommitResponseSchema>;
+
+export const AiMutationPlanStatusResponseSchema = z.object({
+  planId: z.string().uuid(),
+  appId: z.union([AppIdSchema, z.literal('system')]),
+  toolId: AppAiToolIdSchema,
+  title: z.string().trim().min(1).max(160),
+  status: AiPlanExecutionStatusSchema,
+  attemptCount: z.number().int().min(0),
+  lastSummary: z.string().trim().max(1200).nullable(),
+  expiresAt: z.string().datetime(),
+  leaseExpiresAt: z.string().datetime().nullable().optional(),
+  updatedAt: z.string().datetime(),
+  receipt: z
+    .object({
+      ok: z.boolean(),
+      status: AiPlanExecutionStatusSchema,
+      summary: z.string().trim().max(1200),
+      output: AiToolRichOutputSchema.optional(),
+      completedAt: z.string().datetime(),
+    })
+    .optional(),
+});
+export type AiMutationPlanStatusResponse = z.infer<typeof AiMutationPlanStatusResponseSchema>;
 
 export const AiInternalAgentRunRequestSchema = z.object({
   callerAppId: AiCallerIdSchema,
@@ -130,21 +166,28 @@ export const AiInternalAgentRunRequestSchema = z.object({
   audienceScope: AiAudienceScopeSchema.optional(),
   availableActions: z.array(SpotlightActionDescriptorSchema).max(120).optional(),
   maxSteps: z.number().int().min(1).max(8).optional(),
+  runtimeBudget: AiRuntimeBudgetSchema.partial().optional(),
+  runId: z.string().trim().min(1).max(128).optional(),
+  taskId: z.string().uuid().optional(),
+  persistTaskContext: z.boolean().optional(),
   correlationId: z.string().trim().max(128).optional(),
 });
 export type AiInternalAgentRunRequest = z.infer<typeof AiInternalAgentRunRequestSchema>;
 
 export const AiAgentRunResponseSchema = z.object({
   requestId: z.string().min(1).max(128),
+  runId: z.string().min(1).max(128).optional(),
+  taskId: z.string().uuid().optional(),
   model: z.string().min(1).max(120),
   content: z.string(),
   reasoningContent: z.string().optional(),
   steps: z.array(AiAgentToolStepSchema).max(16).default([]),
   outputs: z.array(AiToolRichOutputSchema).max(12).default([]),
+  evidence: z.array(AiEvidenceReceiptSchema).max(24).default([]),
   clientActions: z.array(AiClientActionSchema).max(8).default([]),
   legacyAction: SpotlightAiResolvedActionSchema.nullable().optional(),
   budgetTruncated: z.boolean().optional(),
-  budgetNotice: z.string().trim().max(320).optional(),
+  budgetNotice: z.string().trim().max(500).optional(),
   usage: AiUsageCountersSchema,
 });
 export type AiAgentRunResponse = z.infer<typeof AiAgentRunResponseSchema>;
@@ -199,6 +242,26 @@ export type SpotlightAiRunRequest = z.infer<typeof SpotlightAiRunRequestSchema>;
 export const SpotlightAiRunResponseSchema = AiAgentRunResponseSchema;
 export type SpotlightAiRunResponse = AiAgentRunResponse;
 
+export const AiTaskContextSchema = z.object({
+  taskId: z.string().uuid(),
+  ownerUserId: z.string().uuid(),
+  ownerLogin: z.string().max(120),
+  sourceAppId: z.string().max(80),
+  conversationId: z.string().max(128).nullable().optional(),
+  agentSlug: z.string().max(64).nullable().optional(),
+  audienceMode: z.enum(['private', 'shared']).default('private'),
+  query: z.string().max(8000),
+  assistantSummary: z.string().max(8000).nullable().optional(),
+  activeContext: AiActiveWorkspaceContextSchema.nullable().optional(),
+  referencedObjects: z.array(BusinessResourceRefSchema).max(64).default([]),
+  evidenceRefs: z.array(AiEvidenceReceiptSchema).max(24).default([]),
+  planTokens: z.array(z.string().max(16_384)).max(16).default([]),
+  expiresAt: z.iso.datetime({ offset: true }),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+export type AiTaskContext = z.infer<typeof AiTaskContextSchema>;
+
 /**
  * Client-side SDK tool RPC payloads (`MessagePort` Host <-> Embedded App iframe).
  */
@@ -221,7 +284,11 @@ export type AiClientToolResultPayload = z.infer<typeof AiClientToolResultPayload
 export type {
   AiAgentToolStep,
   AiClientAction,
+  AiEvidenceCoverage,
+  AiEvidenceReceipt,
   AiPlanExecutionRecord,
   AiPlanExecutionStatus,
+  AiRuntimeBudget,
+  AiToolEvidenceItem,
   AiToolRichOutput,
 };

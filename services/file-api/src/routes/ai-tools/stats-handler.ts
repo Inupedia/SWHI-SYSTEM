@@ -5,11 +5,11 @@ import type {
   AiToolStatsBreakdownItem,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
-import { checkNodeAccess, personalOwnerMatchSql } from '../../auth/scope.js';
+import { batchEvaluateAudienceNodeAccess } from '../../auth/batch-authorize.js';
+import { personalOwnerMatchSql } from '../../auth/scope.js';
 import { clearanceSqlPredicate } from '../files/shared-view.js';
 import {
   checkUnifiedFileToolNodeScope,
-  isNodeVisibleToSharedAudience,
   isNodeWithinFolderSubtree,
   missingProjectSpaceSummary,
   resolveFilesAudienceConstraint,
@@ -232,10 +232,22 @@ export async function handleFilesStatsTool(
   const byCategory = new Map<FileSemanticCategory, { count: number; bytes: number }>();
   const topFiles: AiToolFileListItem[] = [];
 
+  const batchDecisions = await batchEvaluateAudienceNodeAccess({
+    db: pool,
+    nodeIds: res.rows.map((r) => r.id),
+    primaryActor: fileActor,
+    peerActors: audience.isShared ? audience.otherMemberActors : [],
+    requiredAccess: 'read',
+  });
+
   for (const row of res.rows) {
-    const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-    if (!access.allowed) continue;
-    if (!(await isNodeVisibleToSharedAudience(pool, row.id, audience))) {
+    if (audience.isShared && row.location_category === 'personal') {
+      omittedPrivateCount += 1;
+      continue;
+    }
+    const decision = batchDecisions.get(row.id);
+    if (!decision?.actorAllowed) continue;
+    if (audience.isShared && !decision.sharedAllowed) {
       omittedPrivateCount += 1;
       continue;
     }
