@@ -1,7 +1,10 @@
 import {
+  AiMutationCommitResponseSchema,
   AiToolCatalogResponseSchema,
   AiToolExecutionResultSchema,
   type AiActiveWorkspaceContext,
+  type AiAudienceScope,
+  type AiMutationCommitResponse,
   type AiToolCatalogResponse,
   type AiToolExecutionPhase,
   type AiToolExecutionResult,
@@ -16,9 +19,17 @@ export interface AiToolBrokerAdapter {
       phase: AiToolExecutionPhase;
       input: Record<string, unknown>;
       activeContext: AiActiveWorkspaceContext | null;
+      audienceScope?: AiAudienceScope | null;
     },
     signal?: AbortSignal
   ): Promise<AiToolExecutionResult>;
+  commitPlan?(
+    input: { actorUserId: string; planToken: string },
+    signal?: AbortSignal
+  ): Promise<
+    | { ok: true; data: AiMutationCommitResponse }
+    | { ok: false; statusCode: number; code: string; message: string }
+  >;
 }
 
 function combineTimeoutSignal(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
@@ -64,12 +75,20 @@ export function createPlatformAiToolBrokerClient(options: {
     },
 
     async executeTool(input, signal) {
+      const payload = {
+        actorUserId: input.actorUserId,
+        toolId: input.toolId,
+        phase: input.phase,
+        input: input.input,
+        activeContext: input.activeContext,
+        ...(input.audienceScope ? { audienceScope: input.audienceScope } : {}),
+      };
       let res: Response;
       try {
         res = await fetchFn(`${baseUrl}/api/v1/internal/ai-tools/execute`, {
           method: 'POST',
           headers,
-          body: JSON.stringify(input),
+          body: JSON.stringify(payload),
           redirect: 'manual',
           signal: combineTimeoutSignal(signal, 45_000),
         });
@@ -98,6 +117,55 @@ export function createPlatformAiToolBrokerClient(options: {
       return parsed.success
         ? parsed.data
         : { ok: false, summary: '工具网关响应格式异常', clientActions: [] };
+    },
+
+    async commitPlan(input, signal) {
+      let res: Response;
+      try {
+        res = await fetchFn(`${baseUrl}/api/v1/internal/ai-tools/commit`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(input),
+          redirect: 'manual',
+          signal: combineTimeoutSignal(signal, 30_000),
+        });
+      } catch {
+        return {
+          ok: false,
+          statusCode: 503,
+          code: 'PLATFORM_BROKER_UNAVAILABLE',
+          message: '平台 AI 工具执行网关暂不可达，请稍后重试',
+        };
+      }
+      const text = await res.text().catch(() => '');
+      let json: unknown = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = null;
+      }
+      if (!res.ok) {
+        const errObj =
+          typeof json === 'object' && json !== null
+            ? ((json as { error?: { code?: string; message?: string } }).error ?? {})
+            : {};
+        return {
+          ok: false,
+          statusCode: res.status >= 400 && res.status < 600 ? res.status : 502,
+          code: typeof errObj.code === 'string' ? errObj.code : 'COMMIT_FAILED',
+          message: typeof errObj.message === 'string' ? errObj.message : '变更方案确认执行失败',
+        };
+      }
+      const parsed = AiMutationCommitResponseSchema.safeParse(json);
+      if (!parsed.success) {
+        return {
+          ok: false,
+          statusCode: 502,
+          code: 'INVALID_BROKER_RESPONSE',
+          message: '平台网关返回的确认执行结果无效',
+        };
+      }
+      return { ok: true, data: parsed.data };
     },
   };
 }

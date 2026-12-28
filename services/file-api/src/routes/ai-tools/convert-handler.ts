@@ -7,7 +7,7 @@ import type {
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 import { authorize } from '../../auth/authorize.js';
-import { checkNodeAccess, type FileActor } from '../../auth/scope.js';
+import type { FileActor } from '../../auth/scope.js';
 import type { FileApiConfig } from '../../config/env.js';
 import type { FileEventBus } from '../../events/node-events.js';
 import type { OutboxRecordRow } from '../../events/outbox.js';
@@ -20,7 +20,6 @@ import { withFileTransaction } from '../../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
 import { watermarkDxfBuffer, watermarkPdfBuffer } from '../../storage/watermark.js';
 import { readStreamToBuffer } from '../../storage/watermarked-delivery.js';
-import { clearanceSqlPredicate } from '../files/shared-view.js';
 import { publishFileEvents } from '../files/shared.js';
 import { buildSyntheticSession, requireInternalActor } from '../internal-bridge-helpers.js';
 import { convert as convertViaSidecar } from '../previews.js';
@@ -29,6 +28,7 @@ import {
   commitUnzipExtract,
   commitZipArchive,
 } from './archive-convert.js';
+import { resolveConvertSourceNodeIds } from './audience-scope.js';
 import { extractFilesContextHints } from './declarations.js';
 import {
   parseCsvToMatrix,
@@ -86,44 +86,6 @@ function checkFormatCompatibility(sourceExt: string, targetFormat: ConvertTarget
   return `不支持的目标格式 ${String(targetFormat)}`;
 }
 
-async function resolveSourceNodeIds(
-  pool: Pool,
-  fileActor: FileActor,
-  ctx: BackendAiToolExecutionContext
-): Promise<string[]> {
-  const rawIds = Array.isArray(ctx.input.nodeIds)
-    ? ctx.input.nodeIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x))
-    : [];
-  if (rawIds.length > 0) return rawIds;
-
-  const hints = extractFilesContextHints(ctx.activeContext);
-  if (!ctx.input.query && hints.selectedIds.length > 0) {
-    return hints.selectedIds;
-  }
-
-  const query = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
-  if (!query) return [];
-
-  const esc = query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-  const found = await pool.query<{ id: string }>(
-    `SELECT n.id
-     FROM fs_nodes n
-     INNER JOIN fs_locations l ON l.id = n.location_id
-     WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
-       AND NOT fs_hidden_by_parent(n.parent_id)
-       AND ${clearanceSqlPredicate('n', '$1')}
-       AND n.name ILIKE $2 ESCAPE '\\'
-     ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
-     LIMIT 15`,
-    [fileActor.id, `%${esc}%`, query]
-  );
-  for (const row of found.rows) {
-    const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-    if (access.allowed) return [row.id];
-  }
-  return [];
-}
-
 export async function handleFilesConvertTool(
   pool: Pool,
   config: FileApiConfig,
@@ -154,8 +116,20 @@ export async function handleFilesConvertTool(
     );
   }
 
+  if (ctx.audienceScope?.mode === 'shared' && !ctx.audienceScope?.projectId) {
+    return {
+      ok: false,
+      summary: '普通多人会话不支持文件格式转换或打包写入，请前往项目协同群、智能体 1v1 私聊或 AI 工作台操作',
+      clientActions: [],
+    };
+  }
+
   const targetFormat = ctx.input.targetFormat as ConvertTargetFormat;
-  const sourceNodeIds = await resolveSourceNodeIds(pool, fileActor, ctx);
+  const resolvedSource = await resolveConvertSourceNodeIds(pool, fileActor, ctx);
+  if (!resolvedSource.ok) {
+    return { ok: false, summary: resolvedSource.error, clientActions: [] };
+  }
+  const sourceNodeIds = resolvedSource.nodeIds;
   if (sourceNodeIds.length === 0) {
     return {
       ok: false,

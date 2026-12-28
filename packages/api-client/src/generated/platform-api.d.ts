@@ -1144,7 +1144,7 @@ export interface operations {
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
-                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                                 /**
                                  * @default productivity
                                  * @enum {string}
@@ -1198,7 +1198,7 @@ export interface operations {
                                         };
                                     };
                                     /** @enum {string} */
-                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                                     requiredPermission?: string;
                                     route: string;
                                     subtitle?: string;
@@ -1439,7 +1439,7 @@ export interface operations {
                             tokenVersion?: number;
                         };
                         /** @default [] */
-                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                         /**
                          * @default productivity
                          * @enum {string}
@@ -1494,7 +1494,7 @@ export interface operations {
                                 };
                             };
                             /** @enum {string} */
-                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
+                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                             requiredPermission?: string;
                             route: string;
                             subtitle?: string;
@@ -1668,7 +1668,7 @@ export interface operations {
                                 tokenVersion: number;
                             };
                             /** @default [] */
-                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                             /**
                              * @default productivity
                              * @enum {string}
@@ -1722,7 +1722,7 @@ export interface operations {
                                     };
                                 };
                                 /** @enum {string} */
-                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
+                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                                 requiredPermission?: string;
                                 route: string;
                                 subtitle?: string;
@@ -1914,7 +1914,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @default [] */
-                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                     appId: string;
                     /** Format: uuid */
                     userId: string;
@@ -7866,12 +7866,14 @@ export interface operations {
                                 updatedAt?: string;
                                 virtualPath?: string;
                             }[];
+                            omittedPrivateCount?: number;
                             /** @enum {string} */
                             renderer: "file-list";
                             summary?: string;
                             title: string;
                             totalCount: number;
                         } | {
+                            asOf?: string;
                             breakdown?: {
                                 count: number;
                                 label: string;
@@ -7879,6 +7881,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 sizeLabel?: string;
                             }[];
+                            /** @enum {string} */
+                            completeness?: "exact" | "sampled";
                             metrics: {
                                 hint?: string;
                                 label: string;
@@ -7886,8 +7890,11 @@ export interface operations {
                                 tone?: "neutral" | "brand" | "success" | "warning" | "danger";
                                 value: string;
                             }[];
+                            note?: string;
                             /** @enum {string} */
                             renderer: "stats";
+                            sampledCount?: number;
+                            scopeLabel?: string;
                             summary?: string;
                             title: string;
                             topFiles?: {
@@ -7918,6 +7925,7 @@ export interface operations {
                                 updatedAt?: string;
                                 virtualPath?: string;
                             }[];
+                            totalCount?: number;
                         } | {
                             appId: string;
                             changes: {
@@ -7971,6 +7979,7 @@ export interface operations {
                                 subtitle?: string;
                                 title: string;
                             }[];
+                            omittedPrivateCount?: number;
                             /** @enum {string} */
                             renderer: "resource-list";
                             summary?: string;
@@ -8213,7 +8222,7 @@ export interface operations {
                     "application/json": {
                         appId: string;
                         artifactSha256: string;
-                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                         /** Format: uuid */
                         creationId: string;
                         entry: string;
@@ -8411,7 +8420,7 @@ export interface operations {
                     "application/json": {
                         apps: {
                             enabled: boolean;
-                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                             grantedPermissions?: string[];
                             manifest: {
                                 accentColor?: string;
@@ -8474,7 +8483,7 @@ export interface operations {
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
-                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist")[];
                                 /**
                                  * @default productivity
                                  * @enum {string}
@@ -8528,7 +8537,7 @@ export interface operations {
                                         };
                                     };
                                     /** @enum {string} */
-                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "context:read" | "navigation:receive" | "navigation:open-app" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal" | "ai:invoke" | "ai:assist";
                                     requiredPermission?: string;
                                     route: string;
                                     subtitle?: string;
@@ -11924,6 +11933,8 @@ export interface operations {
                             };
                             id: string;
                             label?: string;
+                            selectionIds?: string[];
+                            selectionTruncated?: boolean;
                             type: string;
                         };
                     } | null;
@@ -12128,6 +12139,8 @@ export interface operations {
                             };
                             id: string;
                             label?: string;
+                            selectionIds?: string[];
+                            selectionTruncated?: boolean;
                             type: string;
                         };
                     } | null;
@@ -12164,6 +12177,7 @@ export interface operations {
                         content: string;
                         /** @enum {string} */
                         role: "user" | "assistant";
+                        toolContext?: string;
                     }[];
                     query: string;
                 };
@@ -12177,6 +12191,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        budgetNotice?: string;
+                        budgetTruncated?: boolean;
                         /** @default [] */
                         clientActions: ({
                             fileRef: {
@@ -12287,12 +12303,14 @@ export interface operations {
                                 updatedAt?: string;
                                 virtualPath?: string;
                             }[];
+                            omittedPrivateCount?: number;
                             /** @enum {string} */
                             renderer: "file-list";
                             summary?: string;
                             title: string;
                             totalCount: number;
                         } | {
+                            asOf?: string;
                             breakdown?: {
                                 count: number;
                                 label: string;
@@ -12300,6 +12318,8 @@ export interface operations {
                                 sizeBytes?: number;
                                 sizeLabel?: string;
                             }[];
+                            /** @enum {string} */
+                            completeness?: "exact" | "sampled";
                             metrics: {
                                 hint?: string;
                                 label: string;
@@ -12307,8 +12327,11 @@ export interface operations {
                                 tone?: "neutral" | "brand" | "success" | "warning" | "danger";
                                 value: string;
                             }[];
+                            note?: string;
                             /** @enum {string} */
                             renderer: "stats";
+                            sampledCount?: number;
+                            scopeLabel?: string;
                             summary?: string;
                             title: string;
                             topFiles?: {
@@ -12339,6 +12362,7 @@ export interface operations {
                                 updatedAt?: string;
                                 virtualPath?: string;
                             }[];
+                            totalCount?: number;
                         } | {
                             appId: string;
                             changes: {
@@ -12392,6 +12416,7 @@ export interface operations {
                                 subtitle?: string;
                                 title: string;
                             }[];
+                            omittedPrivateCount?: number;
                             /** @enum {string} */
                             renderer: "resource-list";
                             summary?: string;

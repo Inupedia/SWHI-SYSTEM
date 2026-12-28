@@ -1,5 +1,10 @@
 import type { AiInternalClient } from '@swhi/service-kit';
-import type { AiChatMessage, MessageCard } from '@swhi/system-contracts';
+import type {
+  AiActiveWorkspaceContext,
+  AiAudienceScope,
+  AiChatMessage,
+  MessageCard,
+} from '@swhi/system-contracts';
 import type { MessageEventBus } from '../events/bus.js';
 import { buildAgentTurnPresentation } from './agent-card-builders.js';
 
@@ -16,6 +21,8 @@ export interface RunStreamingAgentTurnParams {
   actorLogin: string;
   triggerMessageId: string;
   chatMessages: AiChatMessage[];
+  activeContext?: AiActiveWorkspaceContext | null;
+  audienceScope?: AiAudienceScope;
   isDirectAgentChat: boolean;
   signal: AbortSignal;
   onProgress: (state: {
@@ -48,6 +55,8 @@ export async function runStreamingAgentTurn(
     actorLogin,
     triggerMessageId,
     chatMessages,
+    activeContext,
+    audienceScope,
     isDirectAgentChat,
     signal,
     onProgress,
@@ -122,6 +131,8 @@ export async function runStreamingAgentTurn(
         role: 'chat',
         agentSlug,
         messages: chatMessages,
+        ...(activeContext ? { activeContext } : {}),
+        ...(audienceScope ? { audienceScope } : {}),
         actorUserId,
         actorLogin,
         maxSteps: 6,

@@ -497,7 +497,7 @@ export async function decideMaterialAccess(
       personId: request.applicantId,
       rights: [...request.rights],
       grantStart: request.processedAt,
-      grantEnd: stage ? `${stage.end}T23:59:59+08:00` : '2099-12-31T23:59:59+08:00',
+      grantEnd: stage && new Date(`${stage.end}T23:59:59+08:00`).getTime() > new Date(request.processedAt).getTime() ? `${stage.end}T23:59:59+08:00` : '2099-12-31T23:59:59+08:00',
     }
     mockDatabase.materialGrants.unshift(grant)
   }

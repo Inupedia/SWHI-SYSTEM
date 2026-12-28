@@ -38,6 +38,7 @@ export {
 } from './lifecycle/service-container.js';
 
 export {
+  CONTEXT_CONSUMER_APP_IDS,
   createInitialSystemState,
   createSystemStore,
   DEFAULT_WORK_AREA,
@@ -69,6 +70,7 @@ export {
   selectFocusWindowUiAction,
   selectGrantedApps,
   selectIsSettingsFrontmost,
+  selectLastBusinessContext,
   selectMinimizedAppIds,
   selectOrderedWindows,
   selectRunningAppIds,

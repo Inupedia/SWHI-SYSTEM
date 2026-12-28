@@ -12,6 +12,12 @@ import type {
 } from '@swhi/system-contracts';
 import type { OverlayKind } from '../events/event-bus.js';
 
+export const CONTEXT_CONSUMER_APP_IDS: ReadonlySet<string> = new Set([
+  'system.message',
+  'ai.workspace',
+  'dev.diagnostics',
+]);
+
 export interface ActiveContextRecord {
   windowId: WindowId;
   appId: AppId;
@@ -51,6 +57,10 @@ export interface SystemState {
   /** Transient memory-only snapshot enabling reversible Show Desktop & Focus Current Window toggles. */
   declutterSnapshot?: DeclutterSnapshot | null;
   activeContext: ActiveContextRecord | null;
+  /** Per-window published workspace context, retained while each window remains open & loaded. */
+  windowContexts?: Record<WindowId, ActiveContextRecord>;
+  /** Most recent active business window context (excludes companion consumer apps like Message / AI Hub). */
+  lastBusinessContext?: ActiveContextRecord | null;
   windowCommands: Record<WindowId, SpotlightRegisteredCommandItem[]>;
   /**
    * Monotonic per-window command epoch incremented whenever a window's command registration
@@ -83,6 +93,8 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
     settingsZIndex: 0,
     declutterSnapshot: null,
     activeContext: null,
+    windowContexts: {},
+    lastBusinessContext: null,
     windowCommands: {},
     windowCommandEpochs: {},
   };
@@ -90,6 +102,97 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
 
 export type SystemStoreApi = StoreApi<SystemState>;
 
+function reconcileContextFields(
+  nextRaw: SystemState,
+  explicitSyntheticActiveContext: boolean
+): SystemState {
+  const rawMap = nextRaw.windowContexts ?? {};
+  const prunedMap: Record<WindowId, ActiveContextRecord> = {};
+  let mapChanged = nextRaw.windowContexts === undefined;
+
+  for (const [wid, rec] of Object.entries(rawMap)) {
+    const win = nextRaw.windows[wid];
+    if (win && win.runtimeState !== 'unloaded') {
+      prunedMap[wid] = rec;
+    } else {
+      mapChanged = true;
+    }
+  }
+
+  let derivedActive: ActiveContextRecord | null = null;
+  if (nextRaw.focusedWindowId) {
+    const focusedWin = nextRaw.windows[nextRaw.focusedWindowId];
+    if (focusedWin && focusedWin.mode !== 'minimized' && focusedWin.runtimeState !== 'unloaded') {
+      derivedActive = prunedMap[nextRaw.focusedWindowId] ?? null;
+    }
+  } else if (
+    explicitSyntheticActiveContext &&
+    nextRaw.activeContext &&
+    Object.keys(nextRaw.windows).length === 0
+  ) {
+    derivedActive = nextRaw.activeContext;
+  }
+
+  let nextLastBusiness: ActiveContextRecord | null = null;
+  if (derivedActive && !CONTEXT_CONSUMER_APP_IDS.has(derivedActive.appId)) {
+    nextLastBusiness = derivedActive;
+  } else if (
+    nextRaw.lastBusinessContext &&
+    prunedMap[nextRaw.lastBusinessContext.windowId] &&
+    !CONTEXT_CONSUMER_APP_IDS.has(prunedMap[nextRaw.lastBusinessContext.windowId]!.appId)
+  ) {
+    nextLastBusiness = prunedMap[nextRaw.lastBusinessContext.windowId]!;
+  } else {
+    let bestZ = -Infinity;
+    let bestPublished = -Infinity;
+    for (const [wid, rec] of Object.entries(prunedMap)) {
+      if (CONTEXT_CONSUMER_APP_IDS.has(rec.appId)) continue;
+      const win = nextRaw.windows[wid];
+      if (!win) continue;
+      const z = win.mode === 'minimized' ? -1 : win.zIndex;
+      if (z > bestZ || (z === bestZ && rec.publishedAt > bestPublished)) {
+        bestZ = z;
+        bestPublished = rec.publishedAt;
+        nextLastBusiness = rec;
+      }
+    }
+  }
+
+  if (
+    !mapChanged &&
+    nextRaw.activeContext === derivedActive &&
+    nextRaw.lastBusinessContext === nextLastBusiness
+  ) {
+    return nextRaw;
+  }
+
+  return {
+    ...nextRaw,
+    windowContexts: mapChanged ? prunedMap : rawMap,
+    activeContext: derivedActive,
+    lastBusinessContext: nextLastBusiness,
+  };
+}
+
 export function createSystemStore(initialWorkArea?: WorkArea): SystemStoreApi {
-  return createStore<SystemState>(() => createInitialSystemState(initialWorkArea));
+  const store = createStore<SystemState>(() => createInitialSystemState(initialWorkArea));
+  const rawSetState = store.setState.bind(store);
+
+  store.setState = ((partial, replace) => {
+    const prev = store.getState();
+    const partialObj = typeof partial === 'function' ? partial(prev) : partial;
+    const explicitSyntheticActiveContext = Boolean(
+      partialObj &&
+        typeof partialObj === 'object' &&
+        'activeContext' in partialObj &&
+        !('windowContexts' in partialObj)
+    );
+    const merged: SystemState = replace
+      ? (partialObj as SystemState)
+      : { ...prev, ...partialObj };
+    const reconciled = reconcileContextFields(merged, explicitSyntheticActiveContext);
+    rawSetState(reconciled, true);
+  }) as SystemStoreApi['setState'];
+
+  return store;
 }

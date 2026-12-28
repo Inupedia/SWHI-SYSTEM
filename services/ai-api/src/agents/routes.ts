@@ -21,6 +21,7 @@ import {
 import { requireAiAdminSession, requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { readAiModelSettingsSummary } from '../models/settings.js';
+import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
 import { listAiAppPolicies } from '../policies/store.js';
 import { registerAiPlaygroundRoutes } from './playground-routes.js';
 import {
@@ -36,6 +37,7 @@ export function registerAiWorkspaceRoutes(
     db: QueryableDb;
     config: AiApiConfig;
     platformClient?: BasePlatformAuthClient;
+    toolBroker?: AiToolBrokerAdapter;
     fetchImpl?: typeof fetch;
   }
 ): void {

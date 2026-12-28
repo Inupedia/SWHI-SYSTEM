@@ -43,7 +43,7 @@
     "apps/production-management/src/services/progress.ts": 560,
     "apps/production-management/src/services/v12-workflows.ts": 734,
     "apps/production-management/src/stores/enterprise-archiving.ts": 720,
-    "apps/system/src/application-host/EmbeddedAppHost.tsx": 671,
+    "apps/system/src/application-host/EmbeddedAppHost.tsx": 630,
     "apps/system/src/launchpad/LaunchpadOverlay.tsx": 670,
     "apps/system/src/services/workspace-controller.ts": 897,
     "apps/system/src/spotlight/command-dispatcher.ts": 689,
@@ -77,7 +77,7 @@
     "services/platform-api/src/auth/routes.ts": 545,
     "services/production-api/src/ext/diagnostics-probe.ts": 617,
     "services/production-api/src/ext/routes.ts": 783,
-    "services/production-api/src/routes/projects.ts": 539,
+    "services/production-api/src/routes/projects.ts": 530,
     "services/production-api/src/routes/providers.ts": 551
   },
   "megaFileCeilings": {

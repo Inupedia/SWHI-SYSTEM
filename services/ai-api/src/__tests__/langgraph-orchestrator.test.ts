@@ -223,4 +223,115 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
     expect(res.usage.totalTokens).toBe(500);
     expect(res.content).toContain('确认整理');
   });
+
+  it('enforces zero-overrun hard token budget cutoff without firing an extra summary LLM call and filters tools by agent allowlist', async () => {
+    const mockBroker: AiToolBrokerAdapter = {
+      async fetchCatalog(): Promise<AiToolCatalogResponse> {
+        return {
+          actor: { userId: ACTOR_ID, login: 'alice', roles: ['employee'] },
+          tools: [
+            {
+              appId: 'files.workspace',
+              appName: '文件中心',
+              tool: {
+                id: 'files.workspace.read_document',
+                title: '读取技术报告',
+                description: '提取报告章节',
+                kind: 'query',
+                executionTarget: 'backend',
+                resultRenderer: 'markdown',
+                inputSchema: { properties: {}, required: [] },
+              },
+            },
+            {
+              appId: 'files.workspace',
+              appName: '文件中心',
+              tool: {
+                id: 'files.workspace.organize',
+                title: '批量整理目录',
+                description: '归档整理',
+                kind: 'mutation',
+                executionTarget: 'backend',
+                resultRenderer: 'mutation-plan',
+                inputSchema: { properties: {}, required: [] },
+              },
+            },
+          ],
+        };
+      },
+      async executeTool({ toolId }) {
+        return {
+          ok: true,
+          summary: `已提取 ${toolId} 校审章节`,
+          output: { renderer: 'markdown', title: '报告正文', markdown: '### 消能防冲\n底流消能计算' },
+          clientActions: [],
+        };
+      },
+    };
+
+    const mockFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        tools?: Array<{ function?: { name?: string } }>;
+      };
+      // Specialist allowlist must ONLY expose read_document, NEVER organize!
+      expect(body.tools?.map((t) => t.function?.name)).toEqual([
+        'files__workspace__read_document',
+      ]);
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-budget-1',
+          model: 'deepseek-chat',
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                content: '',
+                tool_calls: [
+                  {
+                    id: 'call_doc_1',
+                    function: { name: 'files__workspace__read_document', arguments: '{}' },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 420, completion_tokens: 110, total_tokens: 530 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const res = await runLangGraphAgent({
+      settings: {
+        connectionId: 'primary',
+        provider: 'deepseek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-test',
+        model: 'deepseek-chat',
+        visualModel: 'deepseek-chat',
+        reasoningModel: null,
+        supportsVision: false,
+        supportsReasoning: true,
+        visualConnection: null,
+        updatedAt: new Date().toISOString(),
+      },
+      role: 'reasoning',
+      actorUserId: ACTOR_ID,
+      actorLogin: 'alice',
+      toolPolicy: 'allowlist',
+      allowedToolIds: ['files.workspace.read_document'],
+      maxTokensBudget: 500,
+      messages: [{ role: 'user', content: '读取报告并校审' }],
+      allowedOrigins: [],
+      toolBroker: mockBroker,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    // Zero-overrun invariant: mockFetch MUST be called strictly ONCE (no 2nd summary call!)
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(res.usage.modelCalls).toBe(1);
+    expect(res.budgetTruncated).toBe(true);
+    expect(res.outputs).toHaveLength(1);
+    expect(res.content).toContain('硬预算上限');
+  });
 });

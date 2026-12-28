@@ -13,6 +13,12 @@ import {
   AiTaskBudgetPolicySchema,
   AiUsageCountersSchema,
 } from './ai-models.js';
+import {
+  AiAgentToolStepSchema,
+  AiClientActionSchema,
+  AiToolRichOutputSchema,
+} from './ai-tool-outputs.js';
+import { AppAiToolIdSchema } from './ai-tool-primitives.js';
 import { WorkspaceContextRefSchema } from './context.js';
 import { FileRefSchema } from './files-intent.js';
 import { SpotlightCommandModeSchema, SpotlightCommandSourceSchema } from './spotlight.js';
@@ -156,6 +162,16 @@ export const AiAppQuotaSummarySchema = z.object({
 });
 export type AiAppQuotaSummary = z.infer<typeof AiAppQuotaSummarySchema>;
 
+export const AiAgentToolPolicySchema = z.enum(['all_authorized', 'allowlist', 'none']);
+export type AiAgentToolPolicy = z.infer<typeof AiAgentToolPolicySchema>;
+
+export const AiAgentStarterSchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  prompt: z.string().trim().min(1).max(400),
+  inputHint: z.string().trim().max(160).optional(),
+});
+export type AiAgentStarter = z.infer<typeof AiAgentStarterSchema>;
+
 export const AiAgentDefinitionSchema = z.object({
   id: z.string().uuid(),
   slug: z.string().trim().min(2).max(64).regex(/^[a-z][a-z0-9-]{1,63}$/),
@@ -165,6 +181,10 @@ export const AiAgentDefinitionSchema = z.object({
   role: AiRoleSchema.default('chat'),
   systemPrompt: z.string().trim().min(1).max(16_000),
   allowedAppIds: z.array(AiCallerIdSchema).max(16).default([]),
+  toolPolicy: AiAgentToolPolicySchema.default('all_authorized'),
+  allowedToolIds: z.array(AppAiToolIdSchema).max(48).default([]),
+  deliverables: z.array(z.string().trim().min(1).max(120)).max(6).default([]),
+  starters: z.array(AiAgentStarterSchema).max(6).default([]),
   enabled: z.boolean().default(true),
   builtIn: z.boolean().default(false),
   updatedAt: z.iso.datetime({ offset: true }),
@@ -190,6 +210,10 @@ export const AiUpsertAgentSchema = z
     role: AiRoleSchema.default('chat'),
     systemPrompt: z.string().trim().min(1).max(16_000),
     allowedAppIds: z.array(AiCallerIdSchema).max(16).default([]),
+    toolPolicy: AiAgentToolPolicySchema.default('all_authorized'),
+    allowedToolIds: z.array(AppAiToolIdSchema).max(48).default([]),
+    deliverables: z.array(z.string().trim().min(1).max(120)).max(6).default([]),
+    starters: z.array(AiAgentStarterSchema).max(6).default([]),
     enabled: z.boolean().default(true),
   })
   .strict();
@@ -214,6 +238,11 @@ export const AiPlaygroundMessageSchema = z.object({
   reasoningContent: z.string().nullable().default(null),
   model: z.string().max(120).nullable().default(null),
   totalTokens: z.number().int().min(0).default(0),
+  steps: z.array(AiAgentToolStepSchema).max(16).default([]),
+  outputs: z.array(AiToolRichOutputSchema).max(12).default([]),
+  clientActions: z.array(AiClientActionSchema).max(8).default([]),
+  committedPlanTokens: z.array(z.string().max(16_384)).max(16).default([]),
+  budgetTruncated: z.boolean().default(false),
   createdAt: z.iso.datetime({ offset: true }),
 });
 export type AiPlaygroundMessage = z.infer<typeof AiPlaygroundMessageSchema>;
@@ -222,7 +251,10 @@ export const AiUsageLedgerSummaryByAppSchema = z.object({
   callerAppId: AiCallerIdSchema,
   label: z.string().max(80),
   enabled: z.boolean(),
+  /** Exact upstream LLM request count (`SUM(model_calls)`). */
   callCount: z.number().int().min(0),
+  /** Number of user/agent turns or task executions (`COUNT(*)`). */
+  taskCount: z.number().int().min(0).default(0),
   inputTokens: z.number().int().min(0),
   outputTokens: z.number().int().min(0),
   totalTokens: z.number().int().min(0),
@@ -238,6 +270,7 @@ export const AiUsageLedgerItemSchema = z.object({
   correlationId: z.string().max(160).nullable(),
   model: z.string().max(120),
   role: AiRoleSchema,
+  modelCalls: z.number().int().min(0).default(1),
   inputTokens: z.number().int().min(0),
   outputTokens: z.number().int().min(0),
   totalTokens: z.number().int().min(0),

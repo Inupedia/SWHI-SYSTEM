@@ -1,5 +1,7 @@
 import type {
   AiActiveWorkspaceContext,
+  AiAgentToolPolicy,
+  AiAudienceScope,
   AiToolDefinition,
   AiToolRichOutput,
   AppAiToolDescriptor,
@@ -8,11 +10,25 @@ import type {
 
 export const SPOTLIGHT_NAV_TOOL_NAME = 'spotlight__dispatch_command';
 
+export function filterToolsByAgentPolicy(
+  tools: readonly AppAiToolDescriptor[],
+  policy: AiAgentToolPolicy | undefined,
+  allowedToolIds: readonly string[] | undefined
+): AppAiToolDescriptor[] {
+  if (policy === 'none') return [];
+  if (policy === 'allowlist') {
+    const allowSet = new Set(allowedToolIds ?? []);
+    return tools.filter((d) => allowSet.has(d.tool.id));
+  }
+  return [...tools];
+}
+
 export function buildOrchestratorSystemPrompt(params: {
   baseSystemPrompt?: string | null;
   actorDisplayName?: string;
   actorLogin: string;
   activeContext: AiActiveWorkspaceContext | null;
+  audienceScope?: AiAudienceScope | null;
   tools: readonly AppAiToolDescriptor[];
   availableActions: readonly SpotlightActionDescriptor[];
 }): string {
@@ -29,16 +45,31 @@ export function buildOrchestratorSystemPrompt(params: {
     `当前操作用户：${params.actorDisplayName ? `${params.actorDisplayName} (${params.actorLogin})` : params.actorLogin}。所有工具均严格继承该用户本人权限。`
   );
 
+  if (params.audienceScope?.mode === 'shared') {
+    const scopeNotes = [
+      '【多人协作会话可见性边界】当前处于多人共享会话，所有检索与统计工具已自动屏蔽提问人个人私有空间（space.personal），并仅返回会话全体成员共权可见的资源。',
+      params.audienceScope.projectId
+        ? `- 当前绑定工程项目 ID：${params.audienceScope.projectId}（查询项目进度、里程碑、提资或项目文件时默认聚焦该项目）。`
+        : null,
+      '- 若工具提示部分资源因非全员共享被折叠，请如实提示用户转至智能体 1v1 私聊或 AI 工作台查看，严禁猜测或编造未公开的文件名。',
+    ].filter(Boolean);
+    sections.push(scopeNotes.join('\n'));
+  }
+
   if (params.activeContext) {
     const { appId, context } = params.activeContext;
     const attrs = context.attributes ? JSON.stringify(context.attributes) : '{}';
+    const fullIds =
+      Array.isArray(context.selectionIds) && context.selectionIds.length > 0
+        ? `\n- 完整勾选 ID 列表（共 ${context.selectionIds.length} 项${context.selectionTruncated ? '，已达单次上限' : ''}）: ${context.selectionIds.slice(0, 30).join(',')}${context.selectionIds.length > 30 ? ' ...' : ''}`
+        : '';
     sections.push(
       [
-        '【当前活动窗口实时上下文】',
-        `- 前台应用 appId: ${appId}`,
+        '【当前活动工作区实时上下文】',
+        `- 业务应用 appId: ${appId}`,
         `- 上下文类型: ${context.type} | 主标识 id: ${context.id}${context.label ? ` | 名称: ${context.label}` : ''}`,
-        `- 上下文属性: ${attrs}`,
-        '当用户说“这里 / 当前目录 / 当前空间 / 选中的这几个文件 / 当前项目”时，优先直接使用上述上下文中的 locationId、folderId、selectedIds 或 projectId，不要向用户重复追问已知 ID。',
+        `- 上下文属性: ${attrs}${fullIds}`,
+        '当用户说“这里 / 当前目录 / 当前空间 / 选中的这几个文件 / 当前项目”时，优先直接使用上述上下文中的 locationId、folderId、selectionIds 或 projectId，不要向用户重复追问已知 ID。',
       ].join('\n')
     );
   }
@@ -47,9 +78,10 @@ export function buildOrchestratorSystemPrompt(params: {
     sections.push(
       [
         '【跨应用工具使用准则】',
-        '1. 查询、搜索、统计或打开文件预览/应用页面时，优先调用对应的 SDK 工具获取真实数据，严禁凭空编造文件名、数量或体积。',
-        '2. 整理文件夹、格式转换、打包解压等写操作（mutation）工具会自动以「预览规划（plan）」模式运行并向用户展示带确认按钮的变更预览卡；拿到预览结果后，请简明说明将执行的变更内容并提示用户点击卡片上的「确认执行」，不要声称已经写入完成，也不要在同一轮重复调用同一个写操作工具。',
-        '3. 回复保持简明、专业、结构清晰（中文）。界面已经渲染结构化文件列表/统计卡/变更预览卡时，正文只需提炼关键结论，不必把几十行字段机械抄写一遍。',
+        '1. 查询、搜索、统计、读取报告正文或打开文件预览/应用页面时，优先调用对应的 SDK 工具获取真实数据，严禁凭空编造文件名、数量、完成率或规范条文。',
+        '2. 若历史消息中包含 `[上轮工具返回对象索引]`（如 `#1`、`#2`），当用户追问“打开第二个 / 校审第一个文档 / 把它们打包”时，直接提取对应序号的 `nodeId` 或 `id` 传入工具。',
+        '3. 整理目录、格式转换、任务催办等写操作（mutation）工具会自动以「预览规划（plan）」模式运行并展示带确认按钮的卡片；拿到预览结果后请简明说明变更内容并提示用户点击「确认执行」，绝不虚构已落盘或已发送状态。',
+        '4. 当统计工具返回 `completeness: "sampled"`（抽样统计）时，必须明确告知用户该数字基于抽样窗口而非全量精确总数。',
       ].join('\n')
     );
   }
@@ -104,13 +136,49 @@ export function safeParseJsonObject(raw: string): Record<string, unknown> {
   return {};
 }
 
+/**
+ * Formats a compact, numbered reference digest of rich tool outputs so subsequent
+ * conversational turns ("打开第二个", "校审刚找出的第三份报告") resolve exact UUIDs deterministically.
+ */
+export function formatOutputsReferenceDigest(outputs: readonly AiToolRichOutput[]): string {
+  const lines: string[] = [];
+  for (const out of outputs) {
+    if (out.renderer === 'file-list' && out.items.length > 0) {
+      lines.push(`文件列表「${out.title}」：`);
+      out.items.slice(0, 15).forEach((item, idx) => {
+        lines.push(
+          `  #${idx + 1} [${item.kind}] nodeId=${item.nodeId} | name=${item.name} | locationId=${item.locationId}`
+        );
+      });
+    } else if (out.renderer === 'resource-list' && out.items.length > 0) {
+      lines.push(`资源列表「${out.title}」：`);
+      out.items.slice(0, 15).forEach((item, idx) => {
+        lines.push(
+          `  #${idx + 1} [${item.appId}] id=${item.id} | title=${item.title}${item.route ? ` | route=${item.route}` : ''}`
+        );
+      });
+    } else if (out.renderer === 'mutation-plan') {
+      lines.push(
+        `待确认方案「${out.title}」(${out.toolId}, 影响 ${out.totalAffected} 项)：${out.summary}`
+      );
+    } else if (out.renderer === 'stats') {
+      lines.push(
+        `统计结果「${out.title}」(${out.completeness === 'sampled' ? '抽样' : '精确'})：${out.metrics.map((m) => `${m.label}=${m.value}`).join(', ')}`
+      );
+    }
+  }
+  return lines.join('\n').slice(0, 3800);
+}
+
 export function summarizeRichOutputForModel(output: AiToolRichOutput): Record<string, unknown> {
   if (output.renderer === 'file-list') {
     return {
       renderer: 'file-list',
       title: output.title,
       totalCount: output.totalCount,
-      sampleItems: output.items.slice(0, 10).map((f) => ({
+      ...(output.omittedPrivateCount ? { omittedPrivateCount: output.omittedPrivateCount } : {}),
+      items: output.items.slice(0, 12).map((f, idx) => ({
+        index: idx + 1,
         nodeId: f.nodeId,
         name: f.name,
         kind: f.kind,
@@ -124,9 +192,16 @@ export function summarizeRichOutputForModel(output: AiToolRichOutput): Record<st
     return {
       renderer: 'stats',
       title: output.title,
+      completeness: output.completeness ?? 'exact',
+      ...(output.note ? { note: output.note } : {}),
       metrics: output.metrics,
       breakdown: output.breakdown?.slice(0, 8),
-      topFiles: output.topFiles?.slice(0, 5).map((f) => ({ name: f.name, sizeBytes: f.sizeBytes })),
+      topFiles: output.topFiles?.slice(0, 5).map((f, idx) => ({
+        index: idx + 1,
+        nodeId: f.nodeId,
+        name: f.name,
+        sizeBytes: f.sizeBytes,
+      })),
     };
   }
   if (output.renderer === 'mutation-plan') {
@@ -143,7 +218,9 @@ export function summarizeRichOutputForModel(output: AiToolRichOutput): Record<st
       renderer: 'resource-list',
       title: output.title,
       totalCount: output.totalCount,
-      items: output.items.slice(0, 10).map((r) => ({
+      ...(output.omittedPrivateCount ? { omittedPrivateCount: output.omittedPrivateCount } : {}),
+      items: output.items.slice(0, 12).map((r, idx) => ({
+        index: idx + 1,
         id: r.id,
         title: r.title,
         subtitle: r.subtitle,
@@ -151,5 +228,5 @@ export function summarizeRichOutputForModel(output: AiToolRichOutput): Record<st
       })),
     };
   }
-  return { renderer: 'markdown', preview: output.markdown.slice(0, 1000) };
+  return { renderer: 'markdown', preview: output.markdown.slice(0, 1600) };
 }

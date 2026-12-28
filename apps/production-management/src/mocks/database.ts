@@ -884,7 +884,7 @@ export function createDatabase(): Database {
       personId: 'person-chen',
       rights: ['查看', '下载'],
       grantStart: '2026-10-18T00:00:00+08:00',
-      grantEnd: '2026-12-31T23:59:59+08:00',
+      grantEnd: '2099-12-31T23:59:59+08:00',
     },
   ]
   db.materialAccessRequests = [

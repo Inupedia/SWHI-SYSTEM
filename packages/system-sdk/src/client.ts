@@ -4,6 +4,7 @@ import {
   LifecycleStateChangedEventSchema,
   NavigationOpenAppPayloadSchema,
   NavigationOpenRouteEventSchema,
+  SdkActiveBusinessContextSchema,
   SdkLaunchTicketSchema,
   SdkNotificationPayloadSchema,
   SdkPermissionsSchema,
@@ -14,6 +15,7 @@ import {
   WorkspaceContextRefSchema,
   type BootInfo,
   type NavigationOpenAppPayload,
+  type SdkActiveBusinessContext,
   type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
@@ -79,6 +81,9 @@ export interface WorkspaceClient {
   };
   readonly context: {
     publish(ref: WorkspaceContextRef): Promise<void>;
+    clear(): Promise<void>;
+    getActiveBusiness(): Promise<SdkActiveBusinessContext>;
+    subscribeActiveBusiness(listener: (next: SdkActiveBusinessContext) => void): () => void;
   };
   readonly navigation: {
     onOpenRoute(listener: (route: string) => void): () => void;
@@ -216,6 +221,21 @@ export function createWorkspaceClientFromTransport(
           );
         }
         await transport.request('context.publish', parsed.data);
+      },
+      async clear() {
+        await transport.request('context.clear');
+      },
+      async getActiveBusiness() {
+        const res = await transport.request('context.getActiveBusiness');
+        return SdkActiveBusinessContextSchema.parse(res ?? null);
+      },
+      subscribeActiveBusiness(listener) {
+        return transport.onEvent('context.businessChanged', (raw) => {
+          const parsed = SdkActiveBusinessContextSchema.safeParse(raw ?? null);
+          if (parsed.success) {
+            listener(parsed.data);
+          }
+        });
       },
     },
 

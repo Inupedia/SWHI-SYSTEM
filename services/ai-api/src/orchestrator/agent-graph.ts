@@ -6,7 +6,9 @@ import {
   type AiActiveWorkspaceContext,
   type AiAgentRunResponse,
   type AiAgentStreamEvent,
+  type AiAgentToolPolicy,
   type AiAgentToolStep,
+  type AiAudienceScope,
   type AiChatMessage,
   type AiClientAction,
   type AiRole,
@@ -26,6 +28,7 @@ import type { DecryptedAiModelSettings } from '../models/settings.js';
 import {
   buildOrchestratorSystemPrompt,
   buildSpotlightNavToolDef,
+  filterToolsByAgentPolicy,
   safeParseJsonObject,
   SPOTLIGHT_NAV_TOOL_NAME,
   summarizeRichOutputForModel,
@@ -33,60 +36,29 @@ import {
 import type { AiToolBrokerAdapter } from './tool-broker-client.js';
 
 const AgentGraphAnnotation = Annotation.Root({
-  messages: Annotation<AiChatMessage[]>({
-    reducer: (_prev, next) => next,
-    default: () => [],
-  }),
-  openAiTools: Annotation<AiToolDefinition[]>({
-    reducer: (_prev, next) => next,
-    default: () => [],
-  }),
+  messages: Annotation<AiChatMessage[]>({ reducer: (_p, n) => n, default: () => [] }),
+  openAiTools: Annotation<AiToolDefinition[]>({ reducer: (_p, n) => n, default: () => [] }),
   toolLookup: Annotation<Map<string, AppAiToolDescriptor>>({
-    reducer: (_prev, next) => next,
+    reducer: (_p, n) => n,
     default: () => new Map(),
   }),
-  pendingToolCalls: Annotation<AiToolCall[]>({
-    reducer: (_prev, next) => next,
-    default: () => [],
-  }),
-  steps: Annotation<AiAgentToolStep[]>({
-    reducer: (_prev, next) => next,
-    default: () => [],
-  }),
-  outputs: Annotation<AiToolRichOutput[]>({
-    reducer: (_prev, next) => next,
-    default: () => [],
-  }),
-  clientActions: Annotation<AiClientAction[]>({
-    reducer: (_prev, next) => next,
-    default: () => [],
-  }),
+  pendingToolCalls: Annotation<AiToolCall[]>({ reducer: (_p, n) => n, default: () => [] }),
+  steps: Annotation<AiAgentToolStep[]>({ reducer: (_p, n) => n, default: () => [] }),
+  outputs: Annotation<AiToolRichOutput[]>({ reducer: (_p, n) => n, default: () => [] }),
+  clientActions: Annotation<AiClientAction[]>({ reducer: (_p, n) => n, default: () => [] }),
   legacyAction: Annotation<SpotlightAiResolvedAction | null>({
-    reducer: (_prev, next) => next,
+    reducer: (_p, n) => n,
     default: () => null,
   }),
-  awaitingConfirmation: Annotation<boolean>({
-    reducer: (_prev, next) => next,
-    default: () => false,
-  }),
-  iteration: Annotation<number>({
-    reducer: (_prev, next) => next,
-    default: () => 0,
-  }),
-  model: Annotation<string>({
-    reducer: (_prev, next) => next,
-    default: () => '',
-  }),
-  finalContent: Annotation<string>({
-    reducer: (_prev, next) => next,
-    default: () => '',
-  }),
-  reasoningContent: Annotation<string>({
-    reducer: (_prev, next) => next,
-    default: () => '',
-  }),
+  awaitingConfirmation: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
+  budgetTruncated: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
+  budgetNotice: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  iteration: Annotation<number>({ reducer: (_p, n) => n, default: () => 0 }),
+  model: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  finalContent: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  reasoningContent: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
   usage: Annotation<AiUsageCounters>({
-    reducer: (_prev, next) => next,
+    reducer: (_p, n) => n,
     default: () => ({ modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 }),
   }),
 });
@@ -97,10 +69,15 @@ export interface RunLangGraphAgentOptions {
   actorUserId: string;
   actorLogin?: string;
   baseSystemPrompt?: string | null;
+  toolPolicy?: AiAgentToolPolicy;
+  allowedToolIds?: readonly string[];
   messages: readonly AiChatMessage[];
   activeContext?: AiActiveWorkspaceContext | null;
+  audienceScope?: AiAudienceScope | null;
   availableActions?: readonly SpotlightActionDescriptor[];
   maxSteps?: number;
+  maxModelCalls?: number;
+  softTokensBudget?: number;
   maxTokensBudget?: number;
   allowedOrigins: readonly string[];
   toolBroker: AiToolBrokerAdapter;
@@ -112,22 +89,41 @@ export interface RunLangGraphAgentOptions {
 
 /**
  * Executes a multi-step cross-app SWHI Agent turn orchestrated via `@langchain/langgraph` `StateGraph`:
- * `START -> discover_context -> reason_model <-> execute_tools -> END`.
+ * `START -> discover_context -> reason_model <-> execute_tools -> (budget_finalize | END)`.
+ * Enforces zero-overrun hard budget cutoffs on both `maxTokensBudget` and `maxModelCalls`.
  */
 export async function runLangGraphAgent(
   options: RunLangGraphAgentOptions
 ): Promise<AiAgentRunResponse> {
-  const maxSteps = Math.min(Math.max(1, options.maxSteps ?? 5), 6);
+  const stepCap = Math.min(Math.max(1, options.maxSteps ?? 5), 6);
+  const hardCallCap =
+    options.maxModelCalls && options.maxModelCalls > 0
+      ? Math.min(stepCap, options.maxModelCalls)
+      : stepCap;
+  const hardTokenCap =
+    options.maxTokensBudget && options.maxTokensBudget > 0 ? options.maxTokensBudget : 0;
+  const softTokenCap =
+    options.softTokensBudget && options.softTokensBudget > 0 ? options.softTokensBudget : 0;
+
   const activeContext = options.activeContext ?? null;
+  const audienceScope = options.audienceScope ?? null;
   const availableActions = options.availableActions ?? [];
+
+  const isHardBudgetExhausted = (usage: AiUsageCounters): boolean =>
+    usage.modelCalls >= hardCallCap || (hardTokenCap > 0 && usage.totalTokens >= hardTokenCap);
 
   const graph = new StateGraph(AgentGraphAnnotation)
     .addNode('discover_context', async () => {
       const catalog = await options.toolBroker.fetchCatalog(options.actorUserId, options.signal);
+      const scopedTools = filterToolsByAgentPolicy(
+        catalog.tools,
+        options.toolPolicy,
+        options.allowedToolIds
+      );
       const lookup = new Map<string, AppAiToolDescriptor>();
       const openAiTools: AiToolDefinition[] = [];
 
-      for (const desc of catalog.tools) {
+      for (const desc of scopedTools) {
         const fnName = toOpenAiToolName(desc.tool.id);
         lookup.set(fnName, desc);
         lookup.set(desc.tool.id, desc);
@@ -139,7 +135,8 @@ export async function runLangGraphAgent(
         });
       }
 
-      const spotlightTool = buildSpotlightNavToolDef(availableActions);
+      const spotlightTool =
+        options.toolPolicy === 'none' ? null : buildSpotlightNavToolDef(availableActions);
       if (spotlightTool) {
         openAiTools.push(spotlightTool);
       }
@@ -149,8 +146,9 @@ export async function runLangGraphAgent(
         actorDisplayName: catalog.actor.displayName,
         actorLogin: options.actorLogin || catalog.actor.login,
         activeContext,
-        tools: catalog.tools,
-        availableActions,
+        audienceScope,
+        tools: scopedTools,
+        availableActions: options.toolPolicy === 'none' ? [] : availableActions,
       });
 
       const nonSystemMessages = options.messages.filter((m) => m.role !== 'system');
@@ -162,13 +160,13 @@ export async function runLangGraphAgent(
       };
     })
     .addNode('reason_model', async (state) => {
+      const hitSoftTokens = softTokenCap > 0 && state.usage.totalTokens >= softTokenCap;
       const allowToolsOnThisStep =
         !state.awaitingConfirmation &&
-        state.iteration + 1 < maxSteps &&
+        !hitSoftTokens &&
+        state.iteration + 1 < hardCallCap &&
         state.openAiTools.length > 0 &&
-        (!options.maxTokensBudget ||
-          options.maxTokensBudget <= 0 ||
-          state.usage.totalTokens < options.maxTokensBudget);
+        !isHardBudgetExhausted(state.usage);
 
       const toolsForCall = allowToolsOnThisStep ? state.openAiTools : undefined;
       let emittedSeparatorForStep = false;
@@ -241,10 +239,7 @@ export async function runLangGraphAgent(
       }
 
       return {
-        messages: [
-          ...state.messages,
-          { role: 'assistant' as const, content: completion.content },
-        ],
+        messages: [...state.messages, { role: 'assistant' as const, content: completion.content }],
         pendingToolCalls: [],
         iteration: state.iteration + 1,
         model: completion.model,
@@ -362,6 +357,7 @@ export async function runLangGraphAgent(
             phase,
             input: parsedArgs,
             activeContext,
+            audienceScope,
           },
           options.signal
         );
@@ -425,15 +421,50 @@ export async function runLangGraphAgent(
         awaitingConfirmation: nextAwaitingConfirmation,
       };
     })
+    .addNode('budget_finalize', async (state) => {
+      const hitTokens = hardTokenCap > 0 && state.usage.totalTokens >= hardTokenCap;
+      const notice = hitTokens
+        ? `已达单任务 Token 硬预算上限（${state.usage.totalTokens}/${hardTokenCap}），已零超额停机并保留全部已完成工具结果。`
+        : `已达单任务模型请求次数上限（${state.usage.modelCalls}/${hardCallCap}），已零超额停机并保留全部已完成工具结果。`;
+      const stepLines = state.steps
+        .map((s) => `- **${s.appName} · ${s.title}**：${s.summary ?? '已执行'}`)
+        .join('\n');
+      const synthesized = [
+        state.finalContent.trim(),
+        stepLines || '已完成工具调用。',
+        `> ${notice}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      if (options.onEvent) {
+        const delta = state.finalContent.trim()
+          ? `\n\n${stepLines}\n\n> ${notice}`
+          : synthesized;
+        options.onEvent({ type: 'text.delta', delta });
+      }
+
+      return {
+        finalContent: synthesized,
+        budgetTruncated: true,
+        budgetNotice: notice,
+      };
+    })
     .addEdge(START, 'discover_context')
     .addEdge('discover_context', 'reason_model')
     .addConditionalEdges('reason_model', (state) => {
-      if (state.pendingToolCalls.length > 0 && state.iteration < maxSteps) {
+      if (state.pendingToolCalls.length > 0 && state.iteration < hardCallCap) {
         return 'execute_tools';
       }
       return END;
     })
-    .addEdge('execute_tools', 'reason_model')
+    .addConditionalEdges('execute_tools', (state) => {
+      if (isHardBudgetExhausted(state.usage)) {
+        return 'budget_finalize';
+      }
+      return 'reason_model';
+    })
+    .addEdge('budget_finalize', END)
     .compile();
 
   const finalState = await graph.invoke({});
@@ -452,6 +483,8 @@ export async function runLangGraphAgent(
     outputs: finalState.outputs,
     clientActions: finalState.clientActions,
     ...(finalState.legacyAction ? { legacyAction: finalState.legacyAction } : {}),
+    ...(finalState.budgetTruncated ? { budgetTruncated: true } : {}),
+    ...(finalState.budgetNotice ? { budgetNotice: finalState.budgetNotice } : {}),
     usage: finalState.usage,
   };
 

@@ -3,7 +3,7 @@
   "id": "ai.workspace",
   "version": "1.0.0",
   "name": "AI 中心",
-  "description": "全平台统一模型连接、分应用准入配额治理、企业专业智能体目录与提示词调试沙盒",
+  "description": "个人 AI 协同工作台、企业专业智能体目录与全平台模型连接、配额审计治理中心",
   "aliases": ["AI", "智能体", "模型", "大模型", "AI Hub"],
   "icon": "icon:ai",
   "accentColor": "#6366f1",
@@ -33,8 +33,12 @@
     "window:title",
     "theme:read",
     "session:summary",
+    "context:read",
     "navigation:receive",
-    "navigation:open-app"
+    "navigation:open-app",
+    "files:pick",
+    "files:preview",
+    "files:reveal"
   ],
   "sdkVersion": {
     "min": 1,

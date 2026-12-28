@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type {
-  FileNode,
-  FilesPickPurpose,
-  StorageLocation,
-  WorkspaceContextRef,
+import {
+  MAX_CONTEXT_SELECTION_IDS,
+  type FileNode,
+  type FilesPickPurpose,
+  type StorageLocation,
+  type WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import type { Directory, smartViewLabels } from '../features/navigator/useFilesNavigation';
 import type { LocalMountState } from '../local-fs';
@@ -99,6 +100,10 @@ export function buildFilesWorkspaceContextRef(params: {
 
   if (selectedNodes.length > 0) {
     const first = selectedNodes[0]!;
+    const fullSelectionIds = selectedNodes
+      .slice(0, MAX_CONTEXT_SELECTION_IDS)
+      .map((n) => n.id);
+    const selectionTruncated = selectedNodes.length > MAX_CONTEXT_SELECTION_IDS;
     const label =
       selectedNodes.length === 1
         ? first.name.slice(0, 110)
@@ -125,6 +130,8 @@ export function buildFilesWorkspaceContextRef(params: {
       type: 'files.selection',
       id: first.id,
       label,
+      selectionIds: fullSelectionIds,
+      ...(selectionTruncated ? { selectionTruncated: true } : {}),
       attributes: attrs,
     };
   }
@@ -164,7 +171,7 @@ export function useFilesContextPublisher(params: {
   breadcrumbs: ReadonlyArray<{ id: string | null; name: string }>;
   canWriteHere: boolean;
   selectedNodes: ReadonlyArray<FileNode>;
-  publish: (ctx: WorkspaceContextRef) => void;
+  publish: (ctx: WorkspaceContextRef | null) => void;
 }): void {
   const { authenticated, section, currentLocation, breadcrumbs, canWriteHere, selectedNodes, publish } = params;
   const lastPublishedRef = useRef<string>('');
@@ -181,8 +188,7 @@ export function useFilesContextPublisher(params: {
       canWriteHere,
       selectedNodes,
     });
-    if (!ctx) return;
-    const serialized = JSON.stringify(ctx);
+    const serialized = ctx ? JSON.stringify(ctx) : '__null__';
     if (serialized === lastPublishedRef.current) return;
     lastPublishedRef.current = serialized;
     publish(ctx);

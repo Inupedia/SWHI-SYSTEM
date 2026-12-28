@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SdkActiveBusinessContext } from '@swhi/system-contracts';
 import {
   createWorkspaceClient,
   type SdkUserSummary,
@@ -16,67 +17,83 @@ import {
   type AiAuthenticatedSession,
 } from './api';
 
-export type AiView = 'agents' | 'playground' | 'models' | 'policies' | 'usage';
+export type AiView = 'playground' | 'agents' | 'admin-agents' | 'models' | 'policies' | 'usage';
 
-export const AI_VIEW_META: Record<AiView, { title: string; description: string; adminOnly?: boolean }> =
-  {
-    agents: {
-      title: '智能体目录',
-      description: '浏览企业专业智能体，一键在即时通讯中发起对话或进入调试沙盒',
-    },
-    playground: {
-      title: '调试沙盒',
-      description: '独立于团队聊天记录的私密提示词试验与模型回复验证台',
-    },
-    models: {
-      title: '模型连接',
-      description: '统一托管全平台模型供应商密钥、连通性探测与多模态视觉路由',
-      adminOnly: true,
-    },
-    policies: {
-      title: '应用准入与配额',
-      description: '按消费方应用精细控制 AI 启用开关、单任务调用与 Token 预算上限',
-      adminOnly: true,
-    },
-    usage: {
-      title: '用量与审计',
-      description: '全平台各应用模型调用计量、活跃租约与脱敏安全审计日志',
-      adminOnly: true,
-    },
-  };
+export const AI_VIEW_META: Record<
+  AiView,
+  { title: string; description: string; adminOnly?: boolean }
+> = {
+  playground: {
+    title: '个人工作台',
+    description: '结合当前业务窗口上下文与专业工具链独立完成查询、校审与方案起草',
+  },
+  agents: {
+    title: '智能体目录',
+    description: '按专业任务与交付物选择智能体，一键在工作台执行或在即时通讯协同',
+  },
+  'admin-agents': {
+    title: '智能体编排管理',
+    description: '配置企业智能体的工具白名单、工作流提示词、交付物与推荐任务',
+    adminOnly: true,
+  },
+  models: {
+    title: '模型连接',
+    description: '统一托管全平台模型供应商密钥、连通性探测与多模态视觉路由',
+    adminOnly: true,
+  },
+  policies: {
+    title: '应用准入与配额',
+    description: '按消费方应用精细控制 AI 启用开关、单任务调用与 Token 预算上限',
+    adminOnly: true,
+  },
+  usage: {
+    title: '用量与审计',
+    description: '全平台各应用任务轮次、真实模型请求计量、活跃租约与脱敏安全审计日志',
+    adminOnly: true,
+  },
+};
 
 const SPOTLIGHT_COMMANDS: SpotlightCommandItemInput[] = [
   {
-    id: 'ai.agents',
-    title: '浏览专业智能体目录',
-    subtitle: '查看企业可用智能体并在即时通讯中发起对话',
-    group: 'AI 中心',
-    keywords: ['智能体', 'agent', '助手', '目录'],
-    mode: 'navigate',
-    route: '/agents',
-  },
-  {
     id: 'ai.quick-playground',
-    title: '在 AI 调试沙盒预填提示词',
-    subtitle: '创建独立私密调试草稿（不写入即时通讯记录）',
-    description: '打开 AI 中心调试沙盒并预填用户提示词草稿供用户确认运行',
+    title: '在 AI 个人工作台发起任务',
+    subtitle: '创建私密 AI 工作台任务草稿（自动关联最近活跃业务上下文）',
+    description: '打开 AI 中心个人工作台并预填用户任务指令供确认执行',
     group: 'AI 中心',
-    keywords: ['沙盒', '调试', '提示词', 'playground', 'ai'],
+    keywords: ['工作台', '沙盒', '任务', 'workbench', 'playground', 'ai'],
     mode: 'draft',
-    route: '/playground',
+    route: '/workbench',
     input: {
-      placeholder: '输入要在调试沙盒预填的提示词…',
-      submitLabel: '预填草稿',
+      placeholder: '输入要在个人工作台执行的任务…',
+      submitLabel: '预填任务',
       maxLength: 2000,
       required: true,
     },
     paramsSchema: {
       prompt: {
         type: 'string',
-        description: '需要预填到调试沙盒输入框的提示词正文',
+        description: '需要预填到个人工作台输入框的任务正文',
         required: true,
       },
     },
+  },
+  {
+    id: 'ai.agents',
+    title: '浏览专业智能体目录',
+    subtitle: '按工作成果查看企业专业智能体并在工作台或即时通讯使用',
+    group: 'AI 中心',
+    keywords: ['智能体', 'agent', '助手', '目录', '校审'],
+    mode: 'navigate',
+    route: '/agents',
+  },
+  {
+    id: 'ai.admin-agents',
+    title: 'AI 智能体编排管理',
+    subtitle: '管理专业智能体系统提示词、工具隔离策略与交付标准',
+    group: 'AI 中心',
+    keywords: ['智能体管理', '工具白名单', '编排', 'prompt'],
+    mode: 'navigate',
+    route: '/admin/agents',
   },
   {
     id: 'ai.admin-models',
@@ -100,11 +117,13 @@ const SPOTLIGHT_COMMANDS: SpotlightCommandItemInput[] = [
 
 export function parseRouteToAiView(rawRoute: string, isAdmin: boolean): AiView {
   const clean = rawRoute.replace(/^#/, '').replace(/^\/+/, '').toLowerCase();
-  if (clean.startsWith('playground')) return 'playground';
+  if (clean.startsWith('agents')) return 'agents';
+  if (clean.startsWith('workbench') || clean.startsWith('playground')) return 'playground';
+  if (clean.startsWith('admin/agents') && isAdmin) return 'admin-agents';
   if (clean.startsWith('admin/models') && isAdmin) return 'models';
   if (clean.startsWith('admin/policies') && isAdmin) return 'policies';
   if (clean.startsWith('admin/usage') && isAdmin) return 'usage';
-  return 'agents';
+  return 'playground';
 }
 
 export type AiAuthStatus = 'connecting' | 'authenticated' | 'locked' | 'error' | 'not-embedded';
@@ -116,6 +135,7 @@ export interface AiSessionState {
   hostUser: SdkUserSummary | null;
   sdkCapabilities: string[];
   client: WorkspaceClient | null;
+  activeBusinessContext: SdkActiveBusinessContext | null;
   retry: () => void;
 }
 
@@ -129,6 +149,8 @@ export function useAiSession(params: {
   const [hostUser, setHostUser] = useState<SdkUserSummary | null>(null);
   const [sdkCapabilities, setSdkCapabilities] = useState<string[]>([]);
   const [client, setClient] = useState<WorkspaceClient | null>(null);
+  const [activeBusinessContext, setActiveBusinessContext] =
+    useState<SdkActiveBusinessContext | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const callbacksRef = useRef(params);
@@ -153,12 +175,14 @@ export function useAiSession(params: {
     let unsubRoute: (() => void) | null = null;
     let unsubUser: (() => void) | null = null;
     let unsubSpotlight: (() => void) | null = null;
+    let unsubBusinessContext: (() => void) | null = null;
     const abort = new AbortController();
 
     setStatus('connecting');
     setMessage('正在连接 InupediaOS 宿主并建立 AI 中心会话…');
     setSession(null);
     setClient(null);
+    setActiveBusinessContext(null);
     aiHttpClient.setCsrfToken(null);
 
     const establishSession = async (
@@ -190,8 +214,6 @@ export function useAiSession(params: {
         let isAdminRef = false;
         let pendingAdminRoute: string | null = null;
 
-        // Register Spotlight & route listeners IMMEDIATELY upon workspace client creation
-        // so cold-start draft delivery never races the multi-hop auth handshake.
         unsubRoute = workspace.navigation.onOpenRoute((route) => {
           if (route) {
             spotlightHandledNavigation = true;
@@ -213,8 +235,8 @@ export function useAiSession(params: {
             callbacksRef.current.onNavigate('playground');
             return {
               status: invocation.mode === 'draft' ? 'draft_ready' : 'accepted',
-              route: '/playground',
-              message: '已在 AI 调试沙盒预填提示词草稿',
+              route: '/workbench',
+              message: '已在 AI 个人工作台预填任务草稿',
             };
           }
           if (invocation.route) {
@@ -241,6 +263,18 @@ export function useAiSession(params: {
         const bootInfo = await workspace.app.getBootInfo();
         if (disposed) return;
         setSdkCapabilities(bootInfo.capabilities);
+
+        if (bootInfo.capabilities.includes('context:read')) {
+          void workspace.context
+            .getActiveBusiness()
+            .then((ctx) => {
+              if (!disposed) setActiveBusinessContext(ctx);
+            })
+            .catch(() => {});
+          unsubBusinessContext = workspace.context.subscribeActiveBusiness((ctx) => {
+            if (!disposed) setActiveBusinessContext(ctx);
+          });
+        }
 
         let resolvedHostUser: SdkUserSummary | null = null;
         if (bootInfo.capabilities.includes('session:summary')) {
@@ -299,6 +333,7 @@ export function useAiSession(params: {
       unsubRoute?.();
       unsubUser?.();
       unsubSpotlight?.();
+      unsubBusinessContext?.();
       workspace?.dispose();
     };
   }, [attempt]);
@@ -310,6 +345,7 @@ export function useAiSession(params: {
     hostUser,
     sdkCapabilities,
     client,
+    activeBusinessContext,
     retry,
   };
 }

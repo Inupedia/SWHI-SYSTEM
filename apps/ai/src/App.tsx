@@ -24,11 +24,11 @@ import {
 import {
   Activity,
   Bot,
-  FlaskConical,
   Lock,
   Server,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
 } from '@swhi/system-ui/icons';
 import {
@@ -37,6 +37,7 @@ import {
   fetchAiAvailability,
   type AiAvailabilityWithApps,
 } from './api';
+import { AdminAgentsPanel } from './features/agents/AdminAgentsPanel';
 import { AgentDirectoryPanel } from './features/agents/AgentDirectoryPanel';
 import { ModelConnectionsPanel } from './features/models/ModelConnectionsPanel';
 import { PlaygroundPanel } from './features/playground/PlaygroundPanel';
@@ -91,7 +92,7 @@ function GateScreen({
 }
 
 export function App() {
-  const [view, setView] = useState<AiView>('agents');
+  const [view, setView] = useState<AiView>('playground');
   const [availability, setAvailability] = useState<AiAvailabilityWithApps | null>(null);
   const [agents, setAgents] = useState<AiAgentSummary[]>([]);
   const [playgroundAgent, setPlaygroundAgent] = useState<string | null>(null);
@@ -148,17 +149,20 @@ export function App() {
       .catch((err) => notify.error(describeAiError(err)));
   };
 
-  const handleTryInPlayground = (agentSlug: string) => {
+  const handleStartInWorkbench = (agentSlug: string, starterPrompt?: string) => {
     setPlaygroundAgent(agentSlug);
+    if (starterPrompt) {
+      setDraftPrompt(starterPrompt);
+    }
     setView('playground');
   };
 
   return (
     <AppShell
       appTitle="AI 中心"
-      appSubtitle="SWHI Intelligence Hub"
+      appSubtitle="SWHI Workspace Assistant"
       appIcon={<Sparkles className="size-4" aria-hidden="true" />}
-      onBrandClick={() => setView('agents')}
+      onBrandClick={() => setView('playground')}
       storageKey="swhi.ai.sidebar"
       testId="ai-workspace-shell"
       user={{
@@ -173,7 +177,7 @@ export function App() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Button variant="ghost" size="xs" onClick={() => setView('agents')}>
+                <Button variant="ghost" size="xs" onClick={() => setView('playground')}>
                   AI 中心
                 </Button>
               </BreadcrumbLink>
@@ -187,7 +191,17 @@ export function App() {
       }
       renderNavigation={(collapsed, closeMobile) => (
         <>
-          <AppShellNavGroup label="智能工坊" collapsed={collapsed}>
+          <AppShellNavGroup label="我的工作空间" collapsed={collapsed}>
+            <AppShellNavItem
+              label="个人工作台"
+              icon={<Sparkles className="size-4" aria-hidden="true" />}
+              active={view === 'playground'}
+              collapsed={collapsed}
+              onClick={() => {
+                setView('playground');
+                closeMobile?.();
+              }}
+            />
             <AppShellNavItem
               label="智能体目录"
               icon={<Bot className="size-4" aria-hidden="true" />}
@@ -198,20 +212,20 @@ export function App() {
                 closeMobile?.();
               }}
             />
-            <AppShellNavItem
-              label="调试沙盒"
-              icon={<FlaskConical className="size-4" aria-hidden="true" />}
-              active={view === 'playground'}
-              collapsed={collapsed}
-              onClick={() => {
-                setView('playground');
-                closeMobile?.();
-              }}
-            />
           </AppShellNavGroup>
 
           {isAdmin ? (
             <AppShellNavGroup label="平台治理" collapsed={collapsed}>
+              <AppShellNavItem
+                label="智能体编排管理"
+                icon={<SlidersHorizontal className="size-4" aria-hidden="true" />}
+                active={view === 'admin-agents'}
+                collapsed={collapsed}
+                onClick={() => {
+                  setView('admin-agents');
+                  closeMobile?.();
+                }}
+              />
               <AppShellNavItem
                 label="模型连接"
                 icon={<Server className="size-4" aria-hidden="true" />}
@@ -255,7 +269,8 @@ export function App() {
             isAdmin={isAdmin}
             canOpenApps={canOpenApps}
             onChatInMessage={handleChatInMessage}
-            onTryInPlayground={handleTryInPlayground}
+            onTryInPlayground={handleStartInWorkbench}
+            onOpenAdminAgents={() => setView('admin-agents')}
             onOpenModelSettings={() => setView('models')}
             onOpenPolicies={() => setView('policies')}
           />
@@ -263,10 +278,16 @@ export function App() {
           <PlaygroundPanel
             configured={Boolean(availability?.configured)}
             agents={agents}
+            isAdmin={isAdmin}
+            workspaceClient={auth.client}
+            sdkCapabilities={auth.sdkCapabilities}
+            activeBusinessContext={auth.activeBusinessContext}
             initialAgentSlug={playgroundAgent}
             draftPrompt={draftPrompt}
             onDraftConsumed={() => setDraftPrompt('')}
           />
+        ) : view === 'admin-agents' && isAdmin ? (
+          <AdminAgentsPanel onSaved={() => void refreshSummary()} />
         ) : view === 'models' && isAdmin ? (
           <ModelConnectionsPanel onSaved={() => void refreshSummary()} />
         ) : view === 'policies' && isAdmin ? (

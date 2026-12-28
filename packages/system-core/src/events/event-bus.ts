@@ -34,6 +34,7 @@ export interface SystemEventMap {
   'window.routeChanged': { windowId: WindowId; appId: AppId; route: string };
   'window.runtimeStateChanged': { windowId: WindowId; runtimeState: AppRuntimeState };
   'context.published': { windowId: WindowId; appId: AppId; context: WorkspaceContextRef };
+  'context.cleared': { windowId: WindowId; appId: AppId };
   'overlay.changed': { overlay: OverlayKind };
   'session.expired': { reason: string };
   'session.reset': { reason: string };

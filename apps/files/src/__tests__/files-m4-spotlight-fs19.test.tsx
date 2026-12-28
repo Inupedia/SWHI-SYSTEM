@@ -356,7 +356,12 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
         subscribe: vi.fn().mockReturnValue(() => {}),
       },
       notification: { create: vi.fn().mockResolvedValue({ id: 'n1' }) },
-      context: { publish: vi.fn().mockResolvedValue(undefined) },
+      context: {
+        publish: vi.fn().mockResolvedValue(undefined),
+        clear: vi.fn().mockResolvedValue(undefined),
+        getActiveBusiness: vi.fn().mockResolvedValue(null),
+        subscribeActiveBusiness: vi.fn().mockReturnValue(() => {}),
+      },
       navigation: { onOpenRoute: vi.fn().mockReturnValue(() => {}), openApp: vi.fn().mockResolvedValue(undefined) },
       session: {
         getUserSummary: vi.fn().mockResolvedValue({

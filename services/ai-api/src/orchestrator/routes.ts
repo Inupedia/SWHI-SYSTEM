@@ -3,6 +3,7 @@ import {
   AiAgentRunResponseSchema,
   AiInternalAgentRunRequestSchema,
   type AiAgentStreamEvent,
+  type AiAgentToolPolicy,
   type AiRole,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
@@ -43,11 +44,23 @@ export function registerAiOrchestratorRoutes(
     callerAppId: string;
     requestedRole: AiRole;
   }): Promise<
-    | { ok: true; role: AiRole; systemPrompt: string | null }
+    | {
+        ok: true;
+        role: AiRole;
+        systemPrompt: string | null;
+        toolPolicy: AiAgentToolPolicy;
+        allowedToolIds: readonly string[];
+      }
     | { ok: false; status: number; code: string; message: string }
   > {
     if (!params.agentSlug) {
-      return { ok: true, role: params.requestedRole, systemPrompt: null };
+      return {
+        ok: true,
+        role: params.requestedRole,
+        systemPrompt: null,
+        toolPolicy: 'all_authorized',
+        allowedToolIds: [],
+      };
     }
     const canonicalSlug = params.agentSlug === 'default' ? 'swhi-assistant' : params.agentSlug;
     const agent = await getAiAgentBySlug(db, canonicalSlug);
@@ -66,7 +79,13 @@ export function registerAiOrchestratorRoutes(
       };
     }
     const resolvedRole = params.requestedRole === 'chat' && agent.role !== 'chat' ? agent.role : params.requestedRole;
-    return { ok: true, role: resolvedRole, systemPrompt: agent.systemPrompt };
+    return {
+      ok: true,
+      role: resolvedRole,
+      systemPrompt: agent.systemPrompt,
+      toolPolicy: agent.toolPolicy,
+      allowedToolIds: agent.allowedToolIds,
+    };
   }
 
   typedApp.post(
@@ -115,10 +134,15 @@ export function registerAiOrchestratorRoutes(
           actorUserId: data.actorUserId,
           actorLogin: data.actorLogin,
           baseSystemPrompt: agentCheck.systemPrompt,
+          toolPolicy: agentCheck.toolPolicy,
+          allowedToolIds: agentCheck.allowedToolIds,
           messages: data.messages,
           activeContext: data.activeContext,
+          audienceScope: data.audienceScope,
           availableActions: data.availableActions,
           maxSteps: effectiveMaxSteps,
+          maxModelCalls: policyMaxCalls,
+          softTokensBudget: gate.policy.softTokensPerTask,
           maxTokensBudget: gate.policy.maxTokensPerTask,
           allowedOrigins: config.allowedModelOrigins,
           toolBroker,
@@ -233,10 +257,15 @@ export function registerAiOrchestratorRoutes(
           actorUserId: data.actorUserId,
           actorLogin: data.actorLogin,
           baseSystemPrompt: agentCheck.systemPrompt,
+          toolPolicy: agentCheck.toolPolicy,
+          allowedToolIds: agentCheck.allowedToolIds,
           messages: data.messages,
           activeContext: data.activeContext,
+          audienceScope: data.audienceScope,
           availableActions: data.availableActions,
           maxSteps: effectiveMaxSteps,
+          maxModelCalls: policyMaxCalls,
+          softTokensBudget: gate.policy.softTokensPerTask,
           maxTokensBudget: gate.policy.maxTokensPerTask,
           allowedOrigins: config.allowedModelOrigins,
           toolBroker,

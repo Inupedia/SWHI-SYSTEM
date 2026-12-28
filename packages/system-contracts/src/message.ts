@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { AppIdSchema } from './app.js';
 import { UserAvatarSpecSchema } from './avatar.js';
 import { BusinessResourceRefSchema } from './business-resource.js';
+import { WorkspaceContextRefSchema } from './context.js';
 import { FileAccessTierSchema } from './file-permissions.js';
 import { FileRefSchema } from './files-intent.js';
 
@@ -176,6 +178,13 @@ export const SendMessageInputSchema = z
     attachmentExpiresAt: z.string().datetime().nullable().optional(),
     replyToMessageId: z.string().uuid().optional(),
     clientMessageId: z.string().trim().min(1).max(128).optional(),
+    activeContext: z
+      .object({
+        appId: AppIdSchema,
+        context: WorkspaceContextRefSchema,
+      })
+      .nullable()
+      .optional(),
   })
   .refine(
     (v) =>

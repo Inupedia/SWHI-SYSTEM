@@ -158,6 +158,16 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
     ctx.replyOk(requestId, { ok: true });
   });
 
+  registry.register('context.clear', (ctx, requestId) => {
+    ctx.handlers.onClearContext?.();
+    ctx.replyOk(requestId, { ok: true });
+  });
+
+  registry.register('context.getActiveBusiness', (ctx, requestId) => {
+    const current = ctx.handlers.onGetActiveBusinessContext?.() ?? null;
+    ctx.replyOk(requestId, current);
+  });
+
   registry.register('session.getUserSummary', (ctx, requestId) => {
     const user = ctx.handlers.getUserSummary();
     if (!user) {

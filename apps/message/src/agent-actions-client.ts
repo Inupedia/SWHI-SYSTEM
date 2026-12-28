@@ -13,9 +13,26 @@ import { BusinessSessionHttpError } from '@swhi/system-sdk/http';
 import { httpClient, MessageApiError } from './api';
 
 let activeWorkspaceSdk: WorkspaceClient | null = null;
+const workspaceSdkListeners = new Set<(sdk: WorkspaceClient | null) => void>();
 
 export function setActiveMessageWorkspaceSdk(sdk: WorkspaceClient | null): void {
   activeWorkspaceSdk = sdk;
+  for (const listener of workspaceSdkListeners) {
+    listener(sdk);
+  }
+}
+
+export function getActiveMessageWorkspaceSdk(): WorkspaceClient | null {
+  return activeWorkspaceSdk;
+}
+
+export function subscribeMessageWorkspaceSdk(
+  listener: (sdk: WorkspaceClient | null) => void
+): () => void {
+  workspaceSdkListeners.add(listener);
+  return () => {
+    workspaceSdkListeners.delete(listener);
+  };
 }
 
 export function dispatchMessageClientAiTool(

@@ -57,7 +57,7 @@ export function UsageAuditPanel() {
     <AppPage layout="scroll" width="contained">
       <PageHeader
         title="用量与审计"
-        description="按消费方应用统计全平台模型调用计量、活跃租约及脱敏治理审计记录。"
+        description="按消费方应用区分统计用户任务轮次数与真实上游模型请求次数、Token 计量、活跃租约及脱敏治理审计记录。"
         actions={
           <Button variant="outline" disabled={loading} onClick={() => void loadAll()}>
             {loading ? (
@@ -80,7 +80,8 @@ export function UsageAuditPanel() {
             <TableRow>
               <TableHead>应用</TableHead>
               <TableHead>准入状态</TableHead>
-              <TableHead className="text-right">调用次数</TableHead>
+              <TableHead className="text-right">任务轮次数</TableHead>
+              <TableHead className="text-right">模型请求次数</TableHead>
               <TableHead className="text-right">输入 Tokens</TableHead>
               <TableHead className="text-right">输出 Tokens</TableHead>
               <TableHead className="text-right">总计 Tokens</TableHead>
@@ -99,9 +100,18 @@ export function UsageAuditPanel() {
                     {row.enabled ? '已启用' : '未启用'}
                   </ToneBadge>
                 </TableCell>
-                <TableCell className="tabular text-right">{row.callCount.toLocaleString()}</TableCell>
-                <TableCell className="tabular text-right">{row.inputTokens.toLocaleString()}</TableCell>
-                <TableCell className="tabular text-right">{row.outputTokens.toLocaleString()}</TableCell>
+                <TableCell className="tabular text-right">
+                  {(row.taskCount ?? 0).toLocaleString()}
+                </TableCell>
+                <TableCell className="tabular text-right font-medium">
+                  {row.callCount.toLocaleString()}
+                </TableCell>
+                <TableCell className="tabular text-right">
+                  {row.inputTokens.toLocaleString()}
+                </TableCell>
+                <TableCell className="tabular text-right">
+                  {row.outputTokens.toLocaleString()}
+                </TableCell>
                 <TableCell className="tabular text-right font-semibold">
                   {row.totalTokens.toLocaleString()}
                 </TableCell>
@@ -124,6 +134,7 @@ export function UsageAuditPanel() {
               <TableHead>调用方</TableHead>
               <TableHead>模型 / 角色</TableHead>
               <TableHead>操作人</TableHead>
+              <TableHead className="text-right">模型请求数</TableHead>
               <TableHead className="text-right">Tokens</TableHead>
               <TableHead className="text-right">耗时</TableHead>
               <TableHead>结果</TableHead>
@@ -132,7 +143,7 @@ export function UsageAuditPanel() {
           <TableBody>
             {recent.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                <TableCell colSpan={8} className="text-center text-muted-foreground">
                   暂无调用记录
                 </TableCell>
               </TableRow>
@@ -148,6 +159,7 @@ export function UsageAuditPanel() {
                     <span className="text-caption text-muted-foreground">({item.role})</span>
                   </TableCell>
                   <TableCell>{item.actorLogin ?? '—'}</TableCell>
+                  <TableCell className="tabular text-right">{item.modelCalls ?? 1}</TableCell>
                   <TableCell className="tabular text-right">
                     {item.totalTokens.toLocaleString()}
                   </TableCell>

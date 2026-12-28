@@ -146,8 +146,12 @@ export function createInMemoryAiDb(): QueryableDb {
           role: String(values[5]),
           system_prompt: String(values[6]),
           allowed_app_ids: JSON.parse(String(values[7])),
-          enabled: Boolean(values[8]),
-          built_in: Boolean(values[9]),
+          tool_policy: String(values[8] ?? 'all_authorized'),
+          allowed_tool_ids: JSON.parse(String(values[9] ?? '[]')),
+          deliverables: JSON.parse(String(values[10] ?? '[]')),
+          starters: JSON.parse(String(values[11] ?? '[]')),
+          enabled: Boolean(values[12]),
+          built_in: Boolean(values[13]),
           updated_at: new Date(),
         };
         agents.set(row.slug, row);
@@ -269,12 +273,13 @@ export function createInMemoryAiDb(): QueryableDb {
           correlation_id: values[5],
           model: String(values[6]),
           role: String(values[7]),
-          input_tokens: Number(values[8]),
-          output_tokens: Number(values[9]),
-          total_tokens: Number(values[10]),
-          duration_ms: Number(values[11]),
-          outcome: String(values[12]),
-          error_code: values[13],
+          model_calls: Number(values[8]),
+          input_tokens: Number(values[9]),
+          output_tokens: Number(values[10]),
+          total_tokens: Number(values[11]),
+          duration_ms: Number(values[12]),
+          outcome: String(values[13]),
+          error_code: values[14],
           created_at: new Date(),
         });
         return result<T>([], 1) as never;
@@ -291,18 +296,27 @@ export function createInMemoryAiDb(): QueryableDb {
       if (sql.includes('FROM ai_usage_ledger GROUP BY caller_app_id')) {
         const map = new Map<
           string,
-          { caller_app_id: string; call_count: number; input_tokens: number; output_tokens: number; total_tokens: number }
+          {
+            caller_app_id: string;
+            call_count: number;
+            task_count: number;
+            input_tokens: number;
+            output_tokens: number;
+            total_tokens: number;
+          }
         >();
         for (const row of ledger) {
           const k = String(row.caller_app_id);
           const cur = map.get(k) ?? {
             caller_app_id: k,
             call_count: 0,
+            task_count: 0,
             input_tokens: 0,
             output_tokens: 0,
             total_tokens: 0,
           };
-          cur.call_count += 1;
+          cur.call_count += Number(row.model_calls ?? 1);
+          cur.task_count += 1;
           cur.input_tokens += Number(row.input_tokens);
           cur.output_tokens += Number(row.output_tokens);
           cur.total_tokens += Number(row.total_tokens);
@@ -372,6 +386,11 @@ export function createInMemoryAiDb(): QueryableDb {
             reasoning_content: null,
             model: null,
             total_tokens: 0,
+            steps: [],
+            outputs: [],
+            client_actions: [],
+            committed_plan_tokens: [],
+            budget_truncated: false,
             created_at: values[3] as Date,
           });
         } else {
@@ -383,10 +402,33 @@ export function createInMemoryAiDb(): QueryableDb {
             reasoning_content: values[3] ?? null,
             model: values[4] ?? null,
             total_tokens: Number(values[5] ?? 0),
-            created_at: values[6] as Date,
+            steps: values[6] ? JSON.parse(String(values[6])) : [],
+            outputs: values[7] ? JSON.parse(String(values[7])) : [],
+            client_actions: values[8] ? JSON.parse(String(values[8])) : [],
+            committed_plan_tokens: [],
+            budget_truncated: Boolean(values[9]),
+            created_at: (values[10] ?? values[6]) as Date,
           });
         }
         return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_playground_messages')) {
+        const msg = messages.find(
+          (m) => m.id === String(values[0]) && m.thread_id === String(values[1])
+        );
+        if (!msg) return result<T>([]) as never;
+        msg.outputs = JSON.parse(String(values[2]));
+        msg.client_actions = JSON.parse(String(values[3]));
+        msg.committed_plan_tokens = JSON.parse(String(values[4]));
+        return result([msg] as unknown as T[], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_playground_messages WHERE id = $1 AND thread_id = $2')) {
+        const found = messages.find(
+          (m) => m.id === String(values[0]) && m.thread_id === String(values[1])
+        );
+        return result(found ? ([found] as unknown as T[]) : []) as never;
       }
 
       if (sql.includes('FROM ai_playground_messages WHERE thread_id = $1')) {

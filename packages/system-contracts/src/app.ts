@@ -26,6 +26,7 @@ export const AppCapabilitySchema = z.enum([
   'theme:read',
   'notification:create',
   'context:write',
+  'context:read',
   'navigation:receive',
   'navigation:open-app',
   'session:summary',

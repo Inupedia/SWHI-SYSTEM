@@ -228,7 +228,13 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
   registerAiAuthRoutes(app, pool, config, platformClient);
   registerAiModelSettingsRoutes(app, { db: pool, config, platformClient, fetchImpl });
   registerAiPolicyRoutes(app, { db: pool, config, platformClient });
-  registerAiWorkspaceRoutes(app, { db: pool, config, platformClient, fetchImpl });
+  registerAiWorkspaceRoutes(app, {
+    db: pool,
+    config,
+    platformClient,
+    toolBroker: options.toolBroker,
+    fetchImpl,
+  });
   registerAiInternalLeaseRoutes(app, { db: pool, config });
   registerAiLeaseProxyRoutes(app, { db: pool, config, fetchImpl });
   registerAiInternalInferenceRoutes(app, { db: pool, config, fetchImpl });

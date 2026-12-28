@@ -5,7 +5,7 @@ import {
   type AiInternalClient,
 } from '@swhi/service-kit';
 import type {
-  AiChatMessage,
+  AiActiveWorkspaceContext,
   AiMutationCommitResponse,
   MessageCard,
   MessageItem,
@@ -24,6 +24,7 @@ import {
   mergeCommittedPlanIntoMessage,
   validateAgentCallbackTarget,
 } from './agent-card-builders.js';
+import { buildConversationAgentExecutionContext } from './agent-context-builder.js';
 import { clearActiveAgentStream, registerActiveAgentStream } from './agent-stream-registry.js';
 import { runStreamingAgentTurn } from './agent-stream-runner.js';
 import { mapMessageRow, runInTransaction, type MessageRow } from './message-helpers.js';
@@ -167,12 +168,27 @@ export async function maybeTriggerConversationAgent(params: {
   actorUserId: string;
   actorLogin: string;
   triggerMessage: MessageItem;
+  activeContext?: AiActiveWorkspaceContext | null;
 }): Promise<void> {
-  const { pool, config, eventBus, conversationId, actorUserId, actorLogin, triggerMessage } = params;
+  const {
+    pool,
+    config,
+    eventBus,
+    conversationId,
+    actorUserId,
+    actorLogin,
+    triggerMessage,
+    activeContext: explicitActiveContext,
+  } = params;
   if (triggerMessage.senderKind && triggerMessage.senderKind !== 'user') return;
 
-  const convRes = await pool.query<{ direct_pair_key: string | null; project_id: string | null }>(
-    `SELECT direct_pair_key, project_id FROM msg_conversations WHERE id = $1`,
+  const convRes = await pool.query<{
+    direct_pair_key: string | null;
+    project_id: string | null;
+    kind?: 'direct' | 'group' | 'project' | 'department';
+    title?: string;
+  }>(
+    `SELECT direct_pair_key, project_id, kind, title FROM msg_conversations WHERE id = $1`,
     [conversationId]
   );
   const conv = convRes.rows[0];
@@ -222,28 +238,39 @@ export async function maybeTriggerConversationAgent(params: {
   });
 
   try {
-    const historyRes = await pool.query<{ id: string; sender_kind: string | null; body: string }>(
-      `SELECT id, sender_kind, body FROM msg_messages
-       WHERE conversation_id = $1 AND seq >= $2 AND recalled_at IS NULL
-         AND COALESCE(status, 'complete') = 'complete'
-         AND COALESCE(sender_kind, 'user') IN ('user', 'agent')
-       ORDER BY seq DESC LIMIT 10`,
-      [conversationId, visibleFromSeq]
-    );
-    const chatMessages: AiChatMessage[] = [...historyRes.rows]
-      .reverse()
-      .filter((row) => row.body.trim().length > 0)
-      .map((row) => ({
-        role: row.sender_kind === 'agent' ? ('assistant' as const) : ('user' as const),
-        content: row.id === triggerMessage.id ? trigger.prompt : row.body,
-      }));
-    if (chatMessages.length === 0) chatMessages.push({ role: 'user', content: trigger.prompt });
+    const execCtx = await buildConversationAgentExecutionContext({
+      pool,
+      conversationId,
+      conversationKind: conv.kind ?? 'group',
+      conversationTitle: conv.title ?? '',
+      projectId: conv.project_id,
+      isDirectAgentChat,
+      visibleFromSeq,
+      triggerMessage,
+      extractedPrompt: trigger.prompt,
+      explicitActiveContext,
+    });
 
     const completed = await runStreamingAgentTurn({
-      aiClient, eventBus, conversationId, replyMessageId, approxSeq: triggerMessage.seq + 1,
-      agentSlug, agentUserId, agentDisplayName, actorUserId, actorLogin,
-      triggerMessageId: triggerMessage.id, chatMessages, isDirectAgentChat,
-      signal: streamController.signal, onProgress: (next) => { progress = next; },
+      aiClient,
+      eventBus,
+      conversationId,
+      replyMessageId,
+      approxSeq: triggerMessage.seq + 1,
+      agentSlug,
+      agentUserId,
+      agentDisplayName,
+      actorUserId,
+      actorLogin,
+      triggerMessageId: triggerMessage.id,
+      chatMessages: execCtx.chatMessages,
+      activeContext: execCtx.activeContext,
+      audienceScope: execCtx.audienceScope,
+      isDirectAgentChat,
+      signal: streamController.signal,
+      onProgress: (next) => {
+        progress = next;
+      },
     });
 
     await persistAgentReply({

@@ -1,7 +1,7 @@
 # ADR-035：统一 AI 中心（`ai.workspace`）、受控租约代理与跨应用控制反转（Spotlight + Message）架构
 
 - **状态**：已采纳
-- **日期**：2026-12-25
+- **日期**：2026-12-28
 - **关联**：[ADR-006](ADR-006-sdk-protocol-and-capabilities.md)、[ADR-009](ADR-009-widgets-notifications-and-ai-boundary.md)、[ADR-011](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-016](ADR-016-app-factory-runtime-and-release.md)、[ADR-017](ADR-017-app-factory-model-connections.md)、[ADR-027](ADR-027-unified-files-platform-and-oss-bridge.md)、[ADR-028](ADR-028-collaboration-foundation-and-consistency.md)、[ADR-030](ADR-030-message-maturity-and-agent-slots.md)
 
 ## 1. 背景与问题
@@ -21,8 +21,8 @@
 - 新增独立 Origin 第一方应用 `apps/ai`（`appId: "ai.workspace"`，开发 `:5180` / 静态网关 `:3088`）与后端服务 `services/ai-api`（`:3006`，独立数据库 `swhi_ai` 与最小权限角色 `swhi_ai_app`），接入 `@swhi/service-kit` 的 ADR-011 Launch Ticket 换票、精确 Origin、会话绑定 CSRF 与锁屏阻断机制。
 - **唯一权威模型与配额底座（SSOT）**：
   - `ai-api` 独占托管全部供应商连接（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 受控自定义 HTTPS 端点）、AES-256-GCM 密钥保险箱、SSRF 与 DNS 重绑定防护、连通性实测（文本/推理/视觉）及多角色模型路由。
-  - 建立**分应用准入与预算策略表（`ai_app_policies`）**：按 `caller_app_id` 控制启用开关、单任务/日度调用与 Token 上限及超限策略（`pause_for_approval` | `fail`）。**默认出厂仅开启 `factory.workspace`**；`system.spotlight`、`system.message`、`production.management`、`files.workspace` 等预置为关闭态，由管理员按演进节奏一键开启。
-  - 前台 `apps/ai` 合一承载管理员的「模型连接 / 应用准入与配额 / 用量审计」控制面，以及面向授权员工的「专业智能体目录（一键跳 Message 开聊）」与不污染团队沟通记录的「调试沙盒（Playground）」。
+  - 建立**分应用准入与预算策略表（`ai_app_policies`）**：按 `caller_app_id` 控制启用开关、单任务/日度调用与 Token 上限及超限策略（`pause_for_approval` | `fail`）。**默认出厂仅开启 `factory.workspace`**；`system.spotlight`、`system.message`、`production.management`、`files.workspace` 等预置为关闭态，由管理员按演进节奏一键开启（`ai.workspace` 供应用内个人工作台会话执行）。`ai_usage_ledger` 同时记录单轮真实上游请求数 `model_calls`，管理面分别展示**任务轮次数（`COUNT(*)`）**与**模型请求次数（`SUM(model_calls)`）**。
+  - 前台 `apps/ai` 按角色分层组织：**我的工作空间**面向全员默认落地「个人工作台」（接入统一 LangGraph 工具编排、二阶段变更确认与 `<AiActiveContextPill>` 业务上下文胶囊）及围绕任务/可交付成果/一键启动模板设计的「智能体目录」（对普通员工隐藏供应商、模型 ID 与应用准入参数）；**平台治理**仅对管理员开放「智能体编排管理 / 模型连接 / 应用准入与配额 / 用量与审计」。
 - **同提交彻底减法**：从 `apps/app-factory`、`services/app-factory` 与 `@swhi/app-factory-contracts` 移除模型连接与预算配置实现，工厂界面改为展示实时 AI 底座就绪态并提供跳转 `ai.workspace` 的快捷入口。
 
 ### 2.2 受控预算租约代理（Scoped Lease Proxy）与代码沙箱物理隔离
@@ -35,14 +35,15 @@
 1. **删除顶栏 `IntelligencePanel`**：移除 `apps/system/src/intelligence/IntelligencePanel.tsx`、菜单栏 `menubar-ai-entry` 按钮与 `'intelligence'` overlay 状态；原 `client.context.publish(ref)` 发布的当前活动窗口 `WorkspaceContextRef` 转由 `Spotlight (⌘K)` 直接消费。
 2. **跨应用 AI Tool SDK 三件套与 `Spotlight SDK` 协同协议**：
    - **声明面（`@swhi/system-sdk/ai-tools`）**：应用通过 `defineAiTool` + `defineAppAiTools(appId, [...])` 在 `AppManifest.aiTools` 声明可被系统级 AI 调度的工具契约（`kind: 'query' | 'mutation' | 'ui_action'`、`executionTarget: 'backend' | 'client'`、`requiredPermission`、`resultRenderer: 'file-list' | 'stats' | 'mutation-plan' | 'resource-list' | 'markdown'` 与 JSON Schema 参数约束），同时保留 `Spotlight SDK` 导航与草稿命令（含冷启动草稿队列）。
-   - **服务端执行面（`@swhi/service-kit`）**：业务后端通过 `defineBackendAiTool` + `registerAppAiToolRoutes` 挂载标准内部端点 `/api/v1/internal/ai-tools/execute`，自动执行 Bearer 鉴权、参数 Schema 校验、触发者 ReBAC 权限透传与两阶段写安全门禁（`mutation` 工具在 AI 推理期恒定锁定 `phase: 'plan'` 生成带 HMAC-SHA256 签名与有效期的 `planToken`，仅在用户显式点击确认后进入 `phase: 'commit'`）。
-   - **前端实时上下文与界面操控面（`@swhi/system-sdk`）**：应用通过 `client.context.publish(ref)` 实时上报当前目录、选中项或项目上下文，通过 `client.ai.registerTools(handlers)` 处理 `MessagePort` 客户端工具调用，并由标准 `AiClientAction`（`files.preview` Quick Look 预览、`files.reveal` 目录定位、`files.open_directory`、`app.open`、`client.tool`）驱动跨应用界面联动。
-3. **`services/ai-api` LangGraph 多步编排与 `platform-api` 工具代理网关**：
-   - `services/ai-api/src/orchestrator/agent-graph.ts` 基于 `@langchain/langgraph` `StateGraph`（`discover_context -> reason_model <-> execute_tools`）执行多步工具编排：按当前用户 `app_grants ∩ requiredPermission` 动态发现可用工具，自动注入活动窗口 `activeContext`，循环执行多步跨应用检索、聚合统计与界面动作，并在遇到 `mutation` 工具时自动停驻于 `phase: 'plan'` 等待人工确认。
+   - **服务端执行面（`@swhi/service-kit`）**：业务后端通过 `defineBackendAiTool` + `registerAppAiToolRoutes` 挂载标准内部端点 `/api/v1/internal/ai-tools/execute`，自动执行 Bearer 鉴权、参数 Schema 校验、触发者 ReBAC 权限透传、**群聊受众可见范围（`AiAudienceScope`）前置裁剪**（非 1v1 共享会话禁止查询个人空间、项目群自动锁定 `projectId`、返回结果须通过会话全体成员可读交集校验并披露 `omittedPrivateCount`）以及两阶段写安全门禁（`mutation` 工具在 AI 推理期恒定锁定 `phase: 'plan'` 生成带 HMAC-SHA256 签名与有效期的 `planToken`，仅在用户显式点击确认后进入 `phase: 'commit'`；涉及 `onlySelected: true` 的写规划在空选区或选区截断时严格 Fail-Closed 拒绝扩大目录范围）。业务统计工具与业务 API 共享唯一领域计算服务（如项目完成率排除 `已终止` 任务），文件统计显式标注 `completeness: 'exact' | 'sampled'`、`sampledCount`、`totalCount` 与 `asOf`。
+   - **前端实时上下文与界面操控面（`@swhi/system-sdk` + `@swhi/system-core`）**：内核按窗口维护 `windowContexts`，`activeContext` 严格随 `focusedWindowId` 动态派生（消除切窗后残留旧应用上下文），同时维护排除 `system.message` / `ai.workspace` / `dev.diagnostics` 的 `lastBusinessContext` 供 `context:read` 订阅。`WorkspaceContextRef` 支持完整 `selectionIds`（上限 200 个 UUID）与 `selectionTruncated` 标记。应用通过 `client.ai.registerTools(handlers)` 处理 `MessagePort` 客户端工具调用，并由标准 `AiClientAction` 驱动跨应用界面联动。
+3. **`services/ai-api` 统一 Agent Runtime、专业智能体工具隔离与零超支硬预算**：
+   - `services/ai-api/src/orchestrator/agent-graph.ts` 基于 `@langchain/langgraph` `StateGraph`（`discover_context -> reason_model <-> execute_tools -> budget_finalize`）统一承接 Spotlight、Message 与 AI 中心个人工作台：在 `app_grants ∩ requiredPermission` 基础上叠加智能体级 `toolPolicy`（`all_authorized` | `allowlist` | `none`）与 `allowedToolIds` 隔离专业工具箱（配备 `files.workspace.read_document` 技术文档正文校审、`files.workspace.inspect_collaboration` 版本锁定/提资依赖核查、`production.management.milestones_and_handoffs` 里程碑与提资打回追踪、`production.management.draft_task_followup` 二阶段项目群催办跟进卡片）；一旦累计 Token 或调用次数触达单任务硬上限，直接进入 `budget_finalize` 基于已完成工具结果收尾（`budgetTruncated: true`），**零额外总结模型请求**。
    - `services/platform-api/src/spotlight/ai-tool-broker.ts` 统一担任内部工具目录与执行代理网关，复用既有 `APP_PROVIDER_ENDPOINTS` 服务凭据转发调用，确保公网模型出境流量严格收敛于 `ai-api`。
-4. **`Spotlight (⌘K)` 与 `Message` 双原生智能执行舱**：
-   - **`Spotlight (⌘K)`**：默认敲键维持 `< 50ms` 纯本地确定性检索；触发 AI 执行（`POST /api/v1/me/spotlight/ai-run`）时结合当前窗口上下文（例如 `files.workspace` 当前目录与已选文件）直接完成搜索、分类统计、格式转换/归档方案预览（支持原位点击确认调用 `POST /api/v1/me/ai-tools/commit`）及一键 Quick Look 预览。
-   - **`Message` 即时通讯智能体**：`message-api` 接入 `aiClient.streamAgent` 流式多步工具编排与 `POST /api/v1/conversations/:id/messages/:messageId/agent-callback` 确认回执路由；消息流内嵌 `@swhi/system-ui` 统一 `<AiToolOutputCard>`（文件列表预览、统计指标分解、变更确认卡片与业务资源深链），1v1 私聊智能体回复自动拉起 Quick Look 预览或应用跳转，群聊 `@智能体` 则安全呈现交互卡片由成员按自身 ReBAC 权限点按。
+4. **`Spotlight (⌘K)`、`Message` 与 `AI 个人工作台` 三端一致智能执行体验**：
+   - **`Spotlight (⌘K)`**：默认敲键维持 `< 50ms` 纯本地确定性检索，**严禁搜索停顿自动触发模型调用**，仅在用户显式按 `Tab` 或点击运行后调用 `POST /api/v1/me/spotlight/ai-run`；面板打开期间保留带 `#1..#N` 工具返回对象 UUID 摘要的临时多轮 `sessionHistory`（支持“打开第二个”等连续追问，关闭面板即清空）及一键「转入工作台」。
+   - **`Message` 即时通讯智能体**：`message-api` 组装最近 16 条结构化上下文（含消息附件、业务 `@引用`、回复引用片段与上轮工具输出对象摘要），1v1 智能体私聊支持通过 `<AiActiveContextPill>` 按需附带最近活跃业务窗口上下文，群聊 `@智能体` 自动透传 `AiAudienceScope` 保障群成员可见范围安全。
+   - **`AI 中心 · 个人工作台`**：复用同一套 LangGraph 编排、工具步骤流、`<AiToolOutputCard>` 与 `/api/v1/ai/threads/:threadId/messages/:messageId/commit-plan` 二阶段确认闭环，承载跨轮次私密深度任务。
 5. **补充 `@swhi/system-sdk` `client.ai` 双通道 SDK**：参照 `client.files`（[ADR-027](ADR-027-unified-files-platform-and-oss-bridge.md)）在 `@swhi/system-sdk` 提供控制面（`ai:invoke` / `ai:assist` 能力校验、可用态查询、打开 AI 中心与 `client.ai.registerTools` 客户端工具桥）与同源 HTTP/SSE 数据面（`createAiBridgeClient`）。
 
 ## 3. 影响与验证

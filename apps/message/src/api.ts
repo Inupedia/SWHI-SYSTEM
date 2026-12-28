@@ -1,5 +1,6 @@
 import type {
   AggregatedAssetItem,
+  AiActiveWorkspaceContext,
   BusinessResourceRef,
   BusinessResourceSearchQuery,
   BusinessResourceSearchResult,
@@ -200,6 +201,7 @@ export async function sendMessage(
     attachmentAccessTier?: FileAccessTier;
     attachmentExpiresAt?: string;
     replyToMessageId?: string;
+    activeContext?: AiActiveWorkspaceContext | null;
     clientMessageId: string;
   }
 ): Promise<MessageItem> {

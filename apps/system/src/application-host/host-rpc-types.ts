@@ -12,6 +12,7 @@ import type {
   NavigationOpenAppPayload,
   RpcErrorCode,
   RpcMethod,
+  SdkActiveBusinessContext,
   SdkLaunchTicket,
   SdkThemeState,
   SdkUserSummary,
@@ -27,6 +28,8 @@ export const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability
   'theme.get': 'theme:read',
   'notification.create': 'notification:create',
   'context.publish': 'context:write',
+  'context.clear': 'context:write',
+  'context.getActiveBusiness': 'context:read',
   'session.getUserSummary': 'session:summary',
   'session.getLaunchTicket': 'session:summary',
   'session.getPermissions': 'session:summary',
@@ -57,6 +60,8 @@ export interface HostBridgeHandlers {
     route?: string;
   }): Promise<{ id: string }>;
   onPublishContext(context: WorkspaceContextRef): void;
+  onClearContext?(): void;
+  onGetActiveBusinessContext?(): SdkActiveBusinessContext;
   onSetSpotlightCommands?(commands: SpotlightRegisteredCommandItem[]): void;
   onOpenSpotlight?(): void;
   onClipboardRecordCopy?(input: { text: string }): void;

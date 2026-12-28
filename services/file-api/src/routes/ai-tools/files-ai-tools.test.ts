@@ -1,4 +1,5 @@
 import { WorkspaceContextRefSchema } from '@swhi/system-contracts';
+import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 import {
   classifyFileCategory,
@@ -6,6 +7,7 @@ import {
   FILES_AI_TOOL_DECLARATIONS,
   formatBytesHuman,
 } from './declarations.js';
+import { handleFilesOrganizeTool } from './organize-handler.js';
 import {
   parseCsvToMatrix,
   parseJsonArrayToMatrix,
@@ -15,16 +17,20 @@ import {
   worksheetJsonToMatrix,
 } from './tabular-convert.js';
 
-describe('files.workspace AI SDK tool declarations, context hints, and tabular conversion', () => {
+describe('files.workspace AI SDK tool declarations, full selections, and fail-closed boundaries', () => {
   const FOLDER_ID = '11111111-1111-4111-8111-111111111111';
-  const FILE_A = '22222222-2222-4222-8222-222222222222';
-  const FILE_B = '33333333-3333-4333-8333-333333333333';
+  const eightFileIds = Array.from(
+    { length: 8 },
+    (_, i) => `22222222-2222-4222-8222-22222222220${i + 1}`
+  );
 
-  it('validates all 5 files.workspace AI tools and extracts active context selection hints', () => {
+  it('validates all 7 files.workspace AI tools and preserves all 8 selected file UUIDs without 4-item truncation', () => {
     expect(FILES_AI_TOOL_DECLARATIONS.map((t) => t.id)).toEqual([
       'files.workspace.search',
       'files.workspace.stats',
       'files.workspace.preview_or_open',
+      'files.workspace.read_document',
+      'files.workspace.inspect_collaboration',
       'files.workspace.organize',
       'files.workspace.convert',
     ]);
@@ -34,22 +40,54 @@ describe('files.workspace AI SDK tool declarations, context hints, and tabular c
 
     const ctx = WorkspaceContextRefSchema.parse({
       type: 'files.selection',
-      id: FILE_A,
-      label: '已选 2 项',
+      id: eightFileIds[0]!,
+      label: '已选 8 项',
+      selectionIds: eightFileIds,
       attributes: {
         locationId: 'space.project',
         folderId: FOLDER_ID,
-        selectedIds: `${FILE_A},${FILE_B}`,
-        selectedCount: 2,
+        selectedIds: eightFileIds.slice(0, 4).join(','),
+        selectedCount: 8,
       },
     });
     const hints = extractFilesContextHints({ appId: 'files.workspace', context: ctx });
-    expect(hints).toEqual({
-      locationId: 'space.project',
-      folderId: FOLDER_ID,
-      selectedIds: [FILE_A, FILE_B],
-      label: '已选 2 项',
+    expect(hints.selectedIds).toHaveLength(8);
+    expect(hints.selectedIds).toEqual(eightFileIds);
+    expect(hints.selectionTruncated).toBe(false);
+  });
+
+  it('fails closed when onlySelected=true has zero selected files instead of expanding to the whole folder', async () => {
+    const fakePool = {
+      async query(sql: string) {
+        if (sql.includes('fs_platform_users')) return { rows: [] };
+        throw new Error(`Unexpected folder scan query when onlySelected=true has no selection: ${sql}`);
+      },
+    } as unknown as Pool;
+
+    const res = await handleFilesOrganizeTool(fakePool, undefined, {
+      actor: {
+        userId: '11111111-1111-4111-8111-111111111199',
+        login: 'chenwy',
+        roles: ['designer'],
+      },
+      input: { strategy: 'by_category', onlySelected: true },
+      phase: 'plan',
+      activeContext: {
+        appId: 'files.workspace',
+        context: {
+          type: 'files.folder',
+          id: FOLDER_ID,
+          label: '水工设计图目录',
+          attributes: { locationId: 'space.project', folderId: FOLDER_ID, selectedCount: 0 },
+        },
+      },
+      audienceScope: null,
+      requestId: 'req-test-1',
+      signal: new AbortController().signal,
     });
+
+    expect(res.ok).toBe(false);
+    expect(res.summary).toContain('不会扩大到整个目录');
   });
 
   it('converts deterministically between Worksheet JSON, CSV, JSON records, and Markdown tables', () => {

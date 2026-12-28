@@ -77,6 +77,7 @@ export interface FilesContextHints {
   locationId: string | null;
   folderId: string | null;
   selectedIds: string[];
+  selectionTruncated: boolean;
   label: string | null;
 }
 
@@ -84,7 +85,13 @@ export function extractFilesContextHints(
   activeContext: AiActiveWorkspaceContext | null | undefined
 ): FilesContextHints {
   if (!activeContext || activeContext.appId !== 'files.workspace') {
-    return { locationId: null, folderId: null, selectedIds: [], label: null };
+    return {
+      locationId: null,
+      folderId: null,
+      selectedIds: [],
+      selectionTruncated: false,
+      label: null,
+    };
   }
   const attrs = activeContext.context.attributes ?? {};
   const locationId =
@@ -97,11 +104,19 @@ export function extractFilesContextHints(
       : activeContext.context.type === 'files.folder' && UUID_RE.test(activeContext.context.id)
         ? activeContext.context.id
         : null;
+
+  const directIds = Array.isArray(activeContext.context.selectionIds)
+    ? activeContext.context.selectionIds.map((s) => s.trim()).filter((s) => UUID_RE.test(s))
+    : [];
   const rawSelected = typeof attrs.selectedIds === 'string' ? attrs.selectedIds : '';
-  const selectedIds = rawSelected
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => UUID_RE.test(s));
+  const fallbackIds =
+    directIds.length > 0
+      ? directIds
+      : rawSelected
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => UUID_RE.test(s));
+  const selectedIds = [...new Set(fallbackIds)];
   if (
     selectedIds.length === 0 &&
     activeContext.context.type === 'files.selection' &&
@@ -109,10 +124,19 @@ export function extractFilesContextHints(
   ) {
     selectedIds.push(activeContext.context.id);
   }
+  const declaredCount =
+    typeof attrs.selectedCount === 'number' && Number.isFinite(attrs.selectedCount)
+      ? attrs.selectedCount
+      : selectedIds.length;
+  const selectionTruncated =
+    Boolean(activeContext.context.selectionTruncated) ||
+    (selectedIds.length > 0 && declaredCount > selectedIds.length);
+
   return {
     locationId,
     folderId,
     selectedIds,
+    selectionTruncated,
     label: activeContext.context.label ?? null,
   };
 }
@@ -259,10 +283,74 @@ export const FILES_CONVERT_TOOL: AppAiToolDeclaration = AppAiToolDeclarationSche
   },
 });
 
+export const FILES_READ_DOCUMENT_TOOL: AppAiToolDeclaration = AppAiToolDeclarationSchema.parse({
+  id: 'files.workspace.read_document',
+  title: '读取技术报告与文档正文',
+  description:
+    '读取用户有权访问的技术报告、设计说明、计算表格或规范文档正文与章节结构（支持 docx/odt/xlsx/xls/ods/csv/md/txt/json/pdf），可按章节关键词定向提取供逐条校审核对',
+  kind: 'query',
+  executionTarget: 'backend',
+  resultRenderer: 'markdown',
+  inputSchema: {
+    properties: {
+      nodeId: {
+        type: 'string',
+        description: '目标文档节点精确 UUID（已知时优先传入；留空时取当前选中文档或按 query 检索）',
+        maxLength: 64,
+      },
+      query: {
+        type: 'string',
+        description: '未指定 nodeId 时按文件名关键词匹配目标文档',
+        maxLength: 160,
+      },
+      sectionQuery: {
+        type: 'string',
+        description: '可选章节标题或正文关键词（如“消能防冲”“水文气象”“投资概算”），优先提取匹配章节及上下文',
+        maxLength: 120,
+      },
+      maxChars: {
+        type: 'integer',
+        description: '单次提取最大字符数（1000-16000，默认 8000）',
+        minimum: 1000,
+        maximum: 16000,
+        default: 8000,
+      },
+    },
+    required: [],
+  },
+});
+
+export const FILES_INSPECT_COLLAB_TOOL: AppAiToolDeclaration = AppAiToolDeclarationSchema.parse({
+  id: 'files.workspace.inspect_collaboration',
+  title: '核查提资锁与跨专业版本依赖',
+  description:
+    '核查目标文件或当前选中文件的版本状态、独占编辑锁（CAD/WPS Checkout）、正式提资冻结锁（Submission Hold）以及跨专业上下游引用依赖是否因上游升版而需复核（review_needed）',
+  kind: 'query',
+  executionTarget: 'backend',
+  resultRenderer: 'resource-list',
+  inputSchema: {
+    properties: {
+      nodeId: {
+        type: 'string',
+        description: '待核查文件 UUID（留空时检查当前勾选文件或按 query 定位）',
+        maxLength: 64,
+      },
+      query: {
+        type: 'string',
+        description: '按文件名关键词定位待核查文件',
+        maxLength: 160,
+      },
+    },
+    required: [],
+  },
+});
+
 export const FILES_AI_TOOL_DECLARATIONS: readonly AppAiToolDeclaration[] = [
   FILES_SEARCH_TOOL,
   FILES_STATS_TOOL,
   FILES_PREVIEW_TOOL,
+  FILES_READ_DOCUMENT_TOOL,
+  FILES_INSPECT_COLLAB_TOOL,
   FILES_ORGANIZE_TOOL,
   FILES_CONVERT_TOOL,
 ];

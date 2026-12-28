@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AppAiToolIdSchema } from './ai-tool-primitives.js';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
 import { UserAvatarSpecSchema } from './avatar.js';
+import { WorkspaceContextRefSchema } from './context.js';
 import { FontScaleSchema } from './preferences.js';
 import {
   AccentColorIdSchema,
@@ -51,6 +52,8 @@ export const RpcMethodSchema = z.enum([
   'theme.get',
   'notification.create',
   'context.publish',
+  'context.clear',
+  'context.getActiveBusiness',
   'session.getUserSummary',
   'session.getLaunchTicket',
   'session.getPermissions',
@@ -87,6 +90,7 @@ export const RpcEventNameSchema = z.enum([
   'ai.executeClientTool',
   'clipboard.pasteText',
   'clipboard.dragStateChanged',
+  'context.businessChanged',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
 
@@ -308,3 +312,14 @@ export const LifecycleStateChangedEventSchema = z.object({
   state: z.enum(['active', 'idle']),
 });
 export type LifecycleStateChangedEvent = z.infer<typeof LifecycleStateChangedEventSchema>;
+
+export const SdkActiveBusinessContextSchema = z
+  .object({
+    appId: AppIdSchema,
+    appName: z.string().trim().min(1).max(80).optional(),
+    windowId: z.string().trim().min(1).max(128).optional(),
+    context: WorkspaceContextRefSchema,
+    publishedAt: z.number().finite(),
+  })
+  .nullable();
+export type SdkActiveBusinessContext = z.infer<typeof SdkActiveBusinessContextSchema>;

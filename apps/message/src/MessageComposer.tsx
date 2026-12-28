@@ -9,6 +9,7 @@ import type {
   MessageSegment,
 } from '@swhi/system-contracts';
 import {
+  AiActiveContextPill,
   Button,
   cn,
   IconButton,
@@ -51,6 +52,7 @@ import {
   type ChatFileExpiryPreset,
 } from './FileSharePermissionBar';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { useActiveBusinessContextPill } from './useActiveBusinessContextPill';
 import { formatTypingSummary, type TypingPeer } from './useRealtimePresence';
 
 export interface MessageComposerProps {
@@ -139,6 +141,10 @@ export function MessageComposer({
   onOpenAgentConversation,
 }: MessageComposerProps) {
   const stageDrag = useMessageStageDragContext();
+  const isDirectAgentChat =
+    members.some((m) => m.memberKind === 'agent') &&
+    members.filter((m) => m.memberKind !== 'agent').length <= 1;
+  const businessContextPill = useActiveBusinessContextPill(isDirectAgentChat && !editingTarget);
   if (selectionMode) {
     return (
       <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-8">
@@ -272,6 +278,15 @@ export function MessageComposer({
             >
               <X className="size-3.5" />
             </IconButton>
+          </div>
+        ) : null}
+
+        {businessContextPill.context && !editingTarget ? (
+          <div className="px-3 pt-2.5">
+            <AiActiveContextPill
+              context={businessContextPill.context}
+              onDismiss={businessContextPill.dismiss}
+            />
           </div>
         ) : null}
 

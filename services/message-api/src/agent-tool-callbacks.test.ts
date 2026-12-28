@@ -427,4 +427,192 @@ describe('message-api multi-step tool orchestration & two-phase agent_callback',
     expect(replay).toMatchObject({ ok: false, statusCode: 409, code: 'PLAN_ALREADY_COMMITTED' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('forwards shared project audienceScope and previous tool object index digests for multi-turn follow-ups', async () => {
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const teammateId = '22222222-1111-4111-8111-111111111111';
+    const conversationId = '33333333-2222-4222-8222-222222222222';
+    const secondFileId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    const triggerMsg: MessageItem = {
+      id: '44444444-3333-4333-8333-333333333333',
+      seq: 12,
+      conversationId,
+      senderUserId: userId,
+      senderDisplayName: '王工',
+      senderKind: 'user',
+      body: '@agent:hydro-review-specialist 校审上面第二个文件',
+      mentions: [],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 13,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '99' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return {
+            rows: [
+              {
+                direct_pair_key: null,
+                project_id: 'proj-hydro-2026',
+                kind: 'project',
+                title: '东江枢纽初设项目群',
+              },
+            ],
+          };
+        }
+        if (sql.includes('SELECT visible_from_seq')) {
+          return { rows: [{ visible_from_seq: 1 }] };
+        }
+        if (sql.includes('SELECT user_id::text')) {
+          return { rows: [{ user_id: userId }, { user_id: teammateId }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return {
+            rows: [
+              {
+                id: triggerMsg.id,
+                sender_kind: 'user',
+                sender_display_name: '王工',
+                body: triggerMsg.body,
+                attachments: [],
+                mentions: [],
+                metadata: null,
+                reply_to_message_id: null,
+              },
+              {
+                id: 'prev-agent-11',
+                sender_kind: 'agent',
+                sender_display_name: '水利校审与提资助手',
+                body: '找到两份上周更新报告。',
+                attachments: [],
+                mentions: [],
+                metadata: {
+                  toolOutputs: [
+                    {
+                      renderer: 'file-list',
+                      title: '项目报告检索结果',
+                      totalCount: 2,
+                      items: [
+                        {
+                          nodeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                          name: '水文复核报告.docx',
+                          kind: 'file',
+                          sizeBytes: 12800,
+                          locationId: 'project:proj-hydro-2026',
+                          fileRef: {
+                            v: 1,
+                            resourceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                            revision: { mode: 'latest' },
+                          },
+                        },
+                        {
+                          nodeId: secondFileId,
+                          name: '大坝渗流计算书.docx',
+                          kind: 'file',
+                          sizeBytes: 24576,
+                          locationId: 'project:proj-hydro-2026',
+                          fileRef: {
+                            v: 1,
+                            resourceId: secondFileId,
+                            revision: { mode: 'latest' },
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                reply_to_message_id: null,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    let capturedInput: Record<string, unknown> | null = null;
+    const aiClient = {
+      streamAgent: vi.fn(async (input, opts) => {
+        capturedInput = input as unknown as Record<string, unknown>;
+        const response: AiAgentRunResponse = {
+          requestId: 'req-project-2',
+          model: 'deepseek-reasoner',
+          content: '已完成《大坝渗流计算书.docx》章节校审。',
+          steps: [],
+          outputs: [],
+          clientActions: [],
+          usage: { modelCalls: 2, inputTokens: 120, outputTokens: 80, totalTokens: 200 },
+        };
+        opts.onEvent({ type: 'done', response });
+        return response;
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestConfig(),
+      eventBus: new MessageEventBus(),
+      aiClient,
+      conversationId,
+      actorUserId: userId,
+      actorLogin: 'wanggong',
+      triggerMessage: triggerMsg,
+    });
+
+    expect(capturedInput).not.toBeNull();
+    expect(capturedInput?.audienceScope).toEqual({
+      mode: 'shared',
+      conversationKind: 'project',
+      projectId: 'proj-hydro-2026',
+      memberUserIds: [userId, teammateId],
+    });
+    expect(capturedInput?.activeContext).toEqual({
+      appId: 'production.management',
+      context: {
+        type: 'production.project',
+        id: 'proj-hydro-2026',
+        label: '东江枢纽初设项目群',
+      },
+    });
+    expect(JSON.stringify(capturedInput?.messages)).toContain(`#2 [file] nodeId=${secondFileId}`);
+  });
 });

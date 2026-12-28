@@ -4,6 +4,7 @@ import {
   AiToolExecutionRequestSchema,
   AiToolExecutionResultSchema,
   type AiActiveWorkspaceContext,
+  type AiAudienceScope,
   type AiToolActor,
   type AiToolExecutionPhase,
   type AiToolExecutionResult,
@@ -19,6 +20,7 @@ export interface BackendAiToolExecutionContext {
   readonly input: Record<string, unknown>;
   readonly phase: AiToolExecutionPhase;
   readonly activeContext: AiActiveWorkspaceContext | null;
+  readonly audienceScope: AiAudienceScope | null;
   readonly requestId: string;
   readonly signal: AbortSignal;
 }
@@ -210,7 +212,7 @@ export function registerAppAiToolRoutes(
         );
       }
 
-      const { toolId, phase, actor, input, activeContext } = parsedReq.data;
+      const { toolId, phase, actor, input, activeContext, audienceScope } = parsedReq.data;
       const registered = toolMap.get(toolId);
       if (!registered) {
         return sendApiError(
@@ -269,6 +271,7 @@ export function registerAppAiToolRoutes(
           input: effectiveInput,
           phase,
           activeContext: activeContext ?? null,
+          audienceScope: audienceScope ?? null,
           requestId: request.id,
           signal: controller.signal,
         });

@@ -41,21 +41,23 @@ function makeBrokerTestConfig(): PlatformApiConfig {
 }
 
 describe('platform-api AI Tool Broker & migration 0021 declaration parity', () => {
-  it('validates all aiTools JSON blocks in 0021_app_ai_tools_and_files_context.sql against AppAiToolDeclarationSchema', () => {
-    const sqlPath = resolve(
-      import.meta.dirname,
-      '../../migrations/0021_app_ai_tools_and_files_context.sql'
-    );
-    const sql = readFileSync(sqlPath, 'utf8');
-    const blocks = [...sql.matchAll(/CONSTANT JSONB := '(\[[\s\S]*?\])'(?:::jsonb)?;/g)];
-    expect(blocks.length).toBe(2);
+  it('validates all aiTools JSON blocks in 0021 and 0024 migrations against AppAiToolDeclarationSchema', () => {
+    for (const filename of [
+      '0021_app_ai_tools_and_files_context.sql',
+      '0024_ai_runtime_v2_tools_and_context.sql',
+    ]) {
+      const sqlPath = resolve(import.meta.dirname, `../../migrations/${filename}`);
+      const sql = readFileSync(sqlPath, 'utf8');
+      const blocks = [...sql.matchAll(/CONSTANT JSONB := '(\[[\s\S]*?\])'(?:::jsonb)?;/g)];
+      expect(blocks.length).toBe(2);
 
-    for (const match of blocks) {
-      const arr = JSON.parse(match[1]!.replace(/''/g, "'")) as unknown[];
-      expect(arr.length).toBeGreaterThan(0);
-      for (const tool of arr) {
-        const parsed = AppAiToolDeclarationSchema.safeParse(tool);
-        expect(parsed.success).toBe(true);
+      for (const match of blocks) {
+        const arr = JSON.parse(match[1]!.replace(/''/g, "'")) as unknown[];
+        expect(arr.length).toBeGreaterThan(0);
+        for (const tool of arr) {
+          const parsed = AppAiToolDeclarationSchema.safeParse(tool);
+          expect(parsed.success).toBe(true);
+        }
       }
     }
   });

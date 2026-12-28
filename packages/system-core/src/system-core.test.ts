@@ -196,7 +196,18 @@ describe('@swhi/system-core — Window & App State Machine (T09, T10, T11, T15)'
     const bRes = sys.launchApp('b');
     if (!aRes.ok || !bRes.ok) throw new Error('launch failed');
 
+    sys.focusWindow(aRes.value.window.id);
     sys.publishContext(aRes.value.window.id, { type: 'example.record', id: 'rec-1' });
+    expect(sys.getState().activeContext?.windowId).toBe(aRes.value.window.id);
+    expect(sys.getState().lastBusinessContext?.windowId).toBe(aRes.value.window.id);
+
+    // Focusing window 'b' (which has not published context) switches activeContext to null while preserving 'a' in lastBusinessContext
+    sys.focusWindow(bRes.value.window.id);
+    expect(sys.getState().activeContext).toBeNull();
+    expect(sys.getState().lastBusinessContext?.windowId).toBe(aRes.value.window.id);
+
+    // Re-focusing window 'a' immediately restores its activeContext without re-publishing
+    sys.focusWindow(aRes.value.window.id);
     expect(sys.getState().activeContext?.windowId).toBe(aRes.value.window.id);
 
     // Revoke app 'a' from catalog
@@ -204,6 +215,7 @@ describe('@swhi/system-core — Window & App State Machine (T09, T10, T11, T15)'
     expect(reg.ok && reg.value.revokedAppIds).toEqual(['a']);
     expect(closedEvents).toContain(aRes.value.window.id);
     expect(sys.getState().activeContext).toBeNull();
+    expect(sys.getState().lastBusinessContext).toBeNull();
     expect(Object.keys(sys.getState().windows)).toEqual([bRes.value.window.id]);
 
     // Dock entries deduplicate pinned + running and exclude revoked

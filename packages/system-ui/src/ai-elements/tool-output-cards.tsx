@@ -140,11 +140,18 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
             ))}
           </ul>
         )}
+
+        {output.omittedPrivateCount && output.omittedPrivateCount > 0 ? (
+          <div className="border-t border-border/70 bg-muted/25 px-3.5 py-2 text-caption text-muted-foreground">
+            已按多人会话共享可见范围过滤 {output.omittedPrivateCount} 项非全员共享文件；如需查看个人或受限资料，请前往智能体 1v1 私聊或 AI 个人工作台。
+          </div>
+        ) : null}
       </div>
     );
   }
 
   if (output.renderer === 'stats') {
+    const isSampled = output.completeness === 'sampled';
     return (
       <div
         data-testid="ai-tool-output-stats"
@@ -158,7 +165,9 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
             <BarChart3 className="size-3.5 text-primary" aria-hidden="true" />
             <span>{output.title}</span>
           </span>
-          <ToneBadge tone="brand">实时聚合</ToneBadge>
+          <ToneBadge tone={isSampled ? 'warning' : 'success'}>
+            {isSampled ? '抽样统计' : '全量精确'}
+          </ToneBadge>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -227,6 +236,17 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {(output.note || output.asOf) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-caption text-muted-foreground">
+            <span>{output.note || (output.scopeLabel ? `统计范围：${output.scopeLabel}` : '与业务领域服务同源口径')}</span>
+            {output.asOf && (
+              <span className="tabular">
+                更新于 {new Date(output.asOf).toLocaleTimeString('zh-CN', { hour12: false })}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -365,6 +385,12 @@ export const AiToolOutputCard: React.FC<AiToolOutputCardProps> = ({
             ))}
           </ul>
         )}
+
+        {output.omittedPrivateCount && output.omittedPrivateCount > 0 ? (
+          <div className="border-t border-border/70 bg-muted/25 px-3.5 py-2 text-caption text-muted-foreground">
+            已按多人会话共享可见范围过滤 {output.omittedPrivateCount} 项非全员共享记录；如需查询全盘权限数据，请前往智能体 1v1 私聊或 AI 个人工作台。
+          </div>
+        ) : null}
       </div>
     );
   }

@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { z } from 'zod';
 import { computeTaskCompletionRate, validateWbsTree } from '@swhi/production-domain';
+import { querySingleProjectTaskCompletion } from '../domain/project-stats.js';
 import type { ProductionApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireBusinessSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
@@ -352,7 +353,7 @@ export function registerProjectRoutes(
         return sendError(reply, 404, 'PROJECT_NOT_FOUND', 'Project not found', request.id);
       }
 
-      const [stagesRes, milestonesRes, taskStatsRes] = await Promise.all([
+      const [stagesRes, milestonesRes, completion] = await Promise.all([
         pool.query<ProjectStageRow>(
           `SELECT id, project_id, name, status, start_date, end_date, approved_hours
            FROM pm_stages WHERE project_id = $1 ORDER BY sort_order ASC`,
@@ -363,18 +364,8 @@ export function registerProjectRoutes(
            FROM pm_milestones WHERE project_id = $1 ORDER BY target_date ASC`,
           [projectId]
         ),
-        pool.query<{ active: string; completed: string }>(
-          `SELECT COUNT(*) FILTER (WHERE state <> '已终止')::text AS active,
-                  COUNT(*) FILTER (WHERE state = '已完成')::text AS completed
-           FROM pm_tasks WHERE project_id = $1`,
-          [projectId]
-        ),
+        querySingleProjectTaskCompletion(pool, projectId),
       ]);
-
-      const completion = computeTaskCompletionRate({
-        activeLeafTaskCount: Number(taskStatsRes.rows[0]?.active ?? 0),
-        completedLeafTaskCount: Number(taskStatsRes.rows[0]?.completed ?? 0),
-      });
 
       return reply.code(200).send({
         project: {

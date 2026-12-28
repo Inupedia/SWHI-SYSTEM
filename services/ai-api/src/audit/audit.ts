@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { QueryableDb } from '@swhi/service-kit';
-import type {
-  AiAuditEventItem,
-  AiCallerId,
-  AiRole,
-  AiUsageLedgerItem,
-  AiUsageLedgerSummaryByApp,
+import {
+  AI_WORKSPACE_APP_ID,
+  type AiAuditEventItem,
+  type AiCallerId,
+  type AiRole,
+  type AiUsageLedgerItem,
+  type AiUsageLedgerSummaryByApp,
 } from '@swhi/system-contracts';
 import { listAiAppPolicies } from '../policies/store.js';
 
@@ -69,6 +70,7 @@ export async function recordAiUsage(
     correlationId?: string | null;
     model: string;
     role: AiRole;
+    modelCalls?: number;
     inputTokens: number;
     outputTokens: number;
     totalTokens: number;
@@ -77,12 +79,18 @@ export async function recordAiUsage(
     errorCode?: string | null;
   }
 ): Promise<void> {
+  const defaultCalls = entry.outcome === 'budget_blocked' && entry.totalTokens === 0 ? 0 : 1;
+  const resolvedModelCalls =
+    entry.modelCalls !== undefined
+      ? Math.max(0, Math.floor(entry.modelCalls))
+      : defaultCalls;
+
   await db.query(
     `INSERT INTO ai_usage_ledger (
        id, caller_app_id, lease_id, actor_user_id, actor_login, correlation_id,
-       model, role, input_tokens, output_tokens, total_tokens,
+       model, role, model_calls, input_tokens, output_tokens, total_tokens,
        duration_ms, outcome, error_code
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
     [
       randomUUID(),
       entry.callerAppId,
@@ -92,6 +100,7 @@ export async function recordAiUsage(
       entry.correlationId ?? null,
       entry.model,
       entry.role,
+      resolvedModelCalls,
       Math.max(0, Math.floor(entry.inputTokens)),
       Math.max(0, Math.floor(entry.outputTokens)),
       Math.max(0, Math.floor(entry.totalTokens)),
@@ -124,12 +133,14 @@ export async function listAiUsageOverview(db: QueryableDb): Promise<{
   const { rows: aggRows } = await db.query<{
     caller_app_id: string;
     call_count: string | number;
+    task_count: string | number;
     input_tokens: string | number;
     output_tokens: string | number;
     total_tokens: string | number;
   }>(
     `SELECT caller_app_id,
-            COUNT(*)::int AS call_count,
+            COALESCE(SUM(COALESCE(model_calls, 1)), 0)::int AS call_count,
+            COUNT(*)::int AS task_count,
             COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
             COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
             COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens
@@ -146,13 +157,25 @@ export async function listAiUsageOverview(db: QueryableDb): Promise<{
   const aggByApp = new Map(aggRows.map((r) => [r.caller_app_id, r]));
   const leasesByApp = new Map(leaseRows.map((r) => [r.caller_app_id, Number(r.active_leases) || 0]));
 
-  const byApp: AiUsageLedgerSummaryByApp[] = policies.map((p) => {
+  const policyEntries: Array<{ appId: AiCallerId; label: string; enabled: boolean }> = [
+    ...policies.map((p) => ({ appId: p.appId, label: p.label, enabled: p.enabled })),
+  ];
+  if (!policyEntries.some((p) => p.appId === AI_WORKSPACE_APP_ID)) {
+    policyEntries.unshift({
+      appId: AI_WORKSPACE_APP_ID,
+      label: 'AI 中心个人工作台',
+      enabled: true,
+    });
+  }
+
+  const byApp: AiUsageLedgerSummaryByApp[] = policyEntries.map((p) => {
     const agg = aggByApp.get(p.appId);
     return {
       callerAppId: p.appId,
       label: p.label,
       enabled: p.enabled,
       callCount: Number(agg?.call_count ?? 0) || 0,
+      taskCount: Number(agg?.task_count ?? 0) || 0,
       inputTokens: Number(agg?.input_tokens ?? 0) || 0,
       outputTokens: Number(agg?.output_tokens ?? 0) || 0,
       totalTokens: Number(agg?.total_tokens ?? 0) || 0,
@@ -168,6 +191,7 @@ export async function listAiUsageOverview(db: QueryableDb): Promise<{
     correlation_id: string | null;
     model: string;
     role: AiRole;
+    model_calls?: number;
     input_tokens: number;
     output_tokens: number;
     total_tokens: number;
@@ -177,7 +201,7 @@ export async function listAiUsageOverview(db: QueryableDb): Promise<{
     created_at: Date | string;
   }>(
     `SELECT id, caller_app_id, actor_user_id, actor_login, correlation_id,
-            model, role, input_tokens, output_tokens, total_tokens,
+            model, role, model_calls, input_tokens, output_tokens, total_tokens,
             duration_ms, outcome, error_code, created_at
      FROM ai_usage_ledger
      ORDER BY created_at DESC
@@ -192,6 +216,7 @@ export async function listAiUsageOverview(db: QueryableDb): Promise<{
     correlationId: r.correlation_id,
     model: r.model,
     role: r.role,
+    modelCalls: Number(r.model_calls ?? 1) || 0,
     inputTokens: Number(r.input_tokens) || 0,
     outputTokens: Number(r.output_tokens) || 0,
     totalTokens: Number(r.total_tokens) || 0,

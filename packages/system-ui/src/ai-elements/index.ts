@@ -59,3 +59,7 @@ export {
   AiToolOutputCard,
   type AiToolOutputCardProps,
 } from './tool-output-cards';
+export {
+  AiActiveContextPill,
+  type AiActiveContextPillProps,
+} from './active-context-pill';

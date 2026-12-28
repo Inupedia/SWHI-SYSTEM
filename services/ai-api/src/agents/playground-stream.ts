@@ -1,8 +1,8 @@
 import type { BasePlatformAuthClient, QueryableDb, VerifiedBusinessSession } from '@swhi/service-kit';
 import {
   AI_WORKSPACE_APP_ID,
+  AiActiveWorkspaceContextSchema,
   ApiErrorEnvelopeSchema,
-  type AiChatMessage,
 } from '@swhi/system-contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -10,14 +10,18 @@ import { z } from 'zod';
 import { recordAiUsage } from '../audit/audit.js';
 import { requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
-import { executeChatCompletionStream, UpstreamInferenceError } from '../inference/upstream.js';
+import { UpstreamInferenceError } from '../inference/upstream.js';
 import { ModelKeyDecryptionError, readDecryptedAiModelSettings } from '../models/settings.js';
+import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
+import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
+import { getAiAppPolicy } from '../policies/store.js';
+import { buildWorkbenchHistoryMessages } from './playground-routes.js';
+import { getAiAgentBySlug } from './store.js';
 import {
   appendPlaygroundExchange,
-  getAiAgentBySlug,
   getPlaygroundThreadForOwner,
   listPlaygroundMessages,
-} from './store.js';
+} from './thread-store.js';
 
 interface ActivePlaygroundStreamEntry {
   controller: AbortController;
@@ -32,10 +36,11 @@ export function registerAiPlaygroundStreamRoutes(
     db: QueryableDb;
     config: AiApiConfig;
     platformClient?: BasePlatformAuthClient;
+    toolBroker: AiToolBrokerAdapter;
     fetchImpl?: typeof fetch;
   }
 ): void {
-  const { db, config, platformClient, fetchImpl } = deps;
+  const { db, config, platformClient, toolBroker, fetchImpl } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   const requireUser = async (
@@ -52,7 +57,7 @@ export function registerAiPlaygroundStreamRoutes(
     {
       schema: {
         tags: ['Playground'],
-        summary: 'Abort active SSE generation on a playground thread and wait for partial persistence',
+        summary: 'Abort active SSE generation on a workbench thread and wait for partial persistence',
         operationId: 'stopPlaygroundStream',
         security: [{ sessionCookie: [], csrfToken: [] }],
         params: z.object({ threadId: z.string().uuid() }),
@@ -68,7 +73,7 @@ export function registerAiPlaygroundStreamRoutes(
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
       const thread = await getPlaygroundThreadForOwner(db, request.params.threadId, session.user.id);
       if (!thread) {
-        return sendAiError(reply, 404, 'THREAD_NOT_FOUND', '调试会话不存在', request.id);
+        return sendAiError(reply, 404, 'THREAD_NOT_FOUND', '工作台会话不存在', request.id);
       }
 
       const active = activePlaygroundStreams.get(thread.id);
@@ -86,17 +91,18 @@ export function registerAiPlaygroundStreamRoutes(
     {
       schema: {
         tags: ['Playground'],
-        summary: 'Send a prompt in a private playground thread and stream SSE reasoning & text tokens',
+        summary: 'Stream a unified Agent Runtime turn (reasoning, tools, cards, and text) in a workbench thread',
         operationId: 'streamPlaygroundMessage',
         security: [{ sessionCookie: [], csrfToken: [] }],
         params: z.object({ threadId: z.string().uuid() }),
         body: z
           .object({
             content: z.string().trim().min(1).max(16_000),
+            activeContext: AiActiveWorkspaceContextSchema.nullable().optional(),
           })
           .strict(),
         response: {
-          200: z.string().describe('Server-Sent Events (text/event-stream) token & completion frames'),
+          200: z.string().describe('Server-Sent Events (text/event-stream) token, tool & completion frames'),
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
@@ -110,7 +116,7 @@ export function registerAiPlaygroundStreamRoutes(
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
       const thread = await getPlaygroundThreadForOwner(db, request.params.threadId, session.user.id);
       if (!thread) {
-        return sendAiError(reply, 404, 'THREAD_NOT_FOUND', '调试会话不存在', request.id);
+        return sendAiError(reply, 404, 'THREAD_NOT_FOUND', '工作台会话不存在', request.id);
       }
 
       let settings;
@@ -132,26 +138,28 @@ export function registerAiPlaygroundStreamRoutes(
         );
       }
 
-      const history = await listPlaygroundMessages(db, thread.id);
-      const chatMessages: AiChatMessage[] = [];
+      let agent = null;
       if (thread.agentSlug) {
         const canonicalSlug = thread.agentSlug === 'default' ? 'swhi-assistant' : thread.agentSlug;
-        const agent = await getAiAgentBySlug(db, canonicalSlug);
+        agent = await getAiAgentBySlug(db, canonicalSlug);
         if (!agent || !agent.enabled) {
           return sendAiError(
             reply,
             403,
             'AI_AGENT_DISABLED',
-            '该调试会话关联的智能体已停用或不存在',
+            '该会话关联的智能体已停用或不存在',
             request.id
           );
         }
-        chatMessages.push({ role: 'system', content: agent.systemPrompt });
       }
-      for (const item of history.slice(-20)) {
-        chatMessages.push({ role: item.sender, content: item.content });
-      }
-      chatMessages.push({ role: 'user', content: request.body.content });
+
+      const [history, policy] = await Promise.all([
+        listPlaygroundMessages(db, thread.id),
+        getAiAppPolicy(db, AI_WORKSPACE_APP_ID),
+      ]);
+      const chatMessages = buildWorkbenchHistoryMessages(history, request.body.content);
+      const resolvedRole =
+        thread.role === 'chat' && agent && agent.role !== 'chat' ? agent.role : thread.role;
 
       if (request.raw.aborted || reply.raw.destroyed) return;
 
@@ -182,6 +190,7 @@ export function registerAiPlaygroundStreamRoutes(
 
       let streamedText = '';
       let streamedReasoning = '';
+      let partialUsage = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
       const writeFrame = (payload: Record<string, unknown>) => {
         if (!reply.raw.writableEnded && !abortController.signal.aborted) {
           reply.raw.write(`data: ${JSON.stringify(payload)}\n\n`);
@@ -196,13 +205,27 @@ export function registerAiPlaygroundStreamRoutes(
       activePlaygroundStreams.set(thread.id, entry);
 
       try {
-        const completion = await executeChatCompletionStream({
+        const runRes = await runLangGraphAgent({
           settings,
-          role: thread.role,
+          role: resolvedRole,
+          actorUserId: session.user.id,
+          actorLogin: session.user.login,
+          baseSystemPrompt: agent?.systemPrompt ?? null,
+          toolPolicy: agent?.toolPolicy ?? 'all_authorized',
+          allowedToolIds: agent?.allowedToolIds ?? [],
           messages: chatMessages,
+          activeContext: request.body.activeContext ?? null,
+          maxSteps: 6,
+          maxModelCalls: policy.maxModelCallsPerTask > 0 ? policy.maxModelCallsPerTask : 6,
+          softTokensBudget: policy.softTokensPerTask,
+          maxTokensBudget: policy.maxTokensPerTask,
           allowedOrigins: config.allowedModelOrigins,
+          toolBroker,
           fetchImpl,
           signal: abortController.signal,
+          onUsageUpdate: (u) => {
+            partialUsage = u;
+          },
           onEvent: (ev) => {
             if (ev.type === 'reasoning.delta' && ev.delta) {
               streamedReasoning += ev.delta;
@@ -210,28 +233,42 @@ export function registerAiPlaygroundStreamRoutes(
             } else if (ev.type === 'text.delta' && ev.delta) {
               streamedText += ev.delta;
               writeFrame({ type: 'text.delta', delta: ev.delta });
+            } else if (ev.type === 'tool.start') {
+              writeFrame({ type: 'tool.start', step: ev.step });
+            } else if (ev.type === 'tool.result') {
+              writeFrame({
+                type: 'tool.result',
+                step: ev.step,
+                ...(ev.output ? { output: ev.output } : {}),
+                ...(ev.clientActions ? { clientActions: ev.clientActions } : {}),
+              });
             }
           },
         });
+
         const saved = await appendPlaygroundExchange(db, {
           threadId: thread.id,
           userContent: request.body.content,
-          assistantContent: completion.content || '（空响应）',
-          reasoningContent: completion.reasoningContent,
-          model: completion.model,
-          totalTokens: completion.usage.totalTokens,
+          assistantContent: runRes.content || '（空响应）',
+          reasoningContent: runRes.reasoningContent,
+          model: runRes.model,
+          totalTokens: runRes.usage.totalTokens,
+          steps: runRes.steps,
+          outputs: runRes.outputs,
+          clientActions: runRes.clientActions,
+          budgetTruncated: runRes.budgetTruncated,
         });
         await recordAiUsage(db, {
           callerAppId: AI_WORKSPACE_APP_ID,
           actorUserId: session.user.id,
           actorLogin: session.user.login,
           correlationId: thread.id,
-          model: completion.model,
-          role: thread.role,
-          ...completion.usage,
+          model: runRes.model,
+          role: resolvedRole,
+          ...runRes.usage,
           durationMs: Date.now() - startedAt,
           outcome: 'success',
-        }).catch((err) => request.log.warn({ err }, 'recordAiUsage failed on playground stream'));
+        }).catch((err) => request.log.warn({ err }, 'recordAiUsage failed on workbench stream'));
         writeFrame({
           type: 'done',
           userMessage: saved.userMessage,
@@ -239,7 +276,11 @@ export function registerAiPlaygroundStreamRoutes(
         });
       } catch (error) {
         if (abortController.signal.aborted) {
-          const estTokens = Math.ceil((streamedText.length + streamedReasoning.length) / 3);
+          const estOut = Math.max(
+            partialUsage.outputTokens,
+            Math.ceil((streamedText.length + streamedReasoning.length) / 3)
+          );
+          const estTotal = partialUsage.inputTokens + estOut;
           if (streamedText.trim().length > 0 || streamedReasoning.trim().length > 0) {
             await appendPlaygroundExchange(db, {
               threadId: thread.id,
@@ -247,7 +288,7 @@ export function registerAiPlaygroundStreamRoutes(
               assistantContent: streamedText.trim() || '（已停止生成）',
               reasoningContent: streamedReasoning || undefined,
               model: settings.model,
-              totalTokens: estTokens,
+              totalTokens: estTotal,
             }).catch((err) =>
               request.log.error({ err, threadId: thread.id }, 'appendPlaygroundExchange failed on abort')
             );
@@ -258,15 +299,16 @@ export function registerAiPlaygroundStreamRoutes(
             actorLogin: session.user.login,
             correlationId: thread.id,
             model: settings.model,
-            role: thread.role,
-            inputTokens: 0,
-            outputTokens: estTokens,
-            totalTokens: estTokens,
+            role: resolvedRole,
+            modelCalls: Math.max(1, partialUsage.modelCalls),
+            inputTokens: partialUsage.inputTokens,
+            outputTokens: estOut,
+            totalTokens: estTotal,
             durationMs: Date.now() - startedAt,
             outcome: 'error',
             errorCode: 'CLIENT_ABORTED',
           }).catch((err) =>
-            request.log.warn({ err }, 'recordAiUsage failed after playground abort')
+            request.log.warn({ err }, 'recordAiUsage failed after workbench abort')
           );
         } else {
           const err =
@@ -280,15 +322,13 @@ export function registerAiPlaygroundStreamRoutes(
             actorLogin: session.user.login,
             correlationId: thread.id,
             model: settings.model,
-            role: thread.role,
-            inputTokens: 0,
-            outputTokens: 0,
-            totalTokens: 0,
+            role: resolvedRole,
+            ...partialUsage,
             durationMs: Date.now() - startedAt,
             outcome: 'error',
             errorCode: err.code,
           }).catch((logErr) =>
-            request.log.warn({ err: logErr }, 'recordAiUsage failed after playground stream error')
+            request.log.warn({ err: logErr }, 'recordAiUsage failed after workbench stream error')
           );
         }
       } finally {

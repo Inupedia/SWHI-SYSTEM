@@ -4,6 +4,7 @@ import {
   SafeRelativeRouteSchema,
   hasPermission,
   type AiActiveWorkspaceContext,
+  type AiAudienceScope,
   type AiToolActor,
   type AiToolExecutionPhase,
   type AiToolExecutionResult,
@@ -194,12 +195,20 @@ export async function executeSystemBuiltinTool(params: {
   actor: AiToolActor;
   grantedApps: Map<string, GrantedAppEntry>;
   input: Record<string, unknown>;
+  audienceScope?: AiAudienceScope | null;
   todoAggregator?: TodoAggregatorService;
   signal?: AbortSignal;
 }): Promise<AiToolExecutionResult> {
-  const { toolId, actor, grantedApps, input, todoAggregator, signal } = params;
+  const { toolId, actor, grantedApps, input, audienceScope, todoAggregator, signal } = params;
 
   if (toolId === 'system.todos.summary') {
+    if (audienceScope?.mode === 'shared') {
+      return {
+        ok: false,
+        summary: '个人跨应用待办汇总（含私聊 @我 提及）仅限在智能体 1v1 私聊、Spotlight 或 AI 个人工作台查询；群聊请使用「检索生产任务与校审进度」工具查询项目公共任务',
+        clientActions: [],
+      };
+    }
     const status = input.status === 'all' ? 'all' : 'open';
     const limit = typeof input.limit === 'number' ? Math.min(25, Math.max(1, input.limit)) : 12;
     if (!todoAggregator) {
@@ -321,6 +330,7 @@ export async function callUpstreamAppAiTool(params: {
   actor: AiToolActor;
   input: Record<string, unknown>;
   activeContext: AiActiveWorkspaceContext | null;
+  audienceScope?: AiAudienceScope | null;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
 }): Promise<AiToolExecutionResult> {
@@ -343,6 +353,7 @@ export async function callUpstreamAppAiTool(params: {
         actor: params.actor,
         input: params.input,
         activeContext: params.activeContext,
+        ...(params.audienceScope ? { audienceScope: params.audienceScope } : {}),
       }),
       redirect: 'manual',
       signal: effectiveSignal,

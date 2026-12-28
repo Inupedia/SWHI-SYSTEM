@@ -304,6 +304,7 @@
                                     "theme:read",
                                     "notification:create",
                                     "context:write",
+                                    "context:read",
                                     "navigation:receive",
                                     "navigation:open-app",
                                     "session:summary",
@@ -516,6 +517,7 @@
                                         "theme:read",
                                         "notification:create",
                                         "context:write",
+                                        "context:read",
                                         "navigation:receive",
                                         "navigation:open-app",
                                         "session:summary",
@@ -1438,6 +1440,7 @@
                             "theme:read",
                             "notification:create",
                             "context:write",
+                            "context:read",
                             "navigation:receive",
                             "navigation:open-app",
                             "session:summary",
@@ -1639,6 +1642,7 @@
                                 "theme:read",
                                 "notification:create",
                                 "context:write",
+                                "context:read",
                                 "navigation:receive",
                                 "navigation:open-app",
                                 "session:summary",
@@ -2330,6 +2334,7 @@
                               "theme:read",
                               "notification:create",
                               "context:write",
+                              "context:read",
                               "navigation:receive",
                               "navigation:open-app",
                               "session:summary",
@@ -2542,6 +2547,7 @@
                                   "theme:read",
                                   "notification:create",
                                   "context:write",
+                                  "context:read",
                                   "navigation:receive",
                                   "navigation:open-app",
                                   "session:summary",
@@ -3551,6 +3557,7 @@
                         "theme:read",
                         "notification:create",
                         "context:write",
+                        "context:read",
                         "navigation:receive",
                         "navigation:open-app",
                         "session:summary",
@@ -22808,6 +22815,11 @@
                               "maxItems": 30,
                               "type": "array"
                             },
+                            "omittedPrivateCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "renderer": {
                               "enum": [
                                 "file-list"
@@ -22840,6 +22852,10 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "asOf": {
+                              "maxLength": 64,
+                              "type": "string"
+                            },
                             "breakdown": {
                               "items": {
                                 "additionalProperties": false,
@@ -22878,6 +22894,13 @@
                               },
                               "maxItems": 12,
                               "type": "array"
+                            },
+                            "completeness": {
+                              "enum": [
+                                "exact",
+                                "sampled"
+                              ],
+                              "type": "string"
                             },
                             "metrics": {
                               "items": {
@@ -22918,10 +22941,23 @@
                               "minItems": 1,
                               "type": "array"
                             },
+                            "note": {
+                              "maxLength": 240,
+                              "type": "string"
+                            },
                             "renderer": {
                               "enum": [
                                 "stats"
                               ],
+                              "type": "string"
+                            },
+                            "sampledCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "scopeLabel": {
+                              "maxLength": 160,
                               "type": "string"
                             },
                             "summary": {
@@ -23054,6 +23090,11 @@
                               },
                               "maxItems": 8,
                               "type": "array"
+                            },
+                            "totalCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
                             }
                           },
                           "required": [
@@ -23291,6 +23332,11 @@
                               },
                               "maxItems": 30,
                               "type": "array"
+                            },
+                            "omittedPrivateCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
                             },
                             "renderer": {
                               "enum": [
@@ -24051,6 +24097,7 @@
                           "theme:read",
                           "notification:create",
                           "context:write",
+                          "context:read",
                           "navigation:receive",
                           "navigation:open-app",
                           "session:summary",
@@ -24659,6 +24706,7 @@
                                 "theme:read",
                                 "notification:create",
                                 "context:write",
+                                "context:read",
                                 "navigation:receive",
                                 "navigation:open-app",
                                 "session:summary",
@@ -24935,6 +24983,7 @@
                                     "theme:read",
                                     "notification:create",
                                     "context:write",
+                                    "context:read",
                                     "navigation:receive",
                                     "navigation:open-app",
                                     "session:summary",
@@ -25147,6 +25196,7 @@
                                         "theme:read",
                                         "notification:create",
                                         "context:write",
+                                        "context:read",
                                         "navigation:receive",
                                         "navigation:open-app",
                                         "session:summary",
@@ -35400,6 +35450,18 @@
                                 "maxLength": 120,
                                 "type": "string"
                               },
+                              "selectionIds": {
+                                "items": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "maxItems": 200,
+                                "type": "array"
+                              },
+                              "selectionTruncated": {
+                                "type": "boolean"
+                              },
                               "type": {
                                 "pattern": "^[a-z][a-z0-9._-]{2,63}$",
                                 "type": "string"
@@ -36085,6 +36147,18 @@
                                 "maxLength": 120,
                                 "type": "string"
                               },
+                              "selectionIds": {
+                                "items": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "maxItems": 200,
+                                "type": "array"
+                              },
+                              "selectionTruncated": {
+                                "type": "boolean"
+                              },
                               "type": {
                                 "pattern": "^[a-z][a-z0-9._-]{2,63}$",
                                 "type": "string"
@@ -36235,6 +36309,10 @@
                             "assistant"
                           ],
                           "type": "string"
+                        },
+                        "toolContext": {
+                          "maxLength": 4000,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -36268,6 +36346,13 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "budgetNotice": {
+                      "maxLength": 320,
+                      "type": "string"
+                    },
+                    "budgetTruncated": {
+                      "type": "boolean"
+                    },
                     "clientActions": {
                       "default": [],
                       "items": {
@@ -36778,6 +36863,11 @@
                                 "maxItems": 30,
                                 "type": "array"
                               },
+                              "omittedPrivateCount": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
                               "renderer": {
                                 "enum": [
                                   "file-list"
@@ -36810,6 +36900,10 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "asOf": {
+                                "maxLength": 64,
+                                "type": "string"
+                              },
                               "breakdown": {
                                 "items": {
                                   "additionalProperties": false,
@@ -36848,6 +36942,13 @@
                                 },
                                 "maxItems": 12,
                                 "type": "array"
+                              },
+                              "completeness": {
+                                "enum": [
+                                  "exact",
+                                  "sampled"
+                                ],
+                                "type": "string"
                               },
                               "metrics": {
                                 "items": {
@@ -36888,10 +36989,23 @@
                                 "minItems": 1,
                                 "type": "array"
                               },
+                              "note": {
+                                "maxLength": 240,
+                                "type": "string"
+                              },
                               "renderer": {
                                 "enum": [
                                   "stats"
                                 ],
+                                "type": "string"
+                              },
+                              "sampledCount": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "scopeLabel": {
+                                "maxLength": 160,
                                 "type": "string"
                               },
                               "summary": {
@@ -37024,6 +37138,11 @@
                                 },
                                 "maxItems": 8,
                                 "type": "array"
+                              },
+                              "totalCount": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
                               }
                             },
                             "required": [
@@ -37261,6 +37380,11 @@
                                 },
                                 "maxItems": 30,
                                 "type": "array"
+                              },
+                              "omittedPrivateCount": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
                               },
                               "renderer": {
                                 "enum": [

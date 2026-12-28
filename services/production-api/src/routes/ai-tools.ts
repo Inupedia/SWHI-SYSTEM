@@ -15,6 +15,18 @@ import {
   type ScopedActor,
 } from '../auth/scope.js';
 import type { ProductionApiConfig } from '../config/env.js';
+import { queryScopedProductionStats } from '../domain/project-stats.js';
+import {
+  handleDraftTaskFollowupTool,
+  PM_DRAFT_FOLLOWUP_TOOL,
+} from './ai-followup-tool.js';
+import {
+  handleMilestonesAndHandoffsTool,
+  isProjectVisibleToPeers,
+  loadSharedPeerActors,
+  PM_MILESTONES_HANDOFFS_TOOL,
+  resolveEffectiveProjectId,
+} from './ai-specialist-tools.js';
 
 export const PM_PROJECTS_QUERY_TOOL: AppAiToolDeclaration = AppAiToolDeclarationSchema.parse({
   id: 'production.management.projects_query',
@@ -41,7 +53,7 @@ export const PM_PROJECTS_QUERY_TOOL: AppAiToolDeclaration = AppAiToolDeclaration
 export const PM_STATS_TOOL: AppAiToolDeclaration = AppAiToolDeclarationSchema.parse({
   id: 'production.management.stats',
   title: '生产项目与任务统计',
-  description: '统计当前用户负责或参与的生产项目数量、任务完成率、各状态任务分布及逾期情况（支持单项目或全盘统计）',
+  description: '统计当前用户负责或参与的生产项目数量、任务完成率（自动排除已终止任务）、各状态任务分布及逾期情况（支持单项目或全盘统计）',
   kind: 'query',
   executionTarget: 'backend',
   resultRenderer: 'stats',
@@ -77,6 +89,8 @@ export const PM_AI_TOOL_DECLARATIONS: readonly AppAiToolDeclaration[] = [
   PM_PROJECTS_QUERY_TOOL,
   PM_STATS_TOOL,
   PM_TASKS_QUERY_TOOL,
+  PM_MILESTONES_HANDOFFS_TOOL,
+  PM_DRAFT_FOLLOWUP_TOOL,
 ];
 
 function escapeLike(input: string): string {
@@ -106,17 +120,24 @@ export function registerProductionAiToolRoutes(
   pool: Pool,
   config: ProductionApiConfig
 ): void {
-  const hideDemoClause = (alias: string) =>
-    config.enterprise ? ` AND ${alias}.code NOT LIKE 'DEMO-%'` : '';
-
   registerAppAiToolRoutes(app, {
     providerToken: config.providerToken,
     tools: [
       defineBackendAiTool(PM_PROJECTS_QUERY_TOOL, async (ctx): Promise<AiToolExecutionResult> => {
         const scopedActor = await syncAndBuildScopedActor(pool, ctx.actor);
+        const peers = await loadSharedPeerActors(pool, ctx.audienceScope, ctx.actor.userId);
+        const lockedProjectId =
+          ctx.audienceScope?.mode === 'shared' && ctx.audienceScope.projectId
+            ? ctx.audienceScope.projectId.trim()
+            : null;
+
         const params: unknown[] = [];
         const where: string[] = [buildProjectAuthPredicate(scopedActor, params, 'p')];
-        if (config.enterprise) where.push(`p.code NOT LIKE 'DEMO-%'`);
+        if (config.enterprise && !lockedProjectId) where.push(`p.code NOT LIKE 'DEMO-%'`);
+        if (lockedProjectId) {
+          params.push(lockedProjectId);
+          where.push(`p.id = $${params.length}`);
+        }
 
         const q = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
         if (q) {
@@ -130,7 +151,7 @@ export function registerProductionAiToolRoutes(
           where.push(`p.status = $${params.length}`);
         }
         const limit = typeof ctx.input.limit === 'number' ? Math.min(20, Math.max(1, ctx.input.limit)) : 10;
-        params.push(limit);
+        params.push(Math.min(40, limit * 2));
 
         const res = await pool.query<{
           id: string;
@@ -153,26 +174,41 @@ export function registerProductionAiToolRoutes(
           params
         );
 
-        const items: AiToolResourceListItem[] = res.rows.map((row) => ({
-          id: row.id,
-          title: `${row.name}（${row.code}）`,
-          subtitle: [
-            row.stage_name ? `当前阶段：${row.stage_name}` : null,
-            `负责人：${row.lead_name}`,
-            `待办任务 ${row.open_tasks} 项`,
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          badge: row.status,
-          statusTone: row.status === '进行中' ? 'brand' : 'neutral',
-          appId: 'production.management',
-          route: `/projects/${encodeURIComponent(row.id)}`,
-        }));
+        const items: AiToolResourceListItem[] = [];
+        let omittedPrivateCount = 0;
+        for (const row of res.rows) {
+          if (peers.length > 0 && !(await isProjectVisibleToPeers(pool, row.id, peers))) {
+            omittedPrivateCount += 1;
+            continue;
+          }
+          items.push({
+            id: row.id,
+            title: `${row.name}（${row.code}）`,
+            subtitle: [
+              row.stage_name ? `当前阶段：${row.stage_name}` : null,
+              `负责人：${row.lead_name}`,
+              `待办任务 ${row.open_tasks} 项`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            badge: row.status,
+            statusTone: row.status === '进行中' ? 'brand' : 'neutral',
+            appId: 'production.management',
+            route: `/projects/${encodeURIComponent(row.id)}`,
+          });
+          if (items.length >= limit) break;
+        }
 
+        const omitSuffix =
+          omittedPrivateCount > 0
+            ? `（已过滤 ${omittedPrivateCount} 个非全群共享项目，如需全盘项目请转 1v1 私聊）`
+            : '';
         const summary =
           items.length > 0
-            ? `共找到 ${items.length} 个授权生产项目`
-            : `未找到匹配${q ? `「${q}」的` : ''}授权生产项目`;
+            ? `共找到 ${items.length} 个可见生产项目${omitSuffix}`
+            : omittedPrivateCount > 0
+              ? `匹配到的 ${omittedPrivateCount} 个项目不在当前会话全员可见范围内，请前往智能体 1v1 私聊或 AI 工作台查看`
+              : `未找到匹配${q ? `「${q}」的` : ''}授权生产项目`;
 
         return {
           ok: true,
@@ -183,6 +219,7 @@ export function registerProductionAiToolRoutes(
             summary,
             totalCount: items.length,
             items,
+            ...(omittedPrivateCount > 0 ? { omittedPrivateCount } : {}),
           },
           clientActions: [],
         };
@@ -190,100 +227,82 @@ export function registerProductionAiToolRoutes(
 
       defineBackendAiTool(PM_STATS_TOOL, async (ctx): Promise<AiToolExecutionResult> => {
         const scopedActor = await syncAndBuildScopedActor(pool, ctx.actor);
-        const privileged = isPrivilegedBusinessRole(scopedActor.roles);
-        const contextProjectId =
-          ctx.activeContext?.appId === 'production.management' &&
-          ctx.activeContext.context.type === 'production.project'
-            ? ctx.activeContext.context.id
+        const peers = await loadSharedPeerActors(pool, ctx.audienceScope, ctx.actor.userId);
+        const lockedProjectId =
+          ctx.audienceScope?.mode === 'shared' && ctx.audienceScope.projectId
+            ? ctx.audienceScope.projectId.trim()
             : null;
-        const targetProjectId =
-          typeof ctx.input.projectId === 'string' && ctx.input.projectId.trim()
-            ? ctx.input.projectId.trim()
-            : ctx.input.portfolioAll === true
-              ? null
-              : contextProjectId;
+        if (lockedProjectId && ctx.input.portfolioAll === true) {
+          return {
+            ok: false,
+            summary: '当前项目群会话仅允许统计本项目进度，如需跨项目全盘统计请前往智能体 1v1 私聊或 AI 工作台',
+            clientActions: [],
+          };
+        }
 
+        const resolvedProj = resolveEffectiveProjectId(ctx);
+        if (!resolvedProj.ok) {
+          return { ok: false, summary: resolvedProj.error, clientActions: [] };
+        }
+        const targetProjectId =
+          ctx.input.portfolioAll === true && !lockedProjectId ? null : resolvedProj.projectId;
+
+        let allowedProjectIds: string[] | null = null;
         if (targetProjectId) {
           const access = await checkProjectAccess(pool, scopedActor, targetProjectId);
           if (access !== 'ok') {
             return { ok: false, summary: `项目「${targetProjectId}」不存在或当前账号无权访问`, clientActions: [] };
           }
+          if (peers.length > 0 && !(await isProjectVisibleToPeers(pool, targetProjectId, peers))) {
+            return {
+              ok: false,
+              summary: `项目「${targetProjectId}」不在当前多人会话全员共享可见范围内，请前往智能体 1v1 私聊查询`,
+              clientActions: [],
+            };
+          }
+          allowedProjectIds = [targetProjectId];
+        } else if (peers.length > 0) {
+          const pParams: unknown[] = [];
+          const pPred = buildProjectAuthPredicate(scopedActor, pParams, 'p');
+          const candProjRes = await pool.query<{ id: string }>(
+            `SELECT p.id FROM pm_projects p WHERE ${pPred}${config.enterprise ? " AND p.code NOT LIKE 'DEMO-%'" : ''}`,
+            pParams
+          );
+          const sharedIds: string[] = [];
+          for (const row of candProjRes.rows) {
+            if (await isProjectVisibleToPeers(pool, row.id, peers)) {
+              sharedIds.push(row.id);
+            }
+          }
+          allowedProjectIds = sharedIds;
         }
 
-        const params: unknown[] = [];
-        const projPred = buildProjectAuthPredicate(scopedActor, params, 'p');
-        const projFilter = targetProjectId
-          ? (() => {
-              params.push(targetProjectId);
-              return ` AND p.id = $${params.length}`;
-            })()
-          : hideDemoClause('p');
-
-        const projCountRes = await pool.query<{ total: string; active: string }>(
-          `SELECT COUNT(*)::text AS total,
-                  COUNT(*) FILTER (WHERE p.status = '进行中')::text AS active
-           FROM pm_projects p
-           WHERE ${projPred}${projFilter}`,
-          params
-        );
-
-        const taskParams: unknown[] = [];
-        const taskProjPred = buildProjectAuthPredicate(scopedActor, taskParams, 'p');
-        const taskProjFilter = targetProjectId
-          ? (() => {
-              taskParams.push(targetProjectId);
-              return ` AND p.id = $${taskParams.length}`;
-            })()
-          : hideDemoClause('p');
-        const assigneeFilter =
-          privileged || targetProjectId
-            ? ''
-            : (() => {
-                taskParams.push(scopedActor.login);
-                return ` AND (t.assignee_login IS NULL OR t.assignee_login = $${taskParams.length})`;
-              })();
-
-        const taskBreakdownRes = await pool.query<{
-          state: string;
-          cnt: string;
-          overdue_cnt: string;
-        }>(
-          `SELECT t.state,
-                  COUNT(*)::text AS cnt,
-                  COUNT(*) FILTER (WHERE t.state NOT IN ('已完成', '已终止') AND t.due_date < now())::text AS overdue_cnt
-           FROM pm_tasks t
-           INNER JOIN pm_projects p ON p.id = t.project_id
-           WHERE ${taskProjPred}${taskProjFilter}${assigneeFilter}
-           GROUP BY t.state
-           ORDER BY COUNT(*) DESC`,
-          taskParams
-        );
-
-        let totalTasks = 0;
-        let completedTasks = 0;
-        let overdueTasks = 0;
-        for (const r of taskBreakdownRes.rows) {
-          const c = Number(r.cnt ?? 0) || 0;
-          totalTasks += c;
-          if (r.state === '已完成') completedTasks += c;
-          overdueTasks += Number(r.overdue_cnt ?? 0) || 0;
-        }
-        const openTasks = Math.max(0, totalTasks - completedTasks);
-        const completionPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-        const breakdown: AiToolStatsBreakdownItem[] = taskBreakdownRes.rows.map((r) => {
-          const c = Number(r.cnt ?? 0) || 0;
-          return {
-            label: r.state,
-            count: c,
-            percent: totalTasks > 0 ? Math.round((c / totalTasks) * 1000) / 10 : 0,
-          };
+        const stats = await queryScopedProductionStats({
+          pool,
+          scopedActor,
+          enterprise: Boolean(config.enterprise),
+          allowedProjectIds,
         });
 
-        const totalProjects = Number(projCountRes.rows[0]?.total ?? 0);
-        const activeProjects = Number(projCountRes.rows[0]?.active ?? 0);
-        const scopeTitle = targetProjectId ? `项目 ${targetProjectId}` : '生产项目总览';
-        const summary = `${scopeTitle}：在建项目 ${activeProjects}/${totalProjects} 个，任务完成率 ${completionPct}%（待办 ${openTasks} 项，逾期 ${overdueTasks} 项）`;
+        const totalAllRows = stats.activeTaskCount + stats.terminatedTaskCount;
+        const breakdown: AiToolStatsBreakdownItem[] = stats.breakdown.map((r) => ({
+          label: r.state === '已终止' ? '已终止（不计入完成率分母）' : r.state,
+          count: r.count,
+          percent:
+            r.state === '已终止'
+              ? totalAllRows > 0
+                ? Math.round((r.count / totalAllRows) * 1000) / 10
+                : 0
+              : stats.activeTaskCount > 0
+                ? Math.round((r.count / stats.activeTaskCount) * 1000) / 10
+                : 0,
+        }));
+
+        const asOf = new Date().toISOString();
+        const scopeTitle = targetProjectId ? `项目 ${targetProjectId}` : peers.length > 0 ? '会话共享可见项目' : '生产项目总览';
+        const terminatedHint =
+          stats.terminatedTaskCount > 0 ? `，另已排除已终止任务 ${stats.terminatedTaskCount} 项` : '';
+        const summary = `${scopeTitle}（全量精确统计）：在建项目 ${stats.activeProjects}/${stats.totalProjects} 个，有效任务完成率 ${stats.completionRatePct}%（已完成 ${stats.completedTaskCount}/${stats.activeTaskCount} 项，待办 ${stats.openTaskCount} 项，逾期 ${stats.overdueTaskCount} 项${terminatedHint}）`;
 
         return {
           ok: true,
@@ -292,33 +311,64 @@ export function registerProductionAiToolRoutes(
             renderer: 'stats',
             title: `${scopeTitle} · 进度与任务统计`,
             summary,
+            scopeLabel: scopeTitle,
+            completeness: 'exact',
+            sampledCount: stats.activeTaskCount + stats.terminatedTaskCount,
+            totalCount: stats.activeTaskCount + stats.terminatedTaskCount,
+            asOf,
+            ...(stats.terminatedTaskCount > 0
+              ? { note: `与业务系统口径一致：${stats.terminatedTaskCount} 项「已终止」任务不计入完成率分母与待办数` }
+              : {}),
             metrics: [
-              { label: '在建项目', value: `${activeProjects} 个`, hint: `共 ${totalProjects} 个`, tone: 'brand' },
-              { label: '任务完成率', value: `${completionPct}%`, hint: `${completedTasks}/${totalTasks} 项`, tone: 'success' },
-              { label: '待推进任务', value: `${openTasks} 项`, tone: 'neutral' },
-              { label: '逾期任务', value: `${overdueTasks} 项`, tone: overdueTasks > 0 ? 'danger' : 'neutral' },
+              { label: '在建项目', value: `${stats.activeProjects} 个`, hint: `共 ${stats.totalProjects} 个`, tone: 'brand' },
+              { label: '任务完成率', value: `${stats.completionRatePct}%`, hint: `${stats.completedTaskCount}/${stats.activeTaskCount} 有效项`, tone: 'success' },
+              { label: '待推进任务', value: `${stats.openTaskCount} 项`, tone: 'neutral' },
+              { label: '逾期任务', value: `${stats.overdueTaskCount} 项`, tone: stats.overdueTaskCount > 0 ? 'danger' : 'neutral' },
             ],
             breakdown,
           },
           clientActions: [],
-          data: { totalProjects, activeProjects, totalTasks, completedTasks, openTasks, overdueTasks },
+          data: {
+            scopeLabel: scopeTitle,
+            completeness: 'exact',
+            asOf,
+            totalProjects: stats.totalProjects,
+            activeProjects: stats.activeProjects,
+            activeTasks: stats.activeTaskCount,
+            completedTasks: stats.completedTaskCount,
+            terminatedTasks: stats.terminatedTaskCount,
+            openTasks: stats.openTaskCount,
+            overdueTasks: stats.overdueTaskCount,
+            completionRatePct: stats.completionRatePct,
+          },
         };
       }),
 
       defineBackendAiTool(PM_TASKS_QUERY_TOOL, async (ctx): Promise<AiToolExecutionResult> => {
         const scopedActor = await syncAndBuildScopedActor(pool, ctx.actor);
+        const peers = await loadSharedPeerActors(pool, ctx.audienceScope, ctx.actor.userId);
         const privileged = isPrivilegedBusinessRole(scopedActor.roles);
+        const resolvedProj = resolveEffectiveProjectId(ctx);
+        if (!resolvedProj.ok) {
+          return { ok: false, summary: resolvedProj.error, clientActions: [] };
+        }
+        const effectiveProjectId =
+          typeof ctx.input.projectId === 'string' && ctx.input.projectId.trim()
+            ? resolvedProj.projectId
+            : ctx.audienceScope?.mode === 'shared' && ctx.audienceScope.projectId
+              ? ctx.audienceScope.projectId.trim()
+              : null;
+
         const params: unknown[] = [];
         const where: string[] = [buildProjectAuthPredicate(scopedActor, params, 'p')];
-        if (config.enterprise) where.push(`p.code NOT LIKE 'DEMO-%'`);
+        if (config.enterprise && !effectiveProjectId) where.push(`p.code NOT LIKE 'DEMO-%'`);
 
-        if (!privileged) {
+        if (!privileged && !effectiveProjectId) {
           params.push(scopedActor.login);
           where.push(`(t.assignee_login IS NULL OR t.assignee_login = $${params.length})`);
         }
-        const projectId = typeof ctx.input.projectId === 'string' ? ctx.input.projectId.trim() : '';
-        if (projectId) {
-          params.push(projectId);
+        if (effectiveProjectId) {
+          params.push(effectiveProjectId);
           where.push(`p.id = $${params.length}`);
         }
         const q = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
@@ -333,7 +383,7 @@ export function registerProductionAiToolRoutes(
           where.push(`t.state NOT IN ('已完成', '已终止') AND t.due_date < now()`);
         }
         const limit = typeof ctx.input.limit === 'number' ? Math.min(25, Math.max(1, ctx.input.limit)) : 12;
-        params.push(limit);
+        params.push(Math.min(50, limit * 2));
 
         const res = await pool.query<{
           id: string;
@@ -356,10 +406,25 @@ export function registerProductionAiToolRoutes(
         );
 
         const nowMs = Date.now();
-        const items: AiToolResourceListItem[] = res.rows.map((r) => {
+        const items: AiToolResourceListItem[] = [];
+        let omittedPrivateCount = 0;
+        const projectPeerCache = new Map<string, boolean>();
+
+        for (const r of res.rows) {
+          if (peers.length > 0) {
+            let shared = projectPeerCache.get(r.project_id);
+            if (shared === undefined) {
+              shared = await isProjectVisibleToPeers(pool, r.project_id, peers);
+              projectPeerCache.set(r.project_id, shared);
+            }
+            if (!shared) {
+              omittedPrivateCount += 1;
+              continue;
+            }
+          }
           const dueIso = r.due_date ? (r.due_date instanceof Date ? r.due_date.toISOString() : String(r.due_date)) : null;
-          const isOverdue = Boolean(dueIso && new Date(dueIso).getTime() < nowMs && r.state !== '已完成');
-          return {
+          const isOverdue = Boolean(dueIso && new Date(dueIso).getTime() < nowMs && r.state !== '已完成' && r.state !== '已终止');
+          items.push({
             id: r.id,
             title: r.title,
             subtitle: [r.project_name, r.stage_name, dueIso ? `截止 ${dueIso.slice(0, 10)}` : null]
@@ -369,11 +434,18 @@ export function registerProductionAiToolRoutes(
             statusTone: isOverdue ? 'danger' : r.state === '已完成' ? 'success' : 'brand',
             appId: 'production.management',
             route: `/projects/${encodeURIComponent(r.project_id)}`,
-          };
-        });
+          });
+          if (items.length >= limit) break;
+        }
 
+        const omitSuffix =
+          omittedPrivateCount > 0 ? `（另有 ${omittedPrivateCount} 项非共享项目任务未在群聊公开）` : '';
         const summary =
-          items.length > 0 ? `共检索到 ${items.length} 项生产任务` : '未找到匹配条件的生产任务';
+          items.length > 0
+            ? `共检索到 ${items.length} 项生产任务${omitSuffix}`
+            : omittedPrivateCount > 0
+              ? `匹配到的任务所属项目不在当前会话全员共享范围内，请前往智能体 1v1 私聊查询`
+              : '未找到匹配条件的生产任务';
 
         return {
           ok: true,
@@ -384,9 +456,20 @@ export function registerProductionAiToolRoutes(
             summary,
             totalCount: items.length,
             items,
+            ...(omittedPrivateCount > 0 ? { omittedPrivateCount } : {}),
           },
           clientActions: [],
         };
+      }),
+
+      defineBackendAiTool(PM_MILESTONES_HANDOFFS_TOOL, async (ctx) => {
+        const scopedActor = await syncAndBuildScopedActor(pool, ctx.actor);
+        return handleMilestonesAndHandoffsTool(pool, scopedActor, ctx);
+      }),
+
+      defineBackendAiTool(PM_DRAFT_FOLLOWUP_TOOL, async (ctx) => {
+        const scopedActor = await syncAndBuildScopedActor(pool, ctx.actor);
+        return handleDraftTaskFollowupTool(pool, config, scopedActor, ctx);
       }),
     ],
   });

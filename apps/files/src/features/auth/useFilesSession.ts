@@ -464,10 +464,10 @@ export function useFilesSession({
     return true;
   }, []);
 
-  const publishWorkspaceContext = useCallback((ctx: WorkspaceContextRef) => {
+  const publishWorkspaceContext = useCallback((ctx: WorkspaceContextRef | null) => {
     const client = sdkClientRef.current;
     if (!client || !client.isConnected() || !canPublishContextRef.current) return;
-    void client.context.publish(ctx).catch(() => {});
+    void (ctx ? client.context.publish(ctx) : client.context.clear()).catch(() => {});
   }, []);
 
   return {

@@ -9,7 +9,7 @@ import {
   type WindowInstance,
   type WindowRestoreEntry,
 } from '@swhi/system-contracts';
-import type { SystemState } from './system-store.js';
+import type { ActiveContextRecord, SystemState } from './system-store.js';
 
 function isTransientApp(state: SystemState, appId: AppId): boolean {
   return Boolean(state.transientApps?.[appId]);
@@ -32,6 +32,10 @@ export function selectFocusedWindow(state: SystemState): WindowInstance | null {
   const win = state.windows[state.focusedWindowId];
   if (!win || win.mode === 'minimized') return null;
   return win;
+}
+
+export function selectLastBusinessContext(state: SystemState): ActiveContextRecord | null {
+  return state.lastBusinessContext ?? null;
 }
 
 /** True when Settings is visible and sits in front of all visible app windows. */

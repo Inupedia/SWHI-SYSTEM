@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiAvailability,
   AiMutationCommitResponse,
+  AiToolRichOutput,
   AppId,
   SpotlightActionDescriptor,
+  SpotlightAiHistoryTurn,
   SpotlightAiIntentResponse,
   SpotlightAiResolvedAction,
   SpotlightAiRunResponse,
@@ -30,6 +32,24 @@ export interface UseSpotlightAiIntentOptions {
   dynamicEntries: SpotlightAppCommandEntry[];
   staticEntries: SpotlightAppCommandEntry[];
   api: SpotlightAiApiSurface;
+}
+
+export function serializeSpotlightOutputsDigest(outputs: readonly AiToolRichOutput[]): string | undefined {
+  const lines: string[] = [];
+  for (const out of outputs) {
+    if (out.renderer === 'file-list' && out.items.length > 0) {
+      lines.push(`文件列表「${out.title}」：`);
+      out.items.slice(0, 15).forEach((item, idx) => {
+        lines.push(`  #${idx + 1} [${item.kind}] nodeId=${item.nodeId} | name=${item.name}`);
+      });
+    } else if (out.renderer === 'resource-list' && out.items.length > 0) {
+      lines.push(`资源列表「${out.title}」：`);
+      out.items.slice(0, 15).forEach((item, idx) => {
+        lines.push(`  #${idx + 1} [${item.appId}] id=${item.id} | title=${item.title}`);
+      });
+    }
+  }
+  return lines.length > 0 ? lines.join('\n').slice(0, 3800) : undefined;
 }
 
 export function buildSpotlightActionDescriptors(
@@ -122,7 +142,6 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     open,
     authenticated,
     query,
-    localResultsCount,
     activeContext,
     dynamicEntries,
     staticEntries,
@@ -136,8 +155,11 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
   const [intentError, setIntentError] = useState<string | null>(null);
   const [committingPlanToken, setCommittingPlanToken] = useState<string | null>(null);
   const [committedPlanTokens, setCommittedPlanTokens] = useState<Set<string>>(() => new Set());
+  const [sessionHistory, setSessionHistory] = useState<SpotlightAiHistoryTurn[]>([]);
+  const historyRef = useRef<SpotlightAiHistoryTurn[]>([]);
+  historyRef.current = sessionHistory;
+
   const abortRef = useRef<AbortController | null>(null);
-  const lastResolvedQueryRef = useRef<string>('');
   const inflightCommitRef = useRef<string | null>(null);
   const committedSetRef = useRef<Set<string>>(new Set());
   const panelGenerationRef = useRef<number>(0);
@@ -183,26 +205,17 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     setIntentError(null);
     setCommittingPlanToken(null);
     setCommittedPlanTokens(new Set());
-    lastResolvedQueryRef.current = '';
+    historyRef.current = [];
+    setSessionHistory([]);
   }, []);
 
+  // Reset ephemeral in-panel multi-turn AI session ONLY when Spotlight closes or signs out.
+  // Typing a follow-up query while Spotlight stays open preserves `sessionHistory` and previous results!
   useEffect(() => {
-    if (!open || !query.trim()) {
+    if (!open || !authenticated) {
       clearIntent();
-      return;
     }
-    if (query.trim() !== lastResolvedQueryRef.current) {
-      panelGenerationRef.current += 1;
-      inflightCommitRef.current = null;
-      abortRef.current?.abort();
-      abortRef.current = null;
-      setResolving(false);
-      setIntent(null);
-      setRunResult(null);
-      setIntentError(null);
-      setCommittingPlanToken(null);
-    }
-  }, [open, query, clearIntent]);
+  }, [open, authenticated, clearIntent]);
 
   const triggerResolve = useCallback(async (): Promise<SpotlightAiResolvedAction | null> => {
     const trimmed = query.trim();
@@ -211,7 +224,6 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    lastResolvedQueryRef.current = trimmed;
     setResolving(true);
     setIntentError(null);
 
@@ -221,18 +233,33 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
 
     try {
       if (typeof api?.runSpotlightAi === 'function') {
+        const priorHistory = historyRef.current.slice(-10);
         const agentRes = await api.runSpotlightAi(
           {
             query: trimmed,
             activeContext: ctxPayload,
             availableActions,
-            history: [],
+            history: priorHistory,
           },
           controller.signal
         );
         if (controller.signal.aborted) return null;
         setResolving(false);
         setRunResult(agentRes);
+
+        const toolContext = serializeSpotlightOutputsDigest(agentRes.outputs);
+        const nextHistory: SpotlightAiHistoryTurn[] = [
+          ...priorHistory,
+          { role: 'user' as const, content: trimmed.slice(0, 4000) },
+          {
+            role: 'assistant' as const,
+            content: (agentRes.content || '已完成处理').slice(0, 4000),
+            ...(toolContext ? { toolContext } : {}),
+          },
+        ].slice(-12);
+        historyRef.current = nextHistory;
+        setSessionHistory(nextHistory);
+
         const mappedIntent: SpotlightAiIntentResponse = {
           matched: Boolean(agentRes.legacyAction),
           summary: agentRes.content,
@@ -321,23 +348,8 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     [api, committingPlanToken]
   );
 
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (
-      !open ||
-      !authenticated ||
-      !aiEnabled ||
-      trimmed.length < 4 ||
-      localResultsCount > 0 ||
-      trimmed === lastResolvedQueryRef.current
-    ) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void triggerResolve();
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [open, authenticated, aiEnabled, query, localResultsCount, triggerResolve]);
+  // NOTE: Automatic 500ms search-to-AI trigger is intentionally removed (P1 Governance).
+  // Spotlight AI only runs on explicit user action (`Tab`, `spotlight-ai-trigger` click, or `Enter` with 0 local results).
 
   return {
     aiEnabled,
@@ -345,6 +357,7 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     intent,
     runResult,
     intentError,
+    sessionHistory,
     committingPlanToken,
     committedPlanTokens,
     triggerResolve,

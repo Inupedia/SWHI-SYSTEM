@@ -22,6 +22,7 @@ import {
   draftHasFileRefs,
   type ChatFileExpiryPreset,
 } from './FileSharePermissionBar';
+import { getEffectiveBusinessContextForAgentChat } from './useActiveBusinessContextPill';
 
 export interface ConversationDraft {
   segments: MessageSegment[];
@@ -150,6 +151,7 @@ export function useMessageDispatch(params: {
     async (convId: string, optimistic: DisplayMessageItem): Promise<MessageItem | null> => {
       const clientMessageId = optimistic.clientMessageId!;
       try {
+        const agentContext = getEffectiveBusinessContextForAgentChat(activeConversation);
         const confirmed = await sendMessage(convId, {
           body: optimistic.body,
           ...(optimistic.segments && optimistic.segments.length > 0
@@ -160,6 +162,7 @@ export function useMessageDispatch(params: {
           ...(optimistic.attachmentAccessTier ? { attachmentAccessTier: optimistic.attachmentAccessTier } : {}),
           ...(optimistic.attachmentExpiresAt ? { attachmentExpiresAt: optimistic.attachmentExpiresAt } : {}),
           ...(optimistic.replyToMessageId ? { replyToMessageId: optimistic.replyToMessageId } : {}),
+          ...(agentContext ? { activeContext: agentContext } : {}),
           clientMessageId,
         });
         setPendingByConv((prev) => ({
@@ -227,7 +230,7 @@ export function useMessageDispatch(params: {
         return null;
       }
     },
-    [notifyStatus, onSentConfirmed, refreshConversations, setDraftsByConv, setEditorSyncNonce, setMessagesByConv, setPendingByConv, syncedSeqByConvRef]
+    [activeConversation, notifyStatus, onSentConfirmed, refreshConversations, setDraftsByConv, setEditorSyncNonce, setMessagesByConv, setPendingByConv, syncedSeqByConvRef]
   );
 
   const handleSend = useCallback((): boolean => {

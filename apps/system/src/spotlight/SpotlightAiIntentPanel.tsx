@@ -36,9 +36,11 @@ export const SpotlightContextBar: React.FC<{
   if (!activeContext) return null;
   const { appId, context } = activeContext;
   const selectedCount =
-    typeof context.attributes?.selectedCount === 'number'
-      ? context.attributes.selectedCount
-      : 0;
+    Array.isArray(context.selectionIds) && context.selectionIds.length > 0
+      ? context.selectionIds.length
+      : typeof context.attributes?.selectedCount === 'number'
+        ? context.attributes.selectedCount
+        : 0;
 
   return (
     <div
@@ -266,10 +268,25 @@ export const SpotlightAiIntentCard: React.FC<{
                   <ArrowRight className="ml-1 size-3.5" aria-hidden="true" />
                 </Button>
               )}
+              {onOpenApp && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="spotlight-ai-handoff-workbench"
+                  onClick={() => onOpenApp('ai.workspace', '/workbench')}
+                >
+                  转入工作台
+                </Button>
+              )}
               <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
-                关闭
+                重置会话
               </Button>
             </div>
+          </div>
+
+          <div className="pl-8 text-caption text-muted-foreground">
+            支持在当前面板直接输入下一句继续追问（如“打开第二个”），按 <kbd className="rounded border border-border px-1">Tab</kbd> 接续执行；关闭 Spotlight 后临时上下文自动清空。
           </div>
 
           {runResult.outputs.length > 0 && (

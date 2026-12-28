@@ -212,7 +212,7 @@ export function registerAiToolBrokerRoutes(
       },
     },
     async (request, reply) => {
-      const { actorUserId, toolId, input, activeContext } = request.body;
+      const { actorUserId, toolId, input, activeContext, audienceScope } = request.body;
       if (request.body.phase === 'commit') {
         return sendApiError(
           reply,
@@ -247,6 +247,7 @@ export function registerAiToolBrokerRoutes(
           actor: resolved.actor,
           grantedApps: resolved.grantedApps,
           input,
+          audienceScope,
           todoAggregator,
         });
         return reply.code(200).send(sysRes);
@@ -274,6 +275,7 @@ export function registerAiToolBrokerRoutes(
         },
         input,
         activeContext: safeActiveContext,
+        audienceScope,
         fetchImpl,
       });
 
@@ -411,7 +413,13 @@ export function registerAiToolBrokerRoutes(
 
       try {
         const messages = [
-          ...request.body.history.map((m) => ({ role: m.role, content: m.content })),
+          ...request.body.history.map((m) => ({
+            role: m.role,
+            content:
+              m.role === 'assistant' && m.toolContext
+                ? `${m.content}\n\n[上轮工具返回对象索引]\n${m.toolContext}`
+                : m.content,
+          })),
           { role: 'user' as const, content: request.body.query },
         ];
         const result = await aiClient.runAgent({

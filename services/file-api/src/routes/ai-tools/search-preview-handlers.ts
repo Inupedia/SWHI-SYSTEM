@@ -2,20 +2,23 @@ import type { BackendAiToolExecutionContext } from '@swhi/service-kit';
 import type {
   AiToolExecutionResult,
   AiToolFileListItem,
-  AiToolStatsBreakdownItem,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
-import { checkNodeAccess, favoriteActorMatchSql, type FileActor } from '../../auth/scope.js';
+import {
+  checkNodeAccess,
+  favoriteActorMatchSql,
+  personalOwnerMatchSql,
+} from '../../auth/scope.js';
 import { clearanceSqlPredicate } from '../files/shared-view.js';
-import { requireInternalActor } from '../internal-bridge-helpers.js';
+import {
+  isNodeVisibleToSharedAudience,
+  resolveFilesAudienceConstraint,
+  resolveToolFileActor,
+} from './audience-scope.js';
 import {
   buildLatestFileRef,
   CATEGORY_EXTENSIONS,
-  CATEGORY_LABELS,
-  classifyFileCategory,
   extractFilesContextHints,
-  formatBytesHuman,
-  type FileSemanticCategory,
 } from './declarations.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,7 +27,7 @@ function escapeLike(input: string): string {
   return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
-interface CandidateNodeRow {
+export interface CandidateNodeRow {
   id: string;
   name: string;
   kind: 'file' | 'folder';
@@ -34,10 +37,11 @@ interface CandidateNodeRow {
   virtual_path: string;
   location_id: string;
   location_name: string;
+  location_category?: string;
   parent_id: string | null;
 }
 
-function toFileListItem(row: CandidateNodeRow): AiToolFileListItem {
+export function toFileListItem(row: CandidateNodeRow): AiToolFileListItem {
   const sizeBytes = Math.max(0, Number(row.size_bytes ?? 0) || 0);
   const updatedAt =
     row.updated_at instanceof Date
@@ -59,18 +63,6 @@ function toFileListItem(row: CandidateNodeRow): AiToolFileListItem {
   };
 }
 
-async function resolveToolFileActor(
-  pool: Pool,
-  ctx: BackendAiToolExecutionContext
-): Promise<FileActor | null> {
-  return requireInternalActor(pool, {
-    userId: ctx.actor.userId,
-    userLogin: ctx.actor.login,
-    userDisplayName: ctx.actor.displayName,
-    userRoles: ctx.actor.roles,
-  });
-}
-
 export async function handleFilesSearchTool(
   pool: Pool,
   ctx: BackendAiToolExecutionContext
@@ -78,6 +70,22 @@ export async function handleFilesSearchTool(
   const fileActor = await resolveToolFileActor(pool, ctx);
   if (!fileActor) {
     return { ok: false, summary: '无法解析当前文件访问身份', clientActions: [] };
+  }
+
+  const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
+  if (audience.missingProjectSpace) {
+    return {
+      ok: true,
+      summary: '当前项目群尚未初始化关联项目文件空间，未检索到共享项目文件（如需检索个人或其他项目资料请前往智能体 1v1 私聊）',
+      output: {
+        renderer: 'file-list',
+        title: '项目共享文件检索',
+        summary: '当前项目尚未初始化项目文件空间',
+        totalCount: 0,
+        items: [],
+      },
+      clientActions: [],
+    };
   }
 
   const hints = extractFilesContextHints(ctx.activeContext);
@@ -88,18 +96,31 @@ export async function handleFilesSearchTool(
       ? ctx.input.extension.trim().toLowerCase().replace(/^\./, '')
       : '';
   const useCurrentFolder = ctx.input.useCurrentFolder === true;
+  const requestedLocationId =
+    typeof ctx.input.locationId === 'string' && ctx.input.locationId.trim()
+      ? ctx.input.locationId.trim()
+      : useCurrentFolder && hints.locationId
+        ? hints.locationId
+        : null;
+
+  if (audience.excludePersonal && requestedLocationId === 'space.personal') {
+    return {
+      ok: false,
+      summary: '多人会话与群聊已默认屏蔽个人私有空间（space.personal），请前往智能体 1v1 私聊或 AI 工作台检索个人文件',
+      clientActions: [],
+    };
+  }
+
   const folderId =
-    typeof ctx.input.folderId === 'string' && UUID_RE.test(ctx.input.folderId)
+    audience.lockedRootFolderId ??
+    (typeof ctx.input.folderId === 'string' && UUID_RE.test(ctx.input.folderId)
       ? ctx.input.folderId
       : useCurrentFolder && hints.folderId
         ? hints.folderId
-        : null;
+        : null);
   const locationId =
-    typeof ctx.input.locationId === 'string' && ctx.input.locationId.trim()
-      ? ctx.input.locationId.trim()
-      : useCurrentFolder && !folderId && hints.locationId
-        ? hints.locationId
-        : null;
+    audience.lockedLocationId ?? (!folderId ? requestedLocationId : null);
+
   const minSizeBytes =
     typeof ctx.input.minSizeMb === 'number' && ctx.input.minSizeMb > 0
       ? Math.round(ctx.input.minSizeMb * 1024 * 1024)
@@ -112,7 +133,7 @@ export async function handleFilesSearchTool(
   const sortBy = typeof ctx.input.sortBy === 'string' ? ctx.input.sortBy : 'updated_desc';
   const limit = typeof ctx.input.limit === 'number' ? Math.min(25, Math.max(1, ctx.input.limit)) : 12;
 
-  const params: unknown[] = [fileActor.id];
+  const params: unknown[] = [fileActor.id, fileActor.login];
   const addParam = (val: unknown): string => {
     params.push(val);
     return `$${params.length}`;
@@ -125,8 +146,12 @@ export async function handleFilesSearchTool(
     `n.status = 'active'`,
     `NOT fs_hidden_by_parent(n.parent_id)`,
     clearanceSqlPredicate('n', '$1'),
+    `(l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$1', '$2')})`,
   ];
 
+  if (audience.excludePersonal) {
+    where.push(`l.category <> 'personal'`);
+  }
   if (folderId) {
     const pFolder = addParam(folderId);
     cteSql = `WITH RECURSIVE scope_tree AS (
@@ -158,10 +183,8 @@ export async function handleFilesSearchTool(
     where.push(`n.updated_at >= now() - (${addParam(updatedWithinDays)}::int * interval '1 day')`);
   }
   if (favoritesOnly) {
-    const pUserId = addParam(fileActor.id);
-    const pLogin = addParam(fileActor.login);
     where.push(
-      `EXISTS (SELECT 1 FROM fs_favorites fav WHERE fav.node_id = n.id AND ${favoriteActorMatchSql('fav', pUserId, pLogin)})`
+      `EXISTS (SELECT 1 FROM fs_favorites fav WHERE fav.node_id = n.id AND ${favoriteActorMatchSql('fav', '$1', '$2')})`
     );
   }
 
@@ -172,11 +195,11 @@ export async function handleFilesSearchTool(
         ? `n.name ASC`
         : `n.updated_at DESC`;
 
-  const candidateCap = Math.min(250, limit * 6);
+  const candidateCap = Math.min(250, limit * 8);
   const res = await pool.query<CandidateNodeRow>(
     `${cteSql}
      SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
-            n.location_id, l.name AS location_name, n.parent_id
+            n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
      FROM fs_nodes n
      INNER JOIN fs_locations l ON l.id = n.location_id
      WHERE ${where.join(' AND ')}
@@ -186,18 +209,31 @@ export async function handleFilesSearchTool(
   );
 
   const authorizedItems: AiToolFileListItem[] = [];
+  let omittedPrivateCount = 0;
+
   for (const row of res.rows) {
     const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
     if (!access.allowed) continue;
+    const sharedOk = await isNodeVisibleToSharedAudience(pool, row.id, audience);
+    if (!sharedOk) {
+      omittedPrivateCount += 1;
+      continue;
+    }
     authorizedItems.push(toFileListItem(row));
     if (authorizedItems.length >= limit) break;
   }
 
   const title = rawQuery ? `搜索「${rawQuery}」结果` : '文件筛选结果';
+  const omittedNote =
+    omittedPrivateCount > 0
+      ? `（另有 ${omittedPrivateCount} 项非全员共享文件未在多人会话展示，请转智能体 1v1 私聊查看）`
+      : '';
   const summary =
     authorizedItems.length > 0
-      ? `共找到 ${authorizedItems.length} 项匹配文件/目录`
-      : `未在您已授权的空间中找到匹配${rawQuery ? `「${rawQuery}」的` : ''}文件`;
+      ? `共找到 ${authorizedItems.length} 项共享可见文件/目录${omittedNote}`
+      : omittedPrivateCount > 0
+        ? `存在 ${omittedPrivateCount} 项仅您个人或部分成员可见的匹配文件，为保护权限边界未在公屏展示，请前往智能体 1v1 私聊或 AI 工作台查询`
+        : `未在当前可用空间中找到匹配${rawQuery ? `「${rawQuery}」的` : ''}文件`;
 
   return {
     ok: true,
@@ -208,166 +244,9 @@ export async function handleFilesSearchTool(
       summary,
       totalCount: authorizedItems.length,
       items: authorizedItems,
+      ...(omittedPrivateCount > 0 ? { omittedPrivateCount } : {}),
     },
     clientActions: [],
-  };
-}
-
-export async function handleFilesStatsTool(
-  pool: Pool,
-  ctx: BackendAiToolExecutionContext
-): Promise<AiToolExecutionResult> {
-  const fileActor = await resolveToolFileActor(pool, ctx);
-  if (!fileActor) {
-    return { ok: false, summary: '无法解析当前文件访问身份', clientActions: [] };
-  }
-
-  const hints = extractFilesContextHints(ctx.activeContext);
-  const requestedScope = typeof ctx.input.scope === 'string' ? ctx.input.scope : 'current';
-  const explicitFolderId =
-    typeof ctx.input.folderId === 'string' && UUID_RE.test(ctx.input.folderId)
-      ? ctx.input.folderId
-      : null;
-  const explicitLocationId =
-    typeof ctx.input.locationId === 'string' && ctx.input.locationId.trim()
-      ? ctx.input.locationId.trim()
-      : null;
-
-  let folderId: string | null = null;
-  let locationId: string | null = null;
-  let scopeLabel = '全部已授权空间';
-
-  if (requestedScope === 'folder' && explicitFolderId) {
-    folderId = explicitFolderId;
-  } else if (requestedScope === 'location' && explicitLocationId) {
-    locationId = explicitLocationId;
-  } else if (requestedScope === 'current') {
-    if (explicitFolderId || hints.folderId) {
-      folderId = explicitFolderId ?? hints.folderId;
-      scopeLabel = hints.label ? `目录「${hints.label}」` : '当前目录';
-    } else if (explicitLocationId || hints.locationId) {
-      locationId = explicitLocationId ?? hints.locationId;
-      scopeLabel = hints.label ? `空间「${hints.label}」` : `空间 ${locationId}`;
-    }
-  }
-
-  if (folderId) {
-    const folderAccess = await checkNodeAccess(pool, fileActor, folderId, 'read');
-    if (!folderAccess.allowed || !folderAccess.node) {
-      return { ok: false, summary: '目标目录不存在或当前账号无权统计', clientActions: [] };
-    }
-    scopeLabel = `目录「${folderAccess.node.name}」`;
-  }
-
-  const params: unknown[] = [fileActor.id];
-  const addParam = (val: unknown): string => {
-    params.push(val);
-    return `$${params.length}`;
-  };
-
-  let cteSql = '';
-  const where: string[] = [
-    `l.enabled = true`,
-    `l.category <> 'chat'`,
-    `n.status = 'active'`,
-    `NOT fs_hidden_by_parent(n.parent_id)`,
-    clearanceSqlPredicate('n', '$1'),
-  ];
-
-  if (folderId) {
-    const pFolder = addParam(folderId);
-    cteSql = `WITH RECURSIVE scope_tree AS (
-      SELECT id FROM fs_nodes WHERE id = ${pFolder}::uuid AND status = 'active'
-      UNION ALL
-      SELECT c.id FROM fs_nodes c INNER JOIN scope_tree s ON c.parent_id = s.id WHERE c.status = 'active'
-    )`;
-    where.push(`n.parent_id IN (SELECT id FROM scope_tree)`);
-  } else if (locationId) {
-    where.push(`n.location_id = ${addParam(locationId)}`);
-  }
-
-  const res = await pool.query<CandidateNodeRow>(
-    `${cteSql}
-     SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
-            n.location_id, l.name AS location_name, n.parent_id
-     FROM fs_nodes n
-     INNER JOIN fs_locations l ON l.id = n.location_id
-     WHERE ${where.join(' AND ')}
-     ORDER BY n.size_bytes DESC
-     LIMIT 1500`,
-    params
-  );
-
-  let fileCount = 0;
-  let folderCount = 0;
-  let totalBytes = 0;
-  let recent7dCount = 0;
-  const sevenDaysAgoMs = Date.now() - 7 * 24 * 3600_000;
-  const byCategory = new Map<FileSemanticCategory, { count: number; bytes: number }>();
-  const topFiles: AiToolFileListItem[] = [];
-
-  for (const row of res.rows) {
-    const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-    if (!access.allowed) continue;
-
-    if (row.kind === 'folder') {
-      folderCount += 1;
-      continue;
-    }
-
-    fileCount += 1;
-    const bytes = Math.max(0, Number(row.size_bytes ?? 0) || 0);
-    totalBytes += bytes;
-    const updatedMs = new Date(row.updated_at).getTime();
-    if (Number.isFinite(updatedMs) && updatedMs >= sevenDaysAgoMs) {
-      recent7dCount += 1;
-    }
-    const cat = classifyFileCategory(row.extension);
-    const bucket = byCategory.get(cat) ?? { count: 0, bytes: 0 };
-    bucket.count += 1;
-    bucket.bytes += bytes;
-    byCategory.set(cat, bucket);
-
-    if (topFiles.length < 5) {
-      topFiles.push(toFileListItem(row));
-    }
-  }
-
-  const breakdown: AiToolStatsBreakdownItem[] = Array.from(byCategory.entries())
-    .sort((a, b) => b[1].bytes - a[1].bytes || b[1].count - a[1].count)
-    .map(([cat, stat]) => ({
-      label: CATEGORY_LABELS[cat],
-      count: stat.count,
-      sizeBytes: stat.bytes,
-      sizeLabel: formatBytesHuman(stat.bytes),
-      percent:
-        totalBytes > 0
-          ? Math.round((stat.bytes / totalBytes) * 1000) / 10
-          : fileCount > 0
-            ? Math.round((stat.count / fileCount) * 1000) / 10
-            : 0,
-    }));
-
-  const summary = `${scopeLabel}共 ${fileCount} 个文件、${folderCount} 个文件夹，总占用 ${formatBytesHuman(totalBytes)}，近 7 天活跃更新 ${recent7dCount} 项`;
-
-  return {
-    ok: true,
-    summary,
-    output: {
-      renderer: 'stats',
-      title: `${scopeLabel} · 存储与类型统计`,
-      summary,
-      metrics: [
-        { label: '文件总数', value: `${fileCount} 个`, tone: 'brand' },
-        { label: '子目录数', value: `${folderCount} 个`, tone: 'neutral' },
-        { label: '总占用空间', value: formatBytesHuman(totalBytes), tone: 'neutral' },
-        { label: '近 7 日更新', value: `${recent7dCount} 项`, tone: recent7dCount > 0 ? 'success' : 'neutral' },
-      ],
-      breakdown,
-      topFiles,
-    },
-    clientActions: [],
-    data: { fileCount, folderCount, totalBytes, recent7dCount },
   };
 }
 
@@ -380,6 +259,7 @@ export async function handleFilesPreviewOrOpenTool(
     return { ok: false, summary: '无法解析当前文件访问身份', clientActions: [] };
   }
 
+  const audience = await resolveFilesAudienceConstraint(pool, fileActor, ctx.audienceScope);
   const hints = extractFilesContextHints(ctx.activeContext);
   const action =
     ctx.input.action === 'reveal' || ctx.input.action === 'open_folder'
@@ -394,50 +274,68 @@ export async function handleFilesPreviewOrOpenTool(
   const rawQuery = typeof ctx.input.query === 'string' ? ctx.input.query.trim() : '';
 
   let targetRow: CandidateNodeRow | null = null;
+  let blockedBySharedScope = false;
 
   if (rawNodeId) {
     const byId = await pool.query<CandidateNodeRow>(
       `SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
-              n.location_id, l.name AS location_name, n.parent_id
+              n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
        FROM fs_nodes n
        INNER JOIN fs_locations l ON l.id = n.location_id
        WHERE n.id = $1::uuid AND n.status = 'active' AND NOT fs_hidden_by_parent(n.parent_id)`,
       [rawNodeId]
     );
-    if (byId.rows[0]) {
-      const access = await checkNodeAccess(pool, fileActor, byId.rows[0].id, 'read');
-      if (access.allowed) targetRow = byId.rows[0];
+    const row = byId.rows[0];
+    if (row) {
+      const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
+      if (access.allowed) {
+        if (
+          (audience.excludePersonal && row.location_category === 'personal') ||
+          !(await isNodeVisibleToSharedAudience(pool, row.id, audience))
+        ) {
+          blockedBySharedScope = true;
+        } else {
+          targetRow = row;
+        }
+      }
     }
   } else if (rawQuery) {
     const candidates = await pool.query<CandidateNodeRow>(
       `SELECT n.id, n.name, n.kind, n.extension, n.size_bytes, n.updated_at, n.virtual_path,
-              n.location_id, l.name AS location_name, n.parent_id
+              n.location_id, l.name AS location_name, l.category AS location_category, n.parent_id
        FROM fs_nodes n
        INNER JOIN fs_locations l ON l.id = n.location_id
        WHERE l.enabled = true AND l.category <> 'chat' AND n.status = 'active'
+         AND ($4::boolean = false OR l.category <> 'personal')
+         AND (l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$1', '$5')})
          AND NOT fs_hidden_by_parent(n.parent_id)
          AND ${clearanceSqlPredicate('n', '$1')}
          AND n.name ILIKE $2 ESCAPE '\\'
        ORDER BY (lower(n.name) = lower($3)) DESC, n.updated_at DESC
        LIMIT 30`,
-      [fileActor.id, `%${escapeLike(rawQuery)}%`, rawQuery]
+      [fileActor.id, `%${escapeLike(rawQuery)}%`, rawQuery, audience.excludePersonal, fileActor.login]
     );
     for (const row of candidates.rows) {
       if (action === 'preview' && row.kind !== 'file') continue;
       const access = await checkNodeAccess(pool, fileActor, row.id, 'read');
-      if (access.allowed) {
-        targetRow = row;
-        break;
+      if (!access.allowed) continue;
+      if (!(await isNodeVisibleToSharedAudience(pool, row.id, audience))) {
+        blockedBySharedScope = true;
+        continue;
       }
+      targetRow = row;
+      break;
     }
   }
 
   if (!targetRow) {
     return {
       ok: false,
-      summary: rawQuery
-        ? `未找到您有权访问的文件「${rawQuery}」`
-        : '请指定要预览的文件名或在文件列表中选中一个文件',
+      summary: blockedBySharedScope
+        ? '目标文件不在当前会话全员共享可见范围内，为防止泄露文件名与路径已拦截，请前往智能体 1v1 私聊或 AI 工作台打开'
+        : rawQuery
+          ? `未找到您有权访问的文件「${rawQuery}」`
+          : '请指定要预览的文件名或在文件列表中选中一个文件',
       clientActions: [],
     };
   }

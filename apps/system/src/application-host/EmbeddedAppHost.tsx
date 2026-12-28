@@ -20,9 +20,17 @@ import {
   registerClientAiToolExecutor,
   unregisterClientAiToolExecutor,
 } from '../spotlight/client-ai-tool-registry';
-import { broadcastClipboardDragState, captureClipboardPasteOrigin, clearCapturedClipboardOrigin, registerClipboardWindowTarget, unregisterClipboardWindowTarget } from '../clipboard/clipboard-target-registry';
 import {
-  HostRpcBridge, resolveHandshakeReadyAction, resolveIframeLoadTransition,
+  broadcastClipboardDragState,
+  captureClipboardPasteOrigin,
+  clearCapturedClipboardOrigin,
+  registerClipboardWindowTarget,
+  unregisterClipboardWindowTarget,
+} from '../clipboard/clipboard-target-registry';
+import {
+  HostRpcBridge,
+  resolveHandshakeReadyAction,
+  resolveIframeLoadTransition,
 } from './host-rpc-bridge';
 import { FilesIntentError } from './files-intent-router';
 import {
@@ -30,9 +38,12 @@ import {
   buildIframeAllowAttribute,
   buildIframeSrc,
   buildSandboxAttribute,
-  buildSdkUserUpdatedPayload,
 } from './iframe-sandbox';
 import { AppLaunchSplash, renderEmbeddedAppGuardState } from './EmbeddedAppStates';
+import {
+  toSdkActiveBusinessContext,
+  useEmbeddedAppBridgeSync,
+} from './useEmbeddedAppBridgeSync';
 
 export interface EmbeddedAppHostProps {
   win: WindowInstance;
@@ -261,6 +272,15 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (isStale()) return;
             core.publishContext(win.id, context);
           },
+          onClearContext: () => {
+            if (isStale()) return;
+            core.clearContext(win.id);
+          },
+          onGetActiveBusinessContext: () => {
+            if (isStale()) return null;
+            const currentState = core.getState();
+            return toSdkActiveBusinessContext(currentState, currentState.lastBusinessContext);
+          },
           onSetSpotlightCommands: (commands) => {
             if (isStale()) return;
             core.setWindowCommands(win.id, commands);
@@ -280,8 +300,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           },
           onOpenClipboard: () => {
             if (isStale()) return;
-            if (core.getState().activeOverlay === 'clipboard') core.setOverlay('none');
-            else { captureClipboardPasteOrigin(win.id); core.setOverlay('clipboard'); }
+            if (core.getState().activeOverlay === 'clipboard') {
+              core.setOverlay('none');
+            } else {
+              captureClipboardPasteOrigin(win.id);
+              core.setOverlay('clipboard');
+            }
           },
           onClipboardCompleteDrop: () => {
             if (isStale()) return;
@@ -502,80 +526,18 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     };
   }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict, isUnloaded, accessReady]);
 
-  // Notify live iframe when runtime state shifts between active <-> idle.
-  // Fix 4: Automatic 5-min unload is intentionally disabled until full app draft persistence / dirty-state
-  // contracts are in place so unpersisted form/workspace state is never silently dropped while minimized.
-  // Users can still manually unload clean windows via Dock right-click ("挂起释放内存").
-  useEffect(() => {
-    if (win.runtimeState === 'active' || win.runtimeState === 'idle') {
-      bridgeRef.current?.sendEvent('lifecycle.stateChanged', { state: win.runtimeState });
-      // Sync latest theme & user profile snapshot when an idle/hidden app returns to active foreground
-      if (win.runtimeState === 'active') {
-        bridgeRef.current?.sendEvent(
-          'theme.changed',
-          workspace.getThemePayloadForApp(grantedAppRef.current.manifest)
-        );
-        const snap = workspace.getSnapshot();
-        if (
-          snap.session?.status === 'authenticated' &&
-          snap.session.user &&
-          grantedAppRef.current.grantedCapabilities.includes('session:summary')
-        ) {
-          bridgeRef.current?.sendEvent(
-            'session.userUpdated',
-            buildSdkUserUpdatedPayload(snap.session.user)
-          );
-        }
-      }
-    }
-  }, [win.runtimeState, workspace]);
-
-  // Push host-resolved theme snapshot over dedicated MessagePort (never remounts iframe)
-  useEffect(() => {
-    if (win.runtimeState === 'idle') return;
-    bridgeRef.current?.sendEvent(
-      'theme.changed',
-      workspace.getThemePayloadForApp(grantedAppRef.current.manifest)
-    );
-  }, [themeSnapshot, workspace, win.runtimeState]);
-
-  // Push updated user profile (e.g. avatar changes) over dedicated MessagePort without remounting iframe
-  useEffect(() => {
-    if (
-      win.runtimeState === 'idle' ||
-      sessionStatus !== 'authenticated' ||
-      !user ||
-      !grantedAppRef.current.grantedCapabilities.includes('session:summary')
-    ) {
-      return;
-    }
-    bridgeRef.current?.sendEvent('session.userUpdated', buildSdkUserUpdatedPayload(user));
-  }, [user, sessionStatus, win.runtimeState]);
-
-  // P0-04: Freeze bridge on Lock Screen, unfreeze on authenticated unlock, permanently dispose on logout
-  useEffect(() => {
-    const bridge = bridgeRef.current;
-    if (!bridge) return;
-    if (!user || sessionStatus === 'unauthenticated') {
-      bridge.dispose();
-    } else if (sessionStatus === 'locked') {
-      bridge.setFrozen(true);
-    } else if (sessionStatus === 'authenticated') {
-      bridge.setFrozen(false);
-    }
-  }, [user, sessionStatus]);
-
-  // Focus this window automatically if browser focus moves from host chrome straight into its iframe
-  useEffect(() => {
-    if (isUnloaded || win.mode === 'minimized') return;
-    const onWindowBlur = () => {
-      if (iframeRef.current && document.activeElement === iframeRef.current) {
-        core.focusWindow(win.id);
-      }
-    };
-    window.addEventListener('blur', onWindowBlur);
-    return () => window.removeEventListener('blur', onWindowBlur);
-  }, [core, win.id, win.mode, isUnloaded]);
+  useEmbeddedAppBridgeSync({
+    core,
+    workspace,
+    win,
+    isUnloaded,
+    iframeRef,
+    bridgeRef,
+    grantedAppRef,
+    themeSnapshot,
+    sessionStatus,
+    user,
+  });
 
   const handleIframeLoad = () => {
     const bridge = bridgeRef.current;

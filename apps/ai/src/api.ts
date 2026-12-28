@@ -1,17 +1,24 @@
 import type {
+  AiActiveWorkspaceContext,
+  AiAgentDefinition,
   AiAgentSummary,
+  AiAgentToolStep,
   AiAppPolicy,
   AiAuditEventItem,
   AiAvailability,
   AiCallerId,
+  AiClientAction,
   AiDiscoverModelsRequest,
   AiDiscoverModelsResponse,
   AiModelSettingsResponse,
+  AiMutationCommitResponse,
   AiPlaygroundMessage,
   AiPlaygroundThread,
   AiRole,
   AiSaveModelSettings,
+  AiToolRichOutput,
   AiUpdateAppPolicy,
+  AiUpsertAgent,
   AiUsageLedgerItem,
   AiUsageLedgerSummaryByApp,
 } from '@swhi/system-contracts';
@@ -133,6 +140,13 @@ export async function deletePlaygroundThreadApi(threadId: string): Promise<void>
 export type PlaygroundStreamEvent =
   | { type: 'reasoning.delta'; delta: string }
   | { type: 'text.delta'; delta: string }
+  | { type: 'tool.start'; step: AiAgentToolStep }
+  | {
+      type: 'tool.result';
+      step: AiAgentToolStep;
+      output?: AiToolRichOutput;
+      clientActions?: AiClientAction[];
+    }
   | {
       type: 'done';
       userMessage: AiPlaygroundMessage;
@@ -174,10 +188,28 @@ export async function stopPlaygroundStreamApi(
   );
 }
 
+export async function commitPlaygroundPlanApi(
+  threadId: string,
+  messageId: string,
+  planToken: string
+): Promise<{
+  message: AiPlaygroundMessage;
+  commit: AiMutationCommitResponse;
+}> {
+  return aiHttpClient.requestJson(
+    `/api/v1/ai/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/commit-plan`,
+    {
+      method: 'POST',
+      body: { planToken },
+    }
+  );
+}
+
 export async function streamPlaygroundMessageApi(
   threadId: string,
   content: string,
   options: {
+    activeContext?: AiActiveWorkspaceContext | null;
     signal?: AbortSignal;
     onEvent: (event: PlaygroundStreamEvent) => void;
   }
@@ -193,7 +225,9 @@ export async function streamPlaygroundMessageApi(
         'Content-Type': 'application/json',
         ...(csrf ? { 'x-csrf-token': csrf } : {}),
       },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(
+        options.activeContext ? { content, activeContext: options.activeContext } : { content }
+      ),
       signal: options.signal,
     }
   );
@@ -256,6 +290,27 @@ export async function streamPlaygroundMessageApi(
   }
 
   if (streamError) throw streamError;
+}
+
+export async function fetchAdminAgentsApi(): Promise<AiAgentDefinition[]> {
+  const res = await aiHttpClient.requestJson<{ items: AiAgentDefinition[] }>(
+    '/api/v1/ai/admin/agents',
+    { method: 'GET' }
+  );
+  return res.items;
+}
+
+export async function upsertAdminAgentApi(input: AiUpsertAgent): Promise<AiAgentDefinition> {
+  return aiHttpClient.requestJson('/api/v1/ai/admin/agents', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function deleteAdminAgentApi(slug: string): Promise<void> {
+  await aiHttpClient.requestJson(`/api/v1/ai/admin/agents/${encodeURIComponent(slug)}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function fetchAdminModelSettings(): Promise<AiModelSettingsResponse> {
