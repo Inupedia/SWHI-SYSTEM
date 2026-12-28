@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError } from '../middleware/security.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -51,7 +52,8 @@ function sendPublishFailure(
 export function registerAppFactoryPublisherRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -91,6 +93,16 @@ export function registerAppFactoryPublisherRoutes(
 
       try {
         const result = await applyFactoryPublish(pool, payload, request.id);
+        eventBus?.publishSync({
+          topic: 'catalog.apps.changed',
+          scope: { kind: 'broadcast' },
+          sourceAppId: 'factory.workspace',
+        });
+        eventBus?.publishSync({
+          topic: 'catalog.widgets.changed',
+          scope: { kind: 'broadcast' },
+          sourceAppId: 'factory.workspace',
+        });
         return reply.code(200).send(result);
       } catch (error) {
         return sendPublishFailure(reply, error, request.id);
@@ -124,6 +136,16 @@ export function registerAppFactoryPublisherRoutes(
     async (request, reply) => {
       try {
         const result = await applyFactoryUnpublish(pool, request.body, request.id);
+        eventBus?.publishSync({
+          topic: 'catalog.apps.changed',
+          scope: { kind: 'broadcast' },
+          sourceAppId: 'factory.workspace',
+        });
+        eventBus?.publishSync({
+          topic: 'catalog.widgets.changed',
+          scope: { kind: 'broadcast' },
+          sourceAppId: 'factory.workspace',
+        });
         return reply.code(200).send({ ...result, enabled: false });
       } catch (error) {
         return sendPublishFailure(reply, error, request.id);

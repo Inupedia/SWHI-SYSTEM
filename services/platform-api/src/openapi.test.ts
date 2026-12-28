@@ -150,6 +150,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/me/clipboard/pins',
         '/api/v1/me/clipboard/pins/{pinId}',
         '/api/v1/me/clipboard/settings',
+        '/api/v1/me/events',
         '/api/v1/me/notifications',
         '/api/v1/me/notifications/read-all',
         '/api/v1/me/notifications/{id}',
@@ -167,7 +168,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(73);
+      expect(operations).toHaveLength(74);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -236,6 +237,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'runDiagnosticsProbe',
         'runMeSpotlightAi',
         'searchCollaborationResources',
+        'streamMyPlatformEvents',
         'testAdminNasLocation',
         'testAdminStorageBackend',
         'unlockAuthSession',

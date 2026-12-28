@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@swhi/system-contracts';
+import { SyncTopicSchema, type ThemeMode } from '@swhi/system-contracts';
 import {
   RuntimeError,
   type CachedPreferencesRecord,
@@ -27,7 +27,12 @@ export function createWebRuntime(): SystemRuntime {
           data.type === 'session.logged_out' ||
           data.type === 'session.locked' ||
           data.type === 'session.unlocked' ||
-          data.type === 'preferences.updated'
+          data.type === 'preferences.updated' ||
+          (data.type === 'sync.invalidated' &&
+            typeof data.eventId === 'string' &&
+            data.eventId.length >= 8 &&
+            data.eventId.length <= 128 &&
+            SyncTopicSchema.safeParse(data.topic).success)
         ) {
           signalListeners.forEach((listener) => {
             try {

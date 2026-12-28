@@ -45,7 +45,7 @@ flowchart TB
 
 1. **Headless Core 绝对纯净与按域模块化**：`@swhi/system-core` 仅依赖 `@swhi/system-contracts` 与 `zustand/vanilla`，在纯 Node 环境下可完整运行全部窗口、焦点、目录与服务生命周期逻辑，通过 `pnpm check:boundaries` 与 ESLint 双重强制守护。核心命令按域拆分为 `applications/commands.ts`、`windows/commands.ts`、`overlays/commands.ts` 与 `context/commands.ts`，共享唯一权威 `SystemStore`。
 2. **唯一权威状态源与 5 层窗口动效**：Dock 3.0、Launchpad、Spotlight、Mission Control 与 WindowLayer 全部从 `SystemStore` 派生视图状态；窗口拖拽/缩放暂态留在 `WindowFrame`（经 rAF 平滑渲染），松手后统一向 Core 提交并夹取边界（ADR-021）。
-3. **显式服务生命周期与会话 Epoch 隔离**：`WorkspaceController` 装配 `process` 级（`runtime`）与 `session` 级服务，通过单调递增的 `sessionEpoch` 丢弃跨登出/切换账号的陈旧异步回调；页面恢复可见时自动复核会话并同步最新应用目录与小组件目录。
+3. **显式服务生命周期、会话 Epoch 隔离与单流响应式同步总线**：`WorkspaceController` 装配 `process` 级（`runtime`）与 `session` 级服务，通过单调递增的 `sessionEpoch` 丢弃跨登出/切换账号的陈旧异步回调；宿主通过唯一一条 `/api/v1/me/events` 平台 SSE 连接汇聚跨服务（`@swhi/service-kit` + PG `LISTEN/NOTIFY`）与同桌面 `client.sync` 轻量领域失效信号，经 `250ms` 幂等去重后向桌面壳（Dock 角标、小组件、待办、通知、Spotlight）与可见子窗口 0ms 扇出、对最小化 `idle` 窗口合并冲刷（[ADR-038](../adr/ADR-038-cross-app-reactive-sync-bus.md)）。
 4. **独立 Origin 业务宿主、统一身份与跨应用文件协议**：
    - 业务系统独立部署在各自 Origin（统一由 `swhi-web` 托管与 `infra/apps.catalog.json` 注册），仅依赖 `@swhi/system-sdk`、`@swhi/system-ui`、`@swhi/system-theme-adapters` 与 `@swhi/api-client`。
    - 支持本地 Argon2id 与企业账号登录（ADR-022）、ADR-011 Launch Assertion Ticket 与 ADR-023 企业上游受控 BFF 代理。

@@ -37,6 +37,8 @@ import { registerCollaborationRoutes } from './collaboration/routes.js';
 import { createCollaborationTaskTodoProvider } from './collaboration/collab-todo-provider.js';
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
+import { PlatformEventBus } from './events/bus.js';
+import { enrichPlatformEventsOpenApi, registerPlatformEventRoutes } from './events/routes.js';
 import { registerDiagnosticsRoutes } from './diagnostics/routes.js';
 import { registerDirectoryPrincipalSyncRoutes } from './files/directory-principal-sync.js';
 import { registerSystemFilesRoutes } from './files/system-files-routes.js';
@@ -69,6 +71,7 @@ export interface BuildPlatformApiOptions {
   config: PlatformApiConfig;
   pool?: Pool;
   authProvider?: AuthProvider;
+  eventBus?: PlatformEventBus;
   widgetProviders?: ServerWidgetProviderRegistry;
   todoAggregator?: TodoAggregatorService;
   fetchImpl?: typeof fetch;
@@ -89,6 +92,7 @@ const PLATFORM_EXTRA_REDACT = [
 export interface PlatformApiInstance {
   app: FastifyInstance;
   pool: Pool;
+  eventBus: PlatformEventBus;
   close(): Promise<void>;
 }
 
@@ -149,6 +153,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   const { config } = options;
   const ownsPool = !options.pool;
   const pool = options.pool ?? createDbPool(config.databaseUrl);
+  const eventBus = options.eventBus ?? new PlatformEventBus(pool);
   const authProvider = options.authProvider ?? (config.enterprise
     ? new EnterpriseAuthProvider(pool, config.enterprise, config.csrfSecret)
     : new LocalAuthProvider(pool));
@@ -254,6 +259,15 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
       },
     },
     transform: jsonSchemaTransform,
+    transformObject: (documentObject) => {
+      if ('openapiObject' in documentObject) {
+        enrichPlatformEventsOpenApi(
+          documentObject.openapiObject as Parameters<typeof enrichPlatformEventsOpenApi>[0]
+        );
+        return documentObject.openapiObject;
+      }
+      return documentObject.swaggerObject;
+    },
   });
 
   app.decorateRequest('activeSession', null);
@@ -343,40 +357,43 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
       }
     );
 
-    // Layer 1: Platform Core (identity, sessions, catalog, preferences, notifications, admin)
-    registerAuthRoutes(scopedApp, { pool, config, authProvider, authRateLimiter });
+    // Layer 1: Platform Core (identity, sessions, catalog, preferences, notifications, admin, events)
+    registerAuthRoutes(scopedApp, { pool, config, authProvider, authRateLimiter, eventBus });
     registerAvatarLookupRoute(scopedApp, { pool, config });
     registerLaunchTicketRoutes(scopedApp, pool, config);
     registerUserUpstreamTokenRoutes(scopedApp, pool, config);
-    registerCatalogRoutes(scopedApp, pool, config, authProvider);
+    registerCatalogRoutes(scopedApp, pool, config, authProvider, eventBus);
     registerPreferencesRoutes(scopedApp, pool, config);
     registerClipboardRoutes(scopedApp, pool, config);
-    registerMeProfileRoutes(scopedApp, pool, config);
-    registerNotificationRoutes(scopedApp, pool, config);
-    registerInternalNotificationRoutes(scopedApp, pool, config);
-    registerUserAdminRoutes(scopedApp, pool, config);
+    registerMeProfileRoutes(scopedApp, pool, config, eventBus);
+    registerNotificationRoutes(scopedApp, pool, config, eventBus);
+    registerInternalNotificationRoutes(scopedApp, pool, config, eventBus);
+    registerPlatformEventRoutes(scopedApp, pool, config, eventBus);
+    registerUserAdminRoutes(scopedApp, pool, config, eventBus);
     registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
     registerSystemFilesRoutes(scopedApp, config, pool);
     registerDirectoryPrincipalSyncRoutes(scopedApp, pool, config);
 
     // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox, Spotlight AI & App Tool Broker)
-    registerCollaborationRoutes(scopedApp, pool, config);
-    registerInternalCollaborationRoutes(scopedApp, pool, config);
+    registerCollaborationRoutes(scopedApp, pool, config, eventBus);
+    registerInternalCollaborationRoutes(scopedApp, pool, config, eventBus);
     registerSpotlightAiRoutes(scopedApp, pool, config);
     registerAiToolBrokerRoutes(scopedApp, pool, config, todoAggregator, options.fetchImpl);
 
     // Layer 3: App Federation (widgets, todos, App Factory publishing)
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
     registerTodoRoutes(scopedApp, pool, config, todoAggregator);
-    registerAppFactoryPublisherRoutes(scopedApp, pool, config);
+    registerAppFactoryPublisherRoutes(scopedApp, pool, config, eventBus);
     registerAppFactoryUserRoutes(scopedApp, pool, config);
   });
 
   return {
     app,
     pool,
+    eventBus,
     async close() {
+      await eventBus.close();
       await app.close();
       if (ownsPool) {
         await pool.end();

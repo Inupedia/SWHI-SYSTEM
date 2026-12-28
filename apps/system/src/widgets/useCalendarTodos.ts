@@ -58,12 +58,22 @@ export function useCalendarTodos(disabled = false): readonly CalendarWidgetTodoI
       void load();
     };
     window.addEventListener('focus', handleFocus);
+    const unsubSync = workspace.sync?.subscribe?.((event) => {
+      if (
+        event.topic === 'todos.changed' ||
+        event.topic === 'pm.task.changed' ||
+        event.topic === 'pm.project.changed'
+      ) {
+        void load();
+      }
+    });
 
     return () => {
       cancelled = true;
       activeController?.abort();
       window.clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
+      unsubSync?.();
     };
   }, [authenticated, disabled, sessionEpoch, workspace]);
 

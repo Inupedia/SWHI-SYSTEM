@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AiAgentSummary } from '@swhi/system-contracts';
+import type { AiAgentSummary, SyncTopic } from '@swhi/system-contracts';
+import { subscribeWorkspaceSync } from '@swhi/system-sdk';
 import {
   AppShell,
   AppShellCollapsibleSection,
@@ -135,10 +136,25 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (authenticated) {
+    if (!authenticated) return;
+    void refreshSummary();
+    return subscribeWorkspaceSync({
+      client: auth.client,
+      topics: ['ai.agents.changed', 'ai.policies.changed', 'ai.models.changed'],
+      focusStaleMs: 15_000,
+      onRevalidate: () => {
+        void refreshSummary();
+      },
+    });
+  }, [authenticated, auth.client, refreshSummary]);
+
+  const notifySavedAndSync = useCallback(
+    (topic: SyncTopic) => {
       void refreshSummary();
-    }
-  }, [authenticated, refreshSummary]);
+      void auth.client?.sync.invalidate({ topic }).catch(() => {});
+    },
+    [auth.client, refreshSummary]
+  );
 
   useEffect(() => {
     if (!auth.client || !auth.sdkCapabilities.includes('window:title')) return;
@@ -421,14 +437,14 @@ export function App() {
             onOpenModelSettings={isAdmin ? () => setView('models') : undefined}
           />
         ) : view === 'admin-agents' && isAdmin ? (
-          <AdminAgentsPanel onSaved={() => void refreshSummary()} />
+          <AdminAgentsPanel onSaved={() => notifySavedAndSync('ai.agents.changed')} />
         ) : view === 'models' && isAdmin ? (
-          <ModelConnectionsPanel onSaved={() => void refreshSummary()} />
+          <ModelConnectionsPanel onSaved={() => notifySavedAndSync('ai.models.changed')} />
         ) : view === 'policies' && isAdmin ? (
           <AppPoliciesPanel
             canOpenApps={canOpenApps}
             onOpenApp={(targetAppId) => playground.handleOpenApp(targetAppId)}
-            onUpdated={() => void refreshSummary()}
+            onUpdated={() => notifySavedAndSync('ai.policies.changed')}
           />
         ) : (
           <UsageAuditPanel />

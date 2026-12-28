@@ -5,8 +5,11 @@ import {
   buildRedactedLoggerOption,
   buildValidationFieldErrors,
   createBasePlatformAuthClient,
+  createPlatformEventPublisher,
   isTrustedSingleHopProxy,
+  NOOP_PLATFORM_EVENT_PUBLISHER,
   type BasePlatformAuthClient,
+  type PlatformEventPublisher,
   type QueryableDb,
 } from '@swhi/service-kit';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -35,6 +38,7 @@ export interface BuildAiAppOptions {
   pool: QueryableDb;
   config: AiApiConfig;
   platformClient?: BasePlatformAuthClient;
+  eventPublisher?: PlatformEventPublisher;
   toolBroker?: AiToolBrokerAdapter;
   fetchImpl?: typeof fetch;
   logger?: boolean;
@@ -68,6 +72,16 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
       appId: config.appId,
       audienceOrigin: config.audienceOrigin,
     });
+  const eventPublisher =
+    options.eventPublisher ??
+    (options.platformClient && !fetchImpl
+      ? NOOP_PLATFORM_EVENT_PUBLISHER
+      : createPlatformEventPublisher({
+          platformApiInternalUrl: config.platformApiInternalUrl,
+          serviceId: config.serviceId,
+          serviceSecret: config.serviceSecret,
+          fetchImpl,
+        }));
 
   const app = Fastify({
     logger: buildRedactedLoggerOption(options.logger, {
@@ -226,12 +240,19 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
   );
 
   registerAiAuthRoutes(app, pool, config, platformClient);
-  registerAiModelSettingsRoutes(app, { db: pool, config, platformClient, fetchImpl });
-  registerAiPolicyRoutes(app, { db: pool, config, platformClient });
+  registerAiModelSettingsRoutes(app, {
+    db: pool,
+    config,
+    platformClient,
+    eventPublisher,
+    fetchImpl,
+  });
+  registerAiPolicyRoutes(app, { db: pool, config, platformClient, eventPublisher });
   registerAiWorkspaceRoutes(app, {
     db: pool,
     config,
     platformClient,
+    eventPublisher,
     toolBroker: options.toolBroker,
     fetchImpl,
   });

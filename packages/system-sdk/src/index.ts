@@ -39,8 +39,13 @@ export {
   type ResolverContextMenuSubmenu,
   type SpotlightCommandHandler,
   type SpotlightSdk,
+  type SubscribeWorkspaceSyncOptions,
+  type SyncSdk,
+  type SyncSubscribeOptions,
   type WorkspaceClient,
+  type WorkspaceSyncWatcherClient,
 } from './client.js';
+export { subscribeWorkspaceSync } from './modules/sync-module.js';
 export { installContextMenuGuard } from './modules/context-menu-dom.js';
 export { registerContextMenuResolver } from './modules/context-menu-module.js';
 export {
@@ -98,6 +103,8 @@ export {
   RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
   RPC_VERSION,
+  SYNC_TOPICS,
+  SyncTopicSchema,
   SWHI_DISMISS_LOCAL_CONTEXT_MENU_EVENT,
   SWHI_STANDALONE_CONTEXT_MENU_EVENT,
   type AiAgentDefinition,
@@ -221,5 +228,9 @@ export {
   type SpotlightParamsSchema,
   type SpotlightRegisteredCommandItem,
   type SpotlightTargetPolicy,
+  type SyncInvalidateRequest,
+  type SyncInvalidationEvent,
+  type SyncTopic,
+  type WindowFocusChangedEvent,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';

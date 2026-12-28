@@ -20,6 +20,7 @@ import type {
   SdkThemeState,
   SdkUserSummary,
   SpotlightRegisteredCommandItem,
+  SyncInvalidateRequest,
   WorkspaceContextRef,
 } from '@swhi/system-contracts';
 
@@ -74,6 +75,7 @@ export interface HostBridgeHandlers {
   onContextMenuClose?(payload: ContextMenuClosePayload): void;
   onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
   onGetAiAvailability?(): Promise<AiAvailability>;
+  onSyncInvalidate?(input: SyncInvalidateRequest): void;
   /** Called whenever the explicit bridge connection lifecycle state changes. */
   onConnectionStateChange?(state: HostBridgeConnectionState): void;
   /** Called when a liveness probe (initial or secondary confirmation) proves the document is alive. */

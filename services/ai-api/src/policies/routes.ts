@@ -1,4 +1,9 @@
-import type { BasePlatformAuthClient, QueryableDb, VerifiedBusinessSession } from '@swhi/service-kit';
+import type {
+  BasePlatformAuthClient,
+  PlatformEventPublisher,
+  QueryableDb,
+  VerifiedBusinessSession,
+} from '@swhi/service-kit';
 import {
   AiAppPoliciesResponseSchema,
   AiAppPolicySchema,
@@ -16,9 +21,14 @@ import { listAiAppPolicies, updateAiAppPolicy } from './store.js';
 
 export function registerAiPolicyRoutes(
   app: FastifyInstance,
-  deps: { db: QueryableDb; config: AiApiConfig; platformClient?: BasePlatformAuthClient }
+  deps: {
+    db: QueryableDb;
+    config: AiApiConfig;
+    platformClient?: BasePlatformAuthClient;
+    eventPublisher?: PlatformEventPublisher;
+  }
 ): void {
-  const { db, config, platformClient } = deps;
+  const { db, config, platformClient, eventPublisher } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   const requireAdmin = async (
@@ -88,6 +98,10 @@ export function registerAiPolicyRoutes(
           maxModelCallsPerTask: updated.maxModelCallsPerTask,
           dailyTokenLimit: updated.dailyTokenLimit,
         },
+      });
+      eventPublisher?.publishFireAndForget({
+        topic: 'ai.policies.changed',
+        scope: { kind: 'broadcast' },
       });
       return reply.code(200).send(updated);
     }

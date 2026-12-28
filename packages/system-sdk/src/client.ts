@@ -12,6 +12,7 @@ import {
   SdkUserSummarySchema,
   SetDirtyPayloadSchema,
   SetTitlePayloadSchema,
+  WindowFocusChangedEventSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
   type NavigationOpenAppPayload,
@@ -46,6 +47,10 @@ import {
   createSpotlightModule,
   type SpotlightSdk,
 } from './modules/spotlight-module.js';
+import {
+  createSyncModule,
+  type SyncSdk,
+} from './modules/sync-module.js';
 import type { AiHttpTransportOptions } from './transport/http-ai-transport.js';
 import type { FilesHttpTransportOptions } from './transport/http-files-transport.js';
 import {
@@ -76,6 +81,12 @@ export type {
 export type { CollaborationHttpTransportOptions, CollaborationSdk } from './modules/collaboration-module.js';
 export type { FilesSdk } from './modules/files-module.js';
 export type { SpotlightCommandHandler, SpotlightSdk } from './modules/spotlight-module.js';
+export type {
+  SubscribeWorkspaceSyncOptions,
+  SyncSdk,
+  SyncSubscribeOptions,
+  WorkspaceSyncWatcherClient,
+} from './modules/sync-module.js';
 
 export interface WorkspaceClient {
   readonly app: {
@@ -114,7 +125,10 @@ export interface WorkspaceClient {
   };
   readonly lifecycle: {
     onStateChange(listener: (state: 'active' | 'idle') => void): () => void;
+    onFocusChange(listener: (focused: boolean) => void): () => void;
   };
+  /** Cross-app lightweight state invalidation & realtime revalidation bus. */
+  readonly sync: SyncSdk;
   readonly spotlight: SpotlightSdk;
   /** System clipboard shelf & cross-origin copy/paste bridge. */
   readonly clipboard: ClipboardSdk;
@@ -157,6 +171,7 @@ export function createWorkspaceClientFromTransport(
   existingContextMenuModule?: InternalContextMenuModule
 ): WorkspaceClient {
   const spotlightModule = createSpotlightModule(transport);
+  const syncModule = createSyncModule(transport);
   const clipboardModule = existingClipboardModule ?? createClipboardModule(transport);
   const contextMenuModule =
     existingContextMenuModule ??
@@ -315,8 +330,17 @@ export function createWorkspaceClientFromTransport(
           }
         });
       },
+      onFocusChange(listener) {
+        return transport.onEvent('window.focusChanged', (raw) => {
+          const parsed = WindowFocusChangedEventSchema.safeParse(raw);
+          if (parsed.success) {
+            listener(parsed.data.focused);
+          }
+        });
+      },
     },
 
+    sync: syncModule.api,
     spotlight: spotlightModule.api,
     clipboard: clipboardModule.sdk,
     contextMenu: contextMenuModule.sdk,
@@ -346,6 +370,7 @@ export function createWorkspaceClientFromTransport(
     },
 
     dispose() {
+      syncModule.dispose();
       spotlightModule.dispose();
       clipboardModule.dispose();
       contextMenuModule.dispose();

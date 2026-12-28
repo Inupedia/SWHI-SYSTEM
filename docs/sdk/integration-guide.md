@@ -246,7 +246,8 @@ window.addEventListener('beforeunload', () => {
 | `notification.create({ title, body, route? })` | `notification:create` | 发送仅归属当前用户的低信任 UI 消息，限长防频控，严禁当作正式审批证据 |
 | `context.publish(ref)` | `context:write` | 发布有限结构化对象引用（≤12 标量字段），按窗口与会话隔离 |
 | `navigation.onOpenRoute(cb)` | `navigation:receive` | 接收 `/open?app=<id>&route=<encoded>` 校验后的相对路由，不重挂载 iframe |
-| `lifecycle.onStateChange(cb)` | 无（基础生命周期） | 接收窗口 `active` / `idle` 状态切换事件，最小化时暂停非必要轮询或动画 |
+| `lifecycle.onStateChange(cb) / onFocusChange(cb)` | 无（基础生命周期） | 接收窗口 `active` / `idle`（最小化/恢复）状态切换以及桌面多窗口 `focused`（获焦/失焦）事件 |
+| `sync.invalidate(input) / subscribe(topics, cb)`（配套 `subscribeWorkspaceSync`） | 基础握手 + `APP_ALLOWED_SYNC_TOPICS` 域发布白名单 | 向宿主跨窗口同步总线发送轻量领域失效信号（`< 2 KiB`，零业务明文），并订阅来自同桌面其他窗口或平台单流 SSE（`/api/v1/me/events`）的跨应用/跨用户实时失效事件（可见窗 0ms 直推、`idle` 窗恢复合并冲刷，详见 [ADR-038](../adr/ADR-038-cross-app-reactive-sync-bus.md)） |
 | `session.getUserSummary()` | `session:summary` | 返回脱敏用户摘要（`id`、`login`、`displayName`、`enterpriseLogin` 等），严禁用于替代 App 后端鉴权 |
 | `session.getLaunchTicket()` | `session:summary` | 申请 30 秒一次性 Launch Assertion Ticket，仅用于交由本应用 BFF 向 Platform API 原子核销建立隔离业务会话 |
 | `session.getPermissions()` | `session:summary` | 读取当前用户在本应用内获授的细粒度权限码数组（来自企业菜单同步的 `app_grants.granted_permissions`，见 ADR-022），仅作 UI 引导，服务端必须复验 |

@@ -47,6 +47,7 @@ export function buildInitialState() {
     ...initialReferenceState(),
 
     attachmentsByOssId: {} as Record<string, EnterpriseAttachment>,
+    attachmentsCacheVersion: 0,
     uploadingAttachment: false,
   }
 }

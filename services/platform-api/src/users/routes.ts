@@ -9,6 +9,7 @@ import {
 import { recordAuditEvent } from '../audit/audit-service.js';
 import { hashPassword } from '../auth/crypto.js';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireAdminSession } from '../middleware/session.js';
 import {
@@ -24,7 +25,8 @@ import {
 export function registerUserAdminRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -271,6 +273,19 @@ export function registerUserAdminRoutes(
           },
         });
         await client.query('COMMIT');
+
+        if (payload.status === 'disabled' || payload.password !== undefined) {
+          eventBus?.publishSessionSignal({
+            userId: id,
+            action: 'expired',
+            reason: 'account_updated',
+          });
+        } else if (payload.displayName !== undefined || payload.roles !== undefined) {
+          eventBus?.publishSync({
+            topic: 'session.profile.changed',
+            scope: { kind: 'users', userIds: [id] },
+          });
+        }
 
         return reply.code(200).send({ ok: true });
       } catch (err) {

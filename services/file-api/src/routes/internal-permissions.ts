@@ -9,6 +9,7 @@ import {
   type FileAccessTier,
   type PinnedFileRef,
 } from '@swhi/system-contracts';
+import type { PlatformEventPublisher } from '@swhi/service-kit';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -26,6 +27,7 @@ import {
 } from '../auth/principals.js';
 import { sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
+import { notifyProjectSpaceChanged } from '../events/platform-sync-forwarder.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { ensureDepartmentFileSpace } from '../storage/department-spaces.js';
 import { withFileTransaction } from '../storage/tree.js';
@@ -91,7 +93,8 @@ const InternalMessageGrantBodySchema = z
 export function registerInternalPermissionRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: FileApiConfig
+  config: FileApiConfig,
+  eventPublisher?: PlatformEventPublisher
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const providerGuard = async (
@@ -179,6 +182,19 @@ export function registerInternalPermissionRoutes(
 
         return { ok: true as const, departmentsSynced, membershipsSynced, usersSynced };
       });
+      const affectedProjectIds = new Set<string>();
+      for (const m of memberships) {
+        if (m.principalType === 'project_role') {
+          const projectId = m.principalId.split('#')[0];
+          if (projectId) affectedProjectIds.add(projectId);
+        }
+      }
+      for (const projectId of affectedProjectIds) {
+        void notifyProjectSpaceChanged(pool, eventPublisher, {
+          projectId,
+          memberUserIds: memberships.map((m) => m.userId),
+        });
+      }
       return reply.code(200).send(summary);
     }
   );

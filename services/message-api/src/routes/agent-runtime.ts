@@ -325,18 +325,25 @@ export async function maybeTriggerConversationAgent(params: {
     const isPolicyOff =
       error instanceof AiInternalClientError &&
       (error.code === 'AI_APP_DISABLED' || error.code === 'AI_NOT_CONFIGURED');
+    const isAgentDisabled =
+      error instanceof AiInternalClientError &&
+      (error.code === 'AI_AGENT_DISABLED' ||
+        error.code === 'AI_AGENT_FORBIDDEN' ||
+        error.code === 'AI_AGENT_NOT_FOUND');
     const isQuota = error instanceof AiInternalClientError && error.code === 'AI_BUDGET_EXHAUSTED';
     const fallbackBody = isPolicyOff
       ? '即时通讯（system.message）当前尚未在 AI 中心开启调用授权，或尚未配置模型密钥。管理员可在 AI 中心「应用授权与配额」中一键开启。'
-      : isQuota
-        ? '即时通讯今日 AI 配额已达上限，请前往 AI 中心查看或调整应用配额。'
-        : `智能体暂时无法响应：${error instanceof Error ? error.message : '服务不可用'}`;
+      : isAgentDisabled
+        ? `智能体「${agentDisplayName}」当前已在 AI 中心停用或未开启即时通讯权限，请联系管理员启用后再试。`
+        : isQuota
+          ? '即时通讯今日 AI 配额已达上限，请前往 AI 中心查看或调整应用配额。'
+          : `智能体暂时无法响应：${error instanceof Error ? error.message : '服务不可用'}`;
 
     await persistAgentReply({
       pool, eventBus, conversationId, projectId: conv.project_id, messageId: replyMessageId,
       agentUserId, agentDisplayName, body: fallbackBody, replyToMessageId: triggerMessage.id,
-      card: isPolicyOff || isQuota ? buildDisabledAgentCard(fallbackBody) : null,
-      agentSlug, status: isPolicyOff || isQuota ? 'complete' : 'failed',
+      card: isPolicyOff || isAgentDisabled || isQuota ? buildDisabledAgentCard(fallbackBody) : null,
+      agentSlug, status: isPolicyOff || isAgentDisabled || isQuota ? 'complete' : 'failed',
     });
   } finally {
     const hasRemainingStreams = clearActiveAgentStream(conversationId, replyMessageId);

@@ -11,6 +11,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
+import { publishCollabTaskInvalidation } from '../events/routes.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
@@ -357,7 +359,8 @@ export async function updateCollaborationTaskAuthorized(params: {
 export function registerCollaborationTaskRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -443,6 +446,7 @@ export function registerCollaborationTaskRoutes(
         body: request.body,
         correlationId: request.id,
       });
+      publishCollabTaskInvalidation(eventBus, task, [session.user.id]);
       return reply.code(201).send({ item: task });
     }
   );
@@ -479,6 +483,7 @@ export function registerCollaborationTaskRoutes(
       if (!updated) {
         return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found or access denied', request.id);
       }
+      publishCollabTaskInvalidation(eventBus, updated.task, [session.user.id]);
       return reply.code(200).send({ item: updated.task });
     }
   );

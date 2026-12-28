@@ -10,6 +10,7 @@ import {
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { AuthProvider } from '../auth/auth-provider.js';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError } from '../middleware/security.js';
 import { clearSessionCookie, requireAdminSession, requireUnlockedSession } from '../middleware/session.js';
 import {
@@ -29,7 +30,8 @@ export function registerCatalogRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: PlatformApiConfig,
-  authProvider?: AuthProvider
+  authProvider?: AuthProvider,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -279,6 +281,14 @@ export function registerCatalogRoutes(
         requestId: request.id,
         metadata: { enabled, revision: res.rows[0]!.revision },
       });
+      eventBus?.publishSync({
+        topic: 'catalog.apps.changed',
+        scope: { kind: 'broadcast' },
+      });
+      eventBus?.publishSync({
+        topic: 'catalog.widgets.changed',
+        scope: { kind: 'broadcast' },
+      });
 
       return reply.code(200).send({
         id: appId,
@@ -347,6 +357,10 @@ export function registerCatalogRoutes(
         requestId: request.id,
         metadata: { capabilityCount: allowedCapabilities.length },
       });
+      eventBus?.publishSync({
+        topic: 'session.grants.changed',
+        scope: { kind: 'users', userIds: [userId] },
+      });
 
       return reply.code(200).send({ ok: true });
     }
@@ -403,6 +417,10 @@ export function registerCatalogRoutes(
         targetId: `${userId}:${appId}`,
         outcome: 'success',
         requestId: request.id,
+      });
+      eventBus?.publishSync({
+        topic: 'session.grants.changed',
+        scope: { kind: 'users', userIds: [userId] },
       });
 
       return reply.code(200).send({ ok: true });

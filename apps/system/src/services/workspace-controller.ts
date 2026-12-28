@@ -56,6 +56,7 @@ import {
   createWorkspaceFilesIntentRouter,
   executeWorkspaceDeepLink,
 } from './workspace-files-router';
+import { PlatformSyncCoordinator } from './platform-sync-coordinator';
 
 export type { PendingDeepLink };
 export type SyncState = 'idle' | 'saving' | 'unsynced' | 'conflict';
@@ -118,6 +119,7 @@ export class WorkspaceController {
   readonly themeEngine: ThemeEngine;
   readonly filesIntentRouter: FilesIntentRouter;
   readonly clipboard: ClipboardService;
+  readonly sync: PlatformSyncCoordinator;
 
   private readonly hostThemeAdapter = shadcnAdapter();
   private state: WorkspaceRuntimeSnapshot;
@@ -186,6 +188,20 @@ export class WorkspaceController {
       activeFilePreviewRef: null,
       activeFilePickRequest: null,
     };
+
+    this.sync = new PlatformSyncCoordinator({
+      apiBaseUrl,
+      runtime: this.runtime,
+      getSessionState: () => ({
+        epoch: this.state.sessionEpoch,
+        authenticated: this.state.session?.status === 'authenticated',
+        online: this.state.online,
+      }),
+      onRefreshSession: () => void this.refreshSession(),
+      onRefreshPreferences: () => void this.reloadPreferencesFromServer(),
+      onRefreshCatalog: () => void this.refreshCatalog(),
+      onRefreshNotifications: () => void this.refreshNotifications(),
+    });
 
     this.registerLifecycleServices();
     this.bindEnvironmentListeners();
@@ -300,23 +316,7 @@ export class WorkspaceController {
       })
     );
 
-    this.disposers.push(
-      this.runtime.lifecycle.onCrossTabSignal((signal) => {
-        // Security invariant: never trust broadcast payload for auth; re-verify against server!
-        if (
-          signal.type === 'session.logged_out' ||
-          signal.type === 'session.locked' ||
-          signal.type === 'session.unlocked'
-        ) {
-          void this.refreshSession();
-        } else if (
-          signal.type === 'preferences.updated' &&
-          this.state.session?.status === 'authenticated'
-        ) {
-          void this.reloadPreferencesFromServer();
-        }
-      })
-    );
+    this.disposers.push(this.sync.bindCrossTabSignals());
 
     // Sync serializable windowRestore entries into preferences (debounced)
     const scheduleWindowRestoreSync = () => {
@@ -326,23 +326,12 @@ export class WorkspaceController {
         this.windowRestoreTimer = null;
         if (this.state.session?.status !== 'authenticated') return;
         const entries = selectSerializableRestoreEntries(this.core.getState());
-        const currentJson = JSON.stringify(this.state.preferences.windowRestore);
-        const nextJson = JSON.stringify(entries);
-        if (currentJson !== nextJson) {
+        if (JSON.stringify(this.state.preferences.windowRestore) !== JSON.stringify(entries)) {
           this.updatePreferences((prev) => ({ ...prev, windowRestore: entries }));
         }
       }, 650);
     };
-
-    for (const evt of [
-      'window.created',
-      'window.moved',
-      'window.resized',
-      'window.maximized',
-      'window.restored',
-      'window.closed',
-      'window.routeChanged',
-    ] as const) {
+    for (const evt of ['window.created', 'window.moved', 'window.resized', 'window.maximized', 'window.restored', 'window.closed', 'window.routeChanged'] as const) {
       this.disposers.push(this.core.events.on(evt, scheduleWindowRestoreSync));
     }
 
@@ -368,17 +357,13 @@ export class WorkspaceController {
 
     if (typeof window !== 'undefined' && window.matchMedia) {
       const mql = window.matchMedia('(prefers-color-scheme: dark)');
-      const onMediaChange = () => {
-        if (this.state.preferences.theme === 'system') {
-          const snapshot = this.resolveAndApplyTheme(this.state.preferences);
-          this.patchState({
-            resolvedTheme: snapshot.resolvedTheme,
-            themeSnapshot: snapshot,
-          });
-        }
+      const onMedia = () => {
+        if (this.state.preferences.theme !== 'system') return;
+        const snap = this.resolveAndApplyTheme(this.state.preferences);
+        this.patchState({ resolvedTheme: snap.resolvedTheme, themeSnapshot: snap });
       };
-      mql.addEventListener?.('change', onMediaChange);
-      this.disposers.push(() => mql.removeEventListener?.('change', onMediaChange));
+      mql.addEventListener?.('change', onMedia);
+      this.disposers.push(() => mql.removeEventListener?.('change', onMedia));
     }
   }
 
@@ -403,6 +388,7 @@ export class WorkspaceController {
 
   private patchState(partial: Partial<WorkspaceRuntimeSnapshot>): void {
     this.state = { ...this.state, ...partial };
+    this.sync?.syncConnectionState();
     this.listeners.forEach((l) => l());
   }
 
@@ -604,6 +590,7 @@ export class WorkspaceController {
     writeCachedLoginAvatar([updatedUser.login, updatedUser.enterpriseLogin], updatedUser.avatar);
     if (this.state.sessionEpoch === capturedEpoch && this.state.session) {
       this.patchState({ session: { ...this.state.session, user: updatedUser } });
+      this.sync.publishLocal('session.profile.changed');
     }
     return updatedUser;
   }
@@ -889,6 +876,7 @@ export class WorkspaceController {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.sync.dispose();
     this.filesIntentRouter.cancelAll('host_disposed', { notifyBroker: false });
     for (const d of this.disposers.splice(0)) d();
     await this.core.services.disposeScope('session');

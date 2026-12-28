@@ -1,4 +1,9 @@
-import type { BasePlatformAuthClient, QueryableDb, VerifiedBusinessSession } from '@swhi/service-kit';
+import type {
+  BasePlatformAuthClient,
+  PlatformEventPublisher,
+  QueryableDb,
+  VerifiedBusinessSession,
+} from '@swhi/service-kit';
 import {
   AI_MODEL_PROVIDERS,
   AI_WORKSPACE_APP_ID,
@@ -54,11 +59,12 @@ export function registerAiWorkspaceRoutes(
     db: QueryableDb;
     config: AiApiConfig;
     platformClient?: BasePlatformAuthClient;
+    eventPublisher?: PlatformEventPublisher;
     toolBroker?: AiToolBrokerAdapter;
     fetchImpl?: typeof fetch;
   }
 ): void {
-  const { db, config, platformClient, fetchImpl } = deps;
+  const { db, config, platformClient, eventPublisher, fetchImpl } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const toolBroker =
     deps.toolBroker ??
@@ -254,6 +260,10 @@ export function registerAiWorkspaceRoutes(
         requestId: request.id,
         metadata: { name: saved.name, role: saved.role, enabled: saved.enabled },
       });
+      eventPublisher?.publishFireAndForget({
+        topic: 'ai.agents.changed',
+        scope: { kind: 'broadcast' },
+      });
       return reply.code(200).send(saved);
     }
   );
@@ -300,6 +310,10 @@ export function registerAiWorkspaceRoutes(
         targetId: request.params.slug,
         outcome: 'success',
         requestId: request.id,
+      });
+      eventPublisher?.publishFireAndForget({
+        topic: 'ai.agents.changed',
+        scope: { kind: 'broadcast' },
       });
       return reply.code(200).send({ ok: true });
     }

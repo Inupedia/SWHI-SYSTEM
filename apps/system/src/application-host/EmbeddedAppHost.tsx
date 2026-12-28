@@ -36,6 +36,7 @@ import {
 } from './iframe-sandbox';
 import { AppLaunchSplash, renderEmbeddedAppGuardState } from './EmbeddedAppStates';
 import { useEmbeddedAppBridgeSync } from './useEmbeddedAppBridgeSync';
+import { useEmbeddedAppSync } from './useEmbeddedAppSync';
 import { buildEmbeddedAppBridgeHandlers } from './useEmbeddedAppRpcHandlers';
 
 export interface EmbeddedAppHostProps {
@@ -351,6 +352,15 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     themeSnapshot,
     sessionStatus,
     user,
+  });
+
+  useEmbeddedAppSync({
+    core,
+    workspace,
+    win,
+    isUnloaded,
+    bridgeRef,
+    sessionStatus,
   });
 
   const handleIframeLoad = () => {

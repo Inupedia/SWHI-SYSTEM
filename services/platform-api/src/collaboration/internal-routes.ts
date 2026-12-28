@@ -11,6 +11,8 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authenticateService } from '../auth/service-credentials.js';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
+import { publishCollabTaskInvalidation } from '../events/routes.js';
 import { sendApiError } from '../middleware/security.js';
 import {
   createDefaultCollaborationRegistry,
@@ -32,7 +34,8 @@ const InternalActorSchema = z.object({
 export function registerInternalCollaborationRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const fileService = getFileApiConfig(config) ?? undefined;
@@ -155,6 +158,13 @@ export function registerInternalCollaborationRoutes(
         body: request.body.task,
         correlationId: request.id,
       });
+      if (created) {
+        publishCollabTaskInvalidation(
+          eventBus,
+          task,
+          request.body.task.participantUserIds ?? [request.body.actor.userId]
+        );
+      }
       return reply.code(created ? 201 : 200).send({ item: task });
     }
   );
@@ -223,6 +233,7 @@ export function registerInternalCollaborationRoutes(
       if (!updated) {
         return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found or access denied', request.id);
       }
+      publishCollabTaskInvalidation(eventBus, updated.task, [request.body.actor.userId]);
       return reply.code(200).send({
         item: updated.task,
         previousStatus: updated.previousStatus,

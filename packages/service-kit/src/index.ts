@@ -62,3 +62,9 @@ export {
   type AiBridgeAuthenticatedActor,
   type RegisterAppAiBridgeRoutesOptions,
 } from './ai-bridge-kit.js';
+export {
+  createPlatformEventPublisher,
+  NOOP_PLATFORM_EVENT_PUBLISHER,
+  type PlatformEventPublisher,
+  type PlatformEventPublisherConfig,
+} from './platform-events.js';

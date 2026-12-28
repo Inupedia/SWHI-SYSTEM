@@ -59,8 +59,12 @@ import { enterStorageActorContext } from './storage/actor-context.js';
 import {
   buildRedactedLoggerOption,
   buildValidationFieldErrors,
+  createPlatformEventPublisher,
   isTrustedSingleHopProxy,
+  NOOP_PLATFORM_EVENT_PUBLISHER,
+  type PlatformEventPublisher,
 } from '@swhi/service-kit';
+import { attachFileEventPlatformForwarder } from './events/platform-sync-forwarder.js';
 import { bootstrapRemoteLocationsFromDb } from './storage/remote/location-store.js';
 import { RemoteStorageService } from './storage/remote/remote-service.js';
 import type { RemoteStorageConnector } from './storage/remote/types.js';
@@ -69,6 +73,7 @@ export interface BuildFileAppOptions {
   pool: Pool;
   config: FileApiConfig;
   platformClient?: PlatformAuthClient;
+  eventPublisher?: PlatformEventPublisher;
   adapters?: FileRouteAdapters;
   remoteConnectors?: Map<string, RemoteStorageConnector>;
   eventBus?: FileEventBus;
@@ -87,6 +92,16 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
       options.enableBackgroundWorkers === false ? undefined : { pool, platformClient }
     );
   const eventBus = options.eventBus ?? new PostgresOutboxEventBus(pool);
+  const eventPublisher =
+    options.eventPublisher ??
+    (options.platformClient && options.enableBackgroundWorkers === false
+      ? NOOP_PLATFORM_EVENT_PUBLISHER
+      : createPlatformEventPublisher({
+          platformApiInternalUrl: config.platformApiInternalUrl,
+          serviceId: config.serviceId,
+          serviceSecret: config.serviceSecret,
+        }));
+  const unsubPlatformForwarder = attachFileEventPlatformForwarder(pool, eventBus, eventPublisher);
   const remoteStorage = new RemoteStorageService(pool, config, options.remoteConnectors);
   await adapters.managed.ensureReady();
   if (!options.adapters && (options.enableBackgroundWorkers ?? true)) {
@@ -426,7 +441,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerDependencyRoutes(app, pool, config, platformClient);
   registerProjectSpaceRoutes(app, pool, config, platformClient);
   registerInternalStorageAdminRoutes(app, pool, config, adapters, remoteStorage);
-  registerInternalBridgeRoutes(app, pool, config, adapters, eventBus);
+  registerInternalBridgeRoutes(app, pool, config, adapters, eventBus, eventPublisher);
   registerInternalOutboxRoutes(app, pool, config);
   registerInstantUploadRoutes(app, pool, config, platformClient, eventBus);
   registerFilesAiToolRoutes(app, pool, config, adapters, eventBus);
@@ -442,6 +457,10 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
       eventBus.startRelay(app);
     }
   }
+
+  app.addHook('onClose', async () => {
+    unsubPlatformForwarder();
+  });
 
   return app;
 }

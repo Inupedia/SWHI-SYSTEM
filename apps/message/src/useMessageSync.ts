@@ -7,6 +7,7 @@ import {
   type SetStateAction,
 } from 'react';
 import type { ConversationSummary, MessageItem } from '@swhi/system-contracts';
+import { getActiveMessageWorkspaceSdk } from './agent-actions-client';
 import {
   listConversationMembers,
   listConversations,
@@ -94,6 +95,9 @@ export function useMessageSync(params: {
               c.id === cid ? { ...c, unreadCount: 0, hasUnreadMentionMe: false } : c
             )
           );
+          void getActiveMessageWorkspaceSdk()
+            ?.sync.invalidate({ topic: 'message.unread.changed' })
+            .catch(() => {});
         })
         .catch(() => {
           if (inFlightReadSeqByConvRef.current[cid] === seq) {

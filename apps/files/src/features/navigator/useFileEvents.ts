@@ -1,4 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { subscribeWorkspaceSync, type WorkspaceClient } from '@swhi/system-sdk';
+import {
+  getActiveFilesWorkspaceSdk,
+  subscribeFilesWorkspaceSdk,
+} from '../auth/files-sdk-bridge';
 import type { Directory } from './useFilesNavigation';
 
 export interface NodeChangedWireEvent {
@@ -89,6 +94,9 @@ export function useFileEvents({
   const invalidateRef = useRef(onInvalidate);
   sectionRef.current = section;
   invalidateRef.current = onInvalidate;
+  const [sdk, setSdk] = useState<WorkspaceClient | null>(() => getActiveFilesWorkspaceSdk());
+
+  useEffect(() => subscribeFilesWorkspaceSdk(setSdk), []);
 
   const isServerView = section.kind !== 'local';
   const active = enabled && Boolean(owner) && isServerView;
@@ -130,6 +138,14 @@ export function useFileEvents({
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleFocus);
+    const unsubHostSync = subscribeWorkspaceSync({
+      client: sdk,
+      topics: ['files.space.changed', 'pm.project.changed'],
+      focusStaleMs: focusCooldownMs,
+      onRevalidate: () => {
+        scheduleRefresh();
+      },
+    });
 
     let es: EventSource | null = null;
     const factory =
@@ -170,6 +186,7 @@ export function useFileEvents({
       return () => {
         closed = true;
         window.clearTimeout(debounceTimer);
+        unsubHostSync();
         document.removeEventListener('visibilitychange', handleVisibilityChange);
         window.removeEventListener('focus', handleFocus);
         es?.removeEventListener('node.changed', handleNodeChanged);
@@ -183,8 +200,9 @@ export function useFileEvents({
     return () => {
       closed = true;
       window.clearTimeout(debounceTimer);
+      unsubHostSync();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [active, createEventSource, debounceMs, focusCooldownMs, owner]);
+  }, [active, createEventSource, debounceMs, focusCooldownMs, owner, sdk]);
 }

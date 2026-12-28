@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { PlatformEventPublisher } from '@swhi/service-kit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -44,7 +45,8 @@ export function registerWorkflowRoutes(
   pool: Pool,
   config: ProductionApiConfig,
   platformClient: PlatformAuthClient,
-  tokenCache: UpstreamTokenCache
+  tokenCache: UpstreamTokenCache,
+  eventPublisher?: PlatformEventPublisher
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const auth = (request: FastifyRequest, reply: FastifyReply) =>
@@ -152,6 +154,20 @@ export function registerWorkflowRoutes(
         });
       }
 
+      const recipientUserIds = Array.from(
+        new Set([session.user.id, ...(body.memberUserIds ?? [])])
+      );
+      eventPublisher?.publishFireAndForget({
+        topic: 'pm.project.changed',
+        scope: { kind: 'users', userIds: recipientUserIds },
+        projectId,
+      });
+      eventPublisher?.publishFireAndForget({
+        topic: 'files.space.changed',
+        scope: { kind: 'users', userIds: recipientUserIds },
+        projectId,
+      });
+
       return reply.code(201).send({
         project: {
           id: projectId,
@@ -200,6 +216,14 @@ export function registerWorkflowRoutes(
           fileSpaceRootId: proj.file_space_root_id,
         },
         memberUserIds: request.body?.memberUserIds,
+      });
+      const recipientUserIds = Array.from(
+        new Set([session.user.id, ...(request.body?.memberUserIds ?? [])])
+      );
+      eventPublisher?.publishFireAndForget({
+        topic: 'files.space.changed',
+        scope: { kind: 'users', userIds: recipientUserIds },
+        projectId: proj.id,
       });
       return reply.code(200).send(links);
     }
@@ -348,6 +372,6 @@ export function registerWorkflowRoutes(
     }
   );
 
-  registerWorkflowTaskRoutes(app, pool, config, platformClient, tokenCache);
+  registerWorkflowTaskRoutes(app, pool, config, platformClient, tokenCache, eventPublisher);
   registerWorkflowHandoffAndDeliveryRoutes(app, pool, config, platformClient, tokenCache);
 }

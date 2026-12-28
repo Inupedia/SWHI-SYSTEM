@@ -6,6 +6,7 @@ import {
   type NotificationItem,
 } from '@swhi/system-contracts';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError, SlidingWindowRateLimiter } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import {
@@ -23,7 +24,8 @@ import {
 export function registerNotificationRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const createLimiter = new SlidingWindowRateLimiter(30, 60_000);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
@@ -217,6 +219,10 @@ export function registerNotificationRoutes(
       );
 
       const row = inserted.rows[0]!;
+      eventBus?.publishSync({
+        topic: 'notifications.changed',
+        scope: { kind: 'users', userIds: [session.userId] },
+      });
       return reply.code(201).send({
         id: row.id,
         sourceType,
@@ -272,6 +278,10 @@ export function registerNotificationRoutes(
         return sendApiError(reply, 404, 'NOT_FOUND', 'Notification not found', request.id);
       }
 
+      eventBus?.publishSync({
+        topic: 'notifications.changed',
+        scope: { kind: 'users', userIds: [session.userId] },
+      });
       return reply.code(200).send({
         id: res.rows[0]!.id,
         readAt: res.rows[0]!.read_at ? new Date(res.rows[0]!.read_at).toISOString() : null,
@@ -306,6 +316,12 @@ export function registerNotificationRoutes(
         [session.userId]
       );
 
+      if ((res.rowCount ?? 0) > 0) {
+        eventBus?.publishSync({
+          topic: 'notifications.changed',
+          scope: { kind: 'users', userIds: [session.userId] },
+        });
+      }
       return reply.code(200).send({ updatedCount: res.rowCount ?? 0 });
     }
   );
@@ -345,6 +361,10 @@ export function registerNotificationRoutes(
         return sendApiError(reply, 404, 'NOT_FOUND', 'Notification not found', request.id);
       }
 
+      eventBus?.publishSync({
+        topic: 'notifications.changed',
+        scope: { kind: 'users', userIds: [session.userId] },
+      });
       return reply.code(200).send({ id: res.rows[0]!.id, deleted: true });
     }
   );

@@ -8,6 +8,7 @@ import {
 } from '@swhi/system-contracts';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import {
@@ -19,7 +20,8 @@ import {
 export function registerMeProfileRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -94,6 +96,11 @@ export function registerMeProfileRoutes(
           kind: avatar.kind,
           revision: row.avatar_revision,
         },
+      });
+
+      eventBus?.publishSync({
+        topic: 'session.profile.changed',
+        scope: { kind: 'users', userIds: [session.userId] },
       });
 
       const parsedAvatar = parseUserAvatarSpec(row.avatar_config);

@@ -17,7 +17,10 @@ import {
 import {
   buildRedactedLoggerOption,
   buildValidationFieldErrors,
+  createPlatformEventPublisher,
   isTrustedSingleHopProxy,
+  NOOP_PLATFORM_EVENT_PUBLISHER,
+  type PlatformEventPublisher,
 } from '@swhi/service-kit';
 import type { Pool } from 'pg';
 import { createPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
@@ -41,12 +44,22 @@ export interface BuildAppOptions {
   pool: Pool;
   config: ProductionApiConfig;
   platformClient?: PlatformAuthClient;
+  eventPublisher?: PlatformEventPublisher;
   logger?: FastifyServerOptions['logger'];
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createPlatformAuthClient(config);
+  const eventPublisher =
+    options.eventPublisher ??
+    (options.platformClient
+      ? NOOP_PLATFORM_EVENT_PUBLISHER
+      : createPlatformEventPublisher({
+          platformApiInternalUrl: config.platformApiInternalUrl,
+          serviceId: config.serviceId,
+          serviceSecret: config.serviceSecret,
+        }));
 
   const app = Fastify({
     logger: buildRedactedLoggerOption(options.logger, {
@@ -257,7 +270,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
   registerProjectRoutes(app, pool, config, platformClient);
-  registerWorkflowRoutes(app, pool, config, platformClient, tokenCache);
+  registerWorkflowRoutes(app, pool, config, platformClient, tokenCache, eventPublisher);
   registerInternalCollaborationRoutes(app, pool, config);
   registerProviderRoutes(app, pool, config);
   registerProductionAiToolRoutes(app, pool, config);

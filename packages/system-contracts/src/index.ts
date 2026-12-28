@@ -5,6 +5,7 @@ export * from './session.js';
 export * from './theme.js';
 export * from './preferences-migration.js';
 export * from './preferences.js';
+export * from './sync.js';
 export * from './rpc.js';
 export * from './spotlight.js';
 export * from './widget-primitives.js';

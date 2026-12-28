@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import type { AiAgentSummary, BusinessResourceRef } from '@swhi/system-contracts';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { AiAgentSummary, BusinessResourceRef, MessageSegment } from '@swhi/system-contracts';
+import { subscribeWorkspaceSync, type WorkspaceClient } from '@swhi/system-sdk';
 import {
   Button,
   IconButton,
@@ -9,7 +10,11 @@ import {
   ToneBadge,
 } from '@swhi/system-ui';
 import { ArrowUpRight, Bot, MessageSquarePlus, Sparkles } from '@swhi/system-ui/icons';
-import { fetchMessageAgents } from './agent-actions-client';
+import {
+  fetchMessageAgents,
+  getActiveMessageWorkspaceSdk,
+  subscribeMessageWorkspaceSdk,
+} from './agent-actions-client';
 import type { ConversationMemberItem } from './api';
 
 export interface MessageAgentCatalogItem {
@@ -100,6 +105,22 @@ export function buildAgentMentionResource(
   };
 }
 
+let activeAgentsRefresher: ((minAgeMs?: number) => void) | null = null;
+let authoritativeCatalogLoaded = false;
+
+export function refreshActiveMessageAgentsIfStale(minAgeMs = 5_000): void {
+  activeAgentsRefresher?.(minAgeMs);
+}
+
+export function isMessageAgentCatalogAuthoritative(): boolean {
+  return authoritativeCatalogLoaded;
+}
+
+export function resetMessageAgentCatalogStateForTest(): void {
+  authoritativeCatalogLoaded = false;
+  activeAgentsRefresher = null;
+}
+
 export function useAvailableMessageAgents(enabled: boolean): {
   agents: readonly MessageAgentCatalogItem[];
   refreshAgents: () => Promise<void>;
@@ -107,22 +128,96 @@ export function useAvailableMessageAgents(enabled: boolean): {
   const [agents, setAgents] = useState<readonly MessageAgentCatalogItem[]>(
     FALLBACK_MESSAGE_AGENT_CATALOG
   );
+  const [sdk, setSdk] = useState<WorkspaceClient | null>(() => getActiveMessageWorkspaceSdk());
+  const lastFetchedAtRef = useRef(0);
+  const inFlightRef = useRef<Promise<void> | null>(null);
+
+  useEffect(() => subscribeMessageWorkspaceSdk(setSdk), []);
 
   const refreshAgents = useCallback(async () => {
-    try {
-      const items = await fetchMessageAgents();
-      setAgents(items.map(mapAiAgentToMessageCatalogItem));
-    } catch {
-      // Keep last known or built-in fallback catalog when offline
-    }
+    if (inFlightRef.current) return inFlightRef.current;
+    const run = (async () => {
+      try {
+        const items = await fetchMessageAgents();
+        authoritativeCatalogLoaded = true;
+        lastFetchedAtRef.current = Date.now();
+        setAgents(items.map(mapAiAgentToMessageCatalogItem));
+      } catch {
+        // Keep last known or built-in fallback catalog when offline
+      } finally {
+        inFlightRef.current = null;
+      }
+    })();
+    inFlightRef.current = run;
+    return run;
   }, []);
 
   useEffect(() => {
     if (!enabled) return;
     void refreshAgents();
-  }, [enabled, refreshAgents]);
+    const refresher = (minAgeMs = 0) => {
+      if (minAgeMs <= 0 || Date.now() - lastFetchedAtRef.current >= minAgeMs) {
+        void refreshAgents();
+      }
+    };
+    activeAgentsRefresher = refresher;
+    const unsubSync = subscribeWorkspaceSync({
+      client: sdk,
+      topics: ['ai.agents.changed', 'ai.policies.changed', 'ai.models.changed'],
+      focusStaleMs: 10_000,
+      onRevalidate: () => {
+        void refreshAgents();
+      },
+    });
+    return () => {
+      if (activeAgentsRefresher === refresher) {
+        activeAgentsRefresher = null;
+      }
+      unsubSync();
+    };
+  }, [enabled, refreshAgents, sdk]);
 
   return { agents, refreshAgents };
+}
+
+export function findDisabledAgentsInDraft(
+  draftSegments: readonly MessageSegment[] | undefined,
+  agents: readonly MessageAgentCatalogItem[]
+): string[] {
+  if (!authoritativeCatalogLoaded || !draftSegments || draftSegments.length === 0) return [];
+  const enabledSlugs = new Set(agents.map((a) => a.slug.toLowerCase()));
+  const disabledNames: string[] = [];
+  for (const seg of draftSegments) {
+    if (seg.kind !== 'resource' || seg.resource.type !== 'agent') continue;
+    const slug = seg.resource.id.trim().toLowerCase();
+    if (!enabledSlugs.has(slug)) {
+      const label = (seg.resource.label || seg.resource.id).replace(/^@+/, '').trim();
+      if (label && !disabledNames.includes(label)) {
+        disabledNames.push(label);
+      }
+    }
+  }
+  return disabledNames;
+}
+
+export function DraftDisabledAgentsNotice({
+  draftSegments,
+  agents = FALLBACK_MESSAGE_AGENT_CATALOG,
+}: {
+  draftSegments?: readonly MessageSegment[];
+  agents?: readonly MessageAgentCatalogItem[];
+}): React.ReactElement | null {
+  const disabledNames = findDisabledAgentsInDraft(draftSegments, agents);
+  if (disabledNames.length === 0) return null;
+  return (
+    <div
+      role="status"
+      data-testid="message-disabled-agent-draft-warning"
+      className="mx-3 mt-2 rounded-md border border-border/80 bg-muted/65 px-2.5 py-1.5 text-caption text-muted-foreground"
+    >
+      提示：草稿中提及的智能体（{disabledNames.map((n) => `@${n}`).join('、')}）当前已在 AI 中心停用或未开启即时通讯权限。
+    </div>
+  );
 }
 
 export function resolveConversationAgentProfile(
@@ -166,7 +261,10 @@ export function AgentMentionToolbarMenu({
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next) onBeforeOpen?.();
+        if (next) {
+          onBeforeOpen?.();
+          refreshActiveMessageAgentsIfStale(5_000);
+        }
         setOpen(next);
       }}
     >

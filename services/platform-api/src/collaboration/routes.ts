@@ -13,6 +13,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
@@ -75,7 +76,8 @@ function mapRelationRow(row: RelationRow): ResourceRelation {
 export function registerCollaborationRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const fileService = getFileApiConfig(config) ?? undefined;
@@ -297,5 +299,5 @@ export function registerCollaborationRoutes(
     }
   );
 
-  registerCollaborationTaskRoutes(app, pool, config);
+  registerCollaborationTaskRoutes(app, pool, config, eventBus);
 }

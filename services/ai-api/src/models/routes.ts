@@ -1,4 +1,9 @@
-import type { BasePlatformAuthClient, QueryableDb, VerifiedBusinessSession } from '@swhi/service-kit';
+import type {
+  BasePlatformAuthClient,
+  PlatformEventPublisher,
+  QueryableDb,
+  VerifiedBusinessSession,
+} from '@swhi/service-kit';
 import {
   AiDiscoverModelsRequestSchema,
   AiDiscoverModelsResponseSchema,
@@ -27,6 +32,7 @@ export interface ModelSettingsRouteDeps {
   db: QueryableDb;
   config: AiApiConfig;
   platformClient?: BasePlatformAuthClient;
+  eventPublisher?: PlatformEventPublisher;
   fetchImpl?: typeof fetch;
 }
 
@@ -34,7 +40,7 @@ export function registerAiModelSettingsRoutes(
   app: FastifyInstance,
   deps: ModelSettingsRouteDeps
 ): void {
-  const { db, config, platformClient, fetchImpl } = deps;
+  const { db, config, platformClient, eventPublisher, fetchImpl } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   const requireAdmin = async (
@@ -66,6 +72,7 @@ export function registerAiModelSettingsRoutes(
     },
     async (_request, reply) => {
       const settings = await readAiModelSettingsSummary(db, config);
+
       return reply.code(200).send({
         settings,
         customBaseUrlAllowed: true,
@@ -344,6 +351,11 @@ export function registerAiModelSettingsRoutes(
           reasoningModel,
           separateVisualProvider: resolvedVisual?.provider ?? null,
         },
+      });
+
+      eventPublisher?.publishFireAndForget({
+        topic: 'ai.models.changed',
+        scope: { kind: 'broadcast' },
       });
 
       return reply.code(200).send({

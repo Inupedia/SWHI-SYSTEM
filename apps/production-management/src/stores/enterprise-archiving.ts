@@ -6,7 +6,6 @@ import {
   enterpriseApi,
   type EnterpriseErrorKind,
 } from '@/integration/enterprise-api'
-import { ProductionApiError } from '@/integration/production-api'
 import { useProduction } from '@/stores/production'
 import { syncPmProjectSpaceAndLinks } from '@/integration/pm-files-controller'
 import {
@@ -16,6 +15,10 @@ import {
   isStandaloneOfflineMode,
   ossIdsForPostSaveSync,
 } from './enterprise-archiving-state'
+import {
+  performEnterpriseAttachmentUpload,
+  performEnterpriseAttachmentsResolve,
+} from './enterprise-attachment-actions'
 import {
   buildFallbackArchivingRecords,
   buildFallbackDictionaries,
@@ -27,8 +30,6 @@ import {
   mapEngineeringVoToRecord,
   mapProjectFormToBo,
   mapProjectVoToRecord,
-  mapSysOssUploadVoToAttachment,
-  mapSysOssVoToAttachment,
   mapSysUserVosToOptions,
   toIdString,
   type EngineeringArchiveInput,
@@ -88,6 +89,7 @@ export interface EnterpriseArchivingState {
   deptUserTree: EnterpriseDeptUserNode[]
 
   attachmentsByOssId: Record<string, EnterpriseAttachment>
+  attachmentsCacheVersion: number
   uploadingAttachment: boolean
 
   loadEngineerings: (options?: LoadEngineeringsOptions) => Promise<void>
@@ -104,6 +106,7 @@ export interface EnterpriseArchivingState {
   loadSystemReferenceData: (force?: boolean) => Promise<void>
   uploadAttachment: (file: Blob, fileName?: string) => Promise<EnterpriseAttachment>
   resolveAttachments: (ossIds: readonly string[]) => Promise<EnterpriseAttachment[]>
+  invalidateAttachmentsCache: (ossId?: string) => void
   reset: () => void
 }
 
@@ -612,102 +615,28 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async uploadAttachment(file, fileName) {
-    set({ uploadingAttachment: true })
-    try {
-      const resolvedName =
-        fileName?.trim() || (typeof File !== 'undefined' && file instanceof File ? file.name : undefined)
-      const uploaded = await enterpriseApi.resource.uploadFile(file, resolvedName)
-      if (!uploaded?.ossId) {
-        throw new ProductionApiError(502, 'INVALID_PAYLOAD', '服务端未返回有效的附件 ossId。')
-      }
-      const attachment = mapSysOssUploadVoToAttachment(uploaded, resolvedName)
-      set((state) => ({
-        uploadingAttachment: false,
-        attachmentsByOssId: {
-          ...state.attachmentsByOssId,
-          [attachment.ossId]: attachment,
-        },
-      }))
-      return attachment
-    } catch (error) {
-      const classified = classifyEnterpriseApiError(error)
-      set({
-        uploadingAttachment: false,
-        ...(classified.kind === 'locked' || classified.kind === 'unauthorized'
-          ? { statusKind: classified.kind, statusMessage: classified.message }
-          : {}),
-      })
-      throw error
-    }
+    return performEnterpriseAttachmentUpload(set, file, fileName)
   },
 
   async resolveAttachments(ossIds) {
-    const normalized = [...new Set(ossIds.map((id) => toIdString(id)).filter(Boolean))]
-    if (normalized.length === 0) return []
+    return performEnterpriseAttachmentsResolve(set, get, ossIds)
+  },
 
-    const cached = get().attachmentsByOssId
-    const missing = normalized.filter((id) => !cached[id])
-    if (missing.length === 0) {
-      return normalized.map((id) => cached[id]!)
-    }
-
-    if (isStandaloneOfflineMode()) {
-      return normalized.map(
-        (id) =>
-          cached[id] ?? {
-            ossId: id,
-            originalName: `附件 ${id}`,
-            fileName: `附件 ${id}`,
-            fileSuffix: '',
-            fileSize: '',
-            url: '',
-            downloadUrl: '',
-          },
-      )
-    }
-
-    try {
-      const vos = await enterpriseApi.resource.oss.listByIds({ ossIds: missing })
-      const mappedEntries: Record<string, EnterpriseAttachment> = {}
-      for (const vo of vos) {
-        const mapped = mapSysOssVoToAttachment(vo)
-        if (mapped.ossId) {
-          mappedEntries[mapped.ossId] = mapped
+  invalidateAttachmentsCache(ossId) {
+    set((state) => {
+      if (ossId) {
+        const next = { ...state.attachmentsByOssId }
+        delete next[ossId]
+        return {
+          attachmentsByOssId: next,
+          attachmentsCacheVersion: state.attachmentsCacheVersion + 1,
         }
       }
-      set((state) => ({
-        attachmentsByOssId: {
-          ...state.attachmentsByOssId,
-          ...mappedEntries,
-        },
-      }))
-      const merged = { ...get().attachmentsByOssId, ...mappedEntries }
-      return normalized.map(
-        (id) =>
-          merged[id] ?? {
-            ossId: id,
-            originalName: `附件 ${id}`,
-            fileName: `附件 ${id}`,
-            fileSuffix: '',
-            fileSize: '',
-            url: '',
-            downloadUrl: enterpriseApi.resource.getDownloadUrl(id),
-          },
-      )
-    } catch {
-      return normalized.map(
-        (id) =>
-          cached[id] ?? {
-            ossId: id,
-            originalName: `附件 ${id}`,
-            fileName: `附件 ${id}`,
-            fileSuffix: '',
-            fileSize: '',
-            url: '',
-            downloadUrl: enterpriseApi.resource.getDownloadUrl(id),
-          },
-      )
-    }
+      return {
+        attachmentsByOssId: {},
+        attachmentsCacheVersion: state.attachmentsCacheVersion + 1,
+      }
+    })
   },
 
   reset() {

@@ -73,11 +73,20 @@ export function useDockAppBadges(): Record<string, number> {
       if (document.visibilityState === 'visible') void syncOnce();
     };
     document.addEventListener('visibilitychange', onVisible);
+    const unsubSync = workspace.sync?.subscribe?.((event) => {
+      if (
+        event.topic === 'message.unread.changed' ||
+        event.topic === 'notifications.changed'
+      ) {
+        void syncOnce();
+      }
+    });
 
     return () => {
       cancelled = true;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      unsubSync?.();
     };
   }, [canPoll, focusedWindowId, hasMessageGrant, workspace]);
 

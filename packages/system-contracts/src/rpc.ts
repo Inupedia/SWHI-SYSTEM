@@ -77,6 +77,7 @@ export const RpcMethodSchema = z.enum([
   'clipboard.completeDrop',
   'contextMenu.open',
   'contextMenu.close',
+  'sync.invalidate',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -95,6 +96,8 @@ export const RpcEventNameSchema = z.enum([
   'contextMenu.action',
   'contextMenu.dismissLocal',
   'context.businessChanged',
+  'sync.invalidated',
+  'window.focusChanged',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
 

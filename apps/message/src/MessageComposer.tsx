@@ -31,6 +31,8 @@ import {
 import {
   AgentMentionToolbarMenu,
   buildAgentMentionResource,
+  DraftDisabledAgentsNotice,
+  refreshActiveMessageAgentsIfStale,
   type MessageAgentCatalogItem,
 } from './agent-catalog';
 import { ComposerQuickEmojiPopover } from './ComposerQuickEmojiPopover';
@@ -330,6 +332,8 @@ export function MessageComposer({
           />
         ) : null}
 
+        <DraftDisabledAgentsNotice draftSegments={draftSegments} agents={agents} />
+
         <RichMessageEditor
           ref={editorRef}
           disabled={disabled}
@@ -340,7 +344,10 @@ export function MessageComposer({
           canMentionAll={canMentionAll}
           disableSlashCommands={Boolean(editingTarget)}
           activePopover={activePopover}
-          onSetPopover={onSetPopover}
+          onSetPopover={(next) => {
+            if (next?.kind === 'mention') refreshActiveMessageAgentsIfStale(5_000);
+            onSetPopover(next);
+          }}
           onSegmentsChange={onSegmentsChange}
           onSubmit={() => {
             if (canSend) onSend();

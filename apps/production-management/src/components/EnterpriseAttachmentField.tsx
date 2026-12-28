@@ -59,6 +59,7 @@ export function EnterpriseAttachmentField({
     syncEnterpriseOss,
   })
   const cachedByOssId = useEnterpriseArchiving((state) => state.attachmentsByOssId)
+  const attachmentsCacheVersion = useEnterpriseArchiving((state) => state.attachmentsCacheVersion)
   const [internalItems, setInternalItems] = useState<FileAttachmentItem[]>([])
   const busyCountRef = useRef(0)
   const onBusyChangeRef = useRef(onBusyChange)
@@ -140,7 +141,7 @@ export function EnterpriseAttachmentField({
     return () => {
       cancelled = true
     }
-  }, [cachedByOssId, controlledItems, controller, ossIdsKey])
+  }, [attachmentsCacheVersion, cachedByOssId, controlledItems, controller, ossIdsKey])
 
   function handleFieldChange(next: FileAttachmentItem[]) {
     if (!controlledItems) {

@@ -232,6 +232,13 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     core,
     clipboard,
     filesIntentRouter,
+    sync: {
+      subscribe: () => () => {},
+      publishFromWindow: () => {},
+      publishLocal: () => {},
+      syncConnectionState: () => {},
+      dispose: () => {},
+    },
     runtime: {
       kind: 'web',
       clipboard: {

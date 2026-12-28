@@ -1,6 +1,7 @@
 import {
   WidgetDataSchema,
   serializeWidgetConfigParam,
+  type SyncTopic,
   type WidgetData,
   type WidgetDefinition,
 } from '@swhi/system-contracts';
@@ -66,6 +67,7 @@ export class WidgetDataCacheStore {
   private lastEpoch: number;
   private lastAuthenticated: boolean;
   private unsubscribeWorkspace: (() => void) | null = null;
+  private unsubscribeSync: (() => void) | null = null;
   private removeVisibilityListener: (() => void) | null = null;
 
   constructor(private readonly workspace: WorkspaceController) {
@@ -84,6 +86,11 @@ export class WidgetDataCacheStore {
         this.lastAuthenticated = auth;
       }
     });
+
+    this.unsubscribeSync =
+      workspace.sync?.subscribe?.((event) => {
+        this.invalidateByTopic(event.topic);
+      }) ?? null;
 
     if (typeof document !== 'undefined') {
       const onVisibilityChange = () => {
@@ -234,11 +241,43 @@ export class WidgetDataCacheStore {
     }
   }
 
+  invalidateByTopic(topic: SyncTopic): void {
+    if (!this.isTabVisible()) return;
+    for (const [key, entry] of this.entries.entries()) {
+      if (entry.activePollers <= 0 || entry.inFlight) continue;
+      const targetKey =
+        `${entry.definition.id} ${entry.definition.dataProviderKey ?? ''}`.toLowerCase();
+      const matched =
+        topic === 'catalog.widgets.changed' ||
+        topic === 'catalog.apps.changed' ||
+        ((topic === 'files.node.changed' || topic === 'files.space.changed') &&
+          targetKey.includes('files')) ||
+        ((topic === 'pm.project.changed' || topic === 'pm.task.changed') &&
+          (targetKey.includes('production') || targetKey.includes('todo'))) ||
+        (topic === 'todos.changed' &&
+          (targetKey.includes('todo') ||
+            targetKey.includes('mentions') ||
+            targetKey.includes('production'))) ||
+        (topic === 'message.unread.changed' && targetKey.includes('message')) ||
+        (topic === 'notifications.changed' &&
+          (targetKey.includes('notification') || targetKey.includes('unread')));
+      if (!matched) continue;
+      entry.stopPolling = false;
+      if (entry.timerId !== null) {
+        window.clearTimeout(entry.timerId);
+        entry.timerId = null;
+      }
+      void this.fetchEntry(key, entry);
+    }
+  }
+
   dispose(): void {
     this.clearAll();
     this.listenersByKey.clear();
     this.unsubscribeWorkspace?.();
     this.unsubscribeWorkspace = null;
+    this.unsubscribeSync?.();
+    this.unsubscribeSync = null;
     this.removeVisibilityListener?.();
     this.removeVisibilityListener = null;
   }

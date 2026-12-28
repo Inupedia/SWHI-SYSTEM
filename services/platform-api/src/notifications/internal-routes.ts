@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authenticateService } from '../auth/service-credentials.js';
 import type { PlatformApiConfig } from '../config/env.js';
+import type { PlatformEventBus } from '../events/bus.js';
 import { sendApiError } from '../middleware/security.js';
 
 const DeliverInternalNotificationsBodySchema = z.object({
@@ -18,7 +19,8 @@ const DeliverInternalNotificationsBodySchema = z.object({
 export function registerInternalNotificationRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  eventBus?: PlatformEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -84,6 +86,10 @@ export function registerInternalNotificationRoutes(
         ]
       );
 
+      eventBus?.publishSync({
+        topic: 'notifications.changed',
+        scope: { kind: 'users', userIds: authorizedUserIds },
+      });
       return reply.code(201).send({ deliveredCount: authorizedUserIds.length });
     }
   );

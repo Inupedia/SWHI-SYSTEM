@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiAvailability,
   AiMutationCommitResponse,
@@ -13,6 +13,7 @@ import type {
   WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import type { SpotlightExecutionRequest } from '@swhi/system-core';
+import { WorkspaceContext } from '../bindings/useWorkspace';
 import type { PlatformApiClient } from '../services/platform-api-client';
 import type { SpotlightAppCommandEntry } from './spotlight-model';
 
@@ -211,22 +212,42 @@ export function useSpotlightAiIntent(options: UseSpotlightAiIntentOptions) {
     [dynamicEntries, staticEntries]
   );
 
+  const workspaceCtx = useContext(WorkspaceContext);
+
   useEffect(() => {
     if (!open || !authenticated || typeof api?.getAiAvailability !== 'function') {
       setAvailability(null);
       return;
     }
-    const controller = new AbortController();
-    void api
-      .getAiAvailability('system.spotlight', controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) setAvailability(res);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setAvailability(null);
-      });
-    return () => controller.abort();
-  }, [open, authenticated, api]);
+    let activeController: AbortController | null = null;
+    const loadAvailability = () => {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      void api
+        .getAiAvailability('system.spotlight', controller.signal)
+        .then((res) => {
+          if (!controller.signal.aborted) setAvailability(res);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setAvailability(null);
+        });
+    };
+    loadAvailability();
+    const unsubSync = workspaceCtx?.sync?.subscribe?.((event) => {
+      if (
+        event.topic === 'ai.agents.changed' ||
+        event.topic === 'ai.policies.changed' ||
+        event.topic === 'ai.models.changed'
+      ) {
+        loadAvailability();
+      }
+    });
+    return () => {
+      activeController?.abort();
+      unsubSync?.();
+    };
+  }, [open, authenticated, api, workspaceCtx]);
 
   const hasRunCapability =
     typeof api?.runSpotlightAi === 'function' ||

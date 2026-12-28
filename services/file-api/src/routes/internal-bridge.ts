@@ -12,8 +12,10 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
+import type { PlatformEventPublisher } from '@swhi/service-kit';
 import type { FileEventBus } from '../events/node-events.js';
 import { enqueueOutboxEvent, PostgresOutboxEventBus, type OutboxRecordRow } from '../events/outbox.js';
+import { notifyProjectSpaceChanged } from '../events/platform-sync-forwarder.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
 import { enterStorageActorContext } from '../storage/actor-context.js';
@@ -48,11 +50,12 @@ export function registerInternalBridgeRoutes(
   pool: Pool,
   config: FileApiConfig,
   adapters: FileRouteAdapters,
-  eventBus?: FileEventBus
+  eventBus?: FileEventBus,
+  eventPublisher?: PlatformEventPublisher
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   registerInternalCollaborationFileRoutes(app, pool, config, adapters);
-  registerInternalPermissionRoutes(app, pool, config);
+  registerInternalPermissionRoutes(app, pool, config, eventPublisher);
   registerInternalResourceAccessRoutes(app, pool, config);
   registerInternalFileStreamRoutes(app, pool, config, adapters);
   const providerGuard = async (request: Parameters<typeof requireProviderToken>[0], reply: FastifyReply) => {
@@ -91,6 +94,11 @@ export function registerInternalBridgeRoutes(
           category: body.category,
         })
       );
+      void notifyProjectSpaceChanged(pool, eventPublisher, {
+        projectId: body.projectId,
+        actorUserId: actor.id,
+        memberUserIds: body.memberUserIds,
+      });
       return reply.code(200).send(space);
     }
   );

@@ -3,6 +3,7 @@ import { loadConfig } from './config/env.js';
 
 const config = loadConfig();
 const instance = buildPlatformApiApp({ config, logger: true });
+void instance.eventBus.startPgBridge(config.databaseUrl);
 
 const shutdown = async () => {
   await instance.close();

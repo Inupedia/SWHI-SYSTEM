@@ -209,6 +209,14 @@ export function buildEmbeddedAppBridgeHandlers(
       if (isStale()) throw new Error('Stale window generation or session epoch');
       return workspace.api.getAiAvailability(currentApp.manifest.id);
     },
+    onSyncInvalidate: (input) => {
+      if (isStale()) return;
+      workspace.sync?.publishFromWindow({
+        windowId,
+        sourceAppId: currentApp.manifest.id,
+        request: input,
+      });
+    },
     onConnectionStateChange: () => {
       if (isStale()) return;
       const bridge = getBridge();

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  type FactoryAiStatusResponse,
-  type JobStatus,
-} from '@swhi/app-factory-contracts';
+import { type JobStatus } from '@swhi/app-factory-contracts';
 import {
   AppPage,
   AppShell,
@@ -40,6 +37,7 @@ import {
   Sparkles,
 } from '@swhi/system-ui/icons';
 import { createCreation, createRefinement, fetchFactoryAiStatus, newIdempotencyKey } from './api';
+import { useFactoryAiStatus } from './hooks/useFactoryAiStatus';
 import { ErrorNotice } from './components/ErrorNotice';
 import { StatusPill } from './components/StatusPill';
 import { FactoryGate } from './features/auth/FactoryGate';
@@ -123,7 +121,6 @@ export function App() {
   const [refineDrafts, setRefineDrafts] = useState<Record<string, RefineDraft>>({});
   const [refiningCreationId, setRefiningCreationId] = useState<string | null>(null);
   const [refineErrorState, setRefineErrorState] = useState<{ creationId: string; error: unknown } | null>(null);
-  const [aiStatus, setAiStatus] = useState<FactoryAiStatusResponse | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
   const creatingRef = useRef(false);
@@ -157,6 +154,7 @@ export function App() {
 
   const auth = useFactorySession({ onRoute: handleRoute });
   const authenticated = auth.status === 'authenticated';
+  const aiStatus = useFactoryAiStatus(authenticated, auth.client, fetchFactoryAiStatus);
   const canConfigureModels =
     authenticated &&
     Boolean(
@@ -236,17 +234,6 @@ export function App() {
     if (!authenticated || !auth.client) return;
     void auth.client.window.setDirty(hasUnsavedDraft).catch(() => {});
   }, [authenticated, auth.client, hasUnsavedDraft]);
-
-  useEffect(() => {
-    if (!authenticated) return;
-    const controller = new AbortController();
-    void fetchFactoryAiStatus(controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setAiStatus(result);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [authenticated]);
 
   const refreshDetailAndList = useCallback(() => {
     detail.refresh();

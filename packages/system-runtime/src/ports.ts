@@ -1,4 +1,4 @@
-import type { ThemeMode, UserPreferences } from '@swhi/system-contracts';
+import type { SyncTopic, ThemeMode, UserPreferences } from '@swhi/system-contracts';
 
 export class RuntimeError extends Error {
   readonly code: 'NOT_SUPPORTED' | 'PERMISSION_DENIED' | 'INVALID_URL' | 'STORAGE_ERROR';
@@ -54,7 +54,8 @@ export type CrossTabSignal =
   | { type: 'session.logged_out'; timestamp: number }
   | { type: 'session.locked'; timestamp: number }
   | { type: 'session.unlocked'; timestamp: number }
-  | { type: 'preferences.updated'; revision: number; timestamp: number };
+  | { type: 'preferences.updated'; revision: number; timestamp: number }
+  | { type: 'sync.invalidated'; eventId: string; topic: SyncTopic; timestamp: number };
 
 export interface EnvironmentLifecyclePort {
   onVisibilityChange(cb: (visible: boolean) => void): () => void;

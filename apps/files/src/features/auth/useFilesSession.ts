@@ -20,6 +20,7 @@ import {
   upsertFilesDirectoryAvatars,
   upsertFilesUserAvatar,
 } from './files-user-avatars';
+import { setActiveFilesWorkspaceSdk } from './files-sdk-bridge';
 import type { LocalMountState } from '../../local-fs';
 import { parseFilesIntentRoute, type FilesIntentRoute } from '../intents/files-intent';
 import { resolveFilesRoute, type Directory } from '../navigator/useFilesNavigation';
@@ -224,6 +225,7 @@ export function useFilesSession({
             return;
           }
           sdkClientRef.current = client;
+          setActiveFilesWorkspaceSdk(client);
           setHostConnected(true);
           unsubSpotlightExecute = client.spotlight.onExecuteCommand((invocation) =>
             spotlightController.executeCommand(invocation)
@@ -353,6 +355,7 @@ export function useFilesSession({
         client.dispose();
         sdkClientRef.current = null;
       }
+      setActiveFilesWorkspaceSdk(null);
       setHostConnected(false);
     };
   }, []);

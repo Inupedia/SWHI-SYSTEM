@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { PlatformEventPublisher } from '@swhi/service-kit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -41,7 +42,8 @@ export function registerWorkflowTaskRoutes(
   pool: Pool,
   config: ProductionApiConfig,
   platformClient: PlatformAuthClient,
-  tokenCache: UpstreamTokenCache
+  tokenCache: UpstreamTokenCache,
+  eventPublisher?: PlatformEventPublisher
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const auth = (request: FastifyRequest, reply: FastifyReply) =>
@@ -183,6 +185,24 @@ export function registerWorkflowTaskRoutes(
         });
       }
 
+      const taskParticipantIds = Array.from(
+        new Set(
+          [session.user.id, designerId, body.checkerUserId, body.reviewerUserId].filter(
+            (id): id is string => Boolean(id)
+          )
+        )
+      );
+      eventPublisher?.publishFireAndForget({
+        topic: 'pm.task.changed',
+        scope: { kind: 'users', userIds: taskParticipantIds },
+        projectId,
+      });
+      eventPublisher?.publishFireAndForget({
+        topic: 'todos.changed',
+        scope: { kind: 'users', userIds: taskParticipantIds },
+        projectId,
+      });
+
       return reply.code(201).send({ id: taskId, state: '设计中' });
     }
   );
@@ -210,9 +230,16 @@ export function registerWorkflowTaskRoutes(
         title: string;
         discipline: string;
         assignee_name: string;
-      }>(`SELECT id, project_id, stage_id, title, discipline, assignee_name FROM pm_tasks WHERE id = $1`, [
-        request.params.taskId,
-      ]);
+        designer_user_id?: string | null;
+        checker_user_id?: string | null;
+        reviewer_user_id?: string | null;
+        created_by_user_id?: string | null;
+      }>(
+        `SELECT id, project_id, stage_id, title, discipline, assignee_name,
+                designer_user_id, checker_user_id, reviewer_user_id, created_by_user_id
+         FROM pm_tasks WHERE id = $1`,
+        [request.params.taskId]
+      );
       const task = taskRes.rows[0];
       if (!task) return sendError(reply, 404, 'NOT_FOUND', 'Task not found', request.id);
       if ((await checkProjectAccess(pool, session.user, task.project_id)) !== 'ok') {
@@ -301,6 +328,28 @@ export function registerWorkflowTaskRoutes(
         });
       }
 
+      const submitParticipantIds = Array.from(
+        new Set(
+          [
+            session.user.id,
+            task.designer_user_id,
+            task.checker_user_id,
+            task.reviewer_user_id,
+            task.created_by_user_id,
+          ].filter((id): id is string => Boolean(id))
+        )
+      );
+      eventPublisher?.publishFireAndForget({
+        topic: 'pm.task.changed',
+        scope: { kind: 'users', userIds: submitParticipantIds },
+        projectId: task.project_id,
+      });
+      eventPublisher?.publishFireAndForget({
+        topic: 'todos.changed',
+        scope: { kind: 'users', userIds: submitParticipantIds },
+        projectId: task.project_id,
+      });
+
       return reply.code(200).send({ taskId: task.id, state: '校核中', round, batchId: committed.batchId });
     }
   );
@@ -330,8 +379,13 @@ export function registerWorkflowTaskRoutes(
         assignee_name: string;
         attachments: Array<{ ref: z.infer<typeof SubmitTaskReviewBodySchema>['attachments'][number]['ref'] }>;
         current_submission_batch_id: string | null;
+        designer_user_id?: string | null;
+        checker_user_id?: string | null;
+        reviewer_user_id?: string | null;
+        created_by_user_id?: string | null;
       }>(
-        `SELECT id, project_id, stage_id, title, discipline, assignee_name, attachments, current_submission_batch_id
+        `SELECT id, project_id, stage_id, title, discipline, assignee_name, attachments, current_submission_batch_id,
+                designer_user_id, checker_user_id, reviewer_user_id, created_by_user_id
          FROM pm_tasks WHERE id = $1`,
         [request.params.taskId]
       );
@@ -396,6 +450,28 @@ export function registerWorkflowTaskRoutes(
           }),
         });
       }
+
+      const reviewParticipantIds = Array.from(
+        new Set(
+          [
+            session.user.id,
+            task.designer_user_id,
+            task.checker_user_id,
+            task.reviewer_user_id,
+            task.created_by_user_id,
+          ].filter((id): id is string => Boolean(id))
+        )
+      );
+      eventPublisher?.publishFireAndForget({
+        topic: 'pm.task.changed',
+        scope: { kind: 'users', userIds: reviewParticipantIds },
+        projectId: task.project_id,
+      });
+      eventPublisher?.publishFireAndForget({
+        topic: 'todos.changed',
+        scope: { kind: 'users', userIds: reviewParticipantIds },
+        projectId: task.project_id,
+      });
 
       return reply.code(200).send({ taskId: task.id, state: nextState, action });
     }

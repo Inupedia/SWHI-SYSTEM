@@ -4,6 +4,7 @@ import {
   ClipboardRecordCopyPayloadSchema,
   ContextMenuClosePayloadSchema,
   ContextMenuOpenPayloadSchema,
+  isAppAllowedToPublishSyncTopic,
   isWithinClipboardByteBudget,
   RPC_VERSION,
   SdkNotificationPayloadSchema,
@@ -11,6 +12,7 @@ import {
   SetSpotlightCommandsPayloadSchema,
   SetTitlePayloadSchema,
   SpotlightCommandResultPayloadSchema,
+  SyncInvalidateRequestSchema,
   WorkspaceContextRefSchema,
   type AiClientToolResultPayload,
   type AppCapability,
@@ -296,6 +298,25 @@ function registerCoreRpcHandlers(registry: HostRpcMethodRegistry): void {
       ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Unknown or expired client AI tool invocation');
       return;
     }
+    ctx.replyOk(requestId, { ok: true });
+  });
+
+  registry.register('sync.invalidate', (ctx, requestId, payload) => {
+    const parsed = SyncInvalidateRequestSchema.safeParse(payload);
+    if (!parsed.success) {
+      ctx.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid sync.invalidate payload');
+      return;
+    }
+    const appId = ctx.grantedApp.manifest.id;
+    if (!isAppAllowedToPublishSyncTopic(appId, parsed.data.topic)) {
+      ctx.replyError(
+        requestId,
+        'CAPABILITY_DENIED',
+        `App "${appId}" is not permitted to publish sync topic "${parsed.data.topic}"`
+      );
+      return;
+    }
+    ctx.handlers.onSyncInvalidate?.(parsed.data);
     ctx.replyOk(requestId, { ok: true });
   });
 
