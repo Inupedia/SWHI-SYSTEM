@@ -103,7 +103,7 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   });
 
   registerAuthRoutes(app, pool, config, platformClient);
-  registerAgentConversationRoutes(app, pool, config, platformClient, eventBus);
+  registerAgentConversationRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerAgentStopRoute(app, pool, config, platformClient);
   registerAgentCallbackRoute(app, pool, config, platformClient, eventBus);
   registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
@@ -112,7 +112,7 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   registerSearchAndAssetRoutes(app, pool, config, platformClient);
   registerDraftRoutes(app, pool, config, platformClient, eventBus);
   registerStreamRoute(app, pool, config, platformClient, eventBus);
-  registerMemberRoutes(app, pool, config, platformClient, eventBus);
+  registerMemberRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerCollaborationBffRoutes(app, pool, config, platformClient, eventBus);
   registerInternalCollabRoutes(app, pool, config, eventBus);
   registerProviderRoutes(app, pool, config);

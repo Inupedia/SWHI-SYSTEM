@@ -28,7 +28,11 @@ import {
   Square,
   X,
 } from '@swhi/system-ui/icons';
-import { AgentMentionToolbarMenu } from './agent-catalog';
+import {
+  AgentMentionToolbarMenu,
+  buildAgentMentionResource,
+  type MessageAgentCatalogItem,
+} from './agent-catalog';
 import { ComposerQuickEmojiPopover } from './ComposerQuickEmojiPopover';
 import { ResourceInsertMenu } from './ResourceInsertMenu';
 import type { ConversationMemberItem } from './api';
@@ -61,6 +65,7 @@ export interface MessageComposerProps {
   canSend: boolean;
   currentUserId: string | null;
   members: ConversationMemberItem[];
+  agents?: readonly MessageAgentCatalogItem[];
   canMentionAll?: boolean;
   typingUsers?: readonly Pick<TypingPeer, 'userId' | 'displayName'>[];
   attachments: FileRef[];
@@ -104,6 +109,7 @@ export function MessageComposer({
   canSend,
   currentUserId,
   members,
+  agents,
   canMentionAll = false,
   typingUsers = [],
   attachments,
@@ -327,9 +333,10 @@ export function MessageComposer({
         <RichMessageEditor
           ref={editorRef}
           disabled={disabled}
-          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员，/ 插入代码块、文件、任务、应用或待办'}
+          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员或智能体，/ 插入代码块、文件、任务、应用或待办'}
           currentUserId={currentUserId}
           members={members}
+          agents={agents}
           canMentionAll={canMentionAll}
           disableSlashCommands={Boolean(editingTarget)}
           activePopover={activePopover}
@@ -426,10 +433,11 @@ export function MessageComposer({
           ) : null}
           {!editingTarget ? (
             <AgentMentionToolbarMenu
+              agents={agents}
               disabled={disabled}
               onBeforeOpen={() => onSetPopover(null)}
-              onInsertMention={(prefix) => {
-                editorRef.current?.insertText(prefix);
+              onInsertAgent={(agent) => {
+                editorRef.current?.insertResource(buildAgentMentionResource(agent));
                 editorRef.current?.focus();
               }}
               onOpenAgentConversation={onOpenAgentConversation}

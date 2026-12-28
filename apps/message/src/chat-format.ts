@@ -161,7 +161,7 @@ export function matchesPinyinQuery(text: string, rawQuery: string): boolean {
 export function formatResourceLabel(ref: BusinessResourceRef): string {
   if (ref.type === 'user' && ref.id === MENTION_ALL_USER_ID) return '@所有人';
   const raw = (ref.label || ref.id).trim();
-  if (ref.type === 'user') return raw.startsWith('@') ? raw : `@${raw}`;
+  if (ref.type === 'user' || ref.type === 'agent') return raw.startsWith('@') ? raw : `@${raw}`;
   return raw;
 }
 

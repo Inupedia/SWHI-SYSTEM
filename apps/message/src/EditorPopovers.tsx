@@ -19,6 +19,7 @@ import {
 import type { ConversationMemberItem } from './api';
 import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
+import type { MentionCandidate } from './rich-editor-dom';
 import type { SlashCommandDefinition, SlashCommandId } from './slash-commands';
 
 function getSlashCommandTone(id: SlashCommandId): string {
@@ -63,13 +64,12 @@ import { parseMemberProfileMeta } from './user-profile-meta';
 
 export interface EditorPopoversProps {
   activePopover: ActiveMessagePopover;
-  candidates: ConversationMemberItem[];
+  candidates: readonly MentionCandidate[];
   slashCommands?: readonly SlashCommandDefinition[];
   allMembers?: readonly ConversationMemberItem[];
   pickIndex: number;
   onHoverIndex: (idx: number) => void;
-  onChooseMember: (member: ConversationMemberItem) => void;
-  onChooseAgentMention?: (mentionPrefix: string) => void;
+  onChooseCandidate: (candidate: MentionCandidate) => void;
   onChooseSlashCommand?: (cmd: SlashCommandDefinition) => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
   onRemoveToken: (el: HTMLElement) => void;
@@ -83,8 +83,7 @@ export function EditorPopovers({
   allMembers = [],
   pickIndex,
   onHoverIndex,
-  onChooseMember,
-  onChooseAgentMention,
+  onChooseCandidate,
   onChooseSlashCommand,
   onInspectResource,
   onRemoveToken,
@@ -124,31 +123,77 @@ export function EditorPopovers({
       ? allMembers.find((m) => m.userId === editingToken.resource.id)
       : undefined;
   const tokenMeta = tokenMember ? parseMemberProfileMeta(tokenMember) : null;
+  const hasMemberCandidates = candidates.some((c) => c.kind === 'member');
+  const hasAgentCandidates = candidates.some((c) => c.kind === 'agent');
 
   return createPortal(
     <>
       {mentionOpen && mentionPos ? (
         <div
           role="listbox"
-          aria-label="选择会话成员"
+          aria-label="选择会话成员或智能体"
           data-message-popover="mention"
           ref={panel}
           style={{ position: 'fixed', left: mentionPos.left, top: mentionPos.top }}
           className="macos-popover-glass msg-anim-rise z-[var(--z-popover)] w-80 overflow-hidden rounded-xl border border-border/80 bg-popover/95 p-1.5 shadow-float"
         >
           <div className="flex items-center justify-between px-2.5 py-1.5 text-caption text-muted-foreground">
-            <span className="font-semibold text-foreground">提及对象</span>
+            <span className="font-semibold text-foreground">提及成员或智能体</span>
             <span>↑↓ 选择 · ↵ 确认</span>
           </div>
-          <ScrollArea className="max-h-56">
+          <ScrollArea className="max-h-64">
             {candidates.length === 0 ? (
               <div className="py-5 text-center text-supporting text-muted-foreground">
-                没有匹配的会话成员
+                没有匹配的成员或智能体
               </div>
             ) : (
               <div className="space-y-0.5">
-                {candidates.map((m, i) => {
+                {candidates.map((candidate, i) => {
                   const active = i === pickIndex;
+                  const prevKind = i > 0 ? candidates[i - 1]?.kind : null;
+                  const showSectionHeader =
+                    prevKind !== candidate.kind &&
+                    (candidate.kind === 'agent' || (hasMemberCandidates && hasAgentCandidates));
+
+                  if (candidate.kind === 'agent') {
+                    const { agent } = candidate;
+                    return (
+                      <React.Fragment key={`agent:${agent.slug}`}>
+                        {showSectionHeader ? (
+                          <div className="px-2.5 pt-1.5 pb-0.5 text-caption font-medium text-muted-foreground">
+                            智能体
+                          </div>
+                        ) : null}
+                        <button
+                          type="button"
+                          data-ui-surface="custom-trigger"
+                          data-testid={`mention-candidate-agent-${agent.slug}`}
+                          role="option"
+                          aria-selected={active}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onMouseEnter={() => onHoverIndex(i)}
+                          onClick={() => onChooseCandidate(candidate)}
+                          className={cn(
+                            'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
+                            active
+                              ? 'bg-primary/12 text-primary dark:text-blue-200'
+                              : 'text-foreground hover:bg-muted/70'
+                          )}
+                        >
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/14 text-violet-700 dark:bg-violet-500/24 dark:text-violet-200">
+                            <Bot className="size-3.5" />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-control font-medium">
+                            {agent.name}
+                          </span>
+                          <ToneBadge tone="brand">{agent.roleLabel}</ToneBadge>
+                          {active ? <CornerDownLeft className="size-3.5 shrink-0" /> : null}
+                        </button>
+                      </React.Fragment>
+                    );
+                  }
+
+                  const m = candidate.member;
                   const isAll = m.userId === MENTION_ALL_USER_ID;
                   const meta = isAll ? null : parseMemberProfileMeta(m);
                   const rightLabel = isAll ? m.subtitle : meta?.leafDept;
@@ -163,7 +208,7 @@ export function EditorPopovers({
                       aria-selected={active}
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => onHoverIndex(i)}
-                      onClick={() => onChooseMember(m)}
+                      onClick={() => onChooseCandidate(candidate)}
                       className={cn(
                         'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
                         active
@@ -207,49 +252,38 @@ export function EditorPopovers({
                     </button>
                   );
 
-                  if (isAll) return optionBtn;
-
                   return (
-                    <UserProfileHoverCard
-                      key={m.userId}
-                      userId={m.userId}
-                      displayName={m.displayName}
-                      avatar={m.avatar}
-                      subtitle={m.subtitle}
-                      departmentName={m.departmentName}
-                      departmentPath={m.departmentPath}
-                      username={m.username}
-                      role={m.role}
-                      readOnly
-                      side="right"
-                      align="start"
-                    >
-                      {optionBtn}
-                    </UserProfileHoverCard>
+                    <React.Fragment key={m.userId}>
+                      {showSectionHeader ? (
+                        <div className="px-2.5 pt-1 pb-0.5 text-caption font-medium text-muted-foreground">
+                          会话成员
+                        </div>
+                      ) : null}
+                      {isAll ? (
+                        optionBtn
+                      ) : (
+                        <UserProfileHoverCard
+                          userId={m.userId}
+                          displayName={m.displayName}
+                          avatar={m.avatar}
+                          subtitle={m.subtitle}
+                          departmentName={m.departmentName}
+                          departmentPath={m.departmentPath}
+                          username={m.username}
+                          role={m.role}
+                          readOnly
+                          side="right"
+                          align="start"
+                        >
+                          {optionBtn}
+                        </UserProfileHoverCard>
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </div>
             )}
           </ScrollArea>
-
-          <div className="mt-1 border-t border-border/70 pt-1">
-            <button
-              type="button"
-              data-ui-surface="custom-trigger"
-              data-testid="agent-mention-shortcut"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onChooseAgentMention?.('@智能体 ')}
-              className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted/70"
-            >
-              <span className="flex items-center gap-2 text-supporting font-medium text-foreground">
-                <span className="flex size-6 items-center justify-center rounded-full bg-primary/12 text-primary">
-                  <Bot className="size-3.5" />
-                </span>
-                <span>@智能体</span>
-              </span>
-              <ToneBadge tone="brand">流式对话</ToneBadge>
-            </button>
-          </div>
         </div>
       ) : null}
 
@@ -351,6 +385,20 @@ export function EditorPopovers({
                 </p>
               ) : null}
             </div>
+          ) : editingToken.resource.type === 'agent' ? (
+            <div className="mb-1.5 flex items-center gap-2.5 rounded-md bg-muted/45 p-2">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/14 text-violet-700 dark:bg-violet-500/24 dark:text-violet-200">
+                <Bot className="size-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-supporting font-semibold text-foreground">
+                  {editingToken.resource.label || editingToken.resource.id}
+                </p>
+                <p className="truncate font-mono text-caption text-muted-foreground">
+                  @{editingToken.resource.id}
+                </p>
+              </div>
+            </div>
           ) : (
             <div className="truncate px-2 py-1 text-supporting font-semibold text-foreground">
               {formatResourceLabel(editingToken.resource)}
@@ -359,6 +407,7 @@ export function EditorPopovers({
 
           {onInspectResource &&
           editingToken.resource.type !== 'user' &&
+          editingToken.resource.type !== 'agent' &&
           editingToken.resource.id !== MENTION_ALL_USER_ID ? (
             <Button
               type="button"

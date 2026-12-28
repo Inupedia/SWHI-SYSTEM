@@ -8,8 +8,8 @@ import {
   buildConversationAgentExecutionContext,
   hasSharedConversationAudienceChanged,
 } from './routes/agent-context-builder.js';
+import { buildAgentDirectPairKey } from './routes/agent-catalog-resolver.js';
 import {
-  buildAgentDirectPairKey,
   executeMessageAgentCallback,
   maybeTriggerConversationAgent,
 } from './routes/agent-runtime.js';

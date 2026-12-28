@@ -7,6 +7,7 @@ import type {
   MessageItem,
 } from '@swhi/system-contracts';
 import { notify } from '@swhi/system-ui';
+import { useAvailableMessageAgents } from './agent-catalog';
 import {
   openOrCreateAgentConversation,
   stopAgentConversation,
@@ -69,20 +70,16 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
   const [membersByConv, setMembersByConv] = useState<Record<string, ConversationMemberItem[]>>({});
   const [membersLoading, setMembersLoading] = useState(false);
   const [unseenBelowByConv, setUnseenBelowByConv] = useState<Record<string, number>>({});
-  const [agentStatusByConv, setAgentStatusByConv] = useState<
-    Record<string, AgentStatusEvent | null>
-  >({});
+  const [agentStatusByConv, setAgentStatusByConv] = useState<Record<string, AgentStatusEvent | null>>({});
   const [editorSyncNonce, setEditorSyncNonce] = useState(0);
   const [reactionsByMsg, setReactionsByMsg] = useState<Record<string, Record<string, number>>>({});
+  const refreshAgentsRef = useRef<() => Promise<void>>(async () => {});
 
   activeConvRef.current = activeConvId;
 
   const notifyStatus = useCallback((msg: string) => {
-    if (/失败|无权|不能|无效|异常|错误/.test(msg)) {
-      notify.error(msg);
-    } else {
-      notify.info(msg);
-    }
+    if (/失败|无权|不能|无效|异常|错误/.test(msg)) notify.error(msg);
+    else notify.info(msg);
   }, []);
 
   const evictConversationState = useCallback((validIds: Set<string>) => {
@@ -138,6 +135,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     onWindowBecameActive: () => {
       if (activeConvRef.current) void catchUpRef.current(activeConvRef.current);
       void refreshConversationsRef.current();
+      void refreshAgentsRef.current();
     },
     onSessionReady: async () => {
       sessionReadyRef.current = true;
@@ -155,6 +153,8 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
     },
   });
 
+  const { agents: availableAgents, refreshAgents } = useAvailableMessageAgents(boot.bootState === 'ready');
+  refreshAgentsRef.current = refreshAgents;
   const currentUserId = boot.authSession?.user.id ?? null;
   const presence = useRealtimePresence({
     currentUserId,
@@ -472,7 +472,7 @@ export function useMessageWorkspace(handlers: MessageWorkspaceRouteHandlers) {
   return {
     sdkRef: boot.sdkRef, sdkConnected: boot.sdkConnected, bootState: boot.bootState, bootError: boot.bootError,
     authSession: boot.authSession, hostUser: boot.hostUser, avatarByUserId, bootstrapSession: boot.bootstrapSession,
-    conversations, activeConvId, setActiveConvId, pendingJumpMsgId, clearPendingJumpMsgId,
+    availableAgents, conversations, activeConvId, setActiveConvId, pendingJumpMsgId, clearPendingJumpMsgId,
     activeConversation, activeConfirmed, activeMessages, activeHasMore, activeDraft, activeMembers,
     membersByConv, membersLoading, activeUnseenBelow, activeAgentStatus,
     isActiveAgentGenerating, stopActiveAgent,

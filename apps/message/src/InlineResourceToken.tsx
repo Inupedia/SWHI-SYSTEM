@@ -4,6 +4,7 @@ import { cn } from '@swhi/system-ui';
 import {
   AppWindow,
   ArrowUpRight,
+  Bot,
   Briefcase,
   CheckSquare,
   FileText,
@@ -73,6 +74,10 @@ export function InlineResourceToken({
           )}
         >
           {getMonogram(resource.label || resource.id)}
+        </span>
+      ) : kind === 'mention-agent' ? (
+        <span className={iconWell} aria-hidden="true">
+          <Bot className="size-2.5" />
         </span>
       ) : kind === 'task' ? (
         <CheckSquare className={cn('size-3.5 shrink-0', iconWell)} />

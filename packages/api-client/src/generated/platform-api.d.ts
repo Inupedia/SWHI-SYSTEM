@@ -5927,7 +5927,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -5941,7 +5941,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6015,7 +6015,7 @@ export interface operations {
                         projectId?: string;
                         provider: string;
                         route?: string;
-                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                         /**
                          * @default 1
                          * @enum {number}
@@ -6029,7 +6029,7 @@ export interface operations {
                         projectId?: string;
                         provider: string;
                         route?: string;
-                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                         /**
                          * @default 1
                          * @enum {number}
@@ -6068,7 +6068,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6082,7 +6082,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6265,7 +6265,7 @@ export interface operations {
                         projectId?: string;
                         provider: string;
                         route?: string;
-                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                         /**
                          * @default 1
                          * @enum {number}
@@ -6304,7 +6304,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6381,7 +6381,7 @@ export interface operations {
                     projectId?: string;
                     /** @default  */
                     query?: string;
-                    types?: (("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string)[];
+                    types?: (("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string)[];
                 };
             };
         };
@@ -6414,7 +6414,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6517,7 +6517,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6534,7 +6534,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6612,7 +6612,7 @@ export interface operations {
                         projectId?: string;
                         provider: string;
                         route?: string;
-                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                         /**
                          * @default 1
                          * @enum {number}
@@ -6632,7 +6632,7 @@ export interface operations {
                         projectId?: string;
                         provider: string;
                         route?: string;
-                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                         /**
                          * @default 1
                          * @enum {number}
@@ -6671,7 +6671,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6688,7 +6688,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6814,7 +6814,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}
@@ -6831,7 +6831,7 @@ export interface operations {
                                 projectId?: string;
                                 provider: string;
                                 route?: string;
-                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                type: ("user" | "agent" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
                                 /**
                                  * @default 1
                                  * @enum {number}

@@ -6,6 +6,7 @@ import type {
   SpotlightCommandItemInput,
   SpotlightExecuteCommandEvent,
 } from '@swhi/system-contracts';
+import type { MessageAgentCatalogItem } from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import { CONVERSATION_KIND_LABEL } from './chat-format';
 
@@ -17,6 +18,7 @@ export const SPOTLIGHT_CMD_ARCHIVED = 'message.archived';
 export const SPOTLIGHT_CMD_CONVERSATION_SETTINGS = 'message.conversation-settings';
 export const SPOTLIGHT_CMD_SHORTCUTS = 'message.shortcuts';
 export const SPOTLIGHT_CMD_AI_ASSISTANT = 'message.ai-assistant';
+export const SPOTLIGHT_AGENT_CMD_PREFIX = 'message.agent.';
 export const SPOTLIGHT_CONV_CMD_PREFIX = 'message.conv.';
 
 export type NewConversationDialogMode = 'default' | 'project';
@@ -36,8 +38,37 @@ export function buildConversationSpotlightCommandId(conversationId: string): str
 
 export function buildMessageSpotlightCommands(
   conversations: readonly ConversationSummary[],
-  membersByConv: Readonly<Record<string, readonly ConversationMemberItem[]>> = {}
+  membersByConv: Readonly<Record<string, readonly ConversationMemberItem[]>> = {},
+  agents?: readonly MessageAgentCatalogItem[]
 ): SpotlightCommandItemInput[] {
+  const agentCommands: SpotlightCommandItemInput[] =
+    agents && agents.length > 0
+      ? agents.slice(0, 12).map((agent) => ({
+          id:
+            agent.slug === 'swhi-assistant'
+              ? SPOTLIGHT_CMD_AI_ASSISTANT
+              : `${SPOTLIGHT_AGENT_CMD_PREFIX}${agent.slug}`.slice(0, 64),
+          title: clampText(`对话 ${agent.name}`, 80),
+          subtitle: clampText(agent.description || `${agent.roleLabel}智能体专窗对话`, 120),
+          description: clampText(agent.description || '在即时通讯打开该智能体专窗对话', 200),
+          group: '智能体',
+          keywords: ['智能体', 'AI', 'agent', clampText(agent.name, 32), clampText(agent.slug, 32)],
+          mode: 'navigate' as const,
+          route: `/agent/${encodeURIComponent(agent.slug)}`,
+        }))
+      : [
+          {
+            id: SPOTLIGHT_CMD_AI_ASSISTANT,
+            title: '对话 SWHI 智能助手',
+            subtitle: '在即时通讯中打开智能体单聊会话（需 AI 中心启用授权）',
+            description: '打开或创建即时通讯内置智能体对话窗口，进行流式问答与跨应用协同',
+            group: '智能体',
+            keywords: ['智能体', '智能助手', 'AI', 'agent', '问答', '助手'],
+            mode: 'navigate',
+            route: '/agent/swhi-assistant',
+          },
+        ];
+
   const coreCommands: SpotlightCommandItemInput[] = [
     {
       id: SPOTLIGHT_CMD_SEARCH_MESSAGES,
@@ -63,16 +94,7 @@ export function buildMessageSpotlightCommands(
       mode: 'navigate',
       route: '/new',
     },
-    {
-      id: SPOTLIGHT_CMD_AI_ASSISTANT,
-      title: '对话 SWHI 智能助手',
-      subtitle: '在即时通讯中打开智能体单聊会话（需 AI 中心启用授权）',
-      description: '打开或创建即时通讯内置智能体对话窗口，进行流式问答与跨应用协同',
-      group: '智能体',
-      keywords: ['智能体', '智能助手', 'AI', 'agent', '问答', '助手'],
-      mode: 'navigate',
-      route: '/agent/swhi-assistant',
-    },
+    ...agentCommands,
     {
       id: SPOTLIGHT_CMD_NEW_PROJECT_GROUP,
       title: '创建项目群',
@@ -393,6 +415,24 @@ export function createMessageSpotlightController(
           status: okStatus,
           route: '/agent/default',
           message: '已打开 SWHI 智能助手会话',
+        };
+      }
+
+      if (invocation.commandId.startsWith(SPOTLIGHT_AGENT_CMD_PREFIX)) {
+        const slug = invocation.commandId.slice(SPOTLIGHT_AGENT_CMD_PREFIX.length).trim();
+        if (!slug) {
+          return {
+            status: 'rejected',
+            code: 'TARGET_INVALID',
+            message: '目标智能体标识无效',
+          };
+        }
+        deps.onOpenAgentConversation?.(slug);
+        lastStaged = { invocationId: invocation.invocationId };
+        return {
+          status: okStatus,
+          route: `/agent/${encodeURIComponent(slug)}`,
+          message: '已打开智能体会话',
         };
       }
 

@@ -7,9 +7,9 @@ import {
   buildAgentDirectPairKey,
   deriveAgentUserId,
   extractAgentTrigger,
-  maybeTriggerConversationAgent,
   resolveAgentDisplayName,
-} from './routes/agent-runtime.js';
+} from './routes/agent-catalog-resolver.js';
+import { maybeTriggerConversationAgent } from './routes/agent-runtime.js';
 import { stopActiveAgentStream } from './routes/agent-stream-registry.js';
 import type { MessageApiConfig } from './config/env.js';
 
@@ -61,6 +61,208 @@ describe('message-api ADR-030/ADR-035 agent runtime bridge', () => {
       agentSlug: 'project-pmo-copilot',
       prompt: '整理里程碑风险',
     });
+
+    // Structured @agent mention token (inline mid-sentence alongside @user mention)
+    expect(
+      extractAgentTrigger('@林知夏 这份报告请 @水工安全复核专员 核对渗流参数', null, {
+        segments: [
+          {
+            kind: 'resource',
+            resource: { v: 1, type: 'user', id: 'u-lin', provider: 'system.platform', label: '林知夏' },
+          },
+          { kind: 'text', text: ' 这份报告请 ' },
+          {
+            kind: 'resource',
+            resource: {
+              v: 1,
+              type: 'agent',
+              id: 'dam-safety-auditor',
+              provider: 'ai.workspace',
+              label: '水工安全复核专员',
+            },
+          },
+          { kind: 'text', text: ' 核对渗流参数' },
+        ],
+      })
+    ).toEqual({
+      agentSlug: 'dam-safety-auditor',
+      agentLabel: '水工安全复核专员',
+      prompt: '@林知夏 这份报告请 核对渗流参数',
+    });
+
+    // Plain-text @<OrchestratedName> trigger matching live knownAgents
+    expect(
+      extractAgentTrigger('请 @水工安全复核专员 检查第3章稳定系数', null, {
+        knownAgents: [{ slug: 'dam-safety-auditor', name: '水工安全复核专员' }],
+      })
+    ).toEqual({
+      agentSlug: 'dam-safety-auditor',
+      agentLabel: '水工安全复核专员',
+      prompt: '请 检查第3章稳定系数',
+    });
+  });
+
+  it('triggers custom orchestrated agent via structured @agent mention and replies with its real display name', async () => {
+    const conversationId = '66666666-6666-4666-8666-666666666666';
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const triggerMsg: MessageItem = {
+      id: '77777777-7777-4777-8777-777777777771',
+      seq: 3,
+      conversationId,
+      senderUserId: userId,
+      senderDisplayName: '张工',
+      senderKind: 'user',
+      body: '@水工安全复核专员 请核对坝基扬压力折减系数',
+      segments: [
+        {
+          kind: 'resource',
+          resource: {
+            v: 1,
+            type: 'agent',
+            id: 'dam-safety-auditor',
+            provider: 'ai.workspace',
+            label: '水工安全复核专员',
+          },
+        },
+        { kind: 'text', text: ' 请核对坝基扬压力折减系数' },
+      ],
+      mentions: [
+        {
+          v: 1,
+          type: 'agent',
+          id: 'dam-safety-auditor',
+          provider: 'ai.workspace',
+          label: '水工安全复核专员',
+        },
+      ],
+      attachments: [],
+      linkedTaskId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    const txClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('INSERT INTO msg_messages')) {
+          return {
+            rows: [
+              {
+                id: params?.[0],
+                seq: 4,
+                conversation_id: params?.[1],
+                sender_user_id: params?.[2],
+                sender_display_name: params?.[3],
+                body: params?.[4],
+                segments: null,
+                mentions: [],
+                attachments: [],
+                card: null,
+                metadata: params?.[6] ? JSON.parse(String(params[6])) : null,
+                reply_to_message_id: params?.[7],
+                sender_kind: 'agent',
+                status: 'complete',
+                linked_task_id: null,
+                client_message_id: null,
+                recalled_at: null,
+                edited_at: null,
+                forwarded_from: null,
+                created_at: new Date(),
+              },
+            ],
+          };
+        }
+        if (sql.includes('INSERT INTO msg_event_outbox')) return { rows: [{ seq: '50' }] };
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+
+    const pool = {
+      connect: vi.fn(async () => txClient),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT direct_pair_key')) {
+          return { rows: [{ direct_pair_key: null, project_id: null, kind: 'group', title: '大坝设计群' }] };
+        }
+        if (sql.includes('FROM msg_conversation_members')) {
+          return { rows: [{ user_id: userId, visible_from_seq: 0 }] };
+        }
+        if (sql.includes('FROM msg_messages')) {
+          return {
+            rows: [
+              {
+                id: triggerMsg.id,
+                seq: 3,
+                sender_kind: 'user',
+                body: triggerMsg.body,
+                mentions: triggerMsg.mentions,
+                attachments: [],
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    } as unknown as Pool;
+
+    const eventBus = new MessageEventBus();
+    const observed: MessageStreamEnvelope[] = [];
+    eventBus.subscribe((env) => observed.push(env));
+
+    let capturedAgentSlug: string | undefined;
+    const aiClient = {
+      listAgents: vi.fn(async () => [
+        {
+          id: '10000000-0000-4000-8000-000000000088',
+          slug: 'dam-safety-auditor',
+          name: '水工安全复核专员',
+          description: '定制水工校审智能体',
+          category: 'engineering' as const,
+          role: 'reasoning' as const,
+          allowedAppIds: ['system.message' as const],
+          toolPolicy: 'none' as const,
+          allowedToolIds: [],
+          deliverables: [],
+          starters: [],
+          enabled: true,
+          builtIn: false,
+          updatedAt: '2026-12-28T00:00:00.000Z',
+        },
+      ]),
+      streamAgent: vi.fn(async (input, opts) => {
+        capturedAgentSlug = input.agentSlug;
+        opts.onEvent({ type: 'text.delta', delta: '扬压力折减系数符合规范要求。' });
+        const finalRes = {
+          requestId: 'req-custom',
+          model: 'deepseek-reasoner',
+          content: '扬压力折减系数符合规范要求。',
+          steps: [],
+          outputs: [],
+          clientActions: [],
+          finishReason: 'stop',
+          usage: { modelCalls: 1, inputTokens: 20, outputTokens: 12, totalTokens: 32 },
+        };
+        opts.onEvent({ type: 'done', response: finalRes });
+        return finalRes;
+      }),
+    } as unknown as AiInternalClient;
+
+    await maybeTriggerConversationAgent({
+      pool,
+      config: makeTestMessageConfig(),
+      eventBus,
+      aiClient,
+      conversationId,
+      actorUserId: userId,
+      actorLogin: 'zhanggong',
+      triggerMessage: triggerMsg,
+    });
+
+    expect(capturedAgentSlug).toBe('dam-safety-auditor');
+    const createdEvt = observed.find((e) => e.event.type === 'message.created')?.event;
+    expect(createdEvt?.type).toBe('message.created');
+    if (createdEvt?.type === 'message.created') {
+      expect(createdEvt.message.senderDisplayName).toBe('水工安全复核专员');
+      expect(createdEvt.message.metadata).toMatchObject({ agentSlug: 'dam-safety-auditor' });
+    }
   });
 
   it('streams agent.status + message.delta and enforces visible_from_seq on group history', async () => {

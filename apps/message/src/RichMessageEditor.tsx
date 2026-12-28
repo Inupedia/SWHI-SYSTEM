@@ -16,6 +16,11 @@ import {
 } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
 import { useActiveThemeMeta } from '@swhi/system-ui/themed-emoji';
+import {
+  buildAgentMentionResource,
+  FALLBACK_MESSAGE_AGENT_CATALOG,
+  type MessageAgentCatalogItem,
+} from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import { EditorPopovers } from './EditorPopovers';
 import { RichEditorContextMenu } from './RichEditorContextMenu';
@@ -27,7 +32,6 @@ import {
   buildDomNodesFromSegments,
   createEditorEndRange,
   filterMentionCandidates,
-  findAdjacentTokenForDelete,
   getCaretAnchorBox,
   getEditorSelectionRange,
   insertCodeBlockIntoRange,
@@ -37,6 +41,7 @@ import {
   removeTokenNodeInEditor,
   syncEditorThemedEmojisInPlace,
   type EditorEmojiTheme,
+  type MentionCandidate,
   type MentionMatch,
 } from './rich-editor-dom';
 import {
@@ -44,6 +49,7 @@ import {
   dispatchComposerClipboardPaste,
   executeSlashCommandSelection,
   handleComposerDragOver,
+  handleEditorTwoStepDelete,
   handleRichEditorClick,
   handleRichEditorKeyDown,
   useMessageStageDragContext,
@@ -68,6 +74,7 @@ export interface RichMessageEditorProps {
   placeholder: string;
   currentUserId: string | null;
   members: ConversationMemberItem[];
+  agents?: readonly MessageAgentCatalogItem[];
   canMentionAll?: boolean;
   disableSlashCommands?: boolean;
   activePopover: ActiveMessagePopover;
@@ -89,6 +96,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       placeholder,
       currentUserId,
       members,
+      agents = FALLBACK_MESSAGE_AGENT_CATALOG,
       canMentionAll = false,
       disableSlashCommands = false,
       activePopover,
@@ -128,8 +136,8 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
     const editingToken = activePopover?.kind === 'tokenMenu' ? activePopover : null;
 
     const candidates = useMemo(
-      () => filterMentionCandidates(members, currentUserId, canMentionAll, mentionQuery),
-      [canMentionAll, currentUserId, members, mentionQuery]
+      () => filterMentionCandidates(members, currentUserId, canMentionAll, mentionQuery, agents),
+      [agents, canMentionAll, currentUserId, members, mentionQuery]
     );
     const slashCommands = useMemo(() => filterSlashCommands(slashQuery), [slashQuery]);
 
@@ -250,11 +258,16 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       [disarmToken, emitChange, endRange, getEditorRange, selectRange]
     );
 
-    const chooseMember = useCallback(
-      (member: ConversationMemberItem) => {
+    const chooseCandidate = useCallback(
+      (candidate: MentionCandidate) => {
         const range = mentionMatchRef.current?.range ?? null;
         mentionMatchRef.current = null;
         onSetPopover(null);
+        if (candidate.kind === 'agent') {
+          insertNodeAtRange(buildAgentMentionResource(candidate.agent), range);
+          return;
+        }
+        const { member } = candidate;
         const isAll = member.userId === MENTION_ALL_USER_ID;
         insertNodeAtRange(
           { v: 1, type: 'user', id: member.userId, provider: isAll ? 'system.message' : 'system.platform', label: member.displayName },
@@ -364,23 +377,15 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
       return () => document.removeEventListener('selectionchange', handleSelectionChange);
     }, [disarmToken, getEditorRange, refreshMentionState]);
 
-    const handleTwoStepDelete = (e: React.KeyboardEvent, backward: boolean): boolean => {
-      const ed = editorRef.current;
-      const r = getEditorRange();
-      if (!ed || !r) return false;
-      if (armedTokenRef.current && ed.contains(armedTokenRef.current)) {
-        e.preventDefault();
-        removeTokenEl(armedTokenRef.current);
-        return true;
-      }
-      const el = findAdjacentTokenForDelete(ed, r, backward);
-      if (!el) return false;
-      e.preventDefault();
-      if (activePopoverRef.current?.kind === 'mention') onSetPopover(null);
-      armedTokenRef.current = el;
-      el.classList.add('msg-token-armed');
-      return true;
-    };
+    const handleTwoStepDelete = (e: React.KeyboardEvent, backward: boolean): boolean =>
+      handleEditorTwoStepDelete(e, backward, {
+        ed: editorRef.current,
+        range: getEditorRange(),
+        armedTokenRef,
+        activePopoverKind: activePopoverRef.current?.kind,
+        onSetPopover,
+        removeTokenEl,
+      });
 
     return (
       <div className="relative">
@@ -391,13 +396,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
           allMembers={members}
           pickIndex={pickIndex}
           onHoverIndex={setPickIndex}
-          onChooseMember={chooseMember}
-          onChooseAgentMention={(prefix) => {
-            const range = mentionMatchRef.current?.range ?? null;
-            mentionMatchRef.current = null;
-            onSetPopover(null);
-            insertNodeAtRange(prefix, range);
-          }}
+          onChooseCandidate={chooseCandidate}
           onChooseSlashCommand={chooseSlashCommand}
           onInspectResource={onInspectResource}
           onRemoveToken={removeTokenEl}
@@ -478,7 +477,7 @@ export const RichMessageEditor = forwardRef<RichMessageEditorHandle, RichMessage
             onKeyDown={(e) =>
               handleRichEditorKeyDown(e, {
                 composing: composingRef.current, mentionOpen, slashOpen, candidates, slashCommands,
-                pickIndex, setPickIndex, chooseMember, chooseSlashCommand, onSetPopover,
+                pickIndex, setPickIndex, chooseCandidate, chooseSlashCommand, onSetPopover,
                 handleTwoStepDelete, armedToken: armedTokenRef.current, editorEl: editorRef.current,
                 removeTokenEl, insertNodeAtRange, refreshMentionState, onSubmit,
                 editingToken: Boolean(editingToken), disarmToken,

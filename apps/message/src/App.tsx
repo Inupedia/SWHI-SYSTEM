@@ -2,6 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { AI_WORKSPACE_APP_ID, type MessageItem } from '@swhi/system-contracts';
 import { AppShell, IconButton, useConfirm } from '@swhi/system-ui';
 import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
+import { buildAgentMentionResource } from './agent-catalog';
 import { computeEffectiveUnreadTotal, resolveConversationPeerAvatar } from './chat-format';
 import {
   ConversationAnnouncementBanner,
@@ -87,16 +88,10 @@ export function App() {
     () => filterArchivedConversations(ws.conversations, ws.membersByConv, ui.sidebarSearch),
     [ui.sidebarSearch, ws.conversations, ws.membersByConv]
   );
-  const effectiveUnreadTotal = useMemo(
-    () => computeEffectiveUnreadTotal(ws.conversations),
-    [ws.conversations]
-  );
+  const effectiveUnreadTotal = useMemo(() => computeEffectiveUnreadTotal(ws.conversations), [ws.conversations]);
 
   const selectConversation = (id: string) => {
-    ws.stopComposerTyping(ws.activeConvId);
-    ui.setActivePopover(null);
-    ws.setActiveConvId(id);
-    ui.setRightPane(null);
+    ws.stopComposerTyping(ws.activeConvId); ui.setActivePopover(null); ws.setActiveConvId(id); ui.setRightPane(null);
   };
 
   const fileMetaByKey = useFileMetadataCache(
@@ -145,6 +140,7 @@ export function App() {
     authenticated: ws.bootState === 'ready',
     conversations: ws.conversations,
     membersByConv: ws.membersByConv,
+    agents: ws.availableAgents,
     onSelectConversation: selectConversation,
     onOpenGlobalSearch: ui.openGlobalSearch,
     onCloseGlobalSearch: ui.closeGlobalSearch,
@@ -209,6 +205,7 @@ export function App() {
     conversation: activeConv,
     messages: ws.activeConfirmed,
     members: ws.activeMembers,
+    agents: ws.availableAgents,
     avatarByUserId: ws.avatarByUserId,
     membersLoading: ws.membersLoading,
     fileMetaByKey,
@@ -226,7 +223,10 @@ export function App() {
     onDirectMessageUser: (u: { id: string; label: string }) => { ui.setRightPane(null); void ws.handleDirectMessageUser(u); },
     onOpenAssetsHub: (tab: Parameters<typeof ui.openAssetsHub>[0]) => { ui.setRightPane(null); ui.openAssetsHub(tab); },
     onOpenAgentConversation: (slug: string) => void ws.openAgentConv(slug),
-    onMentionAgentInChat: (prefix: string) => { editorRef.current?.insertText(prefix); editorRef.current?.focus(); },
+    onMentionAgentInChat: (agent: Parameters<typeof buildAgentMentionResource>[0]) => {
+      editorRef.current?.insertResource(buildAgentMentionResource(agent));
+      editorRef.current?.focus();
+    },
     onOpenAiCenter: () => ws.openApp(AI_WORKSPACE_APP_ID, '/playground'),
   };
 
@@ -358,6 +358,7 @@ export function App() {
                   conversationName={activeConv.title}
                   conversationKind={activeConv.kind}
                   members={ws.activeMembers}
+                  agents={ws.availableAgents}
                   currentUserId={currentUserId}
                   avatarByUserId={ws.avatarByUserId}
                   messages={ws.activeMessages}
@@ -397,6 +398,10 @@ export function App() {
                     editorRef.current?.insertResource({ v: 1, type: 'user', id: u.id, provider: 'system.platform', label: u.label });
                     editorRef.current?.focus();
                   }}
+                  onMentionResource={(r) => {
+                    editorRef.current?.insertResource(r);
+                    editorRef.current?.focus();
+                  }}
                   onDirectMessageUser={(u) => void ws.handleDirectMessageUser(u)}
                   onSelectPromptSuggestion={fillComposerPrompt}
                   onNearBottomChange={(near) => { ui.setShowScrollLatest(!near); ws.handleNearBottomChange(near); }}
@@ -409,6 +414,7 @@ export function App() {
                   canSend={ws.canSend}
                   currentUserId={currentUserId}
                   members={ws.activeMembers}
+                  agents={ws.availableAgents}
                   canMentionAll={isActiveOwner}
                   typingUsers={ws.activeTypingUsers}
                   attachments={ws.activeDraft.attachments}

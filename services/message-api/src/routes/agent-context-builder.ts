@@ -124,7 +124,7 @@ function formatMessageAttachmentsAndRefs(
     const resourceNotes: string[] = [];
     for (const raw of row.mentions) {
       const parsed = BusinessResourceRefSchema.safeParse(raw);
-      if (parsed.success && parsed.data.type !== 'user') {
+      if (parsed.success && parsed.data.type !== 'user' && parsed.data.type !== 'agent') {
         resourceNotes.push(
           `${parsed.data.type}:${parsed.data.id}${parsed.data.label ? `(${parsed.data.label})` : ''}`
         );

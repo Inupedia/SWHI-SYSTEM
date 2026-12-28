@@ -142,9 +142,11 @@ export function deriveMessageContent(input: {
           if (seg.kind === 'code') {
             return `\n\`\`\`${seg.language ?? ''}\n${seg.code}\n\`\`\`\n`;
           }
-          return seg.resource.type === 'user'
-            ? `@${seg.resource.label ?? seg.resource.id}`
-            : (seg.resource.label ?? seg.resource.id);
+          if (seg.resource.type === 'user' || seg.resource.type === 'agent') {
+            const rawLabel = (seg.resource.label ?? seg.resource.id).trim();
+            return rawLabel.startsWith('@') ? rawLabel : `@${rawLabel}`;
+          }
+          return seg.resource.label ?? seg.resource.id;
         })
         .join('')
         .trim()

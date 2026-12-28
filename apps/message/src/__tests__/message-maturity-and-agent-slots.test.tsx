@@ -309,8 +309,24 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     expect(approveBtn.disabled).toBe(true);
   });
 
-  it('exposes @所有人 for group owner, activates live @智能体 mention & toolbar picker, Stop button, and live Agent companion panel', () => {
+  it('exposes @所有人 for group owner, activates live @智能体 autocomplete options & toolbar picker, Stop button, and dynamic Agent companion panel', () => {
     const editorRef = React.createRef<RichMessageEditorHandle>();
+    const customAgents = [
+      {
+        slug: 'swhi-assistant',
+        name: 'SWHI 智能助手',
+        roleLabel: '通用协同',
+        description: '通用协同助手',
+        suggestions: ['整理纪要'],
+      },
+      {
+        slug: 'dam-safety-auditor',
+        name: '水工安全复核专员',
+        roleLabel: '深度推理',
+        description: '自定义编排的水工结构安全校审智能体',
+        suggestions: ['核查扬压力系数'],
+      },
+    ];
 
     root = createRoot(container);
     act(() => {
@@ -323,6 +339,7 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
               canSend={false}
               currentUserId="u-owner"
               canMentionAll
+              agents={customAgents}
               members={[
                 {
                   userId: 'u-lin',
@@ -367,6 +384,7 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
               }}
               messages={[]}
               members={[]}
+              agents={customAgents}
               membersLoading={false}
               fileMetaByKey={{}}
               currentUserId="u-owner"
@@ -387,8 +405,9 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
 
     expect(document.body.textContent).toContain('所有人');
     expect(
-      document.body.querySelector('[data-testid="agent-mention-shortcut"]')?.textContent
-    ).toContain('@智能体');
+      document.body.querySelector('[data-testid="mention-candidate-agent-dam-safety-auditor"]')
+        ?.textContent
+    ).toContain('水工安全复核专员');
     const toolbarAgentBtn = container.querySelector<HTMLButtonElement>(
       '[aria-label="提及智能体"]'
     )!;
@@ -396,7 +415,7 @@ describe('Safe pure-React Markdown/code rendering & ADR-030 Agent reserved UI sl
     expect(container.querySelector('[data-testid="message-stop-agent"]')?.textContent).toContain(
       '停止'
     );
-    expect(container.textContent).toContain('水利校审与提资助手');
+    expect(container.textContent).toContain('水工安全复核专员');
     expect(container.textContent).not.toContain('即将开放');
   });
 });

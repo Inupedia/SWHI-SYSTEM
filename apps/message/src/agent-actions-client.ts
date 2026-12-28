@@ -1,8 +1,10 @@
 import {
+  AiAgentsListResponseSchema,
   AiAgentToolStepSchema,
   AiClientActionSchema,
   AiPlanExecutionRecordSchema,
   AiToolRichOutputSchema,
+  type AiAgentSummary,
   type AiAgentToolStep,
   type AiClientAction,
   type AiMutationCommitResponse,
@@ -58,6 +60,18 @@ export function dispatchMessageClientAiTool(
 export interface CommitAgentMessagePlanResult {
   item: MessageItem;
   commit: AiMutationCommitResponse;
+}
+
+export async function fetchMessageAgents(): Promise<AiAgentSummary[]> {
+  try {
+    const raw = await httpClient.requestJson<unknown>('/api/v1/agents');
+    return AiAgentsListResponseSchema.parse(raw).items;
+  } catch (err) {
+    if (err instanceof BusinessSessionHttpError) {
+      throw new MessageApiError(err.status, err.code, err.message);
+    }
+    throw err;
+  }
 }
 
 export async function commitAgentMessagePlan(

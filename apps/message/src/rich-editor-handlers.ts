@@ -11,8 +11,8 @@ import {
 } from '@swhi/system-contracts';
 import type { ActiveClipboardDrag } from '@swhi/system-sdk';
 import { notify } from '@swhi/system-ui';
-import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type ActiveMessagePopover } from './popover-types';
+import { findAdjacentTokenForDelete, type MentionCandidate } from './rich-editor-dom';
 import { seedOptimisticFileClipboardMeta } from './useFileMetadataCache';
 import type { SlashCommandDefinition } from './slash-commands';
 
@@ -257,17 +257,45 @@ export function dispatchComposerClipboardDrop(
   return false;
 }
 
+export function handleEditorTwoStepDelete(
+  e: React.KeyboardEvent,
+  backward: boolean,
+  params: {
+    ed: HTMLElement | null;
+    range: Range | null;
+    armedTokenRef: React.MutableRefObject<HTMLElement | null>;
+    activePopoverKind?: string;
+    onSetPopover: (next: ActiveMessagePopover) => void;
+    removeTokenEl: (el: HTMLElement) => void;
+  }
+): boolean {
+  const { ed, range, armedTokenRef, activePopoverKind, onSetPopover, removeTokenEl } = params;
+  if (!ed || !range) return false;
+  if (armedTokenRef.current && ed.contains(armedTokenRef.current)) {
+    e.preventDefault();
+    removeTokenEl(armedTokenRef.current);
+    return true;
+  }
+  const el = findAdjacentTokenForDelete(ed, range, backward);
+  if (!el) return false;
+  e.preventDefault();
+  if (activePopoverKind === 'mention') onSetPopover(null);
+  armedTokenRef.current = el;
+  el.classList.add('msg-token-armed');
+  return true;
+}
+
 export function handleRichEditorKeyDown(
   e: React.KeyboardEvent,
   ctx: {
     composing: boolean;
     mentionOpen: boolean;
     slashOpen: boolean;
-    candidates: readonly ConversationMemberItem[];
+    candidates: readonly MentionCandidate[];
     slashCommands: readonly SlashCommandDefinition[];
     pickIndex: number;
     setPickIndex: React.Dispatch<React.SetStateAction<number>>;
-    chooseMember: (member: ConversationMemberItem) => void;
+    chooseCandidate: (candidate: MentionCandidate) => void;
     chooseSlashCommand: (cmd: SlashCommandDefinition) => void;
     onSetPopover: (next: ActiveMessagePopover) => void;
     handleTwoStepDelete: (e: React.KeyboardEvent, backward: boolean) => boolean;
@@ -292,7 +320,7 @@ export function handleRichEditorKeyDown(
     if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && listLen > 0)) {
       e.preventDefault();
       if (ctx.mentionOpen) {
-        if (ctx.candidates[ctx.pickIndex]) ctx.chooseMember(ctx.candidates[ctx.pickIndex]!);
+        if (ctx.candidates[ctx.pickIndex]) ctx.chooseCandidate(ctx.candidates[ctx.pickIndex]!);
         else ctx.onSetPopover(null);
       } else if (ctx.slashCommands[ctx.pickIndex]) {
         ctx.chooseSlashCommand(ctx.slashCommands[ctx.pickIndex]!);

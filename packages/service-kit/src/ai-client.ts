@@ -1,5 +1,6 @@
 import {
   AiAgentRunResponseSchema,
+  AiAgentsListResponseSchema,
   AiAgentStreamEventSchema,
   AiCompleteLeaseRequestSchema,
   AiCompletionResponseSchema,
@@ -14,6 +15,7 @@ import {
   SpotlightAiIntentResponseSchema,
   type AiAgentRunResponse,
   type AiAgentStreamEvent,
+  type AiAgentSummary,
   type AiCallerId,
   type AiCompleteLeaseRequest,
   type AiCompletionResponse,
@@ -52,6 +54,7 @@ export interface AiInternalClientConfig {
 
 export interface AiInternalClient {
   getStatus(options?: { signal?: AbortSignal }): Promise<AiServiceStatusResponse>;
+  listAgents?(options?: { signal?: AbortSignal }): Promise<AiAgentSummary[]>;
   createLease(
     input: Omit<AiCreateLeaseRequest, 'callerAppId'>,
     options?: { signal?: AbortSignal }
@@ -324,6 +327,16 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         { method: 'GET', signal: options?.signal, timeoutMs: 8_000 },
         AiServiceStatusResponseSchema
       );
+    },
+
+    async listAgents(options) {
+      const qs = new URLSearchParams({ callerAppId: config.callerAppId });
+      const res = await requestJson(
+        `/api/v1/internal/ai/agents?${qs.toString()}`,
+        { method: 'GET', signal: options?.signal, timeoutMs: 8_000 },
+        AiAgentsListResponseSchema
+      );
+      return res.items;
     },
 
     async createLease(input, options) {

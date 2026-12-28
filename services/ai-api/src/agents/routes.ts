@@ -5,6 +5,7 @@ import {
   AiAgentsListResponseSchema,
   AiAuditEventItemSchema,
   AiAvailabilitySchema,
+  AiCallerIdSchema,
   AiUpsertAgentSchema,
   AiUsageLedgerItemSchema,
   AiUsageLedgerSummaryByAppSchema,
@@ -19,7 +20,12 @@ import {
   listAiUsageOverview,
   recordAiAudit,
 } from '../audit/audit.js';
-import { requireAiAdminSession, requireAiSession, sendAiError } from '../auth/session.js';
+import {
+  requireAiAdminSession,
+  requireAiSession,
+  requireInternalAiAuth,
+  sendAiError,
+} from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { readAiModelSettingsSummary } from '../models/settings.js';
 import {
@@ -110,6 +116,34 @@ export function registerAiWorkspaceRoutes(
         defaultModel: summary?.model ?? null,
         enabledAppIds: policies.filter((p) => p.enabled).map((p) => p.appId),
       });
+    }
+  );
+
+  typedApp.get(
+    '/api/v1/internal/ai/agents',
+    {
+      schema: {
+        hide: true,
+        querystring: z.object({
+          callerAppId: AiCallerIdSchema.optional(),
+        }),
+        response: {
+          200: AiAgentsListResponseSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireInternalAiAuth(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const { callerAppId } = request.query;
+      const agents = await listAiAgents(db, { includeDisabled: false });
+      const filtered = callerAppId
+        ? agents.filter(
+            (a) => a.allowedAppIds.length === 0 || a.allowedAppIds.includes(callerAppId)
+          )
+        : agents;
+      return reply.code(200).send({ items: filtered.map(toAgentSummary) });
     }
   );
 

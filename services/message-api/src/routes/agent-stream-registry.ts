@@ -1,3 +1,5 @@
+import type { AiInternalClient } from '@swhi/service-kit';
+import { AiAgentsListResponseSchema } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -10,10 +12,12 @@ import { insertOutboxStreamEvent } from '../events/outbox.js';
 import {
   buildAgentDirectPairKey,
   deriveAgentUserId,
-  executeMessageAgentCallback,
+  listAvailableMessageAgents,
   normalizeAgentSlug,
   resolveAgentDisplayName,
-} from './agent-runtime.js';
+  resolveMessageAgentBySlug,
+} from './agent-catalog-resolver.js';
+import { executeMessageAgentCallback } from './agent-runtime.js';
 import {
   mapConversationRow,
   runInTransaction,
@@ -84,9 +88,34 @@ export function registerAgentConversationRoutes(
   pool: Pool,
   config: MessageApiConfig,
   platformClient: PlatformAuthClient,
-  eventBus?: MessageEventBus
+  eventBus?: MessageEventBus,
+  aiClient?: AiInternalClient
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.get(
+    '/api/v1/agents',
+    {
+      schema: {
+        response: {
+          200: AiAgentsListResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(
+        request,
+        reply,
+        pool,
+        config,
+        false,
+        platformClient
+      );
+      if (!session) return;
+      const items = await listAvailableMessageAgents({ config, aiClient });
+      return reply.code(200).send({ items });
+    }
+  );
 
   typedApp.post(
     '/api/v1/agents/:slug/conversation',
@@ -115,7 +144,9 @@ export function registerAgentConversationRoutes(
 
       const slug = normalizeAgentSlug(request.params.slug);
       const agentUserId = deriveAgentUserId(slug);
-      const title = request.body?.title?.trim() || resolveAgentDisplayName(slug);
+      const liveAgent = await resolveMessageAgentBySlug(slug, { config, aiClient });
+      const title =
+        request.body?.title?.trim() || liveAgent?.name || resolveAgentDisplayName(slug);
       const pairKey = buildAgentDirectPairKey(session.userId, slug);
 
       const { conv, created, memberSeq } = await runInTransaction(pool, async (db) => {
@@ -124,7 +155,15 @@ export function registerAgentConversationRoutes(
           [pairKey]
         );
         if (existing.rows[0]) {
-          return { conv: existing.rows[0], created: false, memberSeq: 0 };
+          let cur = existing.rows[0];
+          if (!request.body?.title?.trim() && liveAgent?.name && cur.title !== liveAgent.name) {
+            const upd = await db.query<ConversationRow>(
+              `UPDATE msg_conversations SET title = $2 WHERE id = $1 RETURNING *`,
+              [cur.id, liveAgent.name]
+            );
+            cur = upd.rows[0] ?? cur;
+          }
+          return { conv: cur, created: false, memberSeq: 0 };
         }
         const { rows } = await db.query<ConversationRow>(
           `INSERT INTO msg_conversations (kind, title, project_id, created_by_user_id, direct_pair_key)

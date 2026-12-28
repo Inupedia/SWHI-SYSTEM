@@ -34,6 +34,33 @@ describe('@swhi/service-kit createAiInternalClient', () => {
         );
       }
 
+      if (target.includes('/api/v1/internal/ai/agents')) {
+        expect(target).toContain('callerAppId=factory.workspace');
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: '10000000-0000-4000-8000-000000000099',
+                slug: 'dam-safety-auditor',
+                name: '水工安全复核专员',
+                description: '自定义水工结构安全校审智能体',
+                category: 'engineering',
+                role: 'reasoning',
+                allowedAppIds: ['factory.workspace', 'system.message'],
+                toolPolicy: 'allowlist',
+                allowedToolIds: [],
+                deliverables: [],
+                starters: [],
+                enabled: true,
+                builtIn: false,
+                updatedAt: '2026-12-28T00:00:00.000Z',
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
       if (target.endsWith('/api/v1/internal/ai/leases')) {
         return new Response(
           JSON.stringify({
@@ -80,6 +107,10 @@ describe('@swhi/service-kit createAiInternalClient', () => {
     const status = await aiClient.getStatus();
     expect(status.appEnabled).toBe(true);
     expect(status.defaultModel).toBe('deepseek-chat');
+
+    const agents = await aiClient.listAgents!();
+    expect(agents).toHaveLength(1);
+    expect(agents[0]?.name).toBe('水工安全复核专员');
 
     const lease = await aiClient.createLease({
       externalRef: 'job-42',

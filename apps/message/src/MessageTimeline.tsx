@@ -26,7 +26,10 @@ import {
   Button,
 } from '@swhi/system-ui';
 import { Bot, History } from '@swhi/system-ui/icons';
-import { resolveConversationAgentProfile } from './agent-catalog';
+import {
+  resolveConversationAgentProfile,
+  type MessageAgentCatalogItem,
+} from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import {
   formatDateDivider,
@@ -63,6 +66,7 @@ export interface MessageTimelineProps {
   conversationName: string;
   conversationKind?: ConversationKind;
   members?: readonly ConversationMemberItem[];
+  agents?: readonly MessageAgentCatalogItem[];
   currentUserId: string | null;
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   messages: DisplayMessageItem[];
@@ -90,6 +94,7 @@ export interface MessageTimelineProps {
   onEditFailed: (msg: DisplayMessageItem) => void;
   onDiscardFailed: (msg: DisplayMessageItem) => void;
   onMentionUser: (user: { id: string; label: string }) => void;
+  onMentionResource?: (resource: BusinessResourceRef) => void;
   onDirectMessageUser: (user: { id: string; label: string }) => void;
   onSelectPromptSuggestion?: (promptText: string) => void;
   onNearBottomChange: (nearBottom: boolean) => void;
@@ -103,6 +108,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       conversationName,
       conversationKind,
       members = [],
+      agents,
       currentUserId,
       avatarByUserId,
       messages,
@@ -130,6 +136,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       onEditFailed,
       onDiscardFailed,
       onMentionUser,
+      onMentionResource,
       onDirectMessageUser,
       onSelectPromptSuggestion,
       onNearBottomChange,
@@ -262,9 +269,9 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
     const agentProfile = React.useMemo(
       () =>
         conversationKind === 'direct' || members.some((m) => m.memberKind === 'agent')
-          ? resolveConversationAgentProfile(conversationName, members)
+          ? resolveConversationAgentProfile(conversationName, members, agents)
           : null,
-      [conversationKind, conversationName, members]
+      [agents, conversationKind, conversationName, members]
     );
     const membersById = React.useMemo(
       () => buildMemberLookupMap(members, avatarByUserId),
@@ -300,6 +307,10 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
 
     const handleResourceClick = (refItem: BusinessResourceRef, msgId: string) => {
       if (refItem.type === 'user') return;
+      if (refItem.type === 'agent') {
+        onMentionResource?.(refItem);
+        return;
+      }
       if (refItem.type === 'task') {
         if (refItem.provider === 'production.management') {
           onOpenApp?.('production.management', refItem.route || '/projects');

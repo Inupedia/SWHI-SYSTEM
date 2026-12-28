@@ -11,6 +11,7 @@ import {
   resolveThemedEmojiSize,
 } from '@swhi/system-ui/themed-emoji';
 import { formatResourceLabel, getAvatarToneClass, getMonogram, matchesPinyinQuery } from './chat-format';
+import type { MessageAgentCatalogItem } from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import { toAnchorBox, type AnchorBox } from './popover-types';
 import {
@@ -153,7 +154,11 @@ export interface MentionMatch {
   query: string;
 }
 
-export const AT_PATTERN = /(?:^|[^A-Za-z0-9._%+@-])@([^\s@，。！？、：；]{0,20})$/u;
+export const AT_PATTERN = /(?:^|[^A-Za-z0-9._%+@-])@([^\s@，。！？、：；]{0,32})$/u;
+
+export type MentionCandidate =
+  | { kind: 'member'; member: ConversationMemberItem }
+  | { kind: 'agent'; agent: MessageAgentCatalogItem };
 
 const MENTION_ALL_CANDIDATE: ConversationMemberItem = {
   userId: MENTION_ALL_USER_ID,
@@ -168,20 +173,62 @@ export function filterMentionCandidates(
   members: readonly ConversationMemberItem[],
   currentUserId: string | null,
   canMentionAll: boolean,
-  query: string
-): ConversationMemberItem[] {
+  query: string,
+  agents: readonly MessageAgentCatalogItem[] = []
+): MentionCandidate[] {
   const matchedMembers = members
-    .filter((m) => m.userId !== currentUserId)
+    .filter((m) => m.userId !== currentUserId && m.memberKind !== 'agent')
     .filter((m) =>
       matchesPinyinQuery(
         `${m.displayName} ${m.subtitle ?? ''} ${m.departmentPath ?? ''} ${m.username ?? ''}`,
         query
       )
-    );
-  if (canMentionAll && matchesPinyinQuery('所有人 all 全体', query)) {
-    return [MENTION_ALL_CANDIDATE, ...matchedMembers];
+    )
+    .map((member): MentionCandidate => ({ kind: 'member', member }));
+
+  const memberCandidates: MentionCandidate[] =
+    canMentionAll && matchesPinyinQuery('所有人 all 全体', query)
+      ? [{ kind: 'member', member: MENTION_ALL_CANDIDATE }, ...matchedMembers]
+      : matchedMembers;
+
+  const matchedAgents = agents
+    .filter((agent) =>
+      matchesPinyinQuery(
+        `${agent.name} ${agent.slug} ${agent.roleLabel} 智能体 智能助手 ai agent`,
+        query
+      )
+    )
+    .map((agent): MentionCandidate => ({ kind: 'agent', agent }));
+
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    return [...memberCandidates, ...matchedAgents];
   }
-  return matchedMembers;
+
+  const agentPrefixMatches = matchedAgents.filter(
+    (c) =>
+      c.kind === 'agent' &&
+      (c.agent.name.toLowerCase().startsWith(q) || c.agent.slug.toLowerCase().startsWith(q))
+  );
+  const memberPrefixMatches = memberCandidates.filter(
+    (c) =>
+      c.kind === 'member' &&
+      (c.member.displayName.toLowerCase().startsWith(q) ||
+        (c.member.username ?? '').toLowerCase().startsWith(q))
+  );
+
+  if (agentPrefixMatches.length > 0 && memberPrefixMatches.length === 0) {
+    const prefixSlugs = new Set(
+      agentPrefixMatches.map((c) => (c.kind === 'agent' ? c.agent.slug : ''))
+    );
+    return [
+      ...agentPrefixMatches,
+      ...matchedAgents.filter((c) => c.kind === 'agent' && !prefixSlugs.has(c.agent.slug)),
+      ...memberCandidates,
+    ];
+  }
+
+  return [...memberCandidates, ...matchedAgents];
 }
 
 export function createTokenElement(
@@ -219,7 +266,12 @@ export function createTokenElement(
     const well = document.createElement('span');
     well.setAttribute('aria-hidden', 'true');
     well.className = cn('inline-flex shrink-0 items-center justify-center', getResourceIconWellClass(kind));
-    well.appendChild(createResourceGlyphSvg(glyphKind, kind === 'project' || kind === 'app' ? 10 : 13));
+    well.appendChild(
+      createResourceGlyphSvg(
+        glyphKind,
+        kind === 'project' || kind === 'app' || kind === 'mention-agent' ? 10 : 13
+      )
+    );
     el.appendChild(well);
   }
 

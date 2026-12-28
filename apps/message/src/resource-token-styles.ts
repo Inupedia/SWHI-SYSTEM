@@ -4,6 +4,7 @@ import { cn } from '@swhi/system-ui';
 export type ResourceVisualKind =
   | 'mention-self'
   | 'mention-user'
+  | 'mention-agent'
   | 'task'
   | 'project'
   | 'app'
@@ -20,6 +21,7 @@ export function resolveResourceVisualKind(
     const isMe = isAll || Boolean(currentUserId && resource.id === currentUserId);
     return isMe ? 'mention-self' : 'mention-user';
   }
+  if (resource.type === 'agent') return 'mention-agent';
   if (resource.type === 'task') return 'task';
   if (resource.type === 'project') return 'project';
   if (resource.type === 'app') return 'app';
@@ -48,6 +50,13 @@ export function getResourceTokenClassName(
           ? 'bg-background/90 text-primary shadow-soft dark:text-blue-200'
           : 'bg-primary/[0.09] text-primary dark:bg-primary/22 dark:text-blue-200'
       );
+    case 'mention-agent':
+      return cn(
+        'rounded-full px-1.5 py-0.5',
+        options.inOwnBubble
+          ? 'bg-background/90 text-violet-700 shadow-soft dark:text-violet-200'
+          : 'bg-violet-500/12 text-violet-700 dark:bg-violet-500/24 dark:text-violet-200'
+      );
     case 'task':
       return 'rounded-sm border border-emerald-500/32 bg-emerald-500/10 px-1.5 py-[1px] text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/18 dark:text-emerald-200';
     case 'project':
@@ -65,6 +74,8 @@ export function getResourceTokenClassName(
 
 export function getResourceIconWellClass(kind: ResourceVisualKind): string {
   switch (kind) {
+    case 'mention-agent':
+      return 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-violet-500/18 text-violet-700 dark:bg-violet-400/25 dark:text-violet-200';
     case 'task':
       return 'text-emerald-600 dark:text-emerald-300';
     case 'project':
@@ -83,6 +94,14 @@ export function getResourceIconWellClass(kind: ResourceVisualKind): string {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const GLYPH_PATHS: Record<Exclude<ResourceVisualKind, 'mention-self' | 'mention-user'>, string[]> = {
+  'mention-agent': [
+    'M12 8V4H8',
+    'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z',
+    'M2 14h2',
+    'M20 14h2',
+    'M9 13v2',
+    'M15 13v2',
+  ],
   task: ['M9 11l3 3L22 4', 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11'],
   project: [
     'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16',

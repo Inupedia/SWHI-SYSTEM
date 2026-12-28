@@ -26,7 +26,10 @@ import {
   Sparkles,
   X,
 } from '@swhi/system-ui/icons';
-import { MESSAGE_AGENT_CATALOG } from './agent-catalog';
+import {
+  FALLBACK_MESSAGE_AGENT_CATALOG,
+  type MessageAgentCatalogItem,
+} from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import {
   fileRefKey,
@@ -50,6 +53,7 @@ export interface RightDetailPanelProps {
   conversation: ConversationSummary | null;
   messages: MessageItem[];
   members: ConversationMemberItem[];
+  agents?: readonly MessageAgentCatalogItem[];
   avatarByUserId?: Record<string, UserAvatarSpec | null>;
   membersLoading: boolean;
   fileMetaByKey: Record<string, FileCardMeta>;
@@ -64,17 +68,19 @@ export interface RightDetailPanelProps {
   onDirectMessageUser: (user: { id: string; label: string }) => void;
   onOpenAssetsHub?: (tab: ConversationAssetKind) => void;
   onOpenAgentConversation?: (slug: string) => void;
-  onMentionAgentInChat?: (mentionPrefix: string) => void;
+  onMentionAgentInChat?: (agent: MessageAgentCatalogItem) => void;
   onOpenAiCenter?: () => void;
 }
 
 function AgentCompanionPanelContent({
+  agents,
   onOpenAgentConversation,
   onMentionAgentInChat,
   onOpenAiCenter,
 }: {
+  agents: readonly MessageAgentCatalogItem[];
   onOpenAgentConversation?: (slug: string) => void;
-  onMentionAgentInChat?: (mentionPrefix: string) => void;
+  onMentionAgentInChat?: (agent: MessageAgentCatalogItem) => void;
   onOpenAiCenter?: () => void;
 }) {
   return (
@@ -90,51 +96,57 @@ function AgentCompanionPanelContent({
               <ToneBadge tone="brand">实时流式</ToneBadge>
             </div>
             <p className="text-caption text-muted-foreground">
-              可在当前群聊使用 @智能体 唤起协同回答（严格遵循入群可见范围），或开启独立 1v1 专窗深度对话。
+              可在输入框直接输入 @智能体名称 自动补全唤起协同回答（严格遵循入群可见范围），或开启独立 1v1 专窗深度对话。
             </p>
           </div>
         </div>
 
         <div className="space-y-2">
-          {MESSAGE_AGENT_CATALOG.map((agent) => (
-            <div
-              key={agent.slug}
-              className="rounded-lg border border-border/80 bg-card p-3 shadow-soft"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-control font-semibold text-foreground">
-                  <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                  <span>{agent.name}</span>
-                </span>
-                <ToneBadge tone="neutral">{agent.roleLabel}</ToneBadge>
+          {agents.length === 0 ? (
+            <p className="py-6 text-center text-caption text-muted-foreground">
+              当前暂无已授权即时通讯调用的启用智能体
+            </p>
+          ) : (
+            agents.map((agent) => (
+              <div
+                key={agent.slug}
+                className="rounded-lg border border-border/80 bg-card p-3 shadow-soft"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-control font-semibold text-foreground">
+                    <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                    <span>{agent.name}</span>
+                  </span>
+                  <ToneBadge tone="neutral">{agent.roleLabel}</ToneBadge>
+                </div>
+                <p className="mt-1 text-caption text-muted-foreground">{agent.description}</p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {onMentionAgentInChat ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="secondary"
+                      onClick={() => onMentionAgentInChat(agent)}
+                    >
+                      <MessageSquarePlus className="mr-1 size-3.5" aria-hidden="true" />
+                      在当前会话 @提问
+                    </Button>
+                  ) : null}
+                  {onOpenAgentConversation ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => onOpenAgentConversation(agent.slug)}
+                    >
+                      开启专窗
+                      <ArrowUpRight className="ml-0.5 size-3.5" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-              <p className="mt-1 text-caption text-muted-foreground">{agent.description}</p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                {onMentionAgentInChat ? (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => onMentionAgentInChat(agent.mentionPrefix)}
-                  >
-                    <MessageSquarePlus className="mr-1 size-3.5" aria-hidden="true" />
-                    在当前会话提问
-                  </Button>
-                ) : null}
-                {onOpenAgentConversation ? (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => onOpenAgentConversation(agent.slug)}
-                  >
-                    开启专窗
-                    <ArrowUpRight className="ml-0.5 size-3.5" aria-hidden="true" />
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
 
         {onOpenAiCenter ? (
@@ -159,6 +171,7 @@ export function RightDetailPanel({
   conversation,
   messages,
   members,
+  agents = FALLBACK_MESSAGE_AGENT_CATALOG,
   avatarByUserId,
   membersLoading,
   fileMetaByKey,
@@ -271,13 +284,14 @@ export function RightDetailPanel({
         ) : null
       ) : pane.kind === 'agents' ? (
         <AgentCompanionPanelContent
+          agents={agents}
           onOpenAgentConversation={(slug) => {
             onClose();
             onOpenAgentConversation?.(slug);
           }}
-          onMentionAgentInChat={(prefix) => {
+          onMentionAgentInChat={(agent) => {
             onClose();
-            onMentionAgentInChat?.(prefix);
+            onMentionAgentInChat?.(agent);
           }}
           onOpenAiCenter={() => {
             onClose();

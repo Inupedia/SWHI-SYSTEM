@@ -1,3 +1,4 @@
+import type { AiInternalClient } from '@swhi/service-kit';
 import { parseUserAvatarSpec, type UserAvatarSpec } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -9,6 +10,10 @@ import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import { insertOutboxStreamEvent } from '../events/outbox.js';
 import {
+  deriveAgentUserId,
+  listAvailableMessageAgents,
+} from './agent-catalog-resolver.js';
+import {
   resolveCurrentMaxSeq,
   resolveNextJoinVisibleSeq,
   syncConversationMembersToFileApi,
@@ -19,7 +24,8 @@ export function registerMemberRoutes(
   pool: Pool,
   config: MessageApiConfig,
   platformClient: PlatformAuthClient,
-  eventBus: MessageEventBus
+  eventBus: MessageEventBus,
+  aiClient?: AiInternalClient
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -63,11 +69,24 @@ export function registerMemberRoutes(
           avatar?: UserAvatarSpec | null;
         }
       >();
-      if (rows.length > 0 && platformClient.resolveCollaborationResources) {
+      const humanRows = rows.filter((r) => (r.member_kind ?? 'user') !== 'agent');
+      const hasAgentRows = rows.some((r) => r.member_kind === 'agent');
+      const agentMetaByUserId = new Map<string, { displayName: string; subtitle?: string }>();
+      if (hasAgentRows) {
+        const liveAgents = await listAvailableMessageAgents({ config, aiClient });
+        for (const agent of liveAgents) {
+          agentMetaByUserId.set(deriveAgentUserId(agent.slug), {
+            displayName: agent.name,
+            subtitle: agent.description,
+          });
+        }
+      }
+
+      if (humanRows.length > 0 && platformClient.resolveCollaborationResources) {
         try {
           const resolved = await platformClient.resolveCollaborationResources(
             { userId: session.userId, login: session.login, roles: session.roles },
-            rows.map((r) => ({
+            humanRows.map((r) => ({
               v: 1 as const,
               type: 'user' as const,
               id: r.user_id,
@@ -101,10 +120,18 @@ export function registerMemberRoutes(
       return reply.code(200).send({
         items: rows.map((r) => {
           const meta = userMeta.get(r.user_id);
+          const agentMeta = r.member_kind === 'agent' ? agentMetaByUserId.get(r.user_id) : undefined;
           return {
             userId: r.user_id,
-            displayName: meta?.displayName ?? (r.user_id === session.userId ? session.displayName : `成员 ${r.user_id.slice(0, 6)}`),
-            subtitle: meta?.subtitle,
+            displayName:
+              meta?.displayName ??
+              agentMeta?.displayName ??
+              (r.user_id === session.userId
+                ? session.displayName
+                : r.member_kind === 'agent'
+                  ? '智能体'
+                  : `成员 ${r.user_id.slice(0, 6)}`),
+            subtitle: meta?.subtitle ?? agentMeta?.subtitle,
             ...(meta?.departmentName !== undefined ? { departmentName: meta.departmentName } : {}),
             ...(meta?.departmentPath !== undefined ? { departmentPath: meta.departmentPath } : {}),
             ...(meta?.username !== undefined ? { username: meta.username } : {}),

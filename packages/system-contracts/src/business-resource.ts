@@ -4,6 +4,7 @@ import { SafeRelativeRouteSchema } from './app.js';
 
 export const STANDARD_BUSINESS_RESOURCE_TYPES = [
   'user',
+  'agent',
   'department',
   'project',
   'discipline',

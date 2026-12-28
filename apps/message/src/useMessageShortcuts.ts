@@ -25,7 +25,7 @@ export const MESSAGE_SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     items: [
       { keys: ['Enter'], label: '发送消息（编辑态为保存修改）' },
       { keys: ['Shift', 'Enter'], label: '在输入框内换行' },
-      { keys: ['@'], label: '提及会话成员或群主 @所有人' },
+      { keys: ['@'], label: '提及会话成员、智能体或群主 @所有人' },
       { keys: ['Esc'], label: '关闭浮层/面板，或取消回复、编辑与多选' },
     ],
   },

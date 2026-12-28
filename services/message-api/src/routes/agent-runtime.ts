@@ -1,7 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   AiInternalClientError,
-  createAiInternalClient,
   type AiInternalClient,
 } from '@swhi/service-kit';
 import type {
@@ -26,6 +25,14 @@ import {
   validateAgentCallbackTarget,
 } from './agent-card-builders.js';
 import {
+  buildMessageAiClient,
+  deriveAgentUserId,
+  extractAgentTrigger,
+  listAvailableMessageAgents,
+  normalizeAgentSlug,
+  resolveAgentDisplayName,
+} from './agent-catalog-resolver.js';
+import {
   buildConversationAgentExecutionContext,
   hasSharedConversationAudienceChanged,
 } from './agent-context-builder.js';
@@ -33,64 +40,7 @@ import { clearActiveAgentStream, registerActiveAgentStream } from './agent-strea
 import { runStreamingAgentTurn } from './agent-stream-runner.js';
 import { mapMessageRow, runInTransaction, type MessageRow } from './message-helpers.js';
 
-const BUILTIN_AGENT_LABELS: Record<string, string> = {
-  'swhi-assistant': 'SWHI 智能助手',
-  'hydro-review-specialist': '水利校审与提资助手',
-  'project-pmo-copilot': '项目进度协同助理',
-};
-
 const inflightPlanCommits = new Set<string>();
-
-export function normalizeAgentSlug(rawSlug: string): string {
-  const cleaned = rawSlug.trim().toLowerCase();
-  return cleaned === 'default' || cleaned === '' ? 'swhi-assistant' : cleaned;
-}
-
-export function resolveAgentDisplayName(slug: string): string {
-  const canonical = normalizeAgentSlug(slug);
-  return BUILTIN_AGENT_LABELS[canonical] ?? `智能体 · ${canonical}`;
-}
-
-export function deriveAgentUserId(slug: string): string {
-  const canonical = normalizeAgentSlug(slug);
-  const hex = createHash('sha256').update(`swhi-agent:${canonical}`).digest('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-export function buildAgentDirectPairKey(userId: string, slug: string): string {
-  return `agent:${userId}:${normalizeAgentSlug(slug)}`;
-}
-
-export function extractAgentTrigger(
-  bodyText: string,
-  directPairKey: string | null | undefined
-): { agentSlug: string; prompt: string } | null {
-  const trimmed = bodyText.trim();
-  if (!trimmed) return null;
-  if (directPairKey && directPairKey.startsWith('agent:')) {
-    const parts = directPairKey.split(':');
-    return { agentSlug: normalizeAgentSlug(parts.slice(2).join(':')), prompt: trimmed };
-  }
-  const slugMatch = /^@(?:agent|ai):([a-z][a-z0-9-]{1,63})\s+([\s\S]+)$/i.exec(trimmed);
-  if (slugMatch) {
-    return { agentSlug: normalizeAgentSlug(slugMatch[1]!), prompt: slugMatch[2]!.trim() };
-  }
-  const genericMatch = /^(?:@智能体|@智能助手|@AI|\/ai)\s+([\s\S]+)$/i.exec(trimmed);
-  return genericMatch ? { agentSlug: 'swhi-assistant', prompt: genericMatch[1]!.trim() } : null;
-}
-
-function buildMessageAiClient(
-  config: MessageApiConfig,
-  override?: AiInternalClient
-): AiInternalClient | null {
-  if (override) return override;
-  if (!config.aiApi) return null;
-  return createAiInternalClient({
-    aiApiInternalUrl: config.aiApi.internalUrl,
-    internalToken: config.aiApi.internalToken,
-    callerAppId: 'system.message',
-  });
-}
 
 async function persistAgentReply(params: {
   pool: Pool;
@@ -205,15 +155,36 @@ export async function maybeTriggerConversationAgent(params: {
   if (!memberRes.rows[0]) return;
   const visibleFromSeq = Math.max(0, Number(memberRes.rows[0].visible_from_seq ?? 0) || 0);
 
-  const trigger = extractAgentTrigger(triggerMessage.body, conv.direct_pair_key);
+  const isDirectAgentChat = Boolean(conv.direct_pair_key?.startsWith('agent:'));
+  const hasAgentMentionCandidate =
+    isDirectAgentChat ||
+    triggerMessage.mentions.some((m) => m.type === 'agent') ||
+    Boolean(
+      triggerMessage.segments?.some(
+        (s) => s.kind === 'resource' && s.resource.type === 'agent'
+      )
+    ) ||
+    triggerMessage.body.includes('@') ||
+    triggerMessage.body.trimStart().toLowerCase().startsWith('/ai');
+  if (!hasAgentMentionCandidate) return;
+
+  const aiClient = buildMessageAiClient(config, params.aiClient);
+  const knownAgents = await listAvailableMessageAgents({ config, aiClient: aiClient ?? undefined });
+  const trigger = extractAgentTrigger(triggerMessage.body, conv.direct_pair_key, {
+    mentions: triggerMessage.mentions,
+    segments: triggerMessage.segments,
+    knownAgents,
+  });
   if (!trigger) return;
 
-  const isDirectAgentChat = Boolean(conv.direct_pair_key?.startsWith('agent:'));
   const agentSlug = trigger.agentSlug;
   const agentUserId = deriveAgentUserId(agentSlug);
-  const agentDisplayName = resolveAgentDisplayName(agentSlug);
+  const matchedAgent = knownAgents.find((a) => normalizeAgentSlug(a.slug) === agentSlug);
+  const agentDisplayName =
+    matchedAgent?.name ||
+    trigger.agentLabel ||
+    resolveAgentDisplayName(agentSlug, knownAgents);
   const replyMessageId = randomUUID();
-  const aiClient = buildMessageAiClient(config, params.aiClient);
 
   if (!aiClient) {
     await persistAgentReply({

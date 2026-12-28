@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import type { ConversationAssetKind, ConversationSummary } from '@swhi/system-contracts';
 import type { WorkspaceClient } from '@swhi/system-sdk';
+import type { MessageAgentCatalogItem } from './agent-catalog';
 import type { ConversationMemberItem } from './api';
 import {
   buildMessageSpotlightCommands,
@@ -14,6 +15,7 @@ export function useMessageSpotlight(params: {
   authenticated: boolean;
   conversations: readonly ConversationSummary[];
   membersByConv: Readonly<Record<string, readonly ConversationMemberItem[]>>;
+  agents?: readonly MessageAgentCatalogItem[];
   onSelectConversation: (conversationId: string) => void;
   onOpenGlobalSearch: (initialQuery?: string) => void;
   onCloseGlobalSearch: () => void;
@@ -70,9 +72,14 @@ export function useMessageSpotlight(params: {
   useEffect(() => {
     const sdk = params.sdkRef.current;
     if (!params.sdkConnected || !sdk || !params.authenticated) return;
-    const commands = buildMessageSpotlightCommands(params.conversations, params.membersByConv);
+    const commands = buildMessageSpotlightCommands(
+      params.conversations,
+      params.membersByConv,
+      params.agents
+    );
     void sdk.spotlight.setCommands(commands).catch(() => {});
   }, [
+    params.agents,
     params.authenticated,
     params.conversations,
     params.membersByConv,

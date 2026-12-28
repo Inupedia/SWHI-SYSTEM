@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BusinessResourceRef, MessageSegment } from '@swhi/system-contracts';
 import { ResourcePickerDialog, SystemUIProvider } from '@swhi/system-ui';
 import { InlineResourceToken } from '../InlineResourceToken';
+import type { ActiveMessagePopover } from '../popover-types';
+import { filterMentionCandidates } from '../rich-editor-dom';
 import { RichMessageEditor } from '../RichMessageEditor';
 import {
   getResourceTokenClassName,
@@ -65,6 +67,7 @@ afterEach(() => {
 describe('Distinct collaboration resource tokens', () => {
   const samples: BusinessResourceRef[] = [
     { v: 1, type: 'user', id: 'u1', provider: 'system.platform', label: '林知夏' },
+    { v: 1, type: 'agent', id: 'dam-safety-auditor', provider: 'ai.workspace', label: '水工安全复核专员' },
     { v: 1, type: 'task', id: 't1', provider: 'production', label: '校核主厂房配筋图' },
     { v: 1, type: 'project', id: 'p1', provider: 'production', label: '白鹤滩二期引水工程' },
     { v: 1, type: 'app', id: 'app.files', provider: 'system.platform', label: '文件' },
@@ -73,16 +76,18 @@ describe('Distinct collaboration resource tokens', () => {
 
   it('assigns distinct visual kinds and styles per resource type', () => {
     const kinds = samples.map((res) => resolveResourceVisualKind(res, null));
-    expect(kinds).toEqual(['mention-user', 'task', 'project', 'app', 'file']);
+    expect(kinds).toEqual(['mention-user', 'mention-agent', 'task', 'project', 'app', 'file']);
 
     const classes = kinds.map((kind) => getResourceTokenClassName(kind));
     expect(new Set(classes).size).toBe(samples.length);
     // Mentions keep pill shape while task/project/app/file use distinct bordered card/tag shapes
     expect(classes[0]).toContain('rounded-full');
-    expect(classes[1]).toContain('emerald');
-    expect(classes[2]).toContain('indigo');
-    expect(classes[3]).toContain('bg-card');
-    expect(classes[4]).toContain('amber');
+    expect(classes[1]).toContain('rounded-full');
+    expect(classes[1]).toContain('violet');
+    expect(classes[2]).toContain('emerald');
+    expect(classes[3]).toContain('indigo');
+    expect(classes[4]).toContain('bg-card');
+    expect(classes[5]).toContain('amber');
   });
 
   it('renders InlineResourceToken with matching data-resource-kind attributes', () => {
@@ -106,7 +111,104 @@ describe('Distinct collaboration resource tokens', () => {
     const renderedKinds = Array.from(
       container.querySelectorAll<HTMLElement>('[data-resource-kind]')
     ).map((el) => el.dataset.resourceKind);
-    expect(renderedKinds).toEqual(['mention-user', 'task', 'project', 'app', 'file']);
+    expect(renderedKinds).toEqual([
+      'mention-user',
+      'mention-agent',
+      'task',
+      'project',
+      'app',
+      'file',
+    ]);
+    expect(container.textContent).toContain('@水工安全复核专员');
+  });
+
+  it('filters custom orchestrated agents in @mention autocomplete by display name, pinyin initials, and slug, and inserts structured agent token', () => {
+    const members = [
+      {
+        userId: 'u-lin',
+        displayName: '林知夏',
+        departmentName: '水工结构室',
+        role: 'member' as const,
+        lastReadSeq: 0,
+        joinedAt: '2026-12-28T00:00:00.000Z',
+      },
+    ];
+    const customAgents = [
+      {
+        slug: 'dam-safety-auditor',
+        name: '水工安全复核专员',
+        roleLabel: '深度推理',
+        description: '定制水工安全校审智能体',
+        suggestions: [],
+      },
+    ];
+
+    // Prefix name match puts agent first even when a member's department contains "水工"
+    const byName = filterMentionCandidates(members, null, false, '水工安全', customAgents);
+    expect(byName[0]).toMatchObject({
+      kind: 'agent',
+      agent: { slug: 'dam-safety-auditor', name: '水工安全复核专员' },
+    });
+
+    // Pinyin initials match ("水工安全" -> "sgaq")
+    const byPinyin = filterMentionCandidates(members, null, false, 'sgaq', customAgents);
+    expect(byPinyin).toHaveLength(1);
+    expect(byPinyin[0]?.kind).toBe('agent');
+
+    // Slug prefix match ("dam-safety")
+    const bySlug = filterMentionCandidates(members, null, false, 'dam-safety', customAgents);
+    expect(bySlug).toHaveLength(1);
+    expect(bySlug[0]?.kind).toBe('agent');
+
+    // Selecting candidate in RichMessageEditor inserts structured `type: 'agent'` token
+    let latestSegments: MessageSegment[] = [];
+    function ControlledEditorHarness() {
+      const [popover, setPopover] = React.useState<ActiveMessagePopover>({
+        kind: 'mention',
+        anchor: { top: 200, bottom: 220, left: 100, right: 120, width: 20, height: 20 },
+      });
+      return (
+        <SystemUIProvider>
+          <RichMessageEditor
+            disabled={false}
+            placeholder="输入消息"
+            members={members}
+            agents={customAgents}
+            currentUserId={null}
+            activePopover={popover}
+            onSetPopover={setPopover}
+            onSegmentsChange={(segs) => {
+              latestSegments = segs;
+            }}
+            onSubmit={() => {}}
+          />
+        </SystemUIProvider>
+      );
+    }
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(<ControlledEditorHarness />);
+    });
+
+    const agentOption = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="mention-candidate-agent-dam-safety-auditor"]'
+    );
+    expect(agentOption).toBeTruthy();
+    act(() => {
+      agentOption!.click();
+    });
+
+    expect(latestSegments[0]).toEqual({
+      kind: 'resource',
+      resource: {
+        v: 1,
+        type: 'agent',
+        id: 'dam-safety-auditor',
+        provider: 'ai.workspace',
+        label: '水工安全复核专员',
+      },
+    });
   });
 });
 

@@ -468,6 +468,58 @@ describe('@swhi/ai-api standalone service (ADR-035)', () => {
       usageJson.byApp.find((x) => x.callerAppId === 'factory.workspace')?.callCount
     ).toBeGreaterThanOrEqual(3);
 
+    const upsertMsgAgentRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/ai/admin/agents',
+      headers: adminHeaders,
+      payload: {
+        slug: 'dam-safety-auditor',
+        name: '水工安全复核专员',
+        description: '面向大坝渗流与结构稳定的定制校审专员',
+        category: 'engineering',
+        role: 'reasoning',
+        systemPrompt: '请按水利水电规范逐项核对大坝安全指标。',
+        allowedAppIds: ['ai.workspace', 'system.message'],
+        toolPolicy: 'none',
+        allowedToolIds: [],
+        deliverables: [],
+        starters: [],
+        enabled: true,
+      },
+    });
+    expect(upsertMsgAgentRes.statusCode).toBe(200);
+
+    const upsertWorkbenchOnlyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/ai/admin/agents',
+      headers: adminHeaders,
+      payload: {
+        slug: 'workbench-private-helper',
+        name: '仅工作台助手',
+        description: '仅限个人工作台使用的智能体',
+        category: 'general',
+        role: 'chat',
+        systemPrompt: '仅工作台使用。',
+        allowedAppIds: ['ai.workspace'],
+        toolPolicy: 'none',
+        allowedToolIds: [],
+        deliverables: [],
+        starters: [],
+        enabled: true,
+      },
+    });
+    expect(upsertWorkbenchOnlyRes.statusCode).toBe(200);
+
+    const internalMsgAgentsRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/ai/agents?callerAppId=system.message',
+      headers: internalHeaders,
+    });
+    expect(internalMsgAgentsRes.statusCode).toBe(200);
+    const msgAgentItems = internalMsgAgentsRes.json().items as Array<{ slug: string; name: string }>;
+    expect(msgAgentItems.find((a) => a.slug === 'dam-safety-auditor')?.name).toBe('水工安全复核专员');
+    expect(msgAgentItems.some((a) => a.slug === 'workbench-private-helper')).toBe(false);
+
     await app.close();
   });
 });

@@ -16033,6 +16033,7 @@
                                   {
                                     "enum": [
                                       "user",
+                                      "agent",
                                       "department",
                                       "project",
                                       "discipline",
@@ -16108,6 +16109,7 @@
                                   {
                                     "enum": [
                                       "user",
+                                      "agent",
                                       "department",
                                       "project",
                                       "discipline",
@@ -16356,6 +16358,7 @@
                           {
                             "enum": [
                               "user",
+                              "agent",
                               "department",
                               "project",
                               "discipline",
@@ -16429,6 +16432,7 @@
                           {
                             "enum": [
                               "user",
+                              "agent",
                               "department",
                               "project",
                               "discipline",
@@ -16571,6 +16575,7 @@
                                 {
                                   "enum": [
                                     "user",
+                                    "agent",
                                     "department",
                                     "project",
                                     "discipline",
@@ -16646,6 +16651,7 @@
                                 {
                                   "enum": [
                                     "user",
+                                    "agent",
                                     "department",
                                     "project",
                                     "discipline",
@@ -17183,6 +17189,7 @@
                             {
                               "enum": [
                                 "user",
+                                "agent",
                                 "department",
                                 "project",
                                 "discipline",
@@ -17336,6 +17343,7 @@
                                   {
                                     "enum": [
                                       "user",
+                                      "agent",
                                       "department",
                                       "project",
                                       "discipline",
@@ -17579,6 +17587,7 @@
                         {
                           "enum": [
                             "user",
+                            "agent",
                             "department",
                             "project",
                             "discipline",
@@ -17715,6 +17724,7 @@
                                   {
                                     "enum": [
                                       "user",
+                                      "agent",
                                       "department",
                                       "project",
                                       "discipline",
@@ -18076,6 +18086,7 @@
                                     {
                                       "enum": [
                                         "user",
+                                        "agent",
                                         "department",
                                         "project",
                                         "discipline",
@@ -18176,6 +18187,7 @@
                                       {
                                         "enum": [
                                           "user",
+                                          "agent",
                                           "department",
                                           "project",
                                           "discipline",
@@ -18442,6 +18454,7 @@
                             {
                               "enum": [
                                 "user",
+                                "agent",
                                 "department",
                                 "project",
                                 "discipline",
@@ -18533,6 +18546,7 @@
                           {
                             "enum": [
                               "user",
+                              "agent",
                               "department",
                               "project",
                               "discipline",
@@ -18689,6 +18703,7 @@
                                   {
                                     "enum": [
                                       "user",
+                                      "agent",
                                       "department",
                                       "project",
                                       "discipline",
@@ -18789,6 +18804,7 @@
                                     {
                                       "enum": [
                                         "user",
+                                        "agent",
                                         "department",
                                         "project",
                                         "discipline",
@@ -19235,6 +19251,7 @@
                                   {
                                     "enum": [
                                       "user",
+                                      "agent",
                                       "department",
                                       "project",
                                       "discipline",
@@ -19335,6 +19352,7 @@
                                     {
                                       "enum": [
                                         "user",
+                                        "agent",
                                         "department",
                                         "project",
                                         "discipline",
