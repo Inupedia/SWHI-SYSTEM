@@ -375,6 +375,7 @@ export const RunnerModelConnectionSchema = z.object({
   visualModel: RunnerModelIdSchema,
   reasoningModel: RunnerModelIdSchema.optional(),
   apiKey: RunnerApiKeySchema,
+  accessTokenExpiresAt: z.string().datetime({ offset: true }).optional(),
   visualConnection: RunnerVisualConnectionSchema.optional(),
 }).strict();
 

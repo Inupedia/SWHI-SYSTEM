@@ -20,6 +20,8 @@ COPY packages/service-kit/src ./packages/service-kit/src
 COPY services/ai-api/tsconfig.json services/ai-api/tsconfig.build.json ./services/ai-api/
 COPY services/ai-api/src ./services/ai-api/src
 COPY services/ai-api/migrations ./services/ai-api/migrations
+COPY services/ai-api/agents ./services/ai-api/agents
+COPY services/ai-api/skills ./services/ai-api/skills
 RUN pnpm --filter @swhi/system-contracts build && pnpm --filter @swhi/service-kit build && pnpm --filter @swhi/ai-api build
 
 FROM node:22-bookworm-slim AS runner
@@ -37,6 +39,8 @@ COPY --from=builder /app/packages/service-kit/node_modules ./packages/service-ki
 COPY --from=builder /app/services/ai-api/package.json ./services/ai-api/
 COPY --from=builder /app/services/ai-api/dist ./services/ai-api/dist
 COPY --from=builder /app/services/ai-api/migrations ./services/ai-api/migrations
+COPY --from=builder /app/services/ai-api/agents ./services/ai-api/agents
+COPY --from=builder /app/services/ai-api/skills ./services/ai-api/skills
 COPY --from=builder /app/services/ai-api/node_modules ./services/ai-api/node_modules
 USER 10001:10001
 EXPOSE 3006

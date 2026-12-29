@@ -95,6 +95,27 @@ export async function commitAgentMessagePlan(
   }
 }
 
+export async function resumeAgentTeamMessage(
+  conversationId: string,
+  messageId: string,
+  input: { humanAnswer?: string; committedPlanToken?: string }
+): Promise<{ item: MessageItem }> {
+  try {
+    return await httpClient.requestJson<{ item: MessageItem }>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/team-resume`,
+      {
+        method: 'POST',
+        body: input,
+      }
+    );
+  } catch (err) {
+    if (err instanceof BusinessSessionHttpError) {
+      throw new MessageApiError(err.status, err.code, err.message);
+    }
+    throw err;
+  }
+}
+
 export function buildFilesDirectoryRoute(locationId: string, folderId?: string | null): string {
   return folderId
     ? `/location/${encodeURIComponent(locationId)}?node=${encodeURIComponent(folderId)}`

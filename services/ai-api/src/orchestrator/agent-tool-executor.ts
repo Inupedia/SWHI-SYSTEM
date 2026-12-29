@@ -95,7 +95,7 @@ function computeMaxDeliverableChars(params: {
   return charAllowance;
 }
 
-function reconcileToolEvidenceAndOutput(params: {
+export function reconcileToolEvidenceAndOutput(params: {
   toolId: string;
   outcome: AiToolExecutionResult;
   maxDeliverableChars: number;

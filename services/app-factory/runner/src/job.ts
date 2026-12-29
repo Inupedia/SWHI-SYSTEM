@@ -10,7 +10,7 @@ import { ModelRouter } from './runtime/model-router.js';
 import { ResourceBudget } from './runtime/resource-budget.js';
 import { verifyAndRenderShipEvidence } from './stages/ship-evidence.js';
 import { recordMetric, requestMetrics } from './telemetry.js';
-import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type {
@@ -25,7 +25,17 @@ import type {
 } from './types.js';
 import { AcceptanceCriterionSchema, AcceptanceCriteriaSchema } from './types.js';
 import type { RunnerConfig } from './config.js';
-import { AgentAbortedError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
+import { AgentAbortedError, ProviderAuthError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
+import {
+  copyEvidenceTree,
+  getFinalAgentJson,
+  nowIso,
+  sleepAbortable,
+} from './job-helpers.js';
+import {
+  compileIsolatedFactoryPresetPatch,
+  FACTORY_PATCH_FILENAME,
+} from './preset-patch.js';
 import { ProgressMonitor, NoProgressError } from './progress.js';
 import {
   buildVariables,
@@ -61,6 +71,7 @@ export interface JobCallbacks {
   postEvents(events: RunnerEvent[]): Promise<void>;
   postCompletion(completion: RunnerCompletion): Promise<void>;
   postPrototypePreview?(payload: { relativePath: string; sha256: string; title?: string }): Promise<void>;
+  renewModelLease?(): Promise<{ apiKey: string; accessTokenExpiresAt?: string } | null>;
 }
 
 export interface JobRuntimeOptions {
@@ -68,6 +79,7 @@ export interface JobRuntimeOptions {
   token: string;
   config: RunnerConfig;
   callbacks: JobCallbacks;
+  accessTokenExpiresAt?: string;
 }
 
 interface ReviewResult {
@@ -82,73 +94,6 @@ interface ReviewResult {
   gates?: GateResult[];
   deferredGates?: GateResult[];
   report?: Record<string, unknown> | null;
-}
-
-async function copyEvidenceTree(workspace: string, relative: string, target: string): Promise<void> {
-  const root = await realpath(workspace);
-  const source = path.resolve(root, relative);
-  const rel = path.relative(root, source);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error(`Review input is outside the job workspace: ${relative}`);
-  }
-  let cursor = root;
-  for (const segment of rel.split(path.sep)) {
-    cursor = path.join(cursor, segment);
-    if ((await lstat(cursor)).isSymbolicLink()) {
-      throw new Error(`Review input contains a symbolic-link path component: ${relative}`);
-    }
-  }
-  const sourceReal = await realpath(source);
-  const realRelative = path.relative(root, sourceReal);
-  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) {
-    throw new Error(`Review input resolves outside the job workspace: ${relative}`);
-  }
-  const visit = async (from: string, to: string): Promise<void> => {
-    const info = await lstat(from);
-    if (info.isSymbolicLink()) throw new Error(`Review input contains a symbolic link: ${relative}`);
-    if (info.isDirectory()) {
-      await mkdir(to, { recursive: true });
-      for (const entry of await readdir(from, { withFileTypes: true })) {
-        await visit(path.join(from, entry.name), path.join(to, entry.name));
-      }
-      return;
-    }
-    if (!info.isFile()) throw new Error(`Review input is not a regular file: ${relative}`);
-    await mkdir(path.dirname(to), { recursive: true });
-    await copyFile(from, to);
-  };
-  await visit(source, target);
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-function getFinalAgentJson(text: string): Record<string, unknown> | null {
-  const cleaned = text.replace(/```(?:json)?/gi, '').trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 export class JobRuntime {
@@ -204,7 +149,12 @@ export class JobRuntime {
       benchmarkMode: options.config.benchmarkMode,
       forcedExecutionMode: options.config.forcedExecutionMode,
     });
-    this.modelRouter = ModelRouter.fromConfig(options.config);
+    this.modelRouter = options.accessTokenExpiresAt
+      ? new ModelRouter(
+          this.config.modelPolicy ?? ModelRouter.fromConfig(options.config).policy,
+          options.accessTokenExpiresAt
+        )
+      : ModelRouter.fromConfig(options.config);
     this.scheduler = new DagScheduler(createDefaultTaskGraph(this.mode));
     this.checkpointStore = new CheckpointStore(options.config.artifactRoot, options.spec.jobId);
     this.token = options.token;
@@ -655,11 +605,17 @@ export class JobRuntime {
     }
   ): Promise<{ sessionId: string; response: string; usage: AgentUsage }> {
     this.ensureActive();
+    if (this.modelRouter.needsTokenRenewal() && this.callbacks.renewModelLease) {
+      const renewed = await this.callbacks.renewModelLease().catch(() => null);
+      if (renewed?.apiKey) {
+        this.modelRouter.rotateAccessToken(renewed.apiKey, renewed.accessTokenExpiresAt);
+      }
+    }
     const defaultPhaseTimeout = this.config.phaseTimeoutMs ?? Math.max(this.config.requestTimeoutMs, 1_800_000);
     const deadlineMs = this.spec.budget.deadlineAt
       ? Math.max(1_000, Date.parse(this.spec.budget.deadlineAt) - Date.now())
       : defaultPhaseTimeout;
-    const patchPath = path.join(this.artifactDir, 'factory.patch.yml');
+    const patchPath = path.join(this.artifactDir, FACTORY_PATCH_FILENAME);
     const workspace = options.workspace ?? this.spec.workspacePath;
     const dshHome = options.dshHome ?? path.join(this.spec.dshHome, 'developer');
     const tmpDir = path.join(dshHome, 'tmp');
@@ -762,6 +718,14 @@ export class JobRuntime {
             payload: { phase: options.label, handoff: handoffs },
           }]);
           continue;
+        }
+        if (error instanceof ProviderAuthError && this.callbacks.renewModelLease && transientAttempt === 0) {
+          const renewed = await this.callbacks.renewModelLease().catch(() => null);
+          if (renewed?.apiKey) {
+            transientAttempt += 1;
+            this.modelRouter.rotateAccessToken(renewed.apiKey, renewed.accessTokenExpiresAt);
+            continue;
+          }
         }
         if (error instanceof ProviderUnavailableError && transientAttempt < retryBackoffMs.length) {
           const waitMs = retryBackoffMs[transientAttempt]!;
@@ -2338,12 +2302,8 @@ export class JobRuntime {
       this.activeStage = this.stages.some((stage) => stage.stage === 'build') ? 'ship'
         : this.stages.some((stage) => stage.stage === 'design') ? 'build' : 'design';
       await mkdir(path.join(this.spec.dshHome, 'tmp'), { recursive: true });
-      const patch = path.join(this.artifactDir, 'factory.patch.yml');
-      const existingPatch = await readFile(patch, 'utf8');
-      if (!existingPatch.includes('- id: tool-subagent\n')) {
-        const disabled = ['tool-subagent', 'tool-subagent-fork', 'tool-subagent-control', 'tool-agent-team', 'tool-plugin-manager', 'tool-cordis'];
-        await writeFile(patch, existingPatch + '\n' + disabled.map((id) => '- id: ' + id + '\n  disabled: true\n').join(''));
-      }
+      const patch = path.join(this.artifactDir, FACTORY_PATCH_FILENAME);
+      await writeFile(patch, compileIsolatedFactoryPresetPatch(this.spec.skillsRoot), 'utf8');
       await mkdir(path.dirname(this.checkpointPath()), { recursive: true });
       this.metric({ kind: 'start', resume: Boolean(this.spec.resume), requirementSha256: this.spec.requirementSha256 });
       await this.writeCheckpoint();

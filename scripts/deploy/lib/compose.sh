@@ -153,11 +153,11 @@ if [[ "\$WITH_AI" == "1" ]]; then DC+=(-f infra/compose.ai.yml); fi
 if [[ "\$WITH_FACTORY" == "1" ]]; then DC+=(-f infra/compose.factory.yml); fi
 if [[ "\$WITH_SDK" == "1" ]]; then DC+=(-f infra/compose.sdk-demo.yml); fi
 
-if [[ "\$WITH_FACTORY" == "1" ]]; then
+if [[ "\$WITH_FACTORY" == "1" || "\$WITH_AI" == "1" ]]; then
   _runner_net_internal="\$(docker network inspect -f '{{.Internal}}' swhi-system_factory-runner-net 2>/dev/null || true)"
   if [[ "\$_runner_net_internal" == "false" ]]; then
     echo "    Upgrading swhi-system_factory-runner-net to internal:true ..."
-    for _ctr in swhi-system-factory-runner-1 swhi-system-factory-api-1 swhi-system-ai-api-1; do
+    for _ctr in swhi-system-factory-runner-1 swhi-system-factory-api-1 swhi-system-agent-runner-1 swhi-system-ai-api-1; do
       docker rm -f "\$_ctr" >/dev/null 2>&1 || true
     done
     docker network rm swhi-system_factory-runner-net >/dev/null 2>&1 || true
@@ -364,10 +364,10 @@ elif [[ "\$MODE" == "message" ]]; then
 elif [[ "\$MODE" == "ai" ]]; then
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
-  plan_service_builds "\$FORCE_REBUILD" ai-api
+  plan_service_builds "\$FORCE_REBUILD" ai-api agent-runner
   build_planned_services
   run_module_migrations_and_registrations 0 0 0 0 1 0
-  "\${DC[@]}" up -d --no-deps ai-api </dev/null
+  "\${DC[@]}" up -d --no-deps agent-runner ai-api </dev/null
   sync_core_config_without_rebuild
   if grep -q '^MESSAGE_SERVICE_SECRET=.\+' "\$ENV_FILE" 2>/dev/null && docker ps --format '{{.Names}}' | grep -qx 'swhi-system-message-api-1'; then
     msg_tag="\$(resolve_existing_service_image_tag message-api)"
@@ -387,7 +387,7 @@ elif [[ "\$MODE" == "api" ]]; then
   if [[ "\$WITH_PRODUCTION" == "1" ]]; then API_SERVICES+=(production-api); fi
   if [[ "\$WITH_FILES" == "1" ]]; then API_SERVICES+=(file-api files-preview); fi
   if [[ "\$WITH_MESSAGE" == "1" ]]; then API_SERVICES+=(message-api); fi
-  if [[ "\$HAS_AI_ACTIVE" == "1" ]]; then API_SERVICES+=(ai-api); fi
+  if [[ "\$HAS_AI_ACTIVE" == "1" ]]; then API_SERVICES+=(agent-runner ai-api); fi
   if [[ "\$WITH_SDK" == "1" ]]; then API_SERVICES+=(sdk-test-app); fi
   plan_service_builds "\$FORCE_REBUILD" "\${API_SERVICES[@]}"
   build_planned_services
@@ -398,7 +398,7 @@ elif [[ "\$MODE" == "factory" ]]; then
   ensure_template_dependency_cache
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
-  FACTORY_BACKEND_SERVICES=(platform-api ai-api factory-api factory-runner factory-gateway)
+  FACTORY_BACKEND_SERVICES=(platform-api agent-runner ai-api factory-api factory-runner factory-gateway)
   if [[ "\$WITH_SDK" == "1" ]]; then FACTORY_BACKEND_SERVICES+=(sdk-test-app); fi
   plan_service_builds "\$FORCE_REBUILD" "\${FACTORY_BACKEND_SERVICES[@]}" swhi-web
   build_planned_services
@@ -418,7 +418,7 @@ else
   if [[ "\$WITH_PRODUCTION" == "1" ]]; then BACKEND_SERVICES+=(production-api); fi
   if [[ "\$WITH_FILES" == "1" ]]; then BACKEND_SERVICES+=(files-preview file-api); fi
   if [[ "\$WITH_MESSAGE" == "1" ]]; then BACKEND_SERVICES+=(message-api); fi
-  if [[ "\$WITH_AI" == "1" ]]; then BACKEND_SERVICES+=(ai-api); fi
+  if [[ "\$WITH_AI" == "1" ]]; then BACKEND_SERVICES+=(agent-runner ai-api); fi
   if [[ "\$WITH_FACTORY" == "1" ]]; then BACKEND_SERVICES+=(factory-api factory-runner factory-gateway); fi
   if [[ "\$WITH_SDK" == "1" ]]; then BACKEND_SERVICES+=(sdk-test-app); fi
 

@@ -17,7 +17,7 @@ import { recordAiUsage } from '../audit/audit.js';
 import { recordAiTaskRun } from '../audit/task-runs.js';
 import { sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
-import { checkCallerPolicyAndSettings } from '../inference/routes.js';
+import { checkCallerPolicyAndSettings } from '../inference/policy-gate.js';
 import type { DecryptedAiModelSettings } from '../models/settings.js';
 import { formatOutputsReferenceDigest } from '../orchestrator/agent-prompt.js';
 import { getAiTaskContextForOwner } from '../orchestrator/task-context-store.js';
@@ -54,6 +54,7 @@ export function buildWorkbenchHistoryMessages(
 export interface PreparedWorkbenchTurn {
   runId: string;
   thread: AiPlaygroundThread;
+  dshSessionId: string | null;
   agent: AiAgentDefinition | null;
   mountedSkills: AiSkillDefinition[];
   resolvedRole: AiRole;
@@ -154,9 +155,17 @@ export async function prepareWorkbenchAgentTurn(params: {
     }
   }
 
+  const dshRow = await db
+    .query<{ dsh_session_id: string | null }>(
+      `SELECT dsh_session_id FROM ai_playground_threads WHERE id = $1`,
+      [thread.id]
+    )
+    .catch(() => ({ rows: [] as Array<{ dsh_session_id: string | null }> }));
+
   return {
     runId: randomUUID(),
     thread,
+    dshSessionId: dshRow.rows[0]?.dsh_session_id ?? null,
     agent,
     mountedSkills,
     resolvedRole,
@@ -175,9 +184,20 @@ export async function recordWorkbenchTurnSuccess(params: {
   resolvedRole: AiRole;
   taskId?: string | null;
   runRes: AiAgentRunResponse;
+  usageAlreadyRecorded?: boolean;
   startedAt: number;
 }): Promise<void> {
-  const { db, actorUserId, actorLogin, thread, resolvedRole, taskId, runRes, startedAt } = params;
+  const {
+    db,
+    actorUserId,
+    actorLogin,
+    thread,
+    resolvedRole,
+    taskId,
+    runRes,
+    usageAlreadyRecorded,
+    startedAt,
+  } = params;
   const durationMs = Date.now() - startedAt;
   const status = runRes.steps.some((s) => s.status === 'awaiting_confirmation')
     ? ('awaiting_confirmation' as const)
@@ -187,17 +207,19 @@ export async function recordWorkbenchTurnSuccess(params: {
   const mutationPlanCount = runRes.outputs.filter((o) => o.renderer === 'mutation-plan').length;
 
   await Promise.all([
-    recordAiUsage(db, {
-      callerAppId: AI_WORKSPACE_APP_ID,
-      actorUserId,
-      actorLogin,
-      correlationId: thread.id,
-      model: runRes.model,
-      role: resolvedRole,
-      ...runRes.usage,
-      durationMs,
-      outcome: 'success',
-    }),
+    usageAlreadyRecorded
+      ? Promise.resolve()
+      : recordAiUsage(db, {
+          callerAppId: AI_WORKSPACE_APP_ID,
+          actorUserId,
+          actorLogin,
+          correlationId: thread.id,
+          model: runRes.model,
+          role: resolvedRole,
+          ...runRes.usage,
+          durationMs,
+          outcome: 'success',
+        }),
     recordAiTaskRun(db, {
       runId: runRes.runId,
       taskId: taskId ?? null,

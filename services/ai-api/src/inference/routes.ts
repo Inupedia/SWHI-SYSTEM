@@ -15,6 +15,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { queryDailyTokensUsed, recordAiUsage } from '../audit/audit.js';
+import { recordAiTaskRun } from '../audit/task-runs.js';
 import {
   enforceBoundCallerAppId,
   requireInternalAiAuth,
@@ -22,12 +23,9 @@ import {
 } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { getAiAgentBySlug } from '../agents/store.js';
-import {
-  ModelKeyDecryptionError,
-  readAiModelSettingsSummary,
-  readDecryptedAiModelSettings,
-} from '../models/settings.js';
+import { readAiModelSettingsSummary } from '../models/settings.js';
 import { getAiAppPolicy } from '../policies/store.js';
+import { checkCallerPolicyAndSettings } from './policy-gate.js';
 import { resolveSpotlightIntentWithModel } from './spotlight-intent.js';
 import {
   executeChatCompletion,
@@ -35,77 +33,49 @@ import {
   UpstreamInferenceError,
 } from './upstream.js';
 
-export async function checkCallerPolicyAndSettings(
-  db: QueryableDb,
-  config: AiApiConfig,
-  callerAppId: AiCallerId,
-  role: AiRole,
-  reply: FastifyReply,
-  requestId: string
-) {
-  const policy = await getAiAppPolicy(db, callerAppId);
-  if (!policy.enabled) {
-    sendAiError(
-      reply,
-      403,
-      'AI_APP_DISABLED',
-      `应用「${policy.label}」当前尚未在 AI 中心开启准入权限`,
-      requestId
-    );
-    return null;
-  }
-  if (!policy.allowedRoles.includes(role)) {
-    sendAiError(
-      reply,
-      403,
-      'AI_ROLE_NOT_ALLOWED',
-      `应用「${policy.label}」未被授权使用 ${role} 模型能力`,
-      requestId
-    );
-    return null;
-  }
-  if (policy.dailyTokenLimit > 0) {
-    const used = await queryDailyTokensUsed(db, callerAppId);
-    if (used >= policy.dailyTokenLimit) {
-      sendAiError(
-        reply,
-        429,
-        'AI_BUDGET_EXHAUSTED',
-        `应用「${policy.label}」今日累计 Token 已达配额上限`,
-        requestId
-      );
-      return null;
-    }
-  }
-  let settings;
-  try {
-    settings = await readDecryptedAiModelSettings(db, config);
-  } catch (error) {
-    if (error instanceof ModelKeyDecryptionError) {
-      sendAiError(reply, 503, 'AI_NOT_CONFIGURED', error.message, requestId);
-      return null;
-    }
-    throw error;
-  }
-  if (!settings) {
-    sendAiError(
-      reply,
-      503,
-      'AI_NOT_CONFIGURED',
-      'AI 中心尚未配置可用模型连接，请由管理员完成配置',
-      requestId
-    );
-    return null;
-  }
-  return { policy, settings };
-}
-
 export function registerAiInternalInferenceRoutes(
   app: FastifyInstance,
   deps: { db: QueryableDb; config: AiApiConfig; fetchImpl?: typeof fetch }
 ): void {
   const { db, config, fetchImpl } = deps;
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  async function resolveInferenceAgentOverride(params: {
+    agentSlug?: string;
+    callerAppId: AiCallerId;
+    requestedRole: AiRole;
+    reply: FastifyReply;
+    requestId: string;
+  }): Promise<{ resolvedRole: AiRole; agentSystemPrompt: string | null } | null> {
+    if (!params.agentSlug) {
+      return { resolvedRole: params.requestedRole, agentSystemPrompt: null };
+    }
+    const canonicalSlug = params.agentSlug === 'default' ? 'swhi-assistant' : params.agentSlug;
+    const agent = await getAiAgentBySlug(db, canonicalSlug);
+    if (!agent) {
+      sendAiError(params.reply, 404, 'AI_AGENT_NOT_FOUND', `未找到智能体「${canonicalSlug}」`, params.requestId);
+      return null;
+    }
+    if (!agent.enabled) {
+      sendAiError(params.reply, 403, 'AI_AGENT_DISABLED', `智能体「${agent.name}」当前已停用`, params.requestId);
+      return null;
+    }
+    if (!agent.allowedAppIds.includes(params.callerAppId)) {
+      sendAiError(
+        params.reply,
+        403,
+        'AI_AGENT_FORBIDDEN',
+        `智能体「${agent.name}」未授权供 ${params.callerAppId} 调用`,
+        params.requestId
+      );
+      return null;
+    }
+    return {
+      resolvedRole:
+        params.requestedRole === 'chat' && agent.role !== 'chat' ? agent.role : params.requestedRole,
+      agentSystemPrompt: agent.systemPrompt,
+    };
+  }
 
   typedApp.get(
     '/api/v1/internal/ai/status',
@@ -175,31 +145,15 @@ export function registerAiInternalInferenceRoutes(
       const startedAt = Date.now();
       const data = request.body;
       if (!enforceBoundCallerAppId(request, reply, data.callerAppId)) return;
-      let resolvedRole: AiRole = data.role;
-      let agentSystemPrompt: string | null = null;
-      if (data.agentSlug) {
-        const canonicalSlug = data.agentSlug === 'default' ? 'swhi-assistant' : data.agentSlug;
-        const agent = await getAiAgentBySlug(db, canonicalSlug);
-        if (!agent) {
-          return sendAiError(reply, 404, 'AI_AGENT_NOT_FOUND', `未找到智能体「${canonicalSlug}」`, request.id);
-        }
-        if (!agent.enabled) {
-          return sendAiError(reply, 403, 'AI_AGENT_DISABLED', `智能体「${agent.name}」当前已停用`, request.id);
-        }
-        if (!agent.allowedAppIds.includes(data.callerAppId)) {
-          return sendAiError(
-            reply,
-            403,
-            'AI_AGENT_FORBIDDEN',
-            `智能体「${agent.name}」未授权供 ${data.callerAppId} 调用`,
-            request.id
-          );
-        }
-        agentSystemPrompt = agent.systemPrompt;
-        if (data.role === 'chat' && agent.role !== 'chat') {
-          resolvedRole = agent.role;
-        }
-      }
+      const agentOverride = await resolveInferenceAgentOverride({
+        agentSlug: data.agentSlug,
+        callerAppId: data.callerAppId,
+        requestedRole: data.role,
+        reply,
+        requestId: request.id,
+      });
+      if (!agentOverride) return;
+      const { resolvedRole, agentSystemPrompt } = agentOverride;
 
       const gate = await checkCallerPolicyAndSettings(
         db,
@@ -278,31 +232,15 @@ export function registerAiInternalInferenceRoutes(
       const startedAt = Date.now();
       const data = request.body;
       if (!enforceBoundCallerAppId(request, reply, data.callerAppId)) return;
-      let resolvedRole: AiRole = data.role;
-      let agentSystemPrompt: string | null = null;
-      if (data.agentSlug) {
-        const canonicalSlug = data.agentSlug === 'default' ? 'swhi-assistant' : data.agentSlug;
-        const agent = await getAiAgentBySlug(db, canonicalSlug);
-        if (!agent) {
-          return sendAiError(reply, 404, 'AI_AGENT_NOT_FOUND', `未找到智能体「${canonicalSlug}」`, request.id);
-        }
-        if (!agent.enabled) {
-          return sendAiError(reply, 403, 'AI_AGENT_DISABLED', `智能体「${agent.name}」当前已停用`, request.id);
-        }
-        if (!agent.allowedAppIds.includes(data.callerAppId)) {
-          return sendAiError(
-            reply,
-            403,
-            'AI_AGENT_FORBIDDEN',
-            `智能体「${agent.name}」未授权供 ${data.callerAppId} 调用`,
-            request.id
-          );
-        }
-        agentSystemPrompt = agent.systemPrompt;
-        if (data.role === 'chat' && agent.role !== 'chat') {
-          resolvedRole = agent.role;
-        }
-      }
+      const agentOverride = await resolveInferenceAgentOverride({
+        agentSlug: data.agentSlug,
+        callerAppId: data.callerAppId,
+        requestedRole: data.role,
+        reply,
+        requestId: request.id,
+      });
+      if (!agentOverride) return;
+      const { resolvedRole, agentSystemPrompt } = agentOverride;
 
       const gate = await checkCallerPolicyAndSettings(
         db,
@@ -464,16 +402,34 @@ export function registerAiInternalInferenceRoutes(
           allowedOrigins: config.allowedModelOrigins,
           fetchImpl,
         });
-        await recordAiUsage(db, {
-          callerAppId: 'system.spotlight',
-          actorUserId: request.body.actorUserId,
-          actorLogin: request.body.actorLogin ?? null,
-          model,
-          role: 'structured',
-          ...usage,
-          durationMs: Date.now() - startedAt,
-          outcome: 'success',
-        });
+        const durationMs = Date.now() - startedAt;
+        await Promise.all([
+          recordAiUsage(db, {
+            callerAppId: 'system.spotlight',
+            actorUserId: request.body.actorUserId,
+            actorLogin: request.body.actorLogin ?? null,
+            model,
+            role: 'structured',
+            ...usage,
+            durationMs,
+            outcome: 'success',
+          }),
+          recordAiTaskRun(db, {
+            callerAppId: 'system.spotlight',
+            agentSlug: 'swhi-assistant',
+            actorUserId: request.body.actorUserId,
+            actorLogin: request.body.actorLogin ?? null,
+            model,
+            role: 'structured',
+            status: 'succeeded',
+            modelCalls: 1,
+            steps: [],
+            evidenceCount: 0,
+            mutationPlanCount: 0,
+            totalTokens: usage.totalTokens,
+            durationMs,
+          }).catch(() => {}),
+        ]);
         return reply.code(200).send(result);
       } catch (error) {
         const err =

@@ -97,9 +97,19 @@ export const SERVICE_INPUT_SPECS = {
       'services/ai-api/Dockerfile',
       ...pkgInputs('packages/system-contracts'),
       ...pkgInputs('packages/service-kit'),
-      ...pkgInputs('services/ai-api', ['tsconfig.build.json', 'migrations']),
+      ...pkgInputs('services/ai-api', ['tsconfig.build.json', 'migrations', 'agents', 'skills']),
     ],
     migrationDir: 'services/ai-api/migrations',
+  },
+  'agent-runner': {
+    inputs: [
+      'services/ai-api/runner/Dockerfile',
+      'services/ai-api/runner/package.json',
+      'services/ai-api/runner/package-lock.json',
+      'services/ai-api/runner/tsconfig.json',
+      'services/ai-api/runner/src',
+    ],
+    migrationDir: null,
   },
   'factory-api': {
     inputs: [

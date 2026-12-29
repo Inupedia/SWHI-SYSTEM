@@ -12,7 +12,7 @@ import { recordAiTaskRun } from '../audit/task-runs.js';
 import { requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { UpstreamInferenceError } from '../inference/upstream.js';
-import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
+import { runSwhiAgentTurn } from '../orchestrator/agent-runtime.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
 import {
   appendPlaygroundExchange,
@@ -132,6 +132,7 @@ export function registerAiPlaygroundStreamRoutes(
       const {
         runId,
         thread,
+        dshSessionId,
         agent,
         mountedSkills,
         resolvedRole,
@@ -185,7 +186,19 @@ export function registerAiPlaygroundStreamRoutes(
       activePlaygroundStreams.set(thread.id, entry);
 
       try {
-        const runRes = await runLangGraphAgent({
+        const runRes = await runSwhiAgentTurn({
+          db,
+          callerAppId: AI_WORKSPACE_APP_ID,
+          agentId: agent?.id,
+          agentSlug: agent?.slug ?? 'swhi-assistant',
+          agentName: agent?.name,
+          agentVersion: agent?.currentVersion ?? 1,
+          sessionKey: thread.id,
+          dshSessionId,
+          reuseWarmSession: true,
+          internalPublicUrl: config.internalPublicUrl,
+          agentRunnerUrl: config.agentRunnerUrl,
+          agentRunnerToken: config.agentRunnerToken,
           runId,
           ...(request.body.taskId ? { taskId: request.body.taskId } : {}),
           settings,
@@ -244,6 +257,7 @@ export function registerAiPlaygroundStreamRoutes(
           outputs: runRes.outputs,
           clientActions: runRes.clientActions,
           budgetTruncated: runRes.budgetTruncated,
+          dshSessionId: runRes.dshSessionId,
         });
         await recordWorkbenchTurnSuccess({
           db,
@@ -253,6 +267,7 @@ export function registerAiPlaygroundStreamRoutes(
           resolvedRole,
           taskId: request.body.taskId ?? null,
           runRes,
+          usageAlreadyRecorded: runRes.usageAlreadyRecorded,
           startedAt,
         }).catch((err) => request.log.warn({ err }, 'recordWorkbenchTurnSuccess failed on stream'));
         writeFrame({

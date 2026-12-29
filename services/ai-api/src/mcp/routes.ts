@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { QueryableDb } from '@swhi/service-kit';
 import {
+  AiActiveWorkspaceContextSchema,
   AiAudienceScopeSchema,
   AiCallerIdSchema,
-  toOpenAiParametersJsonSchema,
-  toOpenAiToolName,
+  SpotlightActionDescriptorSchema,
   type AppAiToolId,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
@@ -20,11 +20,8 @@ import {
 } from '../orchestrator/tool-broker-client.js';
 import { listAiAppPolicies } from '../policies/store.js';
 import { getAiSkillBySlug } from '../skills/store.js';
-import {
-  authenticateShortCredential,
-  getMcpRunById,
-  mintDualShortCredentials,
-} from './store.js';
+import { handleInternalMcpJsonRpc } from './jsonrpc-handler.js';
+import { getMcpRunById, mintDualShortCredentials } from './store.js';
 
 const CreateMcpRunBodySchema = z
   .object({
@@ -34,7 +31,9 @@ const CreateMcpRunBodySchema = z
     agentSlug: z.string().min(2).max(64),
     parentRunId: z.string().uuid().nullable().optional(),
     audienceScope: AiAudienceScopeSchema.default({ mode: 'private' }),
-    shortCredentialTtlSeconds: z.number().int().min(1).max(1800).default(300),
+    activeContext: AiActiveWorkspaceContextSchema.nullable().optional(),
+    availableActions: z.array(SpotlightActionDescriptorSchema).max(60).optional(),
+    shortCredentialTtlSeconds: z.number().int().min(1).max(1800).default(900),
     deadlineSeconds: z.number().int().min(30).max(86_400).default(3600),
     hardCaps: z
       .object({
@@ -42,14 +41,18 @@ const CreateMcpRunBodySchema = z
         maxParallelSubagents: z.number().int().min(1).max(6).default(3),
         maxToolCalls: z.number().int().min(0).max(32).default(16),
         maxMutationPlans: z.number().int().min(0).max(8).default(4),
-        maxEvidenceBytes: z.number().int().min(2048).max(131_072).default(32_768),
+        maxEvidenceBytes: z.number().int().min(2048).max(524_288).default(65_536),
+        maxModelCalls: z.number().int().min(0).max(100).optional(),
+        maxTotalTokens: z.number().int().min(0).optional(),
+        maxInputTokens: z.number().int().min(0).optional(),
+        maxOutputTokens: z.number().int().min(0).optional(),
       })
       .default({
         maxDelegationDepth: 2,
         maxParallelSubagents: 3,
         maxToolCalls: 16,
         maxMutationPlans: 4,
-        maxEvidenceBytes: 32_768,
+        maxEvidenceBytes: 65_536,
       }),
   })
   .strict();
@@ -165,11 +168,13 @@ export function registerAiInternalMcpRoutes(
            run_id, root_run_id, parent_run_id, delegation_depth,
            actor_user_id, actor_login, caller_app_id, agent_slug,
            agent_version, skill_versions, runtime_version, policy_version,
-           audience_scope, allowed_tool_ids, hard_caps, status, deadline_at
+           audience_scope, allowed_tool_ids, active_context, available_actions,
+           hard_caps, status, deadline_at
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
            $9, $10::jsonb, '0.4.0-rc.1', 'adr-040-v1',
-           $11::jsonb, $12::jsonb, $13::jsonb, 'active', $14
+           $11::jsonb, $12::jsonb, $13::jsonb, $14::jsonb,
+           $15::jsonb, 'active', $16
          )`,
         [
           runId,
@@ -184,6 +189,8 @@ export function registerAiInternalMcpRoutes(
           JSON.stringify(skillVersions),
           JSON.stringify(body.audienceScope),
           JSON.stringify(preview.authorizationCeilingToolIds),
+          body.activeContext ? JSON.stringify(body.activeContext) : null,
+          JSON.stringify(body.availableActions ?? []),
           JSON.stringify(body.hardCaps),
           deadlineAt,
         ]
@@ -216,7 +223,7 @@ export function registerAiInternalMcpRoutes(
         params: z.object({ runId: z.string().uuid() }),
         body: z
           .object({
-            shortCredentialTtlSeconds: z.number().int().min(1).max(1800).default(300),
+            shortCredentialTtlSeconds: z.number().int().min(1).max(1800).default(900),
           })
           .strict(),
       },
@@ -267,153 +274,13 @@ export function registerAiInternalMcpRoutes(
     }
   );
 
-  app.post('/api/v1/internal/ai/mcp', { schema: { hide: true } }, async (request, reply) => {
-    const auth = await authenticateShortCredential(db, request.headers.authorization, 'mcp_tools');
-    if (!auth.ok) {
-      return reply.code(auth.status).send({ error: auth.code, message: auth.message });
-    }
-    const { run, rootRun } = auth;
-
-    const rpc = (request.body ?? {}) as {
-      jsonrpc?: string;
-      id?: string | number | null;
-      method?: string;
-      params?: Record<string, unknown>;
-    };
-    if (rpc.id === undefined) {
-      return reply.code(202).send();
-    }
-    const rpcOk = (result: unknown) =>
-      reply
-        .code(200)
-        .header('Mcp-Session-Id', run.run_id)
-        .send({ jsonrpc: '2.0', id: rpc.id, result });
-    const rpcErr = (code: number, message: string) =>
-      reply.code(200).send({ jsonrpc: '2.0', id: rpc.id, error: { code, message } });
-
-    if (rpc.method === 'initialize') {
-      return rpcOk({
-        protocolVersion: '2025-03-26',
-        capabilities: { tools: {} },
-        serverInfo: { name: 'swhi-ai-internal-mcp', version: '0.1.0' },
-      });
-    }
-    if (rpc.method === 'ping') {
-      return rpcOk({});
-    }
-
-    const allowedSet = new Set<AppAiToolId>(run.allowed_tool_ids);
-    const lockedSkillSlugs = Object.keys(run.skill_versions ?? {});
-    const lockedSkills = (
-      await Promise.all(lockedSkillSlugs.map((slug) => getAiSkillBySlug(db, slug)))
-    ).filter((s): s is NonNullable<typeof s> => s !== null);
-    const hasRefs = lockedSkills.some((s) => s.references.length > 0);
-
-    if (rpc.method === 'tools/list') {
-      const catalog = await toolBroker.fetchCatalog(run.actor_user_id);
-      const tools: Array<Record<string, unknown>> = catalog.tools
-        .filter((d) => allowedSet.has(d.tool.id) && d.tool.executionTarget === 'backend')
-        .map((d) => ({
-          name: toOpenAiToolName(d.tool.id),
-          description: `[${d.appName}] ${d.tool.title}：${d.tool.description}`,
-          inputSchema: toOpenAiParametersJsonSchema(d.tool.inputSchema),
-        }));
-      if (hasRefs) {
-        tools.push({
-          name: 'read_skill_reference',
-          description: '读取当前任务锁定版本 Skill 附带的参考资料文件',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              slug: { type: 'string', enum: lockedSkillSlugs },
-              path: { type: 'string' },
-            },
-            required: ['slug', 'path'],
-            additionalProperties: false,
-          },
-        });
-      }
-      return rpcOk({ tools });
-    }
-
-    if (rpc.method === 'tools/call') {
-      const wireName = String(rpc.params?.name ?? '');
-      const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>;
-
-      if (rootRun.usage_counters.toolCalls >= rootRun.hard_caps.maxToolCalls) {
-        return rpcErr(-32001, `MAX_TOOL_CALLS_EXCEEDED (${rootRun.hard_caps.maxToolCalls})`);
-      }
-
-      if (wireName === 'read_skill_reference') {
-        const slug = String(args.slug ?? '');
-        const refPath = String(args.path ?? '').replace(/^\/+/, '');
-        const skill = lockedSkills.find((s) => s.slug === slug);
-        const ref = skill?.references.find((r) => r.path === refPath);
-        if (!skill || !ref) {
-          return rpcErr(-32003, `SKILL_REFERENCE_NOT_AUTHORIZED: ${slug}/${refPath}`);
-        }
-        await db.query(`UPDATE ai_mcp_runs SET usage_counters = $2::jsonb WHERE run_id = $1`, [
-          rootRun.run_id,
-          JSON.stringify({
-            ...rootRun.usage_counters,
-            toolCalls: rootRun.usage_counters.toolCalls + 1,
-          }),
-        ]);
-        const sliced = Buffer.from(ref.content, 'utf8')
-          .subarray(0, rootRun.hard_caps.maxEvidenceBytes)
-          .toString('utf8');
-        return rpcOk({ content: [{ type: 'text', text: sliced }], isError: false });
-      }
-
-      const catalog = await toolBroker.fetchCatalog(run.actor_user_id);
-      const target = catalog.tools.find(
-        (d) => toOpenAiToolName(d.tool.id) === wireName || d.tool.id === wireName
-      );
-      if (!target || !allowedSet.has(target.tool.id)) {
-        return rpcErr(-32003, `TOOL_NOT_AUTHORIZED: ${wireName}`);
-      }
-      const isPlan = target.tool.kind === 'mutation';
-      if (isPlan && rootRun.usage_counters.mutationPlans >= rootRun.hard_caps.maxMutationPlans) {
-        return rpcErr(-32002, `MAX_MUTATION_PLANS_EXCEEDED (${rootRun.hard_caps.maxMutationPlans})`);
-      }
-
-      await db.query(`UPDATE ai_mcp_runs SET usage_counters = $2::jsonb WHERE run_id = $1`, [
-        rootRun.run_id,
-        JSON.stringify({
-          ...rootRun.usage_counters,
-          toolCalls: rootRun.usage_counters.toolCalls + 1,
-          mutationPlans: rootRun.usage_counters.mutationPlans + (isPlan ? 1 : 0),
-        }),
-      ]);
-
-      const executed = await toolBroker.executeTool({
-        actorUserId: run.actor_user_id,
-        toolId: target.tool.id,
-        phase: isPlan ? 'plan' : 'query',
-        input: args,
-        activeContext: null,
-        audienceScope: run.audience_scope,
-      });
-      if (isPlan && executed.ok) {
-        await db.query(`UPDATE ai_mcp_runs SET status = 'paused_for_approval' WHERE run_id = $1`, [
-          run.run_id,
-        ]);
-      }
-
-      const rawPayload = JSON.stringify({
-        ok: executed.ok,
-        summary: executed.summary,
-        output: executed.output,
-        evidence: executed.evidence,
-      });
-      const buf = Buffer.from(rawPayload, 'utf8');
-      const text =
-        buf.byteLength > rootRun.hard_caps.maxEvidenceBytes
-          ? buf.subarray(0, rootRun.hard_caps.maxEvidenceBytes).toString('utf8')
-          : rawPayload;
-      return rpcOk({ content: [{ type: 'text', text }], isError: !executed.ok });
-    }
-
-    return rpcErr(-32601, `Method not found: ${String(rpc.method)}`);
-  });
+  app.get('/api/v1/internal/ai/mcp', { schema: { hide: true } }, async (_req, reply) =>
+    reply.code(405).header('Allow', 'POST, DELETE').send()
+  );
+  app.delete('/api/v1/internal/ai/mcp', { schema: { hide: true } }, async (_req, reply) =>
+    reply.code(204).send()
+  );
+  app.post('/api/v1/internal/ai/mcp', { schema: { hide: true } }, async (request, reply) =>
+    handleInternalMcpJsonRpc({ db, toolBroker, request, reply })
+  );
 }

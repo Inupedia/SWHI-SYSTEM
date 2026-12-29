@@ -33,3 +33,4 @@ export * from './ai-skills.js';
 export * from './ai.js';
 export * from './ai-tool-primitives.js';
 export * from './ai-tools.js';
+export * from './ai-team.js';

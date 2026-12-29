@@ -19,9 +19,9 @@ import {
   sendAiError,
 } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
-import { checkCallerPolicyAndSettings } from '../inference/routes.js';
+import { checkCallerPolicyAndSettings } from '../inference/policy-gate.js';
 import { UpstreamInferenceError } from '../inference/upstream.js';
-import { runLangGraphAgent } from './agent-graph.js';
+import { runSwhiAgentTurn } from './agent-runtime.js';
 import {
   createPlatformAiToolBrokerClient,
   type AiToolBrokerAdapter,
@@ -60,6 +60,10 @@ export function registerAiOrchestratorRoutes(
   }): Promise<
     | {
         ok: true;
+        agentId?: string;
+        agentSlug: string;
+        agentName: string;
+        agentVersion: number;
         role: AiRole;
         systemPrompt: string | null;
         toolPolicy: AiAgentToolPolicy;
@@ -71,6 +75,9 @@ export function registerAiOrchestratorRoutes(
     if (!params.agentSlug) {
       return {
         ok: true,
+        agentSlug: 'swhi-assistant',
+        agentName: 'SWHI 智能助手',
+        agentVersion: 1,
         role: params.requestedRole,
         systemPrompt: null,
         toolPolicy: 'all_authorized',
@@ -104,6 +111,10 @@ export function registerAiOrchestratorRoutes(
         : params.requestedRole;
     return {
       ok: true,
+      agentId: agent.id,
+      agentSlug: agent.slug,
+      agentName: agent.name,
+      agentVersion: agent.currentVersion ?? 1,
       role: resolvedRole,
       systemPrompt: agent.systemPrompt,
       toolPolicy: agent.toolPolicy,
@@ -165,9 +176,31 @@ export function registerAiOrchestratorRoutes(
         data.activeContext
       );
 
+      const existingDsh = data.taskId
+        ? await db
+            .query<{ dsh_session_id: string | null }>(
+              `SELECT dsh_session_id FROM ai_task_contexts WHERE id = $1::uuid AND owner_user_id = $2::uuid`,
+              [data.taskId, data.actorUserId]
+            )
+            .then((r) => r.rows[0]?.dsh_session_id ?? null)
+            .catch(() => null)
+        : null;
+
       let partialUsage = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
       try {
-        const result = await runLangGraphAgent({
+        const result = await runSwhiAgentTurn({
+          db,
+          callerAppId: boundCaller,
+          agentId: agentCheck.agentId,
+          agentSlug: agentCheck.agentSlug,
+          agentName: agentCheck.agentName,
+          agentVersion: agentCheck.agentVersion,
+          sessionKey: data.correlationId ?? effectiveTaskId ?? runId,
+          dshSessionId: existingDsh,
+          reuseWarmSession: Boolean(data.correlationId || effectiveTaskId),
+          internalPublicUrl: config.internalPublicUrl,
+          agentRunnerUrl: config.agentRunnerUrl,
+          agentRunnerToken: config.agentRunnerToken,
           runId,
           taskId: effectiveTaskId,
           settings: gate.settings,
@@ -305,9 +338,31 @@ export function registerAiOrchestratorRoutes(
         data.activeContext
       );
 
+      const existingStreamDsh = data.taskId
+        ? await db
+            .query<{ dsh_session_id: string | null }>(
+              `SELECT dsh_session_id FROM ai_task_contexts WHERE id = $1::uuid AND owner_user_id = $2::uuid`,
+              [data.taskId, data.actorUserId]
+            )
+            .then((r) => r.rows[0]?.dsh_session_id ?? null)
+            .catch(() => null)
+        : null;
+
       let partialUsage = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
       try {
-        const finalRes = await runLangGraphAgent({
+        const finalRes = await runSwhiAgentTurn({
+          db,
+          callerAppId: boundCaller,
+          agentId: agentCheck.agentId,
+          agentSlug: agentCheck.agentSlug,
+          agentName: agentCheck.agentName,
+          agentVersion: agentCheck.agentVersion,
+          sessionKey: data.correlationId ?? effectiveTaskId ?? runId,
+          dshSessionId: existingStreamDsh,
+          reuseWarmSession: Boolean(data.correlationId || effectiveTaskId),
+          internalPublicUrl: config.internalPublicUrl,
+          agentRunnerUrl: config.agentRunnerUrl,
+          agentRunnerToken: config.agentRunnerToken,
           runId,
           taskId: effectiveTaskId,
           settings: gate.settings,

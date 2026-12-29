@@ -30,7 +30,7 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 7 份模块化 
 | `infra/compose.production.yml` | **Production 模块（+1）**：`production-api` | 独立库 `swhi_production`、ADR-011 统一认证与 ADR-023 企业上游白名单 BFF |
 | `infra/compose.files.yml` | **Files 模块（+2）**：`file-api`、`files-preview` | 独立库 `swhi_files`；`files-preview` 为 `network_mode: none` 只读无网 Office 预览沙箱，通过 Unix Socket IPC 通信 |
 | `infra/compose.message.yml` | **Message 模块（+1）**：`message-api` | 独立库 `swhi_message`，承载即时通讯会话、分段消息、SSE 实时流与协同动作（`:3005`） |
-| `infra/compose.ai.yml` | **AI 中心模块（+1）**：`ai-api` | 独立库 `swhi_ai`，承载统一加密模型密钥库、按应用授权与配额矩阵、短期租约代理及内部推理网关（`:3006`） |
+| `infra/compose.ai.yml` | **AI 中心模块（+2）**：`ai-api`、`agent-runner` | 独立库 `swhi_ai`（`:3006`）承载密钥库、智能体/Skill 双层治理、短期双凭据代理与内部 MCP 桥；`agent-runner` 为接入 `factory-runner-net` 的受限 Node 24 DSH 热会话池（零 `bash`/`fs`/`web`） |
 | `infra/compose.factory.yml` | **App Factory 模块（+3）**：`factory-api`、`factory-runner`、`factory-gateway` | 隔离 Node 24 SDK Runner（经 `ai-api` 租约代理调用模型）与预分配只读静态制品网关（默认 `3110–3129` 正式 + `3210–3229` 预览） |
 | `infra/compose.sdk-demo.yml` | **SDK 验证模块（+1，仅测试环境）**：`sdk-test-app`（`:3081`） | 仅开发/QA 显式启用，严禁进入生产部署 |
 
@@ -62,7 +62,7 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 7 份模块化 
 # 全栈 / 模块化容器编排（在远端 SSH 主机增量构建与切换；自动启用 SSH ControlMaster 连接复用）
 pnpm deploy:local                         # 日常多容器栈（core + production + files + message）
 pnpm deploy:local:core                    # 最小 3 容器栈（postgres + platform-api + swhi-web）
-pnpm deploy:local:full                    # 全量 11 容器栈（含 message / ai / App Factory，仅重建有变更服务）
+pnpm deploy:local:full                    # 全量 12 容器栈（含 message / ai+agent-runner / App Factory，仅重建有变更服务）
 pnpm deploy:local:full -- --force-rebuild # 强制重建全部目标前端与镜像（跳过指纹复用）
 pnpm deploy:local:production              # 仅更新 Production 后端 + 前端静态发布
 pnpm deploy:local:files                   # 仅更新 Files 后端/预览沙箱 + 前端静态发布

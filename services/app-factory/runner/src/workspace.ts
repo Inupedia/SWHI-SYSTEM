@@ -17,6 +17,12 @@ import {
 import path from 'node:path';
 import type { RunnerJobSpec } from './types.js';
 import { writeEngineeringPack } from './engineering-pack.js';
+import {
+  compileIsolatedFactoryPresetPatch,
+  FACTORY_PATCH_FILENAME,
+  FACTORY_POLICY_VERSION,
+  FACTORY_RUNTIME_VERSION,
+} from './preset-patch.js';
 import { resolveEffectiveRequirementText } from './prompts.js';
 
 const execFileAsync = promisify(execFile);
@@ -348,6 +354,8 @@ export async function prepareWorkspace(
         mode: spec.mode,
         appId: spec.appId,
         version: spec.version,
+        runtimeVersion: FACTORY_RUNTIME_VERSION,
+        policyVersion: FACTORY_POLICY_VERSION,
         officialOrigin: spec.officialOrigin,
         previewOrigin: spec.previewOrigin,
         requirementSha256: spec.requirementSha256,
@@ -385,31 +393,8 @@ export async function prepareWorkspace(
     ).catch(() => {});
   }
 
-  const patchPath = path.join(artifactDir, 'factory.patch.yml');
-  await writeFile(
-    patchPath,
-    [
-      '- id: skill-filesystem',
-      '  config:',
-      '    customSkillDirs:',
-      `      - ${JSON.stringify(spec.skillsRoot)}`,
-      '    watch: false',
-      '- id: tool-web',
-      '  disabled: true',
-      '- id: tool-plugin-manager',
-      '  disabled: true',
-      '- id: tool-cordis',
-      '  disabled: true',
-      '- id: schedule',
-      '  disabled: true',
-      '- id: tool-schedule',
-      '  disabled: true',
-      '- id: tool-ask-user',
-      '  disabled: true',
-      '',
-    ].join('\n'),
-    'utf8'
-  );
+  const patchPath = path.join(artifactDir, FACTORY_PATCH_FILENAME);
+  await writeFile(patchPath, compileIsolatedFactoryPresetPatch(spec.skillsRoot), 'utf8');
 
   return { workspace, patchPath, designReferencePath };
 }

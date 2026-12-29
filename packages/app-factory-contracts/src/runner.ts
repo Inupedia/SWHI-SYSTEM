@@ -169,6 +169,7 @@ export const RunnerModelConnectionSchema = z
     visualModel: z.string().min(1).max(120),
     reasoningModel: z.string().min(1).max(120).optional(),
     apiKey: z.string().min(8).max(512),
+    accessTokenExpiresAt: z.iso.datetime({ offset: true }).optional(),
     visualConnection: RunnerVisualConnectionSchema.optional(),
   })
   .strict();

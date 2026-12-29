@@ -16,8 +16,13 @@ import {
   authenticateAiLeaseToken,
   reserveAiLeaseModelCall,
 } from './store.js';
+import {
+  handleShortTokenChatCompletion,
+  handleShortTokenModelsList,
+  isShortCredentialBearer,
+} from './short-token-proxy.js';
 
-function sendOpenAiError(
+export function sendOpenAiError(
   reply: FastifyReply,
   statusCode: number,
   code: string,
@@ -50,7 +55,7 @@ function hasMultimodalImagePayload(messages: unknown): boolean {
   return false;
 }
 
-function pickProxyTarget(
+export function pickProxyTarget(
   settings: DecryptedAiModelSettings,
   requestedModel: string | undefined,
   messages: unknown
@@ -90,7 +95,7 @@ function pickProxyTarget(
   };
 }
 
-function extractUsageFromOpenAiPayload(payload: unknown): {
+export function extractUsageFromOpenAiPayload(payload: unknown): {
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
@@ -120,7 +125,7 @@ function extractDeltaCharCount(payload: unknown): number {
   return text.length + reasoning.length;
 }
 
-function estimatePromptTokens(messages: unknown): number {
+export function estimatePromptTokens(messages: unknown): number {
   if (!Array.isArray(messages)) return 0;
   let chars = 0;
   for (const msg of messages) {
@@ -152,9 +157,17 @@ export function registerAiLeaseProxyRoutes(
     '/api/v1/internal/ai/proxy/v1/models',
     { schema: { hide: true } },
     async (request, reply) => {
+      if (isShortCredentialBearer(request.headers.authorization)) {
+        return handleShortTokenModelsList(db, config, request, reply);
+      }
       const m = /^Bearer\s+(.+)$/i.exec((request.headers.authorization ?? '').trim());
       const lease = m?.[1] ? await authenticateAiLeaseToken(db, m[1].trim()) : null;
-      if (!lease || lease.status !== 'active' || new Date(lease.expiresAt).getTime() <= Date.now()) {
+      if (
+        !lease ||
+        lease.status !== 'active' ||
+        new Date(lease.expiresAt).getTime() <= Date.now() ||
+        new Date(lease.accessTokenExpiresAt).getTime() <= Date.now()
+      ) {
         return sendOpenAiError(reply, 401, 'invalid_api_key', 'Invalid or expired AI lease token');
       }
       const models = Array.from(
@@ -181,6 +194,16 @@ export function registerAiLeaseProxyRoutes(
       if (request.headers.origin) {
         return sendOpenAiError(reply, 403, 'forbidden_origin', 'Browser origin forbidden on internal proxy');
       }
+      if (isShortCredentialBearer(request.headers.authorization)) {
+        return handleShortTokenChatCompletion({
+          db,
+          config,
+          fetchFn,
+          request,
+          reply,
+          startedAt,
+        });
+      }
       const m = /^Bearer\s+(.+)$/i.exec((request.headers.authorization ?? '').trim());
       const lease = m?.[1] ? await authenticateAiLeaseToken(db, m[1].trim()) : null;
       if (!lease) {
@@ -188,6 +211,14 @@ export function registerAiLeaseProxyRoutes(
       }
       if (lease.status !== 'active' || new Date(lease.expiresAt).getTime() <= Date.now()) {
         return sendOpenAiError(reply, 401, 'lease_expired', 'AI lease has expired or completed');
+      }
+      if (new Date(lease.accessTokenExpiresAt).getTime() <= Date.now()) {
+        return sendOpenAiError(
+          reply,
+          401,
+          'lease_token_expired',
+          'Short-lived AI lease access token has expired; renew via /leases/:leaseId/renew'
+        );
       }
 
       const policy = await getAiAppPolicy(db, lease.callerAppId);

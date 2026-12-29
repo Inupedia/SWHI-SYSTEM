@@ -23,6 +23,7 @@ import {
   registerAgentConversationRoutes,
   registerAgentStopRoute,
 } from './routes/agent-stream-registry.js';
+import { registerAgentTeamResumeRoute } from './routes/agent-team-resume-route.js';
 import { registerCollabActionRoutes } from './routes/collab-actions.js';
 import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
 import { registerConversationSettingsRoutes } from './routes/conversation-settings.js';
@@ -112,6 +113,7 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   registerAgentConversationRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerAgentStopRoute(app, pool, config, platformClient);
   registerAgentCallbackRoute(app, pool, config, platformClient, eventBus);
+  registerAgentTeamResumeRoute(app, pool, config, platformClient, eventBus, options.aiClient);
   registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerConversationSettingsRoutes(app, pool, config, platformClient, eventBus);
   registerMessageForwardingRoutes(app, pool, config, platformClient, eventBus);

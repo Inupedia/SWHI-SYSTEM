@@ -7,15 +7,13 @@
     "dev": "tsx watch src/server.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "vitest run src",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
     "@fastify/swagger": "^9.10.0",
-    "@langchain/core": "^1.5.7",
-    "@langchain/langgraph": "^1.8.2",
     "@swhi/service-kit": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
     "fastify": "^5.3.3",

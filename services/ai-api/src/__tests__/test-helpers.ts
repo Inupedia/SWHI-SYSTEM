@@ -40,6 +40,8 @@ export function createInMemoryAiDb(): QueryableDb {
   const messages: Array<Record<string, unknown>> = [];
   const taskContexts = new Map<string, Record<string, unknown>>();
   const taskRuns = new Map<string, Record<string, unknown>>();
+  const teamRuns = new Map<string, Record<string, unknown>>();
+  const teamTasks = new Map<string, Record<string, unknown>>();
 
   function result<T>(rows: T[], rowCount?: number): QueryResultShape<T> {
     return {
@@ -357,33 +359,60 @@ export function createInMemoryAiDb(): QueryableDb {
       }
 
       if (sql.startsWith('INSERT INTO ai_mcp_runs')) {
-        const row = {
-          run_id: String(values[0]),
-          root_run_id: String(values[1]),
-          parent_run_id: values[2] ?? null,
-          delegation_depth: Number(values[3]),
-          actor_user_id: String(values[4]),
-          actor_login: values[5] ?? null,
-          caller_app_id: String(values[6]),
-          agent_slug: String(values[7]),
-          agent_version: Number(values[8]),
-          skill_versions: JSON.parse(String(values[9])),
-          runtime_version: '0.4.0-rc.1',
-          policy_version: 'adr-040-v1',
-          audience_scope: JSON.parse(String(values[10])),
-          allowed_tool_ids: JSON.parse(String(values[11])),
-          hard_caps: JSON.parse(String(values[12])),
-          usage_counters: {
-            toolCalls: 0,
-            mutationPlans: 0,
-            modelCalls: 0,
-            inputTokens: 0,
-            outputTokens: 0,
-            totalTokens: 0,
-          },
-          status: 'active',
-          deadline_at: values[13] as Date,
-        };
+        const isRuntimeDirectInsert = sql.includes('VALUES ( $1, $1, NULL, 0,');
+        const row = isRuntimeDirectInsert
+          ? {
+              run_id: String(values[0]),
+              root_run_id: String(values[0]),
+              parent_run_id: null,
+              delegation_depth: 0,
+              actor_user_id: String(values[1]),
+              actor_login: values[2] ?? null,
+              caller_app_id: String(values[3]),
+              agent_slug: String(values[4]),
+              agent_version: Number(values[5]),
+              skill_versions: JSON.parse(String(values[6])),
+              runtime_version: '0.4.0-rc.1',
+              policy_version: 'adr-040-v1',
+              audience_scope: JSON.parse(String(values[7])),
+              allowed_tool_ids: JSON.parse(String(values[8])),
+              active_context: values[9] ? JSON.parse(String(values[9])) : null,
+              available_actions: JSON.parse(String(values[10] ?? '[]')),
+              hard_caps: JSON.parse(String(values[11])),
+              usage_counters: JSON.parse(String(values[12])),
+              status: 'active',
+              deadline_at: values[13] as Date,
+            }
+          : {
+              run_id: String(values[0]),
+              root_run_id: String(values[1]),
+              parent_run_id: values[2] ?? null,
+              delegation_depth: Number(values[3]),
+              actor_user_id: String(values[4]),
+              actor_login: values[5] ?? null,
+              caller_app_id: String(values[6]),
+              agent_slug: String(values[7]),
+              agent_version: Number(values[8]),
+              skill_versions: JSON.parse(String(values[9])),
+              runtime_version: '0.4.0-rc.1',
+              policy_version: 'adr-040-v1',
+              audience_scope: JSON.parse(String(values[10])),
+              allowed_tool_ids: JSON.parse(String(values[11])),
+              active_context: values.length >= 16 && values[12] ? JSON.parse(String(values[12])) : null,
+              available_actions:
+                values.length >= 16 ? JSON.parse(String(values[13] ?? '[]')) : [],
+              hard_caps: JSON.parse(String(values.length >= 16 ? values[14] : values[12])),
+              usage_counters: {
+                toolCalls: 0,
+                mutationPlans: 0,
+                modelCalls: 0,
+                inputTokens: 0,
+                outputTokens: 0,
+                totalTokens: 0,
+              },
+              status: 'active',
+              deadline_at: (values.length >= 16 ? values[15] : values[13]) as Date,
+            };
         mcpRuns.set(row.run_id, row);
         return result([row] as unknown as T[], 1) as never;
       }
@@ -391,6 +420,21 @@ export function createInMemoryAiDb(): QueryableDb {
       if (sql.includes('FROM ai_mcp_runs WHERE run_id = $1')) {
         const found = mcpRuns.get(String(values[0]));
         return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_mcp_runs SET audience_scope = $2')) {
+        const found = mcpRuns.get(String(values[0]));
+        if (found) {
+          found.audience_scope = JSON.parse(String(values[1]));
+          found.allowed_tool_ids = JSON.parse(String(values[2]));
+          found.active_context = values[3] ? JSON.parse(String(values[3])) : null;
+          found.available_actions = JSON.parse(String(values[4]));
+          found.hard_caps = JSON.parse(String(values[5]));
+          found.usage_counters = JSON.parse(String(values[6]));
+          found.status = 'active';
+          found.deadline_at = values[7] as Date;
+        }
+        return result<T>([], 1) as never;
       }
 
       if (sql.startsWith('UPDATE ai_mcp_runs SET allowed_tool_ids = $2')) {
@@ -411,6 +455,20 @@ export function createInMemoryAiDb(): QueryableDb {
       if (sql.startsWith("UPDATE ai_mcp_runs SET status = 'paused_for_approval'")) {
         const found = mcpRuns.get(String(values[0]));
         if (found) found.status = 'paused_for_approval';
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_mcp_runs SET status = $2')) {
+        const found = mcpRuns.get(String(values[0]));
+        if (found && found.status !== 'paused_for_approval') {
+          found.status = String(values[1]);
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith("UPDATE ai_mcp_runs SET status = 'failed'")) {
+        const found = mcpRuns.get(String(values[0]));
+        if (found) found.status = 'failed';
         return result<T>([], 1) as never;
       }
 
@@ -450,6 +508,7 @@ export function createInMemoryAiDb(): QueryableDb {
           usage: JSON.parse(String(values[7])),
           connection_snapshot: JSON.parse(String(values[8])),
           expires_at: values[9] as Date,
+          access_token_expires_at: (values[10] ?? values[9]) as Date,
         };
         leases.set(row.id, row);
         return result<T>([], 1) as never;
@@ -466,6 +525,16 @@ export function createInMemoryAiDb(): QueryableDb {
         return result(found ? ([found] as unknown as T[]) : []) as never;
       }
 
+      if (sql.startsWith('UPDATE ai_leases SET token_hash = $2, connection_snapshot = $3')) {
+        const found = leases.get(String(values[0]));
+        if (found) {
+          found.token_hash = String(values[1]);
+          found.connection_snapshot = JSON.parse(String(values[2]));
+          found.access_token_expires_at = values[3] as Date;
+        }
+        return result<T>([], 1) as never;
+      }
+
       if (sql.startsWith('UPDATE ai_leases SET token_hash = $2')) {
         const found = leases.get(String(values[0]));
         if (found) {
@@ -474,6 +543,7 @@ export function createInMemoryAiDb(): QueryableDb {
           found.budget = JSON.parse(String(values[2]));
           found.connection_snapshot = JSON.parse(String(values[3]));
           found.expires_at = values[4] as Date;
+          found.access_token_expires_at = (values[5] ?? values[4]) as Date;
         }
         return result<T>([], 1) as never;
       }
@@ -606,6 +676,11 @@ export function createInMemoryAiDb(): QueryableDb {
 
       if (sql.includes('FROM ai_usage_ledger ORDER BY created_at DESC')) {
         return result([...ledger].reverse() as unknown as T[]) as never;
+      }
+
+      if (sql.includes('FROM ai_usage_ledger WHERE caller_app_id = $1')) {
+        const caller = String(values[0]);
+        return result(ledger.filter((x) => x.caller_app_id === caller) as unknown as T[]) as never;
       }
 
       if (sql.startsWith('INSERT INTO ai_audit_events')) {
@@ -796,6 +871,137 @@ export function createInMemoryAiDb(): QueryableDb {
 
       if (sql.includes('FROM ai_task_runs ORDER BY created_at DESC')) {
         return result([...taskRuns.values()].reverse() as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_team_runs')) {
+        const row = {
+          id: String(values[0]),
+          conversation_id: String(values[1]),
+          caller_app_id: String(values[2]),
+          actor_user_id: String(values[3]),
+          actor_login: values[4] ?? null,
+          coordinator_agent_slug: String(values[5]),
+          participant_agent_slugs: JSON.parse(String(values[6])),
+          goal: String(values[7]),
+          status: 'running',
+          audience_scope: JSON.parse(String(values[8])),
+          root_mcp_run_id: null,
+          card_message_id: values[9] ?? null,
+          synthesis_markdown: null,
+          pending_question: null,
+          pending_plan_token: null,
+          error_message: null,
+          usage: JSON.parse(String(values[10])),
+          version: 1,
+          deadline_at: values[11] as Date,
+        };
+        teamRuns.set(row.id, row);
+        return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_team_runs WHERE id = $1')) {
+        const found = teamRuns.get(String(values[0]));
+        return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_team_runs SET status = $2')) {
+        const found = teamRuns.get(String(values[0]));
+        if (found) {
+          found.status = String(values[1]);
+          if (values[2] !== null && values[2] !== undefined) {
+            found.synthesis_markdown = String(values[2]);
+          }
+          found.pending_question = values[3] ? JSON.parse(String(values[3])) : null;
+          found.pending_plan_token = values[4] ?? null;
+          found.error_message = values[5] ?? null;
+          if (values[6]) found.usage = JSON.parse(String(values[6]));
+          found.version = Number(found.version ?? 1) + 1;
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_team_tasks')) {
+        const row = {
+          id: String(values[0]),
+          team_run_id: String(values[1]),
+          task_key: String(values[2]),
+          sort_order: Number(values[3]),
+          title: String(values[4]),
+          instruction: String(values[5]),
+          assigned_agent_slug: String(values[6]),
+          assigned_agent_name: String(values[7]),
+          depends_on_keys: JSON.parse(String(values[8])),
+          status: 'pending',
+          summary: null,
+          result_markdown: null,
+          child_mcp_run_id: null,
+          steps: [],
+          outputs: [],
+          evidence: [],
+          plan_token: null,
+          question_prompt: null,
+          human_answer: null,
+          version: 1,
+          lease_expires_at: null,
+        };
+        teamTasks.set(row.id, row);
+        return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_team_tasks WHERE team_run_id = $1')) {
+        const runId = String(values[0]);
+        const list = [...teamTasks.values()]
+          .filter((t) => t.team_run_id === runId)
+          .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+        return result(list as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith("UPDATE ai_team_tasks SET status = 'pending'") && sql.includes('lease_expires_at < now()')) {
+        let count = 0;
+        const runId = String(values[0]);
+        for (const t of teamTasks.values()) {
+          if (
+            t.team_run_id === runId &&
+            t.status === 'running' &&
+            t.lease_expires_at instanceof Date &&
+            t.lease_expires_at.getTime() < Date.now()
+          ) {
+            t.status = 'pending';
+            t.lease_expires_at = null;
+            t.version = Number(t.version) + 1;
+            count += 1;
+          }
+        }
+        return result<T>([], count) as never;
+      }
+
+      if (sql.startsWith("UPDATE ai_team_tasks SET status = 'running'")) {
+        const found = teamTasks.get(String(values[0]));
+        if (found && Number(found.version) === Number(values[1]) && found.status === 'pending') {
+          found.status = 'running';
+          found.lease_expires_at = values[2] as Date;
+          found.version = Number(found.version) + 1;
+          return result<T>([], 1) as never;
+        }
+        return result<T>([], 0) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_team_tasks SET status = $2')) {
+        const found = teamTasks.get(String(values[0]));
+        if (found) {
+          found.status = String(values[1]);
+          if (values[2] !== null && values[2] !== undefined) found.summary = String(values[2]);
+          if (values[3] !== null && values[3] !== undefined) found.result_markdown = String(values[3]);
+          if (values[4]) found.steps = JSON.parse(String(values[4]));
+          if (values[5]) found.outputs = JSON.parse(String(values[5]));
+          if (values[6]) found.evidence = JSON.parse(String(values[6]));
+          found.plan_token = values[7] ?? null;
+          found.question_prompt = values[8] ?? null;
+          if (values[9] !== null && values[9] !== undefined) found.human_answer = String(values[9]);
+          found.lease_expires_at = null;
+          found.version = Number(found.version) + 1;
+        }
+        return result<T>([], 1) as never;
       }
 
       return result<T>([]) as never;

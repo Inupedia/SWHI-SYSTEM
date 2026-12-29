@@ -33,6 +33,8 @@ export interface AiApiConfig {
   fallbackReasoningModel: string | null;
   fallbackApiKey: string | null;
   definitionsStorageDir?: string;
+  agentRunnerUrl?: string;
+  agentRunnerToken?: string;
 }
 
 function requiredEnv(env: NodeJS.ProcessEnv, key: string): string {
@@ -109,6 +111,14 @@ export function loadAiApiConfig(env: NodeJS.ProcessEnv = process.env): AiApiConf
     );
   }
 
+  const agentRunnerUrl = env.AGENT_RUNNER_INTERNAL_URL?.trim().replace(/\/+$/, '') || undefined;
+  const agentRunnerToken = env.AGENT_RUNNER_TOKEN?.trim() || undefined;
+  if (agentRunnerUrl && (!agentRunnerToken || agentRunnerToken.length < 16)) {
+    throw new Error(
+      'AGENT_RUNNER_TOKEN (>= 16 chars) is required when AGENT_RUNNER_INTERNAL_URL is set'
+    );
+  }
+
   return {
     nodeEnv,
     host: (env.AI_API_HOST ?? '0.0.0.0').trim(),
@@ -142,5 +152,7 @@ export function loadAiApiConfig(env: NodeJS.ProcessEnv = process.env): AiApiConf
     fallbackReasoningModel: env.AI_FALLBACK_REASONING_MODEL?.trim() || null,
     fallbackApiKey: env.DEEPSEEK_API_KEY?.trim() || null,
     definitionsStorageDir: env.AI_DEFINITIONS_DIR?.trim() || undefined,
+    agentRunnerUrl,
+    agentRunnerToken,
   };
 }

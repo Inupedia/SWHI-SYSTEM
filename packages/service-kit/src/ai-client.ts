@@ -7,9 +7,13 @@ import {
   AiCreateLeaseRequestSchema,
   AiInternalAgentRunRequestSchema,
   AiInternalCompletionRequestSchema,
+  AiInternalTeamResumeRequestSchema,
+  AiInternalTeamRunRequestSchema,
   AiLeaseResponseSchema,
+  AiRenewLeaseRequestSchema,
   AiServiceStatusResponseSchema,
   AiStreamEventSchema,
+  AiTeamRunResponseSchema,
   AiTopupLeaseRequestSchema,
   SpotlightAiIntentRequestSchema,
   SpotlightAiIntentResponseSchema,
@@ -22,14 +26,18 @@ import {
   type AiCreateLeaseRequest,
   type AiInternalAgentRunRequest,
   type AiInternalCompletionRequest,
+  type AiInternalTeamResumeRequest,
+  type AiInternalTeamRunRequest,
   type AiLeaseResponse,
+  type AiRenewLeaseRequest,
   type AiServiceStatusResponse,
   type AiStreamEvent,
+  type AiTeamRunResponse,
   type AiTopupLeaseRequest,
   type SpotlightAiIntentRequest,
   type SpotlightAiIntentResponse,
 } from '@swhi/system-contracts';
-
+import { executeAiInternalSseStream } from './ai-client-sse.js';
 import {
   INTERNAL_ACTOR_ASSERTION_HEADER,
   INTERNAL_BUSINESS_SESSION_HEADER,
@@ -69,6 +77,11 @@ export interface AiInternalClient {
     input: Omit<AiCreateLeaseRequest, 'callerAppId'>,
     options?: { signal?: AbortSignal }
   ): Promise<AiLeaseResponse>;
+  renewLease?(
+    leaseId: string,
+    input?: AiRenewLeaseRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<AiLeaseResponse>;
   topupLease(
     leaseId: string,
     input: AiTopupLeaseRequest,
@@ -103,26 +116,15 @@ export interface AiInternalClient {
       actorProof?: AiActorProofHeaders;
     }
   ): Promise<AiAgentRunResponse>;
-}
-
-function parseSseFrames(buffer: string, onFrame: (data: string) => void): string {
-  const normalized = buffer.replace(/\r\n/g, '\n');
-  let start = 0;
-  while (true) {
-    const idx = normalized.indexOf('\n\n', start);
-    if (idx === -1) break;
-    const rawFrame = normalized.slice(start, idx);
-    start = idx + 2;
-    const lines: string[] = [];
-    for (const line of rawFrame.split('\n')) {
-      if (line.startsWith('data:')) lines.push(line.slice(5).trimStart());
-    }
-    if (lines.length > 0) {
-      const data = lines.join('\n').trim();
-      if (data && data !== '[DONE]') onFrame(data);
-    }
-  }
-  return normalized.slice(start);
+  runAgentTeam?(
+    input: Omit<AiInternalTeamRunRequest, 'callerAppId'>,
+    options?: { signal?: AbortSignal; actorProof?: AiActorProofHeaders }
+  ): Promise<AiTeamRunResponse>;
+  resumeAgentTeam?(
+    teamRunId: string,
+    input: Omit<AiInternalTeamResumeRequest, 'callerAppId'>,
+    options?: { signal?: AbortSignal; actorProof?: AiActorProofHeaders }
+  ): Promise<AiTeamRunResponse>;
 }
 
 export function createAiInternalClient(config: AiInternalClientConfig): AiInternalClient {
@@ -206,147 +208,10 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
     }
 
     const text = await res.text();
-    if (!res.ok) {
-      throw decodeError(res.status, text);
-    }
+    if (!res.ok) throw decodeError(res.status, text);
     if (!parser) return undefined as T;
     const parsed = text ? JSON.parse(text) : null;
     return parser.parse(parsed);
-  }
-
-  async function requestSseStream<TEvent, TFinal>(params: {
-    path: string;
-    body: unknown;
-    timeoutMs: number;
-    signal?: AbortSignal;
-    actorProof?: AiActorProofHeaders;
-    parseEvent: (raw: unknown) => TEvent | null;
-    onEvent: (event: TEvent) => void;
-    extractFinal: (event: TEvent) => TFinal | null;
-    extractError: (event: TEvent) => { code: string; message: string } | null;
-  }): Promise<TFinal> {
-    const timeoutSignal = AbortSignal.timeout(params.timeoutMs);
-    const effectiveSignal = params.signal
-      ? AbortSignal.any([params.signal, timeoutSignal])
-      : timeoutSignal;
-    let res: Response;
-    try {
-      res = await fetchFn(`${baseUrl}${params.path}`, {
-        method: 'POST',
-        headers: buildHeaders('text/event-stream', params.actorProof),
-        redirect: 'manual',
-        body: JSON.stringify(params.body),
-        signal: effectiveSignal,
-      });
-    } catch (error) {
-      if (params.signal?.aborted) {
-        throw error instanceof Error
-          ? error
-          : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
-      }
-      if (timeoutSignal.aborted) {
-        throw new AiInternalClientError({
-          statusCode: 504,
-          code: 'AI_UPSTREAM_TIMEOUT',
-          message: 'AI stream timed out',
-          retryable: true,
-        });
-      }
-      throw new AiInternalClientError({
-        statusCode: 503,
-        code: 'AI_UPSTREAM_UNAVAILABLE',
-        message: error instanceof Error ? error.message : 'AI stream unreachable',
-        retryable: true,
-      });
-    }
-
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw decodeError(res.status, text);
-    }
-    if (!res.body) {
-      throw new AiInternalClientError({
-        statusCode: 502,
-        code: 'AI_UPSTREAM_UNAVAILABLE',
-        message: 'AI stream body missing',
-      });
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let finalResponse: TFinal | null = null;
-    let streamErr: AiInternalClientError | null = null;
-
-    const handleData = (jsonText: string) => {
-      let obj: unknown;
-      try {
-        obj = JSON.parse(jsonText);
-      } catch {
-        return;
-      }
-      const ev = params.parseEvent(obj);
-      if (!ev) return;
-      params.onEvent(ev);
-      const maybeFinal = params.extractFinal(ev);
-      if (maybeFinal !== null) {
-        finalResponse = maybeFinal;
-      }
-      const maybeErr = params.extractError(ev);
-      if (maybeErr) {
-        streamErr = new AiInternalClientError({
-          statusCode: maybeErr.code === 'AI_BUDGET_EXHAUSTED' ? 429 : 502,
-          code: maybeErr.code,
-          message: maybeErr.message,
-        });
-      }
-    };
-
-    try {
-      while (true) {
-        if (params.signal?.aborted) {
-          await reader.cancel().catch(() => {});
-          throw Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
-        }
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        buffer = parseSseFrames(buffer, handleData);
-      }
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        parseSseFrames(`${buffer}\n\n`, handleData);
-      }
-    } catch (error) {
-      if (params.signal?.aborted) {
-        await reader.cancel().catch(() => {});
-        throw error instanceof Error
-          ? error
-          : Object.assign(new Error('AI stream aborted'), { name: 'AbortError' });
-      }
-      if (timeoutSignal.aborted) {
-        await reader.cancel().catch(() => {});
-        throw new AiInternalClientError({
-          statusCode: 504,
-          code: 'AI_UPSTREAM_TIMEOUT',
-          message: 'AI stream timed out',
-          retryable: true,
-        });
-      }
-      throw error;
-    } finally {
-      reader.releaseLock();
-    }
-
-    if (streamErr) throw streamErr;
-    if (!finalResponse) {
-      throw new AiInternalClientError({
-        statusCode: 502,
-        code: 'AI_UPSTREAM_UNAVAILABLE',
-        message: 'AI stream ended without final completion frame',
-      });
-    }
-    return finalResponse;
   }
 
   return {
@@ -376,6 +241,15 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
       });
       return requestJson(
         '/api/v1/internal/ai/leases',
+        { method: 'POST', body: payload, signal: options?.signal, timeoutMs: 10_000 },
+        AiLeaseResponseSchema
+      );
+    },
+
+    async renewLease(leaseId, input, options) {
+      const payload = AiRenewLeaseRequestSchema.parse(input ?? {});
+      return requestJson(
+        `/api/v1/internal/ai/leases/${encodeURIComponent(leaseId)}/renew`,
         { method: 'POST', body: payload, signal: options?.signal, timeoutMs: 10_000 },
         AiLeaseResponseSchema
       );
@@ -417,11 +291,16 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         ...input,
         callerAppId: config.callerAppId,
       });
-      return requestSseStream<AiStreamEvent, AiCompletionResponse>({
+      return executeAiInternalSseStream<AiStreamEvent, AiCompletionResponse>({
+        baseUrl,
         path: '/api/v1/internal/ai/stream',
         body: payload,
         timeoutMs: 120_000,
         signal: options.signal,
+        fetchFn,
+        buildHeaders,
+        decodeError,
+        makeError: (init) => new AiInternalClientError(init),
         parseEvent: (raw) => {
           const parsed = AiStreamEventSchema.safeParse(raw);
           return parsed.success ? parsed.data : null;
@@ -478,12 +357,17 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         ...input,
         callerAppId: config.callerAppId,
       });
-      return requestSseStream<AiAgentStreamEvent, AiAgentRunResponse>({
+      return executeAiInternalSseStream<AiAgentStreamEvent, AiAgentRunResponse>({
+        baseUrl,
         path: '/api/v1/internal/ai/agent/stream',
         body: payload,
         timeoutMs: 150_000,
         signal: options.signal,
         actorProof: options.actorProof,
+        fetchFn,
+        buildHeaders,
+        decodeError,
+        makeError: (init) => new AiInternalClientError(init),
         parseEvent: (raw) => {
           const parsed = AiAgentStreamEventSchema.safeParse(raw);
           return parsed.success ? parsed.data : null;
@@ -492,6 +376,42 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         extractFinal: (ev) => (ev.type === 'done' ? ev.response : null),
         extractError: (ev) => (ev.type === 'error' ? { code: ev.code, message: ev.message } : null),
       });
+    },
+
+    async runAgentTeam(input, options) {
+      const payload = AiInternalTeamRunRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      return requestJson(
+        '/api/v1/internal/ai/team/run',
+        {
+          method: 'POST',
+          body: payload,
+          signal: options?.signal,
+          timeoutMs: 180_000,
+          actorProof: options?.actorProof,
+        },
+        AiTeamRunResponseSchema
+      );
+    },
+
+    async resumeAgentTeam(teamRunId, input, options) {
+      const payload = AiInternalTeamResumeRequestSchema.parse({
+        ...input,
+        callerAppId: config.callerAppId,
+      });
+      return requestJson(
+        `/api/v1/internal/ai/team/${encodeURIComponent(teamRunId)}/resume`,
+        {
+          method: 'POST',
+          body: payload,
+          signal: options?.signal,
+          timeoutMs: 180_000,
+          actorProof: options?.actorProof,
+        },
+        AiTeamRunResponseSchema
+      );
     },
   };
 }

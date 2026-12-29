@@ -32,11 +32,13 @@ import { registerAiLeaseProxyRoutes } from './leases/proxy-routes.js';
 import { registerAiInternalLeaseRoutes } from './leases/routes.js';
 import { registerAiInternalMcpRoutes } from './mcp/routes.js';
 import { registerAiModelSettingsRoutes } from './models/routes.js';
+import { probeAgentRunnerReady } from './orchestrator/agent-runner-client.js';
 import { registerAiOrchestratorRoutes } from './orchestrator/routes.js';
 import type { AiToolBrokerAdapter } from './orchestrator/tool-broker-client.js';
 import { registerAiPolicyRoutes } from './policies/routes.js';
 import { registerAiGovernanceRoutes } from './skills/governance-routes.js';
 import { registerAiSkillRoutes } from './skills/routes.js';
+import { registerAiInternalTeamRoutes } from './team/routes.js';
 
 export interface BuildAiAppOptions {
   pool: QueryableDb;
@@ -230,17 +232,29 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
     async (_request, reply) => {
       try {
         await pool.query('SELECT 1');
-        return reply.code(200).send({
-          status: 'ok' as const,
-          service: '@swhi/ai-api' as const,
-          timestamp: new Date().toISOString(),
-        });
       } catch {
         return reply.code(503).send({
           status: 'degraded' as const,
           error: 'database_unavailable',
         });
       }
+      if (config.agentRunnerUrl) {
+        const runnerOk = await probeAgentRunnerReady({
+          runnerUrl: config.agentRunnerUrl,
+          fetchImpl,
+        });
+        if (!runnerOk) {
+          return reply.code(503).send({
+            status: 'degraded' as const,
+            error: 'agent_runner_unavailable',
+          });
+        }
+      }
+      return reply.code(200).send({
+        status: 'ok' as const,
+        service: '@swhi/ai-api' as const,
+        timestamp: new Date().toISOString(),
+      });
     }
   );
 
@@ -293,6 +307,7 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
     fetchImpl,
   });
   registerAiOrchestratorRoutes(app, { db: pool, config, toolBroker: options.toolBroker, fetchImpl });
+  registerAiInternalTeamRoutes(app, { db: pool, config, toolBroker: options.toolBroker, fetchImpl });
 
   return app;
 }

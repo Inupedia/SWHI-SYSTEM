@@ -335,6 +335,7 @@ export const AiCreateLeaseRequestSchema = z
     actorUserId: z.string().trim().min(1).max(64),
     actorLogin: z.string().trim().max(120).optional(),
     requestedBudget: AiTaskBudgetPolicySchema.partial().optional(),
+    shortCredentialTtlSeconds: z.number().int().min(1).max(3600).optional(),
   })
   .strict();
 export type AiCreateLeaseRequest = z.infer<typeof AiCreateLeaseRequestSchema>;
@@ -354,8 +355,16 @@ export const AiLeaseResponseSchema = z.object({
   budget: AiTaskBudgetPolicySchema,
   usage: AiUsageCountersSchema,
   expiresAt: z.iso.datetime({ offset: true }),
+  accessTokenExpiresAt: z.iso.datetime({ offset: true }).optional(),
 });
 export type AiLeaseResponse = z.infer<typeof AiLeaseResponseSchema>;
+
+export const AiRenewLeaseRequestSchema = z
+  .object({
+    shortCredentialTtlSeconds: z.number().int().min(1).max(3600).default(900),
+  })
+  .strict();
+export type AiRenewLeaseRequest = z.infer<typeof AiRenewLeaseRequestSchema>;
 
 export const AiTopupLeaseRequestSchema = z
   .object({

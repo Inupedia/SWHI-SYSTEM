@@ -14,7 +14,9 @@ import {
   Send,
   ShieldAlert,
   Terminal,
+  ListTodo,
 } from '@swhi/system-ui/icons';
+import { CollabTaskBoardCard } from './CollabTaskBoardCard';
 
 const KIND_META: Record<
   MessageCard['kind'],
@@ -27,10 +29,13 @@ const KIND_META: Record<
   delivery_archived: { label: '交付归档', Icon: PackageCheck },
   tool_call: { label: '智能体工具调用', Icon: Terminal, agentSlot: true },
   approval_request: { label: '智能体操作审批', Icon: ShieldAlert, agentSlot: true },
+  collab_task_board: { label: '多智能体协作任务卡', Icon: ListTodo, agentSlot: true },
 };
 
 export interface WorkflowCardProps {
   card: MessageCard;
+  conversationId?: string;
+  messageId?: string;
   onOpenApp: (appId: string, route?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
   onRevealFile: (ref: FileRef) => void;
@@ -41,6 +46,8 @@ export interface WorkflowCardProps {
 
 export function WorkflowCard({
   card,
+  conversationId,
+  messageId,
   onOpenApp,
   onPreviewFile,
   onRevealFile,
@@ -48,6 +55,24 @@ export function WorkflowCard({
   committingPlanToken,
   committedPlanTokens,
 }: WorkflowCardProps) {
+  if (card.kind === 'collab_task_board' && card.collabBoard) {
+    return (
+      <CollabTaskBoardCard
+        card={card}
+        conversationId={conversationId}
+        messageId={messageId}
+        onConfirmPlan={
+          onAgentCallback
+            ? (planToken) => {
+                onAgentCallback({ planToken });
+              }
+            : undefined
+        }
+        committingPlanToken={committingPlanToken}
+        committedPlanTokens={committedPlanTokens}
+      />
+    );
+  }
   const { label: kindLabel, Icon, agentSlot } = KIND_META[card.kind] ?? KIND_META.task_assigned;
   const tone = card.statusTone ?? (card.kind === 'approval_request' ? 'warning' : 'neutral');
 

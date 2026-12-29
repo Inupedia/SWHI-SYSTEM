@@ -304,3 +304,103 @@ export function extractAgentTrigger(
 
   return null;
 }
+
+export interface ExtractedMultiAgentTrigger {
+  coordinatorSlug: string;
+  participantSlugs: string[];
+  prompt: string;
+}
+
+/**
+ * Detects multi-agent collaboration triggers in shared group chats:
+ * - Triggered when 2 or more distinct `@agent` mentions appear in the message
+ *   (structured segments/mentions, `@agent:<slug>`, or `@<AgentName>`), OR
+ * - Triggered when `/team ` is explicitly used with 1+ agents.
+ */
+export function extractMultiAgentGroupTrigger(
+  bodyText: string,
+  options?: {
+    mentions?: readonly BusinessResourceRef[] | null;
+    segments?: readonly MessageSegment[] | null;
+    knownAgents?: readonly Pick<AiAgentSummary, 'slug' | 'name'>[];
+  }
+): ExtractedMultiAgentTrigger | null {
+  const orderedSlugs: string[] = [];
+  const pushSlug = (raw: string) => {
+    const norm = normalizeAgentSlug(raw);
+    if (norm && !orderedSlugs.includes(norm)) {
+      orderedSlugs.push(norm);
+    }
+  };
+
+  for (const seg of options?.segments ?? []) {
+    if (seg.kind === 'resource' && seg.resource.type === 'agent') {
+      pushSlug(seg.resource.id);
+    }
+  }
+  for (const m of options?.mentions ?? []) {
+    if (m.type === 'agent') {
+      pushSlug(m.id);
+    }
+  }
+
+  let cleaned = bodyText;
+  const slugRe = /@(?:agent|ai):([a-z][a-z0-9-]{1,63})(?=$|[\s，。！？、：；,.!?:;])/gi;
+  let match: RegExpExecArray | null;
+  while ((match = slugRe.exec(bodyText)) !== null) {
+    pushSlug(match[1]!);
+    cleaned = cleaned.replace(match[0], ' ');
+  }
+
+  if (options?.knownAgents && options.knownAgents.length > 0) {
+    const sorted = [...options.knownAgents].sort((a, b) => b.name.length - a.name.length);
+    for (const agent of sorted) {
+      const cleanName = agent.name.trim();
+      if (!cleanName) continue;
+      const re = new RegExp(
+        `(?:^|\\s)@${escapeRegExp(cleanName)}(?=$|[\\s，。！？、：；,.!?:;])`,
+        'gi'
+      );
+      if (re.test(bodyText)) {
+        pushSlug(agent.slug);
+        cleaned = cleaned.replace(
+          new RegExp(`@${escapeRegExp(cleanName)}\\s*`, 'gi'),
+          ' '
+        );
+      }
+    }
+  }
+
+  const isExplicitTeamCmd = /^\/team(?:\s+|$)/i.test(cleaned.trim());
+  if (isExplicitTeamCmd) {
+    cleaned = cleaned.trim().replace(/^\/team\s*/i, '');
+    if (orderedSlugs.length === 0) {
+      pushSlug('swhi-assistant');
+    }
+  }
+
+  if (orderedSlugs.length < 2 && !isExplicitTeamCmd) {
+    return null;
+  }
+
+  // Strip any structured segment agent labels from cleaned prompt
+  if (Array.isArray(options?.segments) && options.segments.length > 0) {
+    const textParts: string[] = [];
+    for (const seg of options.segments) {
+      if (seg.kind === 'text') textParts.push(seg.text);
+      else if (seg.kind === 'code') textParts.push(seg.code);
+      else if (seg.resource.type !== 'agent') {
+        textParts.push(seg.resource.label ?? seg.resource.id);
+      }
+    }
+    const segPrompt = textParts.join(' ').replace(/^\/team\s*/i, '').replace(/\s+/g, ' ').trim();
+    if (segPrompt) cleaned = segPrompt;
+  }
+
+  const prompt = cleaned.replace(/\s+/g, ' ').trim() || DEFAULT_CONTEXT_PROMPT;
+  return {
+    coordinatorSlug: orderedSlugs[0]!,
+    participantSlugs: orderedSlugs.slice(0, 6),
+    prompt,
+  };
+}

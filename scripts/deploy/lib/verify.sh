@@ -109,6 +109,21 @@ fi
 if [[ "$CHECK_AI" == "1" ]]; then
   wait_http_ready "AI Center API health" "http://127.0.0.1:${AI_PORT}/health/ready" 30
   check_html_200 "AI Center UI" "http://127.0.0.1:${AI_PORT}/"
+  AI_DC=(docker compose --env-file "$ENV_FILE" -f infra/compose.yml -f infra/compose.ai.yml)
+  agent_runner_ok=0
+  for _try in $(seq 1 20); do
+    if ar_body="$("${AI_DC[@]}" exec -T agent-runner node -e "fetch('http://127.0.0.1:'+(process.env.AGENT_RUNNER_PORT||'3011')+'/health/ready').then(async r=>{const t=await r.text();if(!r.ok)process.exit(1);process.stdout.write(t)}).catch(()=>process.exit(1))" 2>/dev/null)"; then
+      echo "    Agent Runner health PASSED: ${ar_body}"
+      agent_runner_ok=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$agent_runner_ok" -ne 1 ]]; then
+    echo "ERROR: Restricted agent-runner failed to become healthy within 20s." >&2
+    "${AI_DC[@]}" ps >&2 || true
+    exit 1
+  fi
 fi
 
 if [[ "$CHECK_SDK" == "1" ]]; then

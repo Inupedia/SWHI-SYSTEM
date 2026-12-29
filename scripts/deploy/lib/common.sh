@@ -21,10 +21,11 @@ log_err() {
 }
 
 load_local_deploy_config() {
-  if [[ -f "${ROOT_DIR}/.env.deploy.local" ]]; then
+  local deploy_env_file="${SWHI_DEPLOY_ENV_FILE:-${ROOT_DIR}/.env.deploy.local}"
+  if [[ -f "$deploy_env_file" ]]; then
     set -a
-    # shellcheck disable=SC1091
-    source "${ROOT_DIR}/.env.deploy.local"
+    # shellcheck disable=SC1090
+    source "$deploy_env_file"
     set +a
   fi
 
@@ -47,6 +48,7 @@ load_local_deploy_config() {
   DIAGNOSTICS_PORT="$(web_app_port "dev-diagnostics" 2>/dev/null || printf '%s' "${DIAGNOSTICS_HTTP_PORT:-3086}")"
   MESSAGE_PORT="$(web_app_port "message" 2>/dev/null || printf '%s' "${MESSAGE_HTTP_PORT:-3087}")"
   AI_PORT="$(web_app_port "ai" 2>/dev/null || printf '%s' "${AI_HTTP_PORT:-3088}")"
+  AGENT_RUNNER_PORT="${AGENT_RUNNER_PORT:-3011}"
   FACTORY_API_PORT="${FACTORY_API_PORT:-3004}"
   FACTORY_RUNNER_PORT="${FACTORY_RUNNER_PORT:-3010}"
   FACTORY_OFFICIAL_PORT_BASE="${FACTORY_OFFICIAL_PORT_BASE:-3110}"

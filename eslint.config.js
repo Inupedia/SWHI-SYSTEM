@@ -110,7 +110,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ['services/app-factory/**/*.{cjs,js,mjs}', 'tests/**/*.{cjs,js,mjs}'],
+    files: [
+      'services/app-factory/**/*.{cjs,js,mjs}',
+      'services/ai-api/**/*.{cjs,js,mjs}',
+      'tests/**/*.{cjs,js,mjs}',
+    ],
     languageOptions: {
       globals: {
         ...globals.node,

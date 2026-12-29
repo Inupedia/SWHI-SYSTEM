@@ -9,6 +9,7 @@ import {
   type AiCreateLeaseRequest,
   type AiLeaseResponse,
   type AiModelProvider,
+  type AiRenewLeaseRequest,
   type AiTaskBudgetPolicy,
   type AiTopupLeaseRequest,
   type AiUsageCounters,
@@ -37,6 +38,7 @@ export interface StoredAiLease {
   usage: AiUsageCounters;
   connectionSnapshot: LeaseConnectionSnapshot;
   expiresAt: string;
+  accessTokenExpiresAt: string;
 }
 
 interface LeaseRow {
@@ -50,9 +52,18 @@ interface LeaseRow {
   usage: AiUsageCounters;
   connection_snapshot: LeaseConnectionSnapshot;
   expires_at: Date | string;
+  access_token_expires_at?: Date | string | null;
+}
+
+function toIsoDate(val: Date | string): string {
+  return val instanceof Date ? val.toISOString() : new Date(val).toISOString();
 }
 
 function rowToStoredLease(row: LeaseRow): StoredAiLease {
+  const expiresIso = toIsoDate(row.expires_at);
+  const accessExpiresIso = row.access_token_expires_at
+    ? toIsoDate(row.access_token_expires_at)
+    : expiresIso;
   return {
     id: row.id,
     callerAppId: row.caller_app_id,
@@ -75,10 +86,8 @@ function rowToStoredLease(row: LeaseRow): StoredAiLease {
       totalTokens: Math.max(0, Number(row.usage?.totalTokens ?? 0) || 0),
     },
     connectionSnapshot: row.connection_snapshot,
-    expiresAt:
-      row.expires_at instanceof Date
-        ? row.expires_at.toISOString()
-        : new Date(row.expires_at).toISOString(),
+    expiresAt: expiresIso,
+    accessTokenExpiresAt: accessExpiresIso,
   };
 }
 
@@ -129,7 +138,12 @@ export async function createAiLease(
 
   const budget = buildEffectiveBudget(policy, input.requestedBudget);
   const ttlMinutes = budget.deadlineMinutes > 0 ? budget.deadlineMinutes + 15 : 240;
-  const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
+  const nowMs = Date.now();
+  const expiresAt = new Date(nowMs + ttlMinutes * 60_000);
+  const shortTtlSec = input.shortCredentialTtlSeconds ?? 900;
+  const accessTokenExpiresAt = new Date(
+    Math.min(expiresAt.getTime(), nowMs + shortTtlSec * 1000)
+  );
   const leaseId = randomUUID();
   const leaseToken = `swhi_lease_${generateOpaqueToken(28)}`;
   const tokenHash = sha256Hex(leaseToken);
@@ -152,8 +166,8 @@ export async function createAiLease(
   await db.query(
     `INSERT INTO ai_leases (
        id, token_hash, caller_app_id, external_ref, actor_user_id, actor_login,
-       status, budget, usage, connection_snapshot, expires_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, 'active', $7::jsonb, $8::jsonb, $9::jsonb, $10)`,
+       status, budget, usage, connection_snapshot, expires_at, access_token_expires_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, 'active', $7::jsonb, $8::jsonb, $9::jsonb, $10, $11)`,
     [
       leaseId,
       tokenHash,
@@ -165,6 +179,7 @@ export async function createAiLease(
       JSON.stringify(initialUsage),
       JSON.stringify(snapshot),
       expiresAt,
+      accessTokenExpiresAt,
     ]
   );
 
@@ -183,6 +198,7 @@ export async function createAiLease(
     budget,
     usage: initialUsage,
     expiresAt: expiresAt.toISOString(),
+    accessTokenExpiresAt: accessTokenExpiresAt.toISOString(),
   };
 }
 
@@ -195,7 +211,7 @@ export async function topupAiLease(
 ): Promise<AiLeaseResponse> {
   const { rows } = await db.query<LeaseRow>(
     `SELECT id, caller_app_id, external_ref, actor_user_id, actor_login,
-            status, budget, usage, connection_snapshot, expires_at
+            status, budget, usage, connection_snapshot, expires_at, access_token_expires_at
      FROM ai_leases WHERE id = $1`,
     [leaseId]
   );
@@ -228,7 +244,9 @@ export async function topupAiLease(
   };
 
   const extendMin = input.extendMinutes ?? (nextBudget.deadlineMinutes > 0 ? nextBudget.deadlineMinutes + 15 : 180);
-  const expiresAt = new Date(Date.now() + extendMin * 60_000);
+  const nowMs = Date.now();
+  const expiresAt = new Date(nowMs + extendMin * 60_000);
+  const accessTokenExpiresAt = new Date(Math.min(expiresAt.getTime(), nowMs + 900_000));
   const leaseToken = `swhi_lease_${generateOpaqueToken(28)}`;
   const tokenHash = sha256Hex(leaseToken);
 
@@ -248,9 +266,17 @@ export async function topupAiLease(
          budget = $3::jsonb,
          connection_snapshot = $4::jsonb,
          expires_at = $5,
+         access_token_expires_at = $6,
          updated_at = now()
      WHERE id = $1`,
-    [leaseId, tokenHash, JSON.stringify(nextBudget), JSON.stringify(snapshot), expiresAt]
+    [
+      leaseId,
+      tokenHash,
+      JSON.stringify(nextBudget),
+      JSON.stringify(snapshot),
+      expiresAt,
+      accessTokenExpiresAt,
+    ]
   );
 
   return {
@@ -268,6 +294,85 @@ export async function topupAiLease(
     budget: nextBudget,
     usage: existing.usage,
     expiresAt: expiresAt.toISOString(),
+    accessTokenExpiresAt: accessTokenExpiresAt.toISOString(),
+  };
+}
+
+export async function renewAiLeaseShortToken(
+  db: QueryableDb,
+  config: AiApiConfig,
+  settings: DecryptedAiModelSettings,
+  leaseId: string,
+  input: AiRenewLeaseRequest
+): Promise<AiLeaseResponse> {
+  const { rows } = await db.query<LeaseRow>(
+    `SELECT id, caller_app_id, external_ref, actor_user_id, actor_login,
+            status, budget, usage, connection_snapshot, expires_at, access_token_expires_at
+     FROM ai_leases WHERE id = $1`,
+    [leaseId]
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error('AI 执行租约不存在'), {
+      statusCode: 404,
+      code: 'AI_LEASE_INVALID',
+    });
+  }
+  const existing = rowToStoredLease(row);
+  const jobExpMs = new Date(existing.expiresAt).getTime();
+  if (existing.status !== 'active' || jobExpMs <= Date.now()) {
+    throw Object.assign(new Error('长任务总租约已结束或已过期，无法续签短期凭据'), {
+      statusCode: 410,
+      code: 'AI_LEASE_EXPIRED',
+    });
+  }
+  const policy = await getAiAppPolicy(db, existing.callerAppId);
+  if (!policy.enabled) {
+    throw Object.assign(new Error(`应用 ${existing.callerAppId} 策略已关闭，拒绝续签`), {
+      statusCode: 403,
+      code: 'AI_APP_DISABLED',
+    });
+  }
+
+  const shortTtlSec = input.shortCredentialTtlSeconds ?? 900;
+  const accessTokenExpiresAt = new Date(Math.min(jobExpMs, Date.now() + shortTtlSec * 1000));
+  const leaseToken = `swhi_lease_${generateOpaqueToken(28)}`;
+  const tokenHash = sha256Hex(leaseToken);
+  const snapshot: LeaseConnectionSnapshot = {
+    connectionId: settings.connectionId,
+    provider: settings.provider,
+    model: settings.model,
+    visualModel: settings.visualModel,
+    reasoningModel: settings.reasoningModel,
+    supportsVision: settings.supportsVision,
+  };
+
+  await db.query(
+    `UPDATE ai_leases
+     SET token_hash = $2,
+         connection_snapshot = $3::jsonb,
+         access_token_expires_at = $4,
+         updated_at = now()
+     WHERE id = $1`,
+    [leaseId, tokenHash, JSON.stringify(snapshot), accessTokenExpiresAt]
+  );
+
+  return {
+    leaseId: existing.id,
+    callerAppId: existing.callerAppId,
+    externalRef: existing.externalRef,
+    leaseToken,
+    proxyBaseUrl: proxyBaseUrl(config),
+    connectionId: snapshot.connectionId,
+    provider: snapshot.provider,
+    model: snapshot.model,
+    visualModel: snapshot.visualModel,
+    reasoningModel: snapshot.reasoningModel,
+    supportsVision: snapshot.supportsVision,
+    budget: existing.budget,
+    usage: existing.usage,
+    expiresAt: existing.expiresAt,
+    accessTokenExpiresAt: accessTokenExpiresAt.toISOString(),
   };
 }
 
@@ -289,7 +394,7 @@ export async function authenticateAiLeaseToken(
   if (!rawToken || rawToken.length < 24) return null;
   const { rows } = await db.query<LeaseRow>(
     `SELECT id, caller_app_id, external_ref, actor_user_id, actor_login,
-            status, budget, usage, connection_snapshot, expires_at
+            status, budget, usage, connection_snapshot, expires_at, access_token_expires_at
      FROM ai_leases
      WHERE token_hash = $1`,
     [sha256Hex(rawToken)]

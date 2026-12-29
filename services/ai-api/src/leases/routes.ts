@@ -3,6 +3,7 @@ import {
   AiCompleteLeaseRequestSchema,
   AiCreateLeaseRequestSchema,
   AiLeaseResponseSchema,
+  AiRenewLeaseRequestSchema,
   AiTopupLeaseRequestSchema,
   ApiErrorEnvelopeSchema,
 } from '@swhi/system-contracts';
@@ -17,7 +18,12 @@ import {
 } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { ModelKeyDecryptionError, readDecryptedAiModelSettings } from '../models/settings.js';
-import { completeAiLease, createAiLease, topupAiLease } from './store.js';
+import {
+  completeAiLease,
+  createAiLease,
+  renewAiLeaseShortToken,
+  topupAiLease,
+} from './store.js';
 
 export function registerAiInternalLeaseRoutes(
   app: FastifyInstance,
@@ -161,6 +167,89 @@ export function registerAiInternalLeaseRoutes(
         const err = error as { statusCode?: number; code?: string; message?: string };
         if (err.statusCode === 404) {
           return sendAiError(reply, 404, err.code ?? 'AI_LEASE_INVALID', err.message ?? '租约不存在', request.id);
+        }
+        throw error;
+      }
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/internal/ai/leases/:leaseId/renew',
+    {
+      schema: {
+        hide: true,
+        params: z.object({ leaseId: z.string().uuid() }),
+        body: AiRenewLeaseRequestSchema,
+        response: {
+          200: AiLeaseResponseSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          410: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireInternalAiAuth(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      if (
+        request.authenticatedAiCaller &&
+        request.authenticatedAiCaller !== '*' &&
+        request.authenticatedAiCaller !== 'factory.workspace'
+      ) {
+        return sendAiError(
+          reply,
+          403,
+          'CALLER_IDENTITY_MISMATCH',
+          'Caller not authorized for lease renewal',
+          request.id
+        );
+      }
+      let settings;
+      try {
+        settings = await readDecryptedAiModelSettings(db, config);
+      } catch (error) {
+        if (error instanceof ModelKeyDecryptionError) {
+          return sendAiError(reply, 503, 'AI_NOT_CONFIGURED', error.message, request.id);
+        }
+        throw error;
+      }
+      if (!settings) {
+        return sendAiError(reply, 503, 'AI_NOT_CONFIGURED', 'AI 中心尚未配置模型连接', request.id);
+      }
+      try {
+        const lease = await renewAiLeaseShortToken(
+          db,
+          config,
+          settings,
+          request.params.leaseId,
+          request.body
+        );
+        await recordAiAudit(db, {
+          action: 'ai.lease.renew',
+          targetType: 'lease',
+          targetId: lease.leaseId,
+          outcome: 'success',
+          requestId: request.id,
+          metadata: {
+            callerAppId: lease.callerAppId,
+            externalRef: lease.externalRef,
+            accessTokenExpiresAt: lease.accessTokenExpiresAt,
+          },
+        });
+        return reply.code(200).send(lease);
+      } catch (error) {
+        const err = error as { statusCode?: number; code?: string; message?: string };
+        if (err.statusCode && err.code) {
+          return sendAiError(
+            reply,
+            err.statusCode,
+            err.code,
+            err.message ?? '租约短期凭据续签失败',
+            request.id
+          );
         }
         throw error;
       }

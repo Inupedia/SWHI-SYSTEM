@@ -2,7 +2,8 @@ import type { AiInternalClient } from '@swhi/service-kit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { settleFactoryJobAiLease } from '../ai/policy-helper.js';
+import { z } from 'zod';
+import { createFactoryAiClient, settleFactoryJobAiLease } from '../ai/policy-helper.js';
 import type { AppFactoryConfig } from '../config/env.js';
 import { sendError } from '../auth/session.js';
 import { sha256Hex, timingSafeEqualString } from '../auth/crypto.js';
@@ -157,6 +158,78 @@ export function registerInternalRoutes(
         throw error;
       } finally {
         client.release();
+      }
+    }
+  );
+
+  typedApp.post(
+    '/internal/runner/renew-lease',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Renew short-lived AI proxy access credential for a running App Factory job',
+        operationId: 'renewInternalRunnerAiLease',
+        body: z.object({ jobId: z.string().uuid() }).strict(),
+        response: {
+          200: z.object({
+            apiKey: z.string(),
+            accessTokenExpiresAt: z.string().optional(),
+          }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          409: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireRunnerPreValidation,
+    },
+    async (request, reply) => {
+      const jobToken = request.headers['x-factory-job-token'];
+      const { rows } = await pool.query<{
+        id: string;
+        runner_token_hash: string | null;
+        status: string;
+        ai_lease_id: string | null;
+      }>(
+        `SELECT id, runner_token_hash, status, budget->>'aiLeaseId' AS ai_lease_id
+         FROM factory_jobs WHERE id = $1`,
+        [request.body.jobId]
+      );
+      const row = rows[0];
+      if (
+        !row?.runner_token_hash ||
+        typeof jobToken !== 'string' ||
+        sha256Hex(jobToken) !== row.runner_token_hash
+      ) {
+        return sendError(reply, 401, 'UNAUTHORIZED_JOB', 'Invalid job token', request.id);
+      }
+      if (row.status !== 'running' || !row.ai_lease_id) {
+        return sendError(reply, 409, 'JOB_NOT_RUNNING', 'Job lease is not active', request.id);
+      }
+      const ai = aiClient ?? createFactoryAiClient(config);
+      if (typeof ai.renewLease !== 'function') {
+        return sendError(reply, 503, 'AI_RENEW_UNSUPPORTED', 'Lease renewal unavailable', request.id);
+      }
+      try {
+        const renewed = await ai.renewLease(row.ai_lease_id, {
+          shortCredentialTtlSeconds: 900,
+        });
+        return reply.code(200).send({
+          apiKey: renewed.leaseToken,
+          ...(renewed.accessTokenExpiresAt
+            ? { accessTokenExpiresAt: renewed.accessTokenExpiresAt }
+            : {}),
+        });
+      } catch (err) {
+        const coded = err as { statusCode?: number; code?: string; message?: string };
+        return sendError(
+          reply,
+          coded.statusCode && coded.statusCode >= 400 ? coded.statusCode : 503,
+          coded.code ?? 'LEASE_RENEW_FAILED',
+          coded.message ?? '租约续签失败',
+          request.id
+        );
       }
     }
   );

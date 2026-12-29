@@ -220,6 +220,7 @@ export async function appendPlaygroundExchange(
     outputs?: readonly AiToolRichOutput[];
     clientActions?: readonly AiClientAction[];
     budgetTruncated?: boolean;
+    dshSessionId?: string | null;
   }
 ): Promise<{ userMessage: AiPlaygroundMessage; assistantMessage: AiPlaygroundMessage }> {
   const userMsgId = randomUUID();
@@ -259,9 +260,10 @@ export async function appendPlaygroundExchange(
     `UPDATE ai_playground_threads
      SET message_count = message_count + 2,
          total_tokens = total_tokens + $2,
-         updated_at = $3
+         updated_at = $3,
+         dsh_session_id = COALESCE($4, dsh_session_id)
      WHERE id = $1`,
-    [input.threadId, input.totalTokens, t2]
+    [input.threadId, input.totalTokens, t2, input.dshSessionId ?? null]
   );
 
   return {

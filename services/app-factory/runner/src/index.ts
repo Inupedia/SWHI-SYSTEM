@@ -184,6 +184,32 @@ class JobRegistry {
         }
         console.warn('[runner] could not register prototype preview for job', spec.jobId);
       },
+      renewModelLease: async () => {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const response = await fetch(`${callbackBaseUrl}/internal/runner/renew-lease`, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-factory-runner-token': this.runnerConfig.runnerToken,
+                'x-factory-job-token': token,
+              },
+              body: JSON.stringify({ jobId: spec.jobId }),
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (response.ok) {
+              return (await response.json()) as {
+                apiKey: string;
+                accessTokenExpiresAt?: string;
+              };
+            }
+          } catch {
+            // retry
+          }
+          await sleep(400 * (attempt + 1));
+        }
+        return null;
+      },
     };
 
     const modelPolicy = buildModelPolicy(this.runnerConfig, modelConnection);
@@ -202,7 +228,13 @@ class JobRegistry {
           ...this.runnerConfig,
           modelPolicy,
         };
-    const runtime = new JobRuntime({ spec, token, config: jobConfig, callbacks });
+    const runtime = new JobRuntime({
+      spec,
+      token,
+      config: jobConfig,
+      callbacks,
+      accessTokenExpiresAt: modelConnection?.accessTokenExpiresAt,
+    });
     this.jobs.set(spec.jobId, runtime);
     const heartbeat = setInterval(() => void callbacks.postEvents([], runtime.usageSnapshot()), 20_000);
     heartbeat.unref();

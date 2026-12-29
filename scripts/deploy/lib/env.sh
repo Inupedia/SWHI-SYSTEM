@@ -200,6 +200,8 @@ if [[ "$WITH_AI" == "1" || "$WITH_FACTORY" == "1" ]] || [[ -n "$(get_env_var AI_
   ensure_env_var "AI_FACTORY_TOKEN" "$(openssl rand -hex 32)"
   ensure_env_var "AI_BROKER_TOKEN" "$(openssl rand -hex 32)"
   ensure_env_var "AI_MODEL_SETTINGS_SECRET" "$(openssl rand -hex 32)"
+  ensure_env_var "AGENT_RUNNER_PORT" "3011"
+  ensure_env_var "AGENT_RUNNER_TOKEN" "$(openssl rand -hex 32)"
   set_env_var "AI_PUBLIC_ORIGIN" "${AI_ORIGIN}"
 fi
 

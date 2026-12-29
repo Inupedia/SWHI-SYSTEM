@@ -1,6 +1,8 @@
-# SWHI System — AI Platform module (+1 container: ai-api; swhi-web :3088 -> :8088 is published in infra/compose.yml)
-# Owns centralized model provider vault (AES-256-GCM), SSRF URL policy, per-app access & quota governance,
-# OpenAI-compatible Scoped Lease Proxy for factory-runner, Spotlight AI intent, and Message agent inference.
+# SWHI System — AI Platform module (+2 containers: ai-api + agent-runner; swhi-web :3088 -> :8088 is published in infra/compose.yml)
+# - `ai-api`: centralized model provider vault (AES-256-GCM), SSRF URL policy, per-app access & quota governance,
+#   SKILL.md & Agent version governance, Internal MCP Bridge, and Scoped Model Proxy.
+# - `agent-runner`: air-gapped Node 24 + DSH 0.4.0-rc.1 Restricted Warm Pool (`profile: sdk-preset`) for Workbench,
+#   Message 1v1 / Multi-Agent Group Chat, and Spotlight.
 # Combine with infra/compose.yml:
 #   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.ai.yml ...
 
@@ -40,6 +42,8 @@ services:
       AI_BROKER_TOKEN: ${AI_BROKER_TOKEN:?required}
       AI_MODEL_SETTINGS_SECRET: ${AI_MODEL_SETTINGS_SECRET:?required}
       AI_INTERNAL_PUBLIC_URL: http://ai-api:3006
+      AGENT_RUNNER_INTERNAL_URL: ${AGENT_RUNNER_INTERNAL_URL:-http://agent-runner:${AGENT_RUNNER_PORT:-3011}}
+      AGENT_RUNNER_TOKEN: ${AGENT_RUNNER_TOKEN:?required}
       AI_ALLOWED_MODEL_ORIGINS: ${AI_ALLOWED_MODEL_ORIGINS:-${FACTORY_ALLOWED_MODEL_ORIGINS:-}}
       AI_FALLBACK_PROVIDER: ${AI_FALLBACK_PROVIDER:-deepseek}
       AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-deepseek-chat}
@@ -65,6 +69,52 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+
+  agent-runner:
+    image: swhi-system-agent-runner:${SWHI_AGENT_RUNNER_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
+    build:
+      context: ..
+      dockerfile: services/ai-api/runner/Dockerfile
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_AGENT_RUNNER_FINGERPRINT:-}
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 4g
+    pids_limit: 256
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
+    environment:
+      NODE_ENV: production
+      AGENT_RUNNER_HOST: 0.0.0.0
+      AGENT_RUNNER_PORT: ${AGENT_RUNNER_PORT:-3011}
+      AGENT_RUNNER_TOKEN: ${AGENT_RUNNER_TOKEN:?required}
+      AGENT_RUNNER_WORK_ROOT: /tmp/swhi-agent-runner
+      AGENT_RUNNER_MAX_WARM_SLOTS: ${AGENT_RUNNER_MAX_WARM_SLOTS:-4}
+      AGENT_RUNNER_IDLE_TTL_MS: ${AGENT_RUNNER_IDLE_TTL_MS:-180000}
+      AGENT_RUNNER_ENFORCE_NETWORK_ISOLATION: 'true'
+    networks:
+      - factory-runner-net
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:${AGENT_RUNNER_PORT:-3011}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
 
 networks:
   ai-egress-net:

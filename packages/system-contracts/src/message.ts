@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiCollabTaskBoardPayloadSchema } from './ai-team.js';
 import { AppIdSchema } from './app.js';
 import { UserAvatarSpecSchema } from './avatar.js';
 import { BusinessResourceRefSchema } from './business-resource.js';
@@ -97,6 +98,7 @@ export const MessageCardKindSchema = z.enum([
   'delivery_archived',
   'tool_call',
   'approval_request',
+  'collab_task_board',
 ]);
 export type MessageCardKind = z.infer<typeof MessageCardKindSchema>;
 
@@ -129,6 +131,7 @@ export const MessageCardSchema = z.object({
     .optional(),
   resourceRef: BusinessResourceRefSchema.optional(),
   actions: z.array(MessageCardActionSchema).max(4).optional(),
+  collabBoard: AiCollabTaskBoardPayloadSchema.optional(),
   updatedAt: z.string().datetime().optional(),
 });
 export type MessageCard = z.infer<typeof MessageCardSchema>;

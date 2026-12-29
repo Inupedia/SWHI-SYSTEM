@@ -50,6 +50,7 @@ export interface IncomingModelConnection {
   visualModel: string;
   reasoningModel?: string;
   apiKey: string;
+  accessTokenExpiresAt?: string;
   visualConnection?: IncomingVisualConnection;
 }
 
@@ -169,13 +170,41 @@ export function buildModelPolicy(
 
 export class ModelRouter {
   readonly policy: FactoryModelPolicy;
+  private accessTokenExpiresAtMs: number | null;
 
-  constructor(policy: FactoryModelPolicy) {
+  constructor(policy: FactoryModelPolicy, accessTokenExpiresAt?: string) {
     this.policy = policy;
+    const parsed = accessTokenExpiresAt ? Date.parse(accessTokenExpiresAt) : NaN;
+    this.accessTokenExpiresAtMs = Number.isFinite(parsed) ? parsed : null;
   }
 
   static fromConfig(config: RunnerConfig, modelConnection?: IncomingModelConnection): ModelRouter {
-    return new ModelRouter(config.modelPolicy ?? buildModelPolicy(config, modelConnection));
+    return new ModelRouter(
+      config.modelPolicy ?? buildModelPolicy(config, modelConnection),
+      modelConnection?.accessTokenExpiresAt
+    );
+  }
+
+  needsTokenRenewal(safetyMarginMs = 180_000, nowMs = Date.now()): boolean {
+    if (this.accessTokenExpiresAtMs === null) return false;
+    return this.accessTokenExpiresAtMs - nowMs <= safetyMarginMs;
+  }
+
+  rotateAccessToken(nextApiKey: string, nextExpiresAt?: string): void {
+    const prevKey = this.policy.developer.apiKey;
+    this.policy.coordinator.apiKey = nextApiKey;
+    this.policy.developer.apiKey = nextApiKey;
+    this.policy.reviewer.apiKey = nextApiKey;
+    if (this.policy.visual.apiKey === prevKey) {
+      this.policy.visual.apiKey = nextApiKey;
+    }
+    if (this.policy.fallback) {
+      this.policy.fallback.apiKey = nextApiKey;
+    }
+    if (nextExpiresAt) {
+      const parsed = Date.parse(nextExpiresAt);
+      if (Number.isFinite(parsed)) this.accessTokenExpiresAtMs = parsed;
+    }
   }
 
   resolve(

@@ -7,12 +7,12 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { validateAiAgentForCaller } from '../agents/store.js';
 import { estimateModelRequestInputTokens } from '../orchestrator/agent-budget.js';
-import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
+import { runSwhiAgentTurn } from '../orchestrator/agent-runtime.js';
 import { formatOutputsReferenceDigest } from '../orchestrator/agent-prompt.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
 import { selectRoutedToolsForTurn } from '../orchestrator/tool-router.js';
 
-describe('LangGraph multi-step cross-app Agent orchestrator', () => {
+describe('Unified SWHI multi-step cross-app Agent runtime', () => {
   const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
   const FILE_ID = '22222222-2222-4222-8222-222222222222';
 
@@ -189,7 +189,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       );
     });
 
-    const res = await runLangGraphAgent({
+    const res = await runSwhiAgentTurn({
       settings: {
         connectionId: 'primary',
         provider: 'deepseek',
@@ -315,7 +315,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       );
     });
 
-    const res = await runLangGraphAgent({
+    const res = await runSwhiAgentTurn({
       settings: {
         connectionId: 'primary',
         provider: 'deepseek',
@@ -377,7 +377,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
 
     // 1. Budget (60) smaller than system prompt + output reservation -> 0 upstream calls!
     const zeroCallFetch = vi.fn();
-    const preBlocked = await runLangGraphAgent({
+    const preBlocked = await runSwhiAgentTurn({
       settings,
       role: 'chat',
       actorUserId: ACTOR_ID,
@@ -406,7 +406,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     });
-    const directCapped = await runLangGraphAgent({
+    const directCapped = await runSwhiAgentTurn({
       settings,
       role: 'chat',
       actorUserId: ACTOR_ID,
@@ -617,7 +617,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       );
     });
 
-    const fullRes = await runLangGraphAgent({
+    const fullRes = await runSwhiAgentTurn({
       settings,
       role: 'reasoning',
       actorUserId: ACTOR_ID,
@@ -674,7 +674,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       );
     });
 
-    const cappedRes = await runLangGraphAgent({
+    const cappedRes = await runSwhiAgentTurn({
       settings,
       role: 'reasoning',
       actorUserId: ACTOR_ID,
@@ -810,7 +810,7 @@ describe('LangGraph multi-step cross-app Agent orchestrator', () => {
       );
     });
 
-    const burstRes = await runLangGraphAgent({
+    const burstRes = await runSwhiAgentTurn({
       settings: {
         connectionId: 'primary',
         provider: 'deepseek',

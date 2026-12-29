@@ -8,6 +8,7 @@ import type {
 } from '@swhi/system-contracts';
 import { recordAiUsage } from '../audit/audit.js';
 import { recordAiTaskRun } from '../audit/task-runs.js';
+import type { SwhiAgentTurnResult } from './agent-runtime.js';
 import { getAiTaskContextForOwner, saveAiTaskContext } from './task-context-store.js';
 
 export function classifyCompletedRunStatus(res: AiAgentRunResponse): AiTaskRunStatus {
@@ -57,7 +58,7 @@ export async function persistCompletedTurnArtifacts(
     resolvedRole: AiRole;
     effectiveActiveContext: AiActiveWorkspaceContext | null;
     effectiveTaskId?: string;
-    result: AiAgentRunResponse;
+    result: SwhiAgentTurnResult;
     startedAt: number;
   }
 ): Promise<void> {
@@ -78,20 +79,30 @@ export async function persistCompletedTurnArtifacts(
       outputs: result.outputs,
       evidenceRefs: result.evidence ?? [],
     }).catch(() => {});
+    if (result.dshSessionId) {
+      await db
+        .query(
+          `UPDATE ai_task_contexts SET dsh_session_id = $2 WHERE id = $1::uuid`,
+          [effectiveTaskId, result.dshSessionId]
+        )
+        .catch(() => {});
+    }
   }
   const mutationPlans = result.outputs.filter((o) => o.renderer === 'mutation-plan').length;
   await Promise.all([
-    recordAiUsage(db, {
-      callerAppId: data.callerAppId,
-      actorUserId: data.actorUserId,
-      actorLogin: data.actorLogin ?? null,
-      correlationId: data.correlationId ?? result.runId,
-      model: result.model,
-      role: resolvedRole,
-      ...result.usage,
-      durationMs: Date.now() - startedAt,
-      outcome: 'success',
-    }),
+    result.usageAlreadyRecorded
+      ? Promise.resolve()
+      : recordAiUsage(db, {
+          callerAppId: data.callerAppId,
+          actorUserId: data.actorUserId,
+          actorLogin: data.actorLogin ?? null,
+          correlationId: data.correlationId ?? result.runId,
+          model: result.model,
+          role: resolvedRole,
+          ...result.usage,
+          durationMs: Date.now() - startedAt,
+          outcome: 'success',
+        }),
     recordAiTaskRun(db, {
       runId: result.runId,
       taskId: effectiveTaskId ?? null,

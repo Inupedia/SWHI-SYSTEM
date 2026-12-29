@@ -5,7 +5,7 @@ import type { AiToolCatalogResponse } from '@swhi/system-contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildAiApp } from '../app.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
-import { runLangGraphAgent } from '../orchestrator/agent-graph.js';
+import { runSwhiAgentTurn } from '../orchestrator/agent-runtime.js';
 import { getAiSkillBySlug } from '../skills/store.js';
 import { createInMemoryAiDb, TEST_CONFIG } from './test-helpers.js';
 
@@ -608,7 +608,7 @@ describe('ADR-040 Phase 1: Native SKILL.md, Two-Tier Governance, Permission Prev
       );
     }) as unknown as typeof fetch;
 
-    const res = await runLangGraphAgent({
+    const res = await runSwhiAgentTurn({
       settings: {
         connectionId: 'primary',
         provider: 'deepseek',

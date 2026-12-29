@@ -258,6 +258,8 @@ export function AgentTurnRow({
           ) : (
             <WorkflowCard
               card={msg.card}
+              conversationId={msg.conversationId}
+              messageId={msg.id}
               onOpenApp={(appId, route) => onOpenApp?.(appId, route)}
               onPreviewFile={onPreviewFile}
               onRevealFile={(r) => onRevealFile?.(r)}

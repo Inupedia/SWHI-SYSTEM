@@ -67,7 +67,7 @@ SWHI 以 `@deepseek-ai/dsh`（基线 `0.4.0-rc.1`）作为统一智能体执行�
 ## 3. 分阶段演进路径与验证
 
 - **阶段 0（已完成）**：`DSH 0.4.0-rc.1` 升级、六项隔离/权限/版本恢复/重验权/5,000 字长文证据/多模态与延迟内存基准实测通过。
-- **阶段 1（本期落地）**：内置智能体与 Skill 文件化、自定义声明式定义与仓外不可变版本快照、组织级/个人级治理与升级审批、`SKILL.md` 导入导出、最终生效权限预览、`ai-api` 内部 MCP 桥及按需 Skill 试运行闭环。
-- **阶段 2**：按「个人工作台 → Message 单聊 → Spotlight」依次切换至 `services/agent-runner` 受限热会话池，通过 5,000 字长文证据覆盖等全量等价测试后同提交移除 `@langchain/langgraph`。
-- **阶段 3**：落地群聊精简版 Orca 协调者任务图、协作任务卡、提问升级与动态群成员复核。
-- **阶段 4**：App Factory 推理阶段接入统一运行时隔离档，完整保留独立构建、双浏览器 QA、确定性 Ship 证据与发布回滚体系。
+- **阶段 1（已完成）**：内置智能体与 Skill 文件化（`services/ai-api/agents/*`、`services/ai-api/skills/*`）、自定义声明式定义与仓外不可变版本快照、组织级/个人级治理与升级审批、`SKILL.md` 导入导出、最终生效权限预览、`ai-api` 内部 MCP 桥及按需 Skill 试运行闭环。
+- **阶段 2（已完成）**：独立部署受限执行环境 `services/ai-api/runner`（容器 `agent-runner`，`sdk-preset` 热会话池 + 空闲 TTL 回收），将个人工作台、Message 单聊与 Spotlight 全部切至统一 `runSwhiAgentTurn`（模型代理实时流式直推 + 单点用量记账 + 5,000 字证据覆盖对账），彻底移除 `@langchain/langgraph` 与 `@langchain/core`。
+- **阶段 3（已完成）**：落地群聊精简版 Orca 多智能体无环任务图（`ai_team_runs` / `ai_team_tasks`）、单张可折叠「多智能体协作任务卡」（`collab_task_board`）、专员收窄授权、真人补充问答恢复与群成员动态变更熔断。
+- **阶段 4（已完成）**：将 App Factory 隔离 DSH 启动补丁升级为纯 JSON 受控编译（`factory.patch.json` + 版本四元组标记），并在 `ai_leases` 分离长任务租约周期与分钟级可续签短期访问凭据（`POST /api/v1/internal/ai/leases/:leaseId/renew`），完整保留既有确定性构建、双浏览器 QA、`verifyAndRenderShipEvidence` 与发布回滚体系。

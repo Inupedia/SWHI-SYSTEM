@@ -267,6 +267,7 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
       visualModel: lease.visualModel,
       ...(lease.reasoningModel ? { reasoningModel: lease.reasoningModel } : {}),
       apiKey: lease.leaseToken,
+      ...(lease.accessTokenExpiresAt ? { accessTokenExpiresAt: lease.accessTokenExpiresAt } : {}),
     };
     await runner.start(spec, token, config.callbackBaseUrl, modelConnection);
     return job.id;
