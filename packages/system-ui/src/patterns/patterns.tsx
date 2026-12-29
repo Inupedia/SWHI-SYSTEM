@@ -507,22 +507,11 @@ export function Notice({
 
 export function Loading() {
   return (
-    <div className="space-y-6" role="status" aria-label="正在加载数据">
+    <div className="space-y-2.5 py-2" role="status" aria-label="正在加载数据">
       <span className="sr-only">正在加载数据</span>
-      <div className="space-y-3">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-4 w-96 max-w-full" />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((x) => (
-          <Skeleton key={x} className="h-28 rounded-xl" />
-        ))}
-      </div>
-      <div className="space-y-2 rounded-xl border border-border p-4">
-        {[0, 1, 2, 3, 4].map((x) => (
-          <Skeleton key={x} className="h-11 rounded-lg" />
-        ))}
-      </div>
+      {[0, 1, 2, 3, 4, 5].map((x) => (
+        <Skeleton key={x} className="h-11 rounded-lg bg-muted/65" />
+      ))}
     </div>
   )
 }

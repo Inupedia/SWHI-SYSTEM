@@ -47,7 +47,7 @@ export function TaskDispatchDetailSection({
   return (
     <section
       ref={detailRef}
-      className="flex min-h-0 min-w-0 flex-col scroll-mt-4 border-t border-border xl:border-l xl:border-t-0"
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden scroll-mt-4 border-t border-border xl:border-l xl:border-t-0"
       aria-label="任务详情"
     >
       <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-5">
@@ -89,20 +89,20 @@ export function TaskDispatchDetailSection({
       {editing ? (
         <TaskDispatchEditorForm {...editorProps} people={people} />
       ) : selectedTask ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-5 p-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-4 p-4 pb-5">
             <div>
               <h4 className="text-section-title font-semibold tracking-[-0.01em] text-foreground">
                 {selectedTask.title}
               </h4>
               {selectedTask.description && (
-                <p className="mt-1.5 text-control leading-relaxed text-muted-foreground">
+                <p className="mt-1 text-supporting leading-relaxed text-muted-foreground">
                   {selectedTask.description}
                 </p>
               )}
             </div>
 
-            <dl className="grid gap-x-6 gap-y-3.5 rounded-xl bg-surface-secondary/50 p-4 sm:grid-cols-2">
+            <dl className="grid gap-x-6 gap-y-3 rounded-xl bg-surface-secondary/50 p-3.5 sm:grid-cols-2">
               <KeyValue label="批准来源">
                 {publishedPlan.versionNo} · {editorProps.selectedPackage.name}
               </KeyValue>
@@ -117,7 +117,7 @@ export function TaskDispatchDetailSection({
               <KeyValue label="成果要求">{selectedTask.deliverable || '待补充'}</KeyValue>
             </dl>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-supporting font-semibold text-foreground">
                   岗位人员与拟派工日
@@ -132,18 +132,18 @@ export function TaskDispatchDetailSection({
                 </span>
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="grid divide-y divide-border/70 rounded-xl bg-surface-secondary/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 {taskRoles.map((role) => {
                   const item = selectedAssignments.find(
                     (assignment) => assignment.role === role && assignment.isPrimary,
                   )
                   return (
-                    <div className="rounded-xl border border-border/80 bg-card p-3" key={role}>
+                    <div className="px-3 py-2.5" key={role}>
                       <span className="text-supporting text-muted-foreground">{role}</span>
-                      <strong className="mt-1 block truncate text-control font-semibold text-foreground">
+                      <strong className="mt-0.5 block truncate text-control font-semibold text-foreground">
                         {people.find((person) => person.id === item?.personId)?.name ?? '待配置'}
                       </strong>
-                      <small className="mt-0.5 block tabular text-supporting text-muted-foreground">
+                      <small className="block tabular text-supporting text-muted-foreground">
                         {item?.plannedDays ? `${item.plannedDays} 工日` : '未设工日'}
                       </small>
                     </div>

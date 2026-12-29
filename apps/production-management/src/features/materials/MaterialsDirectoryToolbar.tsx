@@ -1,4 +1,4 @@
-import { Folder, ListFilter } from '@swhi/system-ui/icons'
+import { ListFilter } from '@swhi/system-ui/icons'
 import {
   Button,
   ControlSizeProvider,
@@ -80,86 +80,68 @@ export function MaterialsDirectoryToolbar({
   directoryAdvancedFilterCount: number
   onClearDirectoryFilters: () => void
 }) {
-  return (
-    <>
-      <div
-        className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border px-3 py-2"
-        role="navigation"
-        aria-label="来源材料目录树"
-      >
-        <Button
-          type="button"
-          variant={!selectedCategory && !selectedFolderId ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() => {
-            setSelectedCategory('')
-            setSelectedFolderId('')
-          }}
-        >
-          全部目录（{directory.length}）
-        </Button>
-        {MATERIAL_ROOT_CATEGORIES.map((category) => {
-          const catCount = directory.filter((e) => e.directoryCategory === category).length
-          const subFolders = folders.filter((f) => f.rootCategory === category)
-          const catActive = selectedCategory === category && !selectedFolderId
-          return (
-            <div
-              key={category}
-              className="flex flex-wrap items-center gap-1 border-l border-border/70 pl-2"
-            >
-              <Button
-                type="button"
-                variant={catActive ? 'secondary' : 'ghost'}
-                size="xs"
-                className="gap-1 font-medium"
-                onClick={() => {
-                  setSelectedCategory(category)
-                  setSelectedFolderId('')
-                }}
-              >
-                <Folder size={13} aria-hidden="true" />
-                {category}（{catCount}）
-              </Button>
-              {subFolders.map((folder) => {
-                const subCount = directory.filter((e) => e.folderId === folder.id).length
-                return (
-                  <Button
-                    key={folder.id}
-                    type="button"
-                    variant={selectedFolderId === folder.id ? 'secondary' : 'ghost'}
-                    size="xs"
-                    className="text-muted-foreground data-[active=true]:text-foreground"
-                    data-active={selectedFolderId === folder.id}
-                    onClick={() => {
-                      setSelectedCategory(category)
-                      setSelectedFolderId(folder.id)
-                    }}
-                  >
-                    {folder.name}
-                    {subCount > 0 ? ` (${subCount})` : ''}
-                  </Button>
-                )
-              })}
-            </div>
-          )
-        })}
-      </div>
+  const scopeValue = selectedFolderId
+    ? `folder:${selectedFolderId}`
+    : selectedCategory
+      ? `cat:${selectedCategory}`
+      : ''
+  const scopeOptions = [
+    { value: '', label: `全部目录 (${directory.length})` },
+    ...MATERIAL_ROOT_CATEGORIES.flatMap((category) => {
+      const catCount = directory.filter((e) => e.directoryCategory === category).length
+      const subFolders = folders.filter((f) => f.rootCategory === category)
+      return [
+        { value: `cat:${category}`, label: `${category} (${catCount})` },
+        ...subFolders.map((folder) => {
+          const subCount = directory.filter((e) => e.folderId === folder.id).length
+          return {
+            value: `folder:${folder.id}`,
+            label: `  └ ${folder.name}${subCount > 0 ? ` (${subCount})` : ''}`,
+          }
+        }),
+      ]
+    }),
+  ]
+  const handleScopeChange = (next: string) => {
+    if (!next) {
+      setSelectedCategory('')
+      setSelectedFolderId('')
+    } else if (next.startsWith('cat:')) {
+      setSelectedCategory(next.slice(4) as MaterialRootCategory)
+      setSelectedFolderId('')
+    } else if (next.startsWith('folder:')) {
+      const folderId = next.slice(7)
+      const folder = folders.find((f) => f.id === folderId)
+      setSelectedCategory(folder?.rootCategory ?? '')
+      setSelectedFolderId(folderId)
+    }
+  }
 
-      <PageToolbar
-        variant="attached"
-        collapseBelow={820}
-        aria-label="材料目录筛选"
-        search={
-          <SearchInput
-            id="material-search"
-            aria-label="搜索材料"
-            shortcut="/"
-            placeholder="编号、名称、用途或负责人"
-            value={search}
-            onChange={setSearch}
-          />
-        }
-        filters={({ isCompact }) => {
+  return (
+    <PageToolbar
+      variant="attached"
+      collapseBelow={860}
+      aria-label="材料目录筛选"
+      start={
+        <SelectControl
+          label="材料目录"
+          width="standard"
+          value={scopeValue}
+          onChange={handleScopeChange}
+          options={scopeOptions}
+        />
+      }
+      search={
+        <SearchInput
+          id="material-search"
+          aria-label="搜索材料"
+          shortcut="/"
+          placeholder="编号、名称、用途或负责人"
+          value={search}
+          onChange={setSearch}
+        />
+      }
+      filters={({ isCompact }) => {
           const foldedCount =
             directoryAdvancedFilterCount + (usageFilter ? 1 : 0) + (formatFilter ? 1 : 0)
           const badgeCount = isCompact ? foldedCount : directoryAdvancedFilterCount
@@ -316,6 +298,5 @@ export function MaterialsDirectoryToolbar({
           )
         }}
       />
-    </>
   )
 }

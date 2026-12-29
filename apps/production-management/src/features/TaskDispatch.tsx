@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Check, ChevronDown, ListTree, Plus, Send, Users } from '@swhi/system-ui/icons'
+import { CalendarDays, Check, ChevronDown, ListTree, Plus, Send } from '@swhi/system-ui/icons'
 import { AppPage, Button, PageHeader, Panel, ScrollArea, SearchInput, ToneBadge, cn } from '@swhi/system-ui'
 import {
   BackLink,
@@ -119,7 +119,6 @@ function PreviewTaskDispatchWorkspace() {
     <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
       <PageHeader
         title="任务分解与派工"
-        description="由已发布基线驱动拆解与派工，实际投入按岗位分别填写，不自动平均分配。"
         meta={
           <>
             <ToneBadge tone="brand">{publishedPlan.versionNo} 批准基线</ToneBadge>
@@ -460,15 +459,11 @@ function PreviewTaskDispatchWorkspace() {
             />
           </div>
 
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border bg-surface-secondary/25 px-5 py-2.5 text-supporting text-muted-foreground">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border bg-surface-secondary/25 px-5 py-2 text-supporting text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays size={14} aria-hidden="true" />
               批准工作包：{dateText(selectedPackage.startDate)} – {dateText(selectedPackage.endDate)} · 叶任务{' '}
               <span className="tabular font-medium text-foreground">{leafCount}</span> 项
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Users size={14} aria-hidden="true" />
-              人员任命按岗位记录；父任务只汇总，叶任务进入负荷核对
             </span>
           </footer>
         </Panel>

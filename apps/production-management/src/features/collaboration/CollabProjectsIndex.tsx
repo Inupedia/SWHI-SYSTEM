@@ -34,25 +34,29 @@ export function CollabProjectsIndex() {
   const directoryProjects = useProduction((s) => s.data?.projects)
   const directoryStages = useProduction((s) => s.data?.stages)
   const directoryPeople = useProduction((s) => s.data?.people)
+  const directoryTasks = useProduction((s) => s.data?.tasks)
   const ensureDirectory = useProduction((s) => s.ensureDirectory)
   const refreshDirectory = useProduction((s) => s.refreshDirectory)
 
   const [nativeProjects, setNativeProjects] = useState<ServerProjectItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(hosted)
   const [error, setError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const loadProjects = useCallback(
     async (forceRefreshDirectory = false) => {
+      if (!hosted) {
+        setLoading(false)
+        setError(null)
+        return
+      }
       setLoading(true)
       setError(null)
       try {
         const [items] = await Promise.all([
           listCollabProjects(),
-          hosted
-            ? (forceRefreshDirectory ? refreshDirectory() : ensureDirectory()).catch(() => undefined)
-            : Promise.resolve(),
+          (forceRefreshDirectory ? refreshDirectory() : ensureDirectory()).catch(() => undefined),
         ])
         setNativeProjects(items)
       } catch (err) {
@@ -89,11 +93,15 @@ export function CollabProjectsIndex() {
     for (const item of nativeProjects) {
       byId.set(item.id, item)
     }
-    if (hosted && directoryProjects) {
+    if (directoryProjects) {
       const stageMap = new Map((directoryStages ?? []).map((st) => [st.id, st.name]))
       const peopleMap = new Map((directoryPeople ?? []).map((p) => [p.id, p.name]))
+      const tasksList = directoryTasks ?? []
       for (const dirProj of directoryProjects) {
         if (!dirProj.accessible || byId.has(dirProj.id)) continue
+        const stageTasks = tasksList.filter((t) => t.stageId === dirProj.currentStageId)
+        const completed = stageTasks.filter((t) => t.state === '已完成').length
+        const total = stageTasks.length
         byId.set(dirProj.id, {
           id: dirProj.id,
           code: dirProj.code,
@@ -106,12 +114,17 @@ export function CollabProjectsIndex() {
           currentStageName: stageMap.get(dirProj.currentStageId) ?? '当前阶段',
           leadName: peopleMap.get(dirProj.leadId) ?? '项目设总',
           updatedAt: dirProj.updatedAt,
-          taskStats: { active: 0, completed: 0, label: '0/0', ratio: 0 },
+          taskStats: {
+            active: total,
+            completed,
+            label: `${completed}/${total}`,
+            ratio: total > 0 ? Math.round((completed / total) * 100) : 0,
+          },
         })
       }
     }
     return Array.from(byId.values())
-  }, [directoryPeople, directoryProjects, directoryStages, hosted, nativeProjects])
+  }, [directoryPeople, directoryProjects, directoryStages, directoryTasks, nativeProjects])
 
   const handleOpenProjectGroup = async (projectId: string) => {
     setBusyId(projectId)
@@ -134,19 +147,27 @@ export function CollabProjectsIndex() {
     <AppPage layout="viewport">
       <PageHeader
         title="协同设计项目工作台"
-        description="连接企业项目目录、统一文件中心与即时通讯的全链路闭环（立项目录 → 空间与群 → 派工 → 三审校审 → 跨专业提资 → 归档）。"
-        meta={<ToneBadge tone="brand">{projects.length} 个协同项目</ToneBadge>}
-        actions={
+        meta={
           <>
-            <Button variant="outline" onClick={() => void loadProjects(true)}>
-              <RefreshCw size={14} />
-              刷新
-            </Button>
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus size={14} />
-              新建协同项目
-            </Button>
+            <ToneBadge tone="brand">{projects.length} 个协同项目</ToneBadge>
+            <ToneBadge tone="neutral">
+              进行中 {projects.filter((p) => p.status === '进行中').length} 项
+            </ToneBadge>
           </>
+        }
+        actions={
+          hosted ? (
+            <>
+              <Button variant="outline" onClick={() => void loadProjects(true)}>
+                <RefreshCw size={14} />
+                刷新
+              </Button>
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus size={14} />
+                新建协同项目
+              </Button>
+            </>
+          ) : undefined
         }
       />
 
@@ -179,60 +200,86 @@ export function CollabProjectsIndex() {
         />
       ) : (
         <ScrollArea className="min-h-0 flex-1" contentClassName="grid grid-cols-1 gap-4 pb-4 md:grid-cols-2 xl:grid-cols-3">
-          {projects.map((project) => (
-            <Panel key={project.id} className="flex flex-col justify-between">
-              <PanelBody className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <FolderKanban className="size-4 shrink-0 text-primary" />
-                      <h3 className="truncate text-control font-semibold text-foreground">{project.name}</h3>
-                    </div>
-                    <p className="mt-0.5 text-caption text-muted-foreground">
-                      {project.code} · {project.type} · {project.currentStageName}
-                    </p>
-                  </div>
-                  <ToneBadge tone={project.status === '进行中' ? 'brand' : 'neutral'}>{project.status}</ToneBadge>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-                  <span>负责人：{project.leadName}</span>
-                  <span>·</span>
-                  <span>
-                    任务：{project.taskStats.completed}/{project.taskStats.active} 已完成
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
-                  <Button asChild size="xs">
-                    <Link to={`/collab/${encodeURIComponent(project.id)}/${encodeURIComponent(project.currentStageId)}`}>
-                      进入 6 步协同流程
-                      <ArrowRight size={13} />
+          {projects.map((project) => {
+            const targetTo = hosted
+              ? `/collab/${encodeURIComponent(project.id)}/${encodeURIComponent(project.currentStageId)}`
+              : `/projects/${encodeURIComponent(project.id)}/stages/${encodeURIComponent(project.currentStageId)}/collaboration`
+            const isActive = project.status === '进行中'
+            return (
+              <Panel
+                key={project.id}
+                className="flex flex-col justify-between transition-colors hover:border-foreground/20"
+              >
+                <PanelBody className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link to={targetTo} className="group min-w-0 flex-1 focus-visible:outline-none">
+                      <div className="flex items-center gap-2">
+                        <FolderKanban
+                          className={
+                            isActive
+                              ? 'size-4 shrink-0 text-primary'
+                              : 'size-4 shrink-0 text-muted-foreground'
+                          }
+                        />
+                        <h3 className="truncate text-control font-semibold text-foreground group-hover:text-primary">
+                          {project.name}
+                        </h3>
+                      </div>
+                      <p className="mt-0.5 text-caption text-muted-foreground">
+                        {project.code} · {project.type} · {project.currentStageName}
+                      </p>
                     </Link>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={busyId === project.id}
-                    onClick={() => void handleOpenProjectGroup(project.id)}
-                  >
-                    <MessageSquare size={13} />
-                    项目群
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      void openSystemApp('files.workspace', '/location/space.project')
-                    }}
-                  >
-                    <FolderOpen size={13} />
-                    文件
-                  </Button>
-                </div>
-              </PanelBody>
-            </Panel>
-          ))}
+                    <ToneBadge tone={isActive ? 'brand' : 'neutral'}>{project.status}</ToneBadge>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                    <span>负责人：{project.leadName}</span>
+                    <span>·</span>
+                    <span>
+                      任务：{project.taskStats.completed}/{project.taskStats.active} 已完成
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
+                    <Button
+                      asChild
+                      size="xs"
+                      variant={isActive ? 'secondary' : 'ghost'}
+                      className={!isActive ? 'text-muted-foreground' : undefined}
+                    >
+                      <Link to={targetTo}>
+                        {hosted ? '进入 6 步协同流程' : '进入协同工作区'}
+                        <ArrowRight size={13} />
+                      </Link>
+                    </Button>
+                    {hosted ? (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={busyId === project.id}
+                          onClick={() => void handleOpenProjectGroup(project.id)}
+                        >
+                          <MessageSquare size={13} />
+                          项目群
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => {
+                            void openSystemApp('files.workspace', '/location/space.project')
+                          }}
+                        >
+                          <FolderOpen size={13} />
+                          文件
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                </PanelBody>
+              </Panel>
+            )
+          })}
         </ScrollArea>
       )}
 

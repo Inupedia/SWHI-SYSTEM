@@ -31,14 +31,6 @@ export const OBJECT_SWATCH: Record<string, DomainSwatch> = {
   成果: 'selected',
 }
 
-export const GIS_LEGEND = [
-  { id: 'extent', label: '工程范围', swatch: 'water' },
-  { id: 'structure', label: '建筑物', swatch: 'hydro' },
-  { id: 'borehole', label: '勘探点', swatch: 'watch' },
-  { id: 'issue', label: '现场问题', swatch: 'warning' },
-  { id: 'deliverable', label: '成果', swatch: 'selected' },
-] as const
-
 export function objectSourcePath(item: SpatialObject, currentStageId?: string) {
   const stageId = item.stageId ?? currentStageId
   if (!stageId) return undefined

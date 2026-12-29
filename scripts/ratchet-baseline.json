@@ -23,7 +23,7 @@
     "packages/system-core/src/widgets/layout.ts": 507,
     "packages/system-ui/src/patterns/app-shell.tsx": 939,
     "packages/system-ui/src/patterns/page.tsx": 620,
-    "packages/system-ui/src/patterns/patterns.tsx": 842,
+    "packages/system-ui/src/patterns/patterns.tsx": 831,
     "packages/system-ui/src/patterns/workspace.tsx": 550,
     "packages/system-ui/src/reui/gantt/gantt-lib.tsx": 695,
     "packages/system-ui/src/widgets/WidgetRenderers.tsx": 904,

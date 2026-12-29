@@ -301,6 +301,7 @@ export function useSpatialWorkspaceState(onlyProjectId?: string) {
     },
     draft,
     updateDraft,
+    updateParam,
     applySearch,
     resetToolbarFilters,
     resetAllFilters,

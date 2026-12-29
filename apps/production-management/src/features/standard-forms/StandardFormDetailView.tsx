@@ -318,9 +318,7 @@ export function StandardFormDetail() {
                 <SectionHeading
                   title={isReadOnly ? '固定原表结构' : '表单字段'}
                   description={
-                    isReadOnly
-                      ? '本表是只读产品分级及签署规则，不从示例推导适用等级。'
-                      : '按来源记录自动带入可确认字段；缺少的签署、档号和日期保持空白。'
+                    isReadOnly ? '本表是只读产品分级及签署规则，不从示例推导适用等级。' : undefined
                   }
                   actions={
                     <ToneBadge tone={isReadOnly ? 'neutral' : 'brand'}>
@@ -373,7 +371,7 @@ export function StandardFormDetail() {
                 </div>
                 <ScrollArea
                   axis="horizontal"
-                  className="rounded-xl bg-card shadow-card print:overflow-visible print:bg-transparent print:shadow-none"
+                  className="rounded-xl border border-border/90 bg-background shadow-sm dark:border-white/15 dark:bg-white/[0.04] print:overflow-visible print:border-0 print:bg-transparent print:shadow-none"
                   contentClassName="p-4 sm:p-5 print:p-0"
                   viewportProps={{ className: 'print:overflow-visible!' }}
                   data-form-code={definition.code}

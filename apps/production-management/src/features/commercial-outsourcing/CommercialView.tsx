@@ -148,7 +148,6 @@ export function Commercial() {
           <ScrollableTabsContent
             value="basis"
             aria-label="生产依据"
-            forceMount
             tabIndex={0}
             className="m-0 min-h-0 flex-1 focus-visible:outline-none"
           >
@@ -177,7 +176,6 @@ export function Commercial() {
           <ScrollableTabsContent
             value="allocation"
             aria-label="产值分配"
-            forceMount
             tabIndex={0}
             className="m-0 min-h-0 flex-1 focus-visible:outline-none"
           >
@@ -209,7 +207,6 @@ export function Commercial() {
           <ScrollableTabsContent
             value="cost"
             aria-label="成本归属"
-            forceMount
             tabIndex={0}
             className="m-0 min-h-0 flex-1 focus-visible:outline-none"
           >
@@ -231,7 +228,6 @@ export function Commercial() {
           <ScrollableTabsContent
             value="improvement"
             aria-label="偏差改进"
-            forceMount
             tabIndex={0}
             className="m-0 min-h-0 flex-1 focus-visible:outline-none"
           >
@@ -251,7 +247,6 @@ export function Commercial() {
           <ScrollableTabsContent
             value="portfolio"
             aria-label="授权项目汇总"
-            forceMount
             tabIndex={0}
             className="m-0 min-h-0 flex-1 focus-visible:outline-none"
           >

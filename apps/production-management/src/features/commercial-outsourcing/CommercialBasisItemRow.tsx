@@ -125,9 +125,9 @@ export function CommercialBasisItemRow({
             {isFinance && (
               <Button
                 type="button"
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-control"
+                variant="outline"
+                size="xs"
+                className="mt-1"
                 onClick={() => onStartCorrection(basis, result)}
               >
                 更正正式金额
@@ -137,27 +137,25 @@ export function CommercialBasisItemRow({
         ) : ['草稿', '退回补充'].includes(basis.status) &&
           basis.submittedBy === actorId &&
           basisDisciplineOptions.some((item) => item.id === basis.disciplineId) ? (
-          <>
+          <div className="flex flex-wrap items-center gap-1.5 md:justify-end">
             <Button
               type="button"
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-control"
+              variant="outline"
+              size="xs"
               onClick={() => onStartEdit(basis)}
             >
               编辑依据
             </Button>
             <Button
               type="button"
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-control"
+              variant="secondary"
+              size="xs"
               disabled={!basis.evidence.length}
               onClick={() => onSubmitBasis(basis.id)}
             >
               提交经营核对
             </Button>
-          </>
+          </div>
         ) : (
           <span className="text-supporting text-muted-foreground">
             {['草稿', '退回补充'].includes(basis.status) && basis.submittedBy === actorId

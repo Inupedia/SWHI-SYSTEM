@@ -65,12 +65,12 @@ export function seedOperationsCloseoutAndProgress(db: Database): void {
     id: 's7-outsourcing-demo', projectId: 'project-1', stageId: 'project-1-preliminary', disciplineId: 'geo',
     ownerId: 'person-wang', createdBy: 'person-chen', acceptanceOwnerId: 'person-zhao', name: '坝址补充测绘与控制点复核',
     scope: '完成坝址局部地形补测、控制点复核及成果文件整理。', reason: '补充施工图阶段需用的局部地形和控制点资料。', budgetYuan: 68000,
-    contact: '项目外协联络人（演示）', method: '询价', customerConsent: '不适用', customerConsentEvidence: '', dueDate: '2026-12-05',
-    supplierRef: '供方结果待归口复核', contractRef: 'HT-WX-DEMO-001', procurementRef: 'CG-WX-DEMO-008', procurementSource: '采购归口人工登记（演示）', procurementCheckedAt: '2026-11-08T15:00:00+08:00',
-    technicalBriefing: '成果采用统一坐标系统，控制点记录应附测量依据与复核说明。', startConditions: '现场进场时间、保密要求及成果格式已交底（演示）。', progress: 68, status: '执行中', submissions: [], acceptanceNote: '',
+    contact: '项目外协联络人', method: '询价', customerConsent: '不适用', customerConsentEvidence: '', dueDate: '2026-12-05',
+    supplierRef: '供方结果待归口复核', contractRef: 'HT-WX-2026-001', procurementRef: 'CG-WX-2026-008', procurementSource: '采购归口人工登记', procurementCheckedAt: '2026-11-08T15:00:00+08:00',
+    technicalBriefing: '成果采用统一坐标系统，控制点记录应附测量依据与复核说明。', startConditions: '现场进场时间、保密要求及成果格式已交底。', progress: 68, status: '执行中', submissions: [], acceptanceNote: '',
     events: [
-      { id: 's7-outsourcing-event-approved', actorId: 'person-sun', action: '登记归口采购结果', detail: '采购结果与合同引用待正式系统核验；仅作为演示数据。', createdAt: '2026-11-08T15:00:00+08:00' },
-      { id: 's7-outsourcing-event-start', actorId: 'person-chen', action: '下达外协执行', detail: '任务书与技术交底已记录（演示）。', createdAt: '2026-11-09T09:30:00+08:00' },
+      { id: 's7-outsourcing-event-approved', actorId: 'person-sun', action: '登记归口采购结果', detail: '采购结果与合同引用待正式系统核验。', createdAt: '2026-11-08T15:00:00+08:00' },
+      { id: 's7-outsourcing-event-start', actorId: 'person-chen', action: '下达外协执行', detail: '任务书与技术交底已记录。', createdAt: '2026-11-09T09:30:00+08:00' },
     ],
     createdAt: '2026-11-08T15:00:00+08:00', updatedAt: '2026-11-09T09:30:00+08:00',
   })
@@ -117,9 +117,9 @@ export function seedOperationsCloseoutAndProgress(db: Database): void {
     { id: 's8-layer-unknown-crs', projectId: 'project-1', stageId: 'project-1-preliminary', name: '待核实测绘图层', source: '资料导入（Mock）', version: 1, ownerId: 'person-tech', crs: '未知', filename: '补充测绘成果.geojson', status: '拒绝发布', errorReason: '缺少受支持的 WGS84 坐标系声明，未进入空间视图。', featureIds: [], visible: false, order: 2, opacity: 1, updatedAt: '2026-11-09T11:00:00+08:00' },
   )
   db.spatialObjects.push(
-    { id: 's8-object-reservoir', projectId: 'project-1', stageId: 'project-1-preliminary', layerId: 's8-layer-project-1', type: '工程范围', name: '清源水库枢纽工程范围', geometry: { type: 'Polygon', coordinates: [[[120.11, 30.21], [120.16, 30.21], [120.16, 30.25], [120.11, 30.25], [120.11, 30.21]]] }, ownerId: 'person-chen', source: '演示位置，待底图和生产坐标复核', updatedAt: '2026-11-08T10:00:00+08:00' },
-    { id: 's8-object-borehole', projectId: 'project-1', stageId: 'project-1-preliminary', layerId: 's8-layer-project-1', type: '勘探点', name: '坝肩勘探孔 ZK-06', geometry: { type: 'Point', coordinates: [120.137, 30.234] }, taskId: 's6-task-geo', ownerId: 'person-wang', source: '演示位置，坐标未作测绘精度验收', updatedAt: '2026-11-08T10:00:00+08:00' },
-    { id: 's8-object-field-issue', projectId: 'project-1', stageId: 'project-1-preliminary', layerId: 's8-layer-project-1', type: '现场问题', name: '溢洪道出口现场问题', geometry: { type: 'Point', coordinates: [120.146, 30.227] }, fieldIssueId: 's6-field-issue-demo', ownerId: 'person-zhao', source: '现场问题引用；演示位置待核对', updatedAt: '2026-11-08T10:00:00+08:00' },
+    { id: 's8-object-reservoir', projectId: 'project-1', stageId: 'project-1-preliminary', layerId: 's8-layer-project-1', type: '工程范围', name: '清源水库枢纽工程范围', geometry: { type: 'Polygon', coordinates: [[[120.11, 30.21], [120.16, 30.21], [120.16, 30.25], [120.11, 30.25], [120.11, 30.21]]] }, ownerId: 'person-chen', source: '空间概览位置，待生产测绘坐标复核', updatedAt: '2026-11-08T10:00:00+08:00' },
+    { id: 's8-object-borehole', projectId: 'project-1', stageId: 'project-1-preliminary', layerId: 's8-layer-project-1', type: '勘探点', name: '坝肩勘探孔 ZK-06', geometry: { type: 'Point', coordinates: [120.120, 30.243] }, taskId: 's6-task-geo', ownerId: 'person-wang', source: '空间概览位置，坐标未作测绘精度验收', updatedAt: '2026-11-08T10:00:00+08:00' },
+    { id: 's8-object-field-issue', projectId: 'project-1', stageId: 'project-1-preliminary', layerId: 's8-layer-project-1', type: '现场问题', name: '溢洪道出口现场问题', geometry: { type: 'Point', coordinates: [120.138, 30.215] }, fieldIssueId: 's6-field-issue-demo', ownerId: 'person-zhao', source: '现场问题引用；概览定位待核对', updatedAt: '2026-11-08T10:00:00+08:00' },
   )
   db.systemConfigReleases.push({
     id: 's8-config-release-v1', version: 1, status: '已发布', adminIds: ['person-tech'], auditorIds: ['person-lin'], spatialMaintainerIds: ['person-tech'],

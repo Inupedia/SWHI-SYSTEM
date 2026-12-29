@@ -114,66 +114,27 @@ function WorkbenchContent({ data }: { data: Database }) {
         <PageHeader
           title={`${vm.greeting}，${vm.greetingName}`}
           meta={
-            <span className="inline-flex flex-wrap items-center gap-1.5 text-supporting text-muted-foreground">
-              <CalendarClock size={13} aria-hidden="true" />
-              <span>
-                {new Intl.DateTimeFormat('zh-CN', {
-                  timeZone: 'Asia/Shanghai',
-                  month: 'numeric',
-                  day: 'numeric',
-                  weekday: 'short',
-                }).format(vm.currentTime)}
+            <>
+              <span className="inline-flex flex-wrap items-center gap-1.5 text-supporting text-muted-foreground">
+                <CalendarClock size={13} aria-hidden="true" />
+                <span>
+                  {new Intl.DateTimeFormat('zh-CN', {
+                    timeZone: 'Asia/Shanghai',
+                    month: 'numeric',
+                    day: 'numeric',
+                    weekday: 'short',
+                  }).format(vm.currentTime)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular">{vm.stageGroupCount} 个在办阶段组</span>
               </span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular">{vm.stageGroupCount} 个在办阶段组</span>
-            </span>
-          }
-          actions={
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="待办快捷筛选">
-              <Button
-                type="button"
-                variant={view === 'pending' && !period ? 'secondary' : 'outline'}
-                aria-pressed={view === 'pending' && !period}
-                onClick={() => vm.setView('pending', '')}
-                className="gap-1.5 tabular"
-              >
-                <ListChecks size={14} aria-hidden="true" />
-                <span>全部待办</span>
-                <strong className="font-semibold">{vm.totalPendingCount}</strong>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                aria-pressed={view === 'pending' && period === 'overdue'}
-                onClick={() =>
-                  vm.setView('pending', view === 'pending' && period === 'overdue' ? '' : 'overdue')
-                }
-                className={cn(
-                  'gap-1.5 tabular',
-                  view === 'pending' && period === 'overdue'
-                    ? 'border-danger/40 bg-danger-soft text-danger hover:bg-danger/15 hover:text-danger'
-                    : vm.overdueCount > 0 &&
-                        'border-danger/25 text-danger hover:bg-danger-soft/60 hover:text-danger',
-                )}
-              >
-                <CircleAlert size={14} aria-hidden="true" />
-                <span>已逾期</span>
-                <strong className="font-semibold">{vm.overdueCount}</strong>
-              </Button>
-              <Button
-                type="button"
-                variant={view === 'pending' && period === 'week' ? 'secondary' : 'outline'}
-                aria-pressed={view === 'pending' && period === 'week'}
-                onClick={() =>
-                  vm.setView('pending', view === 'pending' && period === 'week' ? '' : 'week')
-                }
-                className="gap-1.5 tabular"
-              >
-                <CalendarClock size={14} aria-hidden="true" />
-                <span>7 天内到期</span>
-                <strong className="font-semibold">{vm.dueThisWeekCount}</strong>
-              </Button>
-            </div>
+              {vm.overdueCount > 0 ? (
+                <ToneBadge tone="danger">已逾期 {vm.overdueCount}</ToneBadge>
+              ) : null}
+              {vm.dueThisWeekCount > 0 ? (
+                <ToneBadge tone="warning">7 天内到期 {vm.dueThisWeekCount}</ToneBadge>
+              ) : null}
+            </>
           }
         />
 
@@ -232,13 +193,29 @@ function WorkbenchContent({ data }: { data: Database }) {
                   filters={({ isCompact }) => (
                     <ToolbarGroup>
                       {!isCompact ? (
-                        <SelectControl
-                          label="项目"
-                          width="compact"
-                          value={projectId}
-                          onChange={vm.setProject}
-                          options={vm.projectFilterOptions}
-                        />
+                        <>
+                          <SelectControl
+                            label="项目"
+                            width="compact"
+                            value={projectId}
+                            onChange={vm.setProject}
+                            options={vm.projectFilterOptions}
+                          />
+                          {view === 'pending' ? (
+                            <SelectControl
+                              label="期限"
+                              width="narrow"
+                              value={period}
+                              onChange={vm.setPeriod}
+                              options={[
+                                { value: '', label: '全部期限' },
+                                { value: 'overdue', label: `已逾期 (${vm.overdueCount})` },
+                                { value: 'today', label: '今天到期' },
+                                { value: 'week', label: `7 天内 (${vm.dueThisWeekCount})` },
+                              ]}
+                            />
+                          ) : null}
+                        </>
                       ) : null}
                       <ToolbarFilterPopover
                         label="筛选"
@@ -371,20 +348,20 @@ function WorkbenchContent({ data }: { data: Database }) {
                                           >
                                             {itemDate ? `${dateText(itemDate)} · ${itemTime}` : '未设期限'}
                                           </time>
-                                          <span
-                                            className={cn(
-                                              'truncate',
-                                              overdue && 'font-medium text-danger',
-                                            )}
-                                          >
-                                            {handled
-                                              ? `办理：${item.action}`
-                                              : overdue
-                                                ? vm.itemOverdueText(item)
-                                                : item.deadline
-                                                  ? '按期办理'
-                                                  : '待设期限'}
-                                          </span>
+                                          {handled || overdue || item.deadline ? (
+                                            <span
+                                              className={cn(
+                                                'truncate',
+                                                overdue && 'font-medium text-danger',
+                                              )}
+                                            >
+                                              {handled
+                                                ? `办理：${item.action}`
+                                                : overdue
+                                                  ? vm.itemOverdueText(item)
+                                                  : '按期办理'}
+                                            </span>
+                                          ) : null}
                                         </div>
                                       </ItemContent>
                                       <ItemActions className="ml-auto w-full shrink-0 justify-end self-start gap-1.5 sm:w-auto sm:self-center">

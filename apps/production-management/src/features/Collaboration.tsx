@@ -238,7 +238,6 @@ export function Collaboration() {
     <AppPage layout="viewport">
       <PageHeader
         title="跨专业协同"
-        description="答复不等于正式交接；提资接收授权仅覆盖指定版本。"
         meta={
           <>
             <ToneBadge tone={requestTodoCount ? 'warning' : 'neutral'}>未解决需求 {requestTodoCount}</ToneBadge>

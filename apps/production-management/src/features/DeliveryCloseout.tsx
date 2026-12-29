@@ -240,7 +240,6 @@ function PreviewDeliveryCloseoutWorkspace() {
     <AppPage layout="viewport">
       <PageHeader
         title="成果交付与项目收尾"
-        description="锁定成果版本后分步办理客户正式交接、独立档案移交与阶段或工程关闭核验。"
         meta={
           <>
             <ToneBadge tone="brand">交付 {batches.length} 批</ToneBadge>

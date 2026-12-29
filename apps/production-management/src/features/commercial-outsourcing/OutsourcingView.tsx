@@ -3,10 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowDownToLine,
   BriefcaseBusiness,
-  ClipboardCheck,
   Plus,
-  RefreshCw,
-  ShieldCheck,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -17,6 +14,7 @@ import {
   PageToolbar,
   SearchInput,
   SelectControl,
+  ToneBadge,
   ToolbarFilterPopover,
   ToolbarGroup,
   messageOf,
@@ -25,7 +23,6 @@ import {
 import {
   Empty,
   FormField,
-  MetricCard,
   SelectionList,
   SelectionListEmpty,
   SelectionRow,
@@ -248,10 +245,24 @@ export function Outsourcing() {
   const extraFilterCount = [outsourcingDiscipline, outsourcingDueDate].filter(Boolean).length
   const totalFilterCount = [outsourcingStatus, outsourcingDiscipline, outsourcingDueDate].filter(Boolean).length
 
+  const pendingAcceptanceCount = records.filter((item) => item.status === '待验收').length
+  const rectifyingCount = records.filter((item) => item.status === '整改中').length
+
   return (
     <AppPage layout="viewport">
       <PageHeader
         title="分包与外协"
+        meta={
+          <>
+            <ToneBadge tone="brand">阶段外协 {records.length} 项</ToneBadge>
+            <ToneBadge tone={pendingAcceptanceCount > 0 ? 'info' : 'neutral'}>
+              待验收 {pendingAcceptanceCount} 项
+            </ToneBadge>
+            {rectifyingCount > 0 ? (
+              <ToneBadge tone="warning">整改中 {rectifyingCount} 项</ToneBadge>
+            ) : null}
+          </>
+        }
         actions={
           <>
             <Button type="button" variant="outline" onClick={exportRecords}>
@@ -280,31 +291,6 @@ export function Outsourcing() {
           </>
         }
       />
-
-      <div className="shrink-0">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <MetricCard compact label="阶段外协记录" value={records.length} icon={BriefcaseBusiness} tone="brand" />
-          <MetricCard
-            compact
-            label="待指定人验收"
-            value={records.filter((item) => item.status === '待验收').length}
-            icon={ClipboardCheck}
-            tone="info"
-          />
-          <MetricCard
-            compact
-            label="整改复验中"
-            value={records.filter((item) => item.status === '整改中').length}
-            icon={RefreshCw}
-            tone="warning"
-          />
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2 px-0.5 text-supporting text-muted-foreground">
-        <ShieldCheck size={14} className="shrink-0" aria-hidden="true" />
-        <span className="text-pretty">验收通过不代表结算或付款；供方信用结果仍归采购系统维护。</span>
-      </div>
 
       <PageToolbar
         variant="standalone"

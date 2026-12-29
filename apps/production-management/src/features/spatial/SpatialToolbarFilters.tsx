@@ -25,6 +25,7 @@ export interface SpatialToolbarFiltersProps {
   people: Person[]
   draft: SpatialFilterDraft
   updateDraft: (patch: Partial<SpatialFilterDraft>) => void
+  onUpdateParam: (key: string, value: string) => void
   stageName: (projectId: string) => string
   extraFilterCount: number
   totalFilterCount: number
@@ -37,6 +38,7 @@ export function SpatialToolbarFilters({
   people,
   draft,
   updateDraft,
+  onUpdateParam,
   stageName,
   extraFilterCount,
   totalFilterCount,
@@ -52,9 +54,13 @@ export function SpatialToolbarFilters({
         <SearchInput
           id="spatial-project-search"
           aria-label="搜索项目"
-          placeholder="项目名称、编号、业主"
+          placeholder="项目名称、编号、业主（回车筛选）"
           value={draft.q}
-          onValueChange={(q) => updateDraft({ q })}
+          onValueChange={(q) => {
+            updateDraft({ q })
+            if (!q.trim()) onUpdateParam('q', '')
+          }}
+          onSubmit={onApplySearch}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault()
@@ -78,7 +84,10 @@ export function SpatialToolbarFilters({
                 width="compact"
                 label="项目区域"
                 value={draft.region}
-                onChange={(region) => updateDraft({ region })}
+                onChange={(region) => {
+                  updateDraft({ region })
+                  onUpdateParam('region', region)
+                }}
                 options={regionOptions}
               />
             ) : null}
@@ -162,9 +171,6 @@ export function SpatialToolbarFilters({
                 </Button>
               </div>
             </ToolbarFilterPopover>
-            <Button type="button" variant="secondary" onClick={onApplySearch}>
-              查询
-            </Button>
           </ToolbarGroup>
         )
       }}

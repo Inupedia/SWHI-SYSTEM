@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Panel, ToneBadge, messageOf, notify } from '@swhi/system-ui'
+import { ChevronDown, Plus } from '@swhi/system-ui/icons'
+import { Button, Panel, ToneBadge, cn, messageOf, notify } from '@swhi/system-ui'
 import { Empty, SectionHeading } from '@swhi/system-ui/patterns'
 import type { RevenueBasisInput, RevenueResultInput } from '@/services/commercial'
 import type { Discipline, Person, RevenueBasis, RevenueResult, Task } from '@/types/domain'
@@ -163,41 +164,64 @@ export function CommercialBasisTab({
       <div className="border-b border-border p-4">
         <SectionHeading
           title="生产依据与权威产值"
-          actions={<ToneBadge tone="brand">{bases.length} 条依据</ToneBadge>}
+          badge={<ToneBadge tone="brand">{bases.length} 条依据</ToneBadge>}
+          actions={
+            basisDisciplineOptions.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={basisFormOpen ? 'secondary' : 'outline'}
+                className="gap-1.5"
+                aria-expanded={basisFormOpen}
+                onClick={() => setBasisFormOpen((prev) => !prev)}
+              >
+                <Plus size={14} />
+                {basisEditId ? '编辑生产依据' : '填写生产依据'}
+                <ChevronDown
+                  size={14}
+                  className={cn('transition-transform', basisFormOpen && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </Button>
+            ) : undefined
+          }
         />
       </div>
       <div className="space-y-4 p-4">
         {basisDisciplineOptions.length > 0 ? (
-          <CommercialBasisEditorCollapsible
-            open={basisFormOpen}
-            onOpenChange={setBasisFormOpen}
-            basisEditId={basisEditId}
-            basisDisciplineOptions={basisDisciplineOptions}
-            resolvedBasisDiscipline={resolvedBasisDiscipline}
-            onBasisDisciplineChange={setBasisDisciplineId}
-            basisPeriod={basisPeriod}
-            onBasisPeriodChange={setBasisPeriod}
-            basisKind={basisKind}
-            onBasisKindChange={setBasisKind}
-            basisTasks={basisTasks}
-            basisTaskId={basisTaskId}
-            onBasisTaskIdChange={setBasisTaskId}
-            basisQuantity={basisQuantity}
-            onBasisQuantityChange={setBasisQuantity}
-            basisUnit={basisUnit}
-            onBasisUnitChange={setBasisUnit}
-            basisNote={basisNote}
-            onBasisNoteChange={setBasisNote}
-            basisEvidence={basisEvidence}
-            onBasisEvidenceChange={setBasisEvidence}
-            onCancelEdit={() => {
-              setBasisEditId('')
-              setBasisNote('')
-              setBasisEvidence('')
-              setBasisTaskId('')
-            }}
-            onSubmit={saveBasis}
-          />
+          basisFormOpen ? (
+            <CommercialBasisEditorCollapsible
+              open={basisFormOpen}
+              onOpenChange={setBasisFormOpen}
+              basisEditId={basisEditId}
+              basisDisciplineOptions={basisDisciplineOptions}
+              resolvedBasisDiscipline={resolvedBasisDiscipline}
+              onBasisDisciplineChange={setBasisDisciplineId}
+              basisPeriod={basisPeriod}
+              onBasisPeriodChange={setBasisPeriod}
+              basisKind={basisKind}
+              onBasisKindChange={setBasisKind}
+              basisTasks={basisTasks}
+              basisTaskId={basisTaskId}
+              onBasisTaskIdChange={setBasisTaskId}
+              basisQuantity={basisQuantity}
+              onBasisQuantityChange={setBasisQuantity}
+              basisUnit={basisUnit}
+              onBasisUnitChange={setBasisUnit}
+              basisNote={basisNote}
+              onBasisNoteChange={setBasisNote}
+              basisEvidence={basisEvidence}
+              onBasisEvidenceChange={setBasisEvidence}
+              onCancelEdit={() => {
+                setBasisEditId('')
+                setBasisNote('')
+                setBasisEvidence('')
+                setBasisTaskId('')
+                setBasisFormOpen(false)
+              }}
+              onSubmit={saveBasis}
+            />
+          ) : null
         ) : (
           <p className="rounded-xl bg-surface-secondary px-3.5 py-2.5 text-supporting leading-relaxed text-muted-foreground">
             当前账号不是本项目阶段的专业负责人；需由对应专业负责人填报业务依据。
@@ -205,7 +229,7 @@ export function CommercialBasisTab({
         )}
 
         {bases.length > 0 ? (
-          <div className="divide-y divide-border/80 rounded-xl bg-surface-secondary/60">
+          <div className="divide-y divide-border/80">
             {bases.map((basis) => {
               const basisResultHistory = resultHistory
                 .filter((item) => item.basisId === basis.id)

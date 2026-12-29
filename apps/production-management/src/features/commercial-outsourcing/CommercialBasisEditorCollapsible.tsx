@@ -1,15 +1,12 @@
 import type { FormEvent } from 'react'
-import { ChevronDown, Plus } from '@swhi/system-ui/icons'
 import {
   Button,
   Collapsible,
   CollapsibleContent,
-  CollapsibleTrigger,
   DatePicker,
   Input,
   SelectControl,
   Textarea,
-  cn,
 } from '@swhi/system-ui'
 import { FormField } from '@swhi/system-ui/patterns'
 import type { Discipline, RevenueBasis, Task } from '@/types/domain'
@@ -68,20 +65,7 @@ export function CommercialBasisEditorCollapsible({
 }: CommercialBasisEditorCollapsibleProps) {
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="outline" className="w-full justify-between gap-2 bg-card sm:w-auto">
-          <span className="inline-flex items-center gap-2">
-            <Plus size={14} />
-            {basisEditId ? '编辑生产依据' : '填写生产依据'}
-          </span>
-          <ChevronDown
-            size={15}
-            className={cn('transition-transform', open && 'rotate-180')}
-            aria-hidden="true"
-          />
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="mt-3 rounded-xl border border-border bg-muted/20 p-3 sm:p-4">
+      <CollapsibleContent className="rounded-xl border border-border bg-surface-secondary/50 p-3 sm:p-4">
         <form data-commercial-basis-form onSubmit={onSubmit} className="space-y-4">
           <div className={formGridClass}>
             <FormField label="责任专业" required>

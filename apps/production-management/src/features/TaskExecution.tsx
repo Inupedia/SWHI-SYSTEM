@@ -121,7 +121,6 @@ export function TaskExecution() {
     <AppPage layout="viewport">
       <PageHeader
         title="任务办理"
-        description="任务质量通过与成果签署、正式交付和归档分开记录。"
         meta={
           <>
             <ToneBadge tone="brand">已派工 {tasks.length}</ToneBadge>

@@ -69,6 +69,7 @@ export function StandardFormFieldsSection({
               <div className={cn('grid gap-1.5', longText && 'sm:col-span-2')} key={field.id}>
                 <Label
                   htmlFor={field.id}
+                  title={`来源：${field.source}`}
                   className="text-control font-medium leading-snug text-foreground"
                 >
                   {field.label}
@@ -79,9 +80,6 @@ export function StandardFormFieldsSection({
                     </span>
                   )}
                 </Label>
-                <p className="text-supporting text-muted-foreground">
-                  {field.id} · 来源 {field.source}
-                </p>
                 {longText ? (
                   <Textarea
                     id={field.id}

@@ -22,7 +22,6 @@ import {
 import {
   Empty,
   Failure,
-  GisLegend,
   KeyValue,
   ObjectStatus,
   SectionHeading,
@@ -39,7 +38,6 @@ import { SpatialLayersPanel } from './spatial/SpatialLayersPanel'
 import { SpatialToolbarFilters } from './spatial/SpatialToolbarFilters'
 import { maskApiToken } from './spatial/basemap'
 import {
-  GIS_LEGEND,
   OBJECT_SWATCH,
   ObjectDetails,
   coordinatesFor,
@@ -50,7 +48,7 @@ import { useSpatialWorkspaceState } from './spatial/useSpatialWorkspaceState'
 function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   const {
     production, data, actorId, enterprise, directoryError, mapError, retryMap,
-    draft, updateDraft, applySearch, resetToolbarFilters, resetAllFilters,
+    draft, updateDraft, updateParam, applySearch, resetToolbarFilters, resetAllFilters,
     extraFilterCount, totalFilterCount, typeFilter, setTypeFilter,
     projects, filteredProjects, locatedProjectCount, unlocatedProjectCount,
     stageName, activeProjectId, activeProject, activeProjectName, activeProjectStage,
@@ -123,6 +121,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
         people={production.people}
         draft={draft}
         updateDraft={updateDraft}
+        onUpdateParam={updateParam}
         stageName={stageName}
         extraFilterCount={extraFilterCount}
         totalFilterCount={totalFilterCount}
@@ -259,38 +258,35 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                 }}
               />
 
-              <div className="flex shrink-0 flex-col gap-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-supporting font-medium text-muted-foreground">对象类型</span>
-                    <SelectControl
-                      label="空间对象类型"
-                      size="sm"
-                      width="compact"
-                      value={typeFilter}
-                      onChange={setTypeFilter}
-                      options={[
-                        { value: '', label: '全部对象' },
-                        ...['工程范围', '建筑物', '勘探点', '现场问题', '成果'].map((value) => ({
-                          value,
-                          label: value,
-                        })),
-                      ]}
-                    />
-                  </div>
-                  <Button asChild variant="outline" size="sm">
-                    <Link
-                      to={
-                        activeProjectId
-                          ? `/projects/${activeProjectId}/stages/${production.projects.find((item) => item.id === activeProjectId)?.currentStageId}/field-service`
-                          : '/projects'
-                      }
-                    >
-                      新增现场问题
-                    </Link>
-                  </Button>
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-supporting font-medium text-muted-foreground">对象类型</span>
+                  <SelectControl
+                    label="空间对象类型"
+                    size="sm"
+                    width="compact"
+                    value={typeFilter}
+                    onChange={setTypeFilter}
+                    options={[
+                      { value: '', label: '全部对象' },
+                      ...['工程范围', '建筑物', '勘探点', '现场问题', '成果'].map((value) => ({
+                        value,
+                        label: value,
+                      })),
+                    ]}
+                  />
                 </div>
-                <GisLegend items={GIS_LEGEND} />
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    to={
+                      activeProjectId
+                        ? `/projects/${activeProjectId}/stages/${production.projects.find((item) => item.id === activeProjectId)?.currentStageId}/field-service`
+                        : '/projects'
+                    }
+                  >
+                    新增现场问题
+                  </Link>
+                </Button>
               </div>
 
               <div className="grid min-h-[180px] flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)]">
@@ -419,11 +415,6 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
         </Panel>
       </WorkspaceSplit>
 
-      <p className="shrink-0 text-supporting leading-relaxed text-muted-foreground">
-        {enterprise
-          ? '空间对象与项目点位沿用当前账号的企业项目权限。'
-          : '空间对象的任务、成果和现场问题链接沿用对应业务权限；当前坐标仅供空间概览定位，不作为工程测绘或生产定位依据。'}
-      </p>
       {pending && (
         <BasemapConfigDialog
           open

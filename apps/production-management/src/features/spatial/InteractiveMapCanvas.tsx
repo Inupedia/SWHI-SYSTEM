@@ -423,7 +423,7 @@ export function InteractiveMapCanvas({
           </div>
         )}
         {drawingStatus ?? <div className="rounded-lg border border-border bg-card/90 px-2.5 py-1 font-mono text-caption tabular text-muted-foreground backdrop-blur-sm">
-          {basemap.crs} · Z{zoom} · {center[0].toFixed(4)}°E, {center[1].toFixed(4)}°N · 演示坐标待测绘复核
+          {basemap.crs} · Z{zoom} · {center[0].toFixed(4)}°E, {center[1].toFixed(4)}°N · 概览定位坐标
         </div>}
       </div>
 

@@ -382,7 +382,7 @@ export function createDatabase(): Database {
       updatedAt: '2026-11-10T09:30:00+08:00', priority: index === 0 ? '紧急' : '普通',
       plannedStart: '2026-10-20', plannedEnd: '2026-11-25', estimatedDays: totalDays, arrangementRevision: 1,
       actualStart: row.state === '待开始' ? undefined : '2026-10-21', actualEnd: row.state === '已完成' ? '2026-11-08' : undefined,
-      description: '依据已发布工作包办理，演示任务用于校审、提资与现场服务流程核对。',
+      description: '依据已发布工作包推进设计、校审、提资与现场服务办理。',
       objectRef: row.packageId,
     })
     db.assignments.push(...assignments)

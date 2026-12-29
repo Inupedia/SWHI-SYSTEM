@@ -2,8 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { Archive, FileText, PackageCheck, Paperclip, Printer, Upload } from '@swhi/system-ui/icons'
-import {
-  Button,
+import { Button,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -16,7 +15,7 @@ import {
   messageOf,
   notify,
 } from '@swhi/system-ui'
-import { Empty, FormField, SectionHeading, Select, Status } from '@swhi/system-ui/patterns'
+import { FormField, SectionHeading, Select, Status } from '@swhi/system-ui/patterns'
 import {
   listDeliverableWorkPackages,
   operateDeliverableWorkPackage,
@@ -103,99 +102,108 @@ export function DeliverableWorkPackagesPanel({
   }
 
   return (
-    <Panel className="space-y-3 p-4">
-      <SectionHeading
-        level={3}
-        title="成果工作包提交与分步交付／归档"
-        icon={PackageCheck}
-        badge={<ToneBadge tone="brand">{items.length} 项</ToneBadge>}
-        description="专业负责人提交成果后分别办理交付与归档，锁定不可变版本引用。"
-        actions={
-          <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setDialogOpen(true)}>
-            <Upload size={14} />
+    <Panel className="overflow-hidden">
+      {items.length ? (
+        <>
+          <div className="border-b border-border px-4 py-3">
+            <SectionHeading
+              level={3}
+              title="成果工作包提交与分步交付／归档"
+              icon={PackageCheck}
+              badge={<ToneBadge tone="brand">{items.length} 项</ToneBadge>}
+              actions={
+                <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setDialogOpen(true)}>
+                  <Upload size={14} />
+                  提交成果版本
+                </Button>
+              }
+            />
+          </div>
+          <div className="divide-y divide-border/70">
+            {items.map((item) => (
+              <article key={item.id} className="space-y-2 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-control font-semibold text-foreground">{item.title}</strong>
+                    <ToneBadge tone="info">{item.versionNo}</ToneBadge>
+                    <Status value={item.status} />
+                    <ToneBadge tone="neutral">{discById.get(item.disciplineId) ?? item.disciplineId}</ToneBadge>
+                  </div>
+                  <span className="text-supporting text-muted-foreground">
+                    负责人：{peopleById.get(item.leadId) ?? item.leadId}
+                  </span>
+                </div>
+                {item.files.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {item.files.map((f) => (
+                      <ToneBadge key={f.id}>
+                        {f.versionNo} · {f.filename}
+                      </ToneBadge>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={item.status === '待提交'}
+                    onClick={() => handleOperate(item.id, '交付')}
+                    className="gap-1"
+                  >
+                    <PackageCheck size={13} />
+                    办理交付（锁定 {item.versionNo}）
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={item.status === '待提交'}
+                    onClick={() => handleOperate(item.id, '归档')}
+                    className="gap-1"
+                  >
+                    <Archive size={13} />
+                    办理归档（锁定 {item.versionNo}）
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      setTargetItemId(item.id)
+                      setTitle(item.title)
+                      setDisciplineId(item.disciplineId)
+                      setDialogOpen(true)
+                    }}
+                  >
+                    修订换版
+                  </Button>
+                  <Button asChild size="xs" variant="ghost" className="gap-1">
+                    <Link
+                      to={`/projects/${projectId}/stages/${stageId}/forms/025${item.linkedDeliveryBatchId ? `?source=${item.linkedDeliveryBatchId}` : ''}`}
+                    >
+                      <Printer size={13} />
+                      打印成果清单（表025）
+                    </Link>
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2 text-supporting text-muted-foreground">
+            <PackageCheck size={15} className="shrink-0 text-primary" aria-hidden="true" />
+            <strong className="font-semibold text-foreground">专业成果工作包</strong>
+            <span>·</span>
+            <span className="truncate">暂无待提交记录，策划发布成果工作包后自动汇入</span>
+          </div>
+          <Button type="button" size="xs" variant="outline" className="gap-1.5" onClick={() => setDialogOpen(true)}>
+            <Upload size={13} />
             提交成果版本
           </Button>
-        }
-      />
-
-      {items.length ? (
-        <div className="space-y-2.5">
-          {items.map((item) => (
-            <article key={item.id} className="space-y-2 rounded-xl border border-border bg-card p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="text-control font-semibold text-foreground">{item.title}</strong>
-                  <ToneBadge tone="info">{item.versionNo}</ToneBadge>
-                  <Status value={item.status} />
-                  <ToneBadge tone="neutral">{discById.get(item.disciplineId) ?? item.disciplineId}</ToneBadge>
-                </div>
-                <span className="text-supporting text-muted-foreground">
-                  负责人：{peopleById.get(item.leadId) ?? item.leadId}
-                </span>
-              </div>
-              {item.files.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {item.files.map((f) => (
-                    <ToneBadge key={f.id}>
-                      {f.versionNo} · {f.filename}
-                    </ToneBadge>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={item.status === '待提交'}
-                  onClick={() => handleOperate(item.id, '交付')}
-                  className="gap-1"
-                >
-                  <PackageCheck size={13} />
-                  办理交付（锁定 {item.versionNo}）
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={item.status === '待提交'}
-                  onClick={() => handleOperate(item.id, '归档')}
-                  className="gap-1"
-                >
-                  <Archive size={13} />
-                  办理归档（锁定 {item.versionNo}）
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    setTargetItemId(item.id)
-                    setTitle(item.title)
-                    setDisciplineId(item.disciplineId)
-                    setDialogOpen(true)
-                  }}
-                >
-                  修订换版
-                </Button>
-                <Button asChild size="xs" variant="ghost" className="gap-1">
-                  <Link
-                    to={`/projects/${projectId}/stages/${stageId}/forms/025${item.linkedDeliveryBatchId ? `?source=${item.linkedDeliveryBatchId}` : ''}`}
-                  >
-                    <Printer size={13} />
-                    打印成果清单（表025）
-                  </Link>
-                </Button>
-              </div>
-            </article>
-          ))}
         </div>
-      ) : (
-        <Empty
-          title="尚无成果工作包提交记录"
-          detail="策划发布「成果」类型工作包后自动汇入，也可点击右上角「提交成果版本」登记新成果包。"
-          className="min-h-[110px]"
-        />
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
