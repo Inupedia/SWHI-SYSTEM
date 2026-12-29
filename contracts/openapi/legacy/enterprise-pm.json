@@ -1692,10 +1692,62 @@
         },
         "type": "object"
       },
+      "PmApproverCandidateVo": {
+        "properties": {
+          "deptId": {
+            "description": "",
+            "type": "string"
+          },
+          "deptName": {
+            "description": "",
+            "type": "string"
+          },
+          "nickname": {
+            "description": "",
+            "type": "string"
+          },
+          "userId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmAttachmentVo": {
+        "properties": {
+          "fileName": {
+            "description": "",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "fileSuffix": {
+            "description": "",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "url": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PmBasemapConfigBo": {
         "properties": {
           "authToken": {
             "description": "",
+            "type": "string"
+          },
+          "basemapKind": {
+            "description": "底图类别：矢量、影像、地形",
             "type": "string"
           },
           "coordSystem": {
@@ -1738,6 +1790,10 @@
         "properties": {
           "authTokenMasked": {
             "description": "",
+            "type": "string"
+          },
+          "basemapKind": {
+            "description": "底图类别：矢量、影像、地形",
             "type": "string"
           },
           "connectStatus": {
@@ -2356,6 +2412,10 @@
       "PmEngineeringBo": {
         "description": "工程入参。",
         "properties": {
+          "basinName": {
+            "description": "流域名称",
+            "type": "string"
+          },
           "constructionNature": {
             "description": "",
             "type": "string"
@@ -2408,6 +2468,10 @@
           "ownerName": {
             "description": "",
             "type": "string"
+          },
+          "region": {
+            "description": "区域",
+            "type": "string"
           }
         },
         "type": "object"
@@ -2430,6 +2494,10 @@
       "PmEngineeringVo": {
         "description": "工程返回。",
         "properties": {
+          "basinName": {
+            "description": "流域名称",
+            "type": "string"
+          },
           "constructionNature": {
             "description": "",
             "type": "string"
@@ -2504,6 +2572,10 @@
             "description": "",
             "type": "string",
             "x-swhi-original-format": "int64"
+          },
+          "region": {
+            "description": "区域",
+            "type": "string"
           },
           "updateBy": {
             "description": "",
@@ -2629,6 +2701,11 @@
           },
           "pmProjectId": {
             "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "所属项目阶段",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
@@ -2763,6 +2840,601 @@
         },
         "type": "object"
       },
+      "PmMapImportBo": {
+        "properties": {
+          "coordSystem": {
+            "description": "",
+            "type": "string"
+          },
+          "geojson": {
+            "description": "",
+            "items": {
+              "items": {
+                "items": {
+                  "properties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "imageBounds": {
+            "description": "",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "imageOssId": {
+            "description": "",
+            "type": "string"
+          },
+          "importType": {
+            "description": "",
+            "type": "string"
+          },
+          "layerId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "objectType": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapImportVo": {
+        "properties": {
+          "layer": {
+            "$ref": "#/components/schemas/PmMapLayerVo",
+            "description": ""
+          },
+          "objects": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapObjectVo",
+              "description": "空间对象。"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapLayerBo": {
+        "properties": {
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "layerName": {
+            "description": "",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "",
+            "type": "integer"
+          },
+          "orderedIds": {
+            "description": "",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "parentId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "visible": {
+            "description": "",
+            "type": "string"
+          },
+          "writable": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapLayerVo": {
+        "properties": {
+          "children": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapLayerVo",
+              "description": "地图图层。"
+            },
+            "type": "array"
+          },
+          "effectiveVisible": {
+            "description": "",
+            "type": "boolean"
+          },
+          "effectiveWritable": {
+            "description": "",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "imageBounds": {
+            "description": "",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "imageOssId": {
+            "description": "",
+            "type": "string"
+          },
+          "imageSchematic": {
+            "description": "",
+            "type": "boolean"
+          },
+          "layerName": {
+            "description": "",
+            "type": "string"
+          },
+          "layerPath": {
+            "description": "",
+            "type": "string"
+          },
+          "objectCount": {
+            "description": "",
+            "type": "integer"
+          },
+          "opacity": {
+            "description": "",
+            "type": "integer"
+          },
+          "parentId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "visible": {
+            "description": "",
+            "type": "string"
+          },
+          "writable": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapLinkBo": {
+        "properties": {
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "module": {
+            "description": "",
+            "type": "string"
+          },
+          "objectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceType": {
+            "description": "",
+            "type": "string"
+          },
+          "versionId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapLinkNodeVo": {
+        "properties": {
+          "attachments": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmAttachmentVo",
+              "description": "附件摘要。"
+            },
+            "type": "array"
+          },
+          "children": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapLinkNodeVo",
+              "description": "关联树节点。"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "",
+            "type": "string"
+          },
+          "linkId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "maintainable": {
+            "description": "",
+            "type": "boolean"
+          },
+          "module": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "nodeType": {
+            "description": "",
+            "type": "string"
+          },
+          "selectable": {
+            "description": "",
+            "type": "boolean"
+          },
+          "sourceId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceType": {
+            "description": "",
+            "type": "string"
+          },
+          "status": {
+            "description": "",
+            "type": "string"
+          },
+          "versionId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapLinkVersionVo",
+              "description": "可关联的业务版本。"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapLinkTreeVo": {
+        "properties": {
+          "objectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "roots": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapLinkNodeVo",
+              "description": "关联树节点。"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapLinkVersionVo": {
+        "properties": {
+          "label": {
+            "description": "",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "versionId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapObjectBo": {
+        "properties": {
+          "geometry": {
+            "description": "",
+            "items": {
+              "items": {
+                "items": {
+                  "properties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "layerId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "objectName": {
+            "description": "",
+            "type": "string"
+          },
+          "objectType": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "requestId": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapObjectLink": {
+        "properties": {
+          "createBy": {
+            "description": "创建者",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "createDept": {
+            "description": "创建部门",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "创建时间",
+            "type": "string"
+          },
+          "delFlag": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "module": {
+            "description": "",
+            "type": "string"
+          },
+          "objectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "params": {
+            "$ref": "#/components/schemas/MapObject",
+            "description": "请求参数"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceType": {
+            "description": "",
+            "type": "string"
+          },
+          "updateBy": {
+            "description": "更新者",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "updateTime": {
+            "description": "更新时间",
+            "type": "string"
+          },
+          "versionId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapObjectVo": {
+        "properties": {
+          "bounds": {
+            "description": "",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "createTime": {
+            "description": "",
+            "type": "string"
+          },
+          "editable": {
+            "description": "",
+            "type": "boolean"
+          },
+          "geometry": {
+            "description": "",
+            "items": {
+              "items": {
+                "items": {
+                  "properties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "geometryType": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "layerId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "layerPath": {
+            "description": "",
+            "type": "string"
+          },
+          "objectCode": {
+            "description": "",
+            "type": "string"
+          },
+          "objectName": {
+            "description": "",
+            "type": "string"
+          },
+          "objectType": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "sourceType": {
+            "description": "",
+            "type": "string"
+          },
+          "stageName": {
+            "description": "",
+            "type": "string"
+          },
+          "updateTime": {
+            "description": "",
+            "type": "string"
+          },
+          "visible": {
+            "description": "",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PmMapOverviewVo": {
         "properties": {
           "locatedCount": {
@@ -2788,6 +3460,31 @@
         },
         "type": "object"
       },
+      "PmMapPermissionVo": {
+        "properties": {
+          "canConfigBasemap": {
+            "description": "",
+            "type": "boolean"
+          },
+          "canEditGeometry": {
+            "description": "",
+            "type": "boolean"
+          },
+          "canManageLayer": {
+            "description": "",
+            "type": "boolean"
+          },
+          "canRegisterFieldIssue": {
+            "description": "",
+            "type": "boolean"
+          },
+          "canView": {
+            "description": "",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PmMapProjectDetailVo": {
         "properties": {
           "project": {
@@ -2807,6 +3504,19 @@
       },
       "PmMapProjectItemVo": {
         "properties": {
+          "basinName": {
+            "description": "",
+            "type": "string"
+          },
+          "chiefUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "chiefUserName": {
+            "description": "",
+            "type": "string"
+          },
           "constructionNature": {
             "description": "",
             "type": "string"
@@ -2880,12 +3590,41 @@
           "projectName": {
             "description": "",
             "type": "string"
+          },
+          "region": {
+            "description": "",
+            "type": "string"
+          },
+          "stages": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmProjectStageVo",
+              "description": "项目阶段。"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "",
+            "type": "string"
+          },
+          "statusName": {
+            "description": "",
+            "type": "string"
           }
         },
         "type": "object"
       },
       "PmMapProjectQueryBo": {
         "properties": {
+          "basinName": {
+            "description": "",
+            "type": "string"
+          },
+          "chiefUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "constructionStage": {
             "description": "",
             "type": "string"
@@ -2902,6 +3641,126 @@
             "description": "",
             "type": "string",
             "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "region": {
+            "description": "",
+            "type": "string"
+          },
+          "status": {
+            "description": "项目状态，对应审批状态 verifyStatus",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapSourceLinkItemVo": {
+        "properties": {
+          "linkId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "object": {
+            "$ref": "#/components/schemas/PmMapObjectVo",
+            "description": ""
+          },
+          "versionId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapSourceLinksVo": {
+        "properties": {
+          "items": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapSourceLinkItemVo",
+              "description": "业务记录关联的一个空间对象。"
+            },
+            "type": "array"
+          },
+          "locateStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "maintainable": {
+            "description": "",
+            "type": "boolean"
+          },
+          "module": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceType": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapSpaceVo": {
+        "properties": {
+          "bounds": {
+            "description": "",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "layers": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapLayerVo",
+              "description": "地图图层。"
+            },
+            "type": "array"
+          },
+          "objects": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapObjectVo",
+              "description": "空间对象。"
+            },
+            "type": "array"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PmMapPermissionVo",
+            "description": ""
+          },
+          "project": {
+            "$ref": "#/components/schemas/PmMapProjectItemVo",
+            "description": ""
+          },
+          "stage": {
+            "$ref": "#/components/schemas/PmProjectStageVo",
+            "description": ""
           }
         },
         "type": "object"
@@ -3137,6 +3996,11 @@
             "description": "",
             "type": "string"
           },
+          "projectStageId": {
+            "description": "所属项目阶段",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "remark": {
             "description": "",
             "type": "string"
@@ -3219,6 +4083,11 @@
             "type": "string",
             "x-swhi-original-format": "int64"
           },
+          "projectStageId": {
+            "description": "所属项目阶段",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "remark": {
             "description": "",
             "type": "string"
@@ -3274,6 +4143,11 @@
           },
           "pmProjectId": {
             "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "所属项目阶段",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
@@ -3335,6 +4209,11 @@
           },
           "pmProjectId": {
             "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "所属项目阶段",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
@@ -3415,6 +4294,11 @@
             "type": "string",
             "x-swhi-original-format": "int64"
           },
+          "projectStageId": {
+            "description": "所属项目阶段",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "remark": {
             "description": "",
             "type": "string"
@@ -3457,8 +4341,38 @@
             "description": "立项依据",
             "type": "string"
           },
+          "basinName": {
+            "description": "流域名称",
+            "type": "string"
+          },
+          "businessCategory": {
+            "description": "经营分类",
+            "type": "string"
+          },
+          "ccUserIds": {
+            "description": "抄送人，英文逗号分隔",
+            "type": "string"
+          },
+          "chiefEngineerUserId": {
+            "description": "项目总工",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "chiefPlanningFlag": {
+            "description": "是否由设总开展项目策划：1 是，0 否",
+            "type": "string"
+          },
           "chiefUserId": {
             "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "chiefUserIds": {
+            "description": "设总/负责人，英文逗号分隔",
+            "type": "string"
+          },
+          "compilerUserId": {
+            "description": "编制人",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
@@ -3478,9 +4392,39 @@
             "description": "",
             "type": "string"
           },
+          "customApproverUserId": {
+            "description": "自定义负责审批人",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "customerName": {
+            "description": "顾客名称",
+            "type": "string"
+          },
+          "customerRequirement": {
+            "description": "顾客要求及公司附加要求，富文本",
+            "type": "string"
+          },
+          "deputyChiefEngineerUserId": {
+            "description": "生技部副总工程师",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "designStage": {
             "description": "建设阶段（兼容原 designStage 字段）。",
             "type": "string"
+          },
+          "designStages": {
+            "description": "设计阶段，多选",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "directorUserId": {
+            "description": "市场部或生技部分管主任兼副设总",
+            "type": "string",
+            "x-swhi-original-format": "int64"
           },
           "engineeringGrade": {
             "description": "",
@@ -3503,6 +4447,15 @@
             "description": "",
             "type": "string"
           },
+          "epcFlag": {
+            "description": "是否属于EPC：1 是，0 否",
+            "type": "string"
+          },
+          "executiveUserId": {
+            "description": "分管高管",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "id": {
             "description": "",
             "type": "string",
@@ -3512,9 +4465,17 @@
             "description": "",
             "type": "number"
           },
+          "location": {
+            "description": "所在地",
+            "type": "string"
+          },
           "longitude": {
             "description": "",
             "type": "number"
+          },
+          "managementGoal": {
+            "description": "项目管理目标",
+            "type": "string"
           },
           "ossId": {
             "description": "",
@@ -3532,6 +4493,23 @@
             "description": "",
             "type": "string"
           },
+          "predecessorProcess": {
+            "description": "前置流程",
+            "type": "string"
+          },
+          "productionLeaderUserId": {
+            "description": "生产部门分管负责人",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "productionSpecialistUserIds": {
+            "description": "生产部门专总，英文逗号分隔",
+            "type": "string"
+          },
+          "projectCategory": {
+            "description": "项目类别",
+            "type": "string"
+          },
           "projectCode": {
             "description": "",
             "type": "string"
@@ -3540,12 +4518,24 @@
             "description": "",
             "type": "string"
           },
+          "recordNo": {
+            "description": "记录编号",
+            "type": "string"
+          },
+          "region": {
+            "description": "区域",
+            "type": "string"
+          },
           "resourceDivision": {
             "description": "资源分工",
             "type": "string"
           },
           "safetyRequirement": {
             "description": "安全要求",
+            "type": "string"
+          },
+          "taskIssueDate": {
+            "description": "任务下达时间",
             "type": "string"
           },
           "technicalRequirement": {
@@ -3860,6 +4850,80 @@
         },
         "type": "object"
       },
+      "PmProjectStageBo": {
+        "properties": {
+          "extentGeojson": {
+            "description": "",
+            "items": {
+              "items": {
+                "items": {
+                  "properties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "stageName": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmProjectStageVo": {
+        "properties": {
+          "extentGeojson": {
+            "description": "",
+            "items": {
+              "items": {
+                "items": {
+                  "properties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "stageName": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PmProjectTeamVo": {
         "description": "项目团队。设总在专业名单之外。",
         "properties": {
@@ -3899,12 +4963,58 @@
             "description": "立项依据",
             "type": "string"
           },
+          "basinName": {
+            "description": "流域名称",
+            "type": "string"
+          },
+          "businessCategory": {
+            "description": "经营分类",
+            "type": "string"
+          },
+          "ccUserIds": {
+            "description": "抄送人，英文逗号分隔",
+            "type": "string"
+          },
+          "ccUserNames": {
+            "description": "",
+            "type": "string"
+          },
+          "chiefEngineerUserId": {
+            "description": "项目总工",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "chiefEngineerUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "chiefPlanningFlag": {
+            "description": "是否由设总开展项目策划：1 是，0 否",
+            "type": "string"
+          },
           "chiefUserId": {
             "description": "",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
+          "chiefUserIds": {
+            "description": "设总/负责人，英文逗号分隔",
+            "type": "string"
+          },
           "chiefUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "chiefUserNames": {
+            "description": "",
+            "type": "string"
+          },
+          "compilerUserId": {
+            "description": "编制人",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "compilerUserName": {
             "description": "",
             "type": "string"
           },
@@ -3937,7 +5047,49 @@
             "description": "",
             "type": "string"
           },
+          "customApproverUserId": {
+            "description": "自定义负责审批人",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "customApproverUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "customerName": {
+            "description": "顾客名称",
+            "type": "string"
+          },
+          "customerRequirement": {
+            "description": "顾客要求及公司附加要求，富文本",
+            "type": "string"
+          },
+          "deputyChiefEngineerUserId": {
+            "description": "生技部副总工程师",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "deputyChiefEngineerUserName": {
+            "description": "",
+            "type": "string"
+          },
           "designStage": {
+            "description": "",
+            "type": "string"
+          },
+          "designStages": {
+            "description": "设计阶段名称列表",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "directorUserId": {
+            "description": "市场部或生技部分管主任兼副设总",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "directorUserName": {
             "description": "",
             "type": "string"
           },
@@ -3974,6 +5126,19 @@
             "description": "",
             "type": "string"
           },
+          "epcFlag": {
+            "description": "是否属于EPC：1 是，0 否",
+            "type": "string"
+          },
+          "executiveUserId": {
+            "description": "分管高管",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "executiveUserName": {
+            "description": "",
+            "type": "string"
+          },
           "historyProcessInstanceId": {
             "description": "",
             "type": "string"
@@ -3995,6 +5160,10 @@
             "description": "",
             "type": "number"
           },
+          "managementGoal": {
+            "description": "项目管理目标",
+            "type": "string"
+          },
           "ossId": {
             "description": "",
             "type": "string"
@@ -4015,12 +5184,37 @@
             "description": "",
             "type": "string"
           },
+          "predecessorProcess": {
+            "description": "前置流程",
+            "type": "string"
+          },
           "processDefinitionId": {
             "description": "",
             "type": "string"
           },
           "processInstanceId": {
             "description": "",
+            "type": "string"
+          },
+          "productionLeaderUserId": {
+            "description": "生产部门分管负责人",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "productionLeaderUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "productionSpecialistUserIds": {
+            "description": "生产部门专总，英文逗号分隔",
+            "type": "string"
+          },
+          "productionSpecialistUserNames": {
+            "description": "",
+            "type": "string"
+          },
+          "projectCategory": {
+            "description": "项目类别",
             "type": "string"
           },
           "projectCode": {
@@ -4031,12 +5225,32 @@
             "description": "",
             "type": "string"
           },
+          "recordNo": {
+            "description": "记录编号",
+            "type": "string"
+          },
+          "region": {
+            "description": "区域",
+            "type": "string"
+          },
           "resourceDivision": {
             "description": "资源分工",
             "type": "string"
           },
           "safetyRequirement": {
             "description": "安全要求",
+            "type": "string"
+          },
+          "stages": {
+            "description": "项目阶段",
+            "items": {
+              "$ref": "#/components/schemas/PmProjectStageVo",
+              "description": "项目阶段。"
+            },
+            "type": "array"
+          },
+          "taskIssueDate": {
+            "description": "任务下达时间",
             "type": "string"
           },
           "technicalRequirement": {
@@ -4357,6 +5571,11 @@
             "type": "string",
             "x-swhi-original-format": "int64"
           },
+          "projectStageId": {
+            "description": "所属项目阶段",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "sortNo": {
             "description": "",
             "type": "integer"
@@ -4395,6 +5614,11 @@
           },
           "pmProjectId": {
             "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "所属项目阶段",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
@@ -4440,6 +5664,11 @@
           },
           "pmProjectId": {
             "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectStageId": {
+            "description": "所属项目阶段",
             "type": "string",
             "x-swhi-original-format": "int64"
           },
@@ -4646,6 +5875,11 @@
             "type": "string",
             "x-swhi-original-format": "int64"
           },
+          "projectStageId": {
+            "description": "所属项目阶段",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "receiveDate": {
             "description": "",
             "type": "string"
@@ -4661,6 +5895,10 @@
           "sourceOrg": {
             "description": "",
             "type": "string"
+          },
+          "spatialLink": {
+            "$ref": "#/components/schemas/PmSpatialLinkBo",
+            "description": "可选的空间关联，fileIndex 指定绑定 files 中的第几个文件，默认 0"
           }
         },
         "type": "object"
@@ -4749,6 +5987,11 @@
             "type": "string",
             "x-swhi-original-format": "int64"
           },
+          "projectStageId": {
+            "description": "所属项目阶段",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
           "receiveDate": {
             "description": "",
             "type": "string"
@@ -4773,6 +6016,26 @@
           "updateTime": {
             "description": "",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmSpatialLinkBo": {
+        "properties": {
+          "fileIndex": {
+            "description": "",
+            "type": "integer"
+          },
+          "newObject": {
+            "$ref": "#/components/schemas/PmMapObjectBo",
+            "description": ""
+          },
+          "objectIds": {
+            "description": "",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -5881,6 +7144,27 @@
         },
         "type": "object"
       },
+      "RListPmApproverCandidateVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmApproverCandidateVo",
+              "description": "自定义负责审批候选人。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RListPmBasemapConfigVo": {
         "properties": {
           "code": {
@@ -6098,6 +7382,48 @@
         },
         "type": "object"
       },
+      "RListPmMapLayerVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmMapLayerVo",
+              "description": "地图图层。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmMapObjectVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmMapObjectVo",
+              "description": "空间对象。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RListPmPlanNodeImportVo": {
         "description": "响应信息主体",
         "properties": {
@@ -6219,6 +7545,27 @@
             "items": {
               "$ref": "#/components/schemas/PmProjectSpecialtyVo",
               "description": "参与专业及负责人（支持在用与历史交接展示）。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmProjectStageVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmProjectStageVo",
+              "description": "项目阶段。"
             },
             "type": "array"
           },
@@ -6598,6 +7945,26 @@
         },
         "type": "object"
       },
+      "RListString": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RPmBasemapConfigVo": {
         "properties": {
           "code": {
@@ -6740,6 +8107,108 @@
         },
         "type": "object"
       },
+      "RPmMapImportVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapImportVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapLayerVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapLayerVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapLinkNodeVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapLinkNodeVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapLinkTreeVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapLinkTreeVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapObjectLink": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapObjectLink",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapObjectVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapObjectVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RPmMapOverviewVo": {
         "properties": {
           "code": {
@@ -6765,6 +8234,40 @@
           },
           "data": {
             "$ref": "#/components/schemas/PmMapProjectDetailVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapSourceLinksVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapSourceLinksVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapSpaceVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapSpaceVo",
             "description": "数据对象"
           },
           "msg": {
@@ -6872,6 +8375,23 @@
           },
           "data": {
             "$ref": "#/components/schemas/PmProjectSpecialtyVo"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmProjectStageVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmProjectStageVo",
+            "description": "数据对象"
           },
           "msg": {
             "description": "消息内容",
@@ -10795,6 +12315,582 @@
       },
       "x-swhi-upstream-path": "/sw-pm/map/basemap/test"
     },
+    "/api/v1/ext/pm/map/layer/add": {
+      "post": {
+        "deprecated": false,
+        "description": "新建图层或子图层",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLayerBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapLayerVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "新建图层或子图层",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/layer/add"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/layer/add"
+    },
+    "/api/v1/ext/pm/map/layer/delete": {
+      "post": {
+        "deprecated": false,
+        "description": "删除空图层",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLayerBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RVoid"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "删除空图层",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/layer/delete"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/layer/delete"
+    },
+    "/api/v1/ext/pm/map/layer/import": {
+      "post": {
+        "deprecated": false,
+        "description": "向图层导入 GeoJSON 或图片\nimportType 为 GEOJSON 或 IMAGE；未提供配准范围的图片标记为示意",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapImportBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapImportVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "向图层导入 GeoJSON 或图片",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/layer/import"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/layer/import"
+    },
+    "/api/v1/ext/pm/map/layer/reorder": {
+      "post": {
+        "deprecated": false,
+        "description": "调整同级图层叠加顺序",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLayerBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmMapLayerVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "调整同级图层叠加顺序",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/layer/reorder"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/layer/reorder"
+    },
+    "/api/v1/ext/pm/map/layer/tree": {
+      "post": {
+        "deprecated": false,
+        "description": "查询图层树",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLayerBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmMapLayerVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询图层树",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/layer/tree"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/layer/tree"
+    },
+    "/api/v1/ext/pm/map/layer/update": {
+      "post": {
+        "deprecated": false,
+        "description": "修改图层名称、显隐、透明度和可写状态",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLayerBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapLayerVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "修改图层名称、显隐、透明度和可写状态",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/layer/update"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/layer/update"
+    },
+    "/api/v1/ext/pm/map/link/add": {
+      "post": {
+        "deprecated": false,
+        "description": "添加空间对象关联",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLinkBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapObjectLink"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "添加空间对象关联",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/link/add"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/link/add"
+    },
+    "/api/v1/ext/pm/map/link/bySource": {
+      "post": {
+        "deprecated": false,
+        "description": "查询业务记录已关联的空间对象\n用于业务详情回显和地图定位，无关联时返回待关联",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLinkBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapSourceLinksVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询业务记录已关联的空间对象",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/link/bySource"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/link/bySource"
+    },
+    "/api/v1/ext/pm/map/link/catalog": {
+      "post": {
+        "deprecated": false,
+        "description": "查询可关联的业务目录\nmodule 为 TASK、FIELD 或 MATERIAL",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLinkBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapLinkNodeVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询可关联的业务目录",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/link/catalog"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/link/catalog"
+    },
+    "/api/v1/ext/pm/map/link/remove": {
+      "post": {
+        "deprecated": false,
+        "description": "解除空间对象关联\n只删除关联关系，原业务记录和附件保留",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLinkBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RVoid"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "解除空间对象关联",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/link/remove"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/link/remove"
+    },
+    "/api/v1/ext/pm/map/object/add": {
+      "post": {
+        "deprecated": false,
+        "description": "新增空间对象\ngeometry 为 GeoJSON Point、LineString 或 Polygon；相同 requestId 重复提交返回已创建对象",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapObjectBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapObjectVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "新增空间对象",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/object/add"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/object/add"
+    },
+    "/api/v1/ext/pm/map/object/delete": {
+      "post": {
+        "deprecated": false,
+        "description": "删除空间对象及其关联",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapObjectBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RVoid"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "删除空间对象及其关联",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/object/delete"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/object/delete"
+    },
+    "/api/v1/ext/pm/map/object/detail": {
+      "post": {
+        "deprecated": false,
+        "description": "查询空间对象详情",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapObjectBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapObjectVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询空间对象详情",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/object/detail"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/object/detail"
+    },
+    "/api/v1/ext/pm/map/object/links": {
+      "post": {
+        "deprecated": false,
+        "description": "查询空间对象的三棵关联树",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapLinkBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapLinkTreeVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询空间对象的三棵关联树",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/object/links"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/object/links"
+    },
+    "/api/v1/ext/pm/map/object/list": {
+      "post": {
+        "deprecated": false,
+        "description": "查询项目阶段的空间对象",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapObjectBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmMapObjectVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询项目阶段的空间对象",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/object/list"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/object/list"
+    },
+    "/api/v1/ext/pm/map/object/update": {
+      "post": {
+        "deprecated": false,
+        "description": "修改空间对象属性或几何",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapObjectBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapObjectVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "修改空间对象属性或几何",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/object/update"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/object/update"
+    },
     "/api/v1/ext/pm/map/project/detail": {
       "post": {
         "deprecated": false,
@@ -10866,6 +12962,42 @@
         "x-swhi-upstream-path": "/sw-pm/map/projects"
       },
       "x-swhi-upstream-path": "/sw-pm/map/projects"
+    },
+    "/api/v1/ext/pm/map/space/detail": {
+      "post": {
+        "deprecated": false,
+        "description": "查询项目阶段空间地图\n返回阶段信息、图层树、对象清单、初始视野和当前用户可用操作",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapProjectQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapSpaceVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询项目阶段空间地图",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/space/detail"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/space/detail"
     },
     "/api/v1/ext/pm/meeting/add": {
       "post": {
@@ -12067,6 +14199,42 @@
       },
       "x-swhi-upstream-path": "/sw-pm/project/v1/allPage"
     },
+    "/api/v1/ext/pm/project/v1/approverCandidates": {
+      "post": {
+        "deprecated": false,
+        "description": "查询自定义负责审批候选人\n返回编制人所在部门及所属公司的负责人。可传 compilerUserId 或项目 id，缺省为当前用户",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmApproverCandidateVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询自定义负责审批候选人",
+        "tags": [
+          "2. 工程与项目建档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/project/v1/approverCandidates"
+      },
+      "x-swhi-upstream-path": "/sw-pm/project/v1/approverCandidates"
+    },
     "/api/v1/ext/pm/project/v1/delete": {
       "post": {
         "deprecated": false,
@@ -12102,6 +14270,32 @@
         "x-swhi-upstream-path": "/sw-pm/project/v1/delete"
       },
       "x-swhi-upstream-path": "/sw-pm/project/v1/delete"
+    },
+    "/api/v1/ext/pm/project/v1/designStageOptions": {
+      "post": {
+        "deprecated": false,
+        "description": "查询任务单设计阶段选项",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListString"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询任务单设计阶段选项",
+        "tags": [
+          "2. 工程与项目建档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/project/v1/designStageOptions"
+      },
+      "x-swhi-upstream-path": "/sw-pm/project/v1/designStageOptions"
     },
     "/api/v1/ext/pm/project/v1/details": {
       "post": {
@@ -13647,6 +15841,78 @@
       },
       "x-swhi-upstream-path": "/sw-pm/projectSpecialty/v1/workflow/start"
     },
+    "/api/v1/ext/pm/projectStage/add": {
+      "post": {
+        "deprecated": false,
+        "description": "追加项目建设阶段\n由设总追加，可附带本阶段工程范围",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectStageBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmProjectStageVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "追加项目建设阶段",
+        "tags": [
+          "2. 工程与项目建档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/projectStage/add"
+      },
+      "x-swhi-upstream-path": "/sw-pm/projectStage/add"
+    },
+    "/api/v1/ext/pm/projectStage/list": {
+      "post": {
+        "deprecated": false,
+        "description": "查询项目建设阶段",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectStageBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmProjectStageVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询项目建设阶段",
+        "tags": [
+          "2. 工程与项目建档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/projectStage/list"
+      },
+      "x-swhi-upstream-path": "/sw-pm/projectStage/list"
+    },
     "/api/v1/ext/pm/provideTask/list": {
       "post": {
         "deprecated": false,
@@ -14404,6 +16670,42 @@
         "x-swhi-upstream-path": "/sw-pm/sourceFolder/delete"
       },
       "x-swhi-upstream-path": "/sw-pm/sourceFolder/delete"
+    },
+    "/api/v1/ext/pm/sourceFolder/move": {
+      "post": {
+        "deprecated": false,
+        "description": "移动材料目录\n移动到同一阶段的另一目录下，parentId 为空时移为顶级目录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmSourceFolderBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmSourceFolder"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "移动材料目录",
+        "tags": [
+          "4. 来源材料与资料总览"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/sourceFolder/move"
+      },
+      "x-swhi-upstream-path": "/sw-pm/sourceFolder/move"
     },
     "/api/v1/ext/pm/sourceFolder/tree": {
       "post": {

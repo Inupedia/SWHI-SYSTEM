@@ -92,7 +92,7 @@
     "packages/system-ui/src/reui/gantt/gantt-view.tsx": 4566,
     "packages/system-ui/src/reui/gantt/gantt.tsx": 1841,
     "scripts/dev-web.mjs": 1111,
-    "scripts/sync-legacy-openapi.mjs": 1879,
+    "scripts/sync-legacy-openapi.mjs": 1833,
     "services/app-factory/runner/src/job.ts": 2386
   }
 }

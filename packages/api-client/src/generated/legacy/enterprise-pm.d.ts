@@ -1891,6 +1891,683 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/map/layer/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 新建图层或子图层
+         * @description 新建图层或子图层
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLayerBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapLayerVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/layer/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 删除空图层
+         * @description 删除空图层
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLayerBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/layer/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 向图层导入 GeoJSON 或图片
+         * @description 向图层导入 GeoJSON 或图片
+         *     importType 为 GEOJSON 或 IMAGE；未提供配准范围的图片标记为示意
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapImportBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapImportVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/layer/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 调整同级图层叠加顺序
+         * @description 调整同级图层叠加顺序
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLayerBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmMapLayerVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/layer/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询图层树
+         * @description 查询图层树
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLayerBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmMapLayerVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/layer/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 修改图层名称、显隐、透明度和可写状态
+         * @description 修改图层名称、显隐、透明度和可写状态
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLayerBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapLayerVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/link/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 添加空间对象关联
+         * @description 添加空间对象关联
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLinkBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapObjectLink"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/link/bySource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询业务记录已关联的空间对象
+         * @description 查询业务记录已关联的空间对象
+         *     用于业务详情回显和地图定位，无关联时返回待关联
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLinkBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapSourceLinksVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/link/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询可关联的业务目录
+         * @description 查询可关联的业务目录
+         *     module 为 TASK、FIELD 或 MATERIAL
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLinkBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapLinkNodeVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/link/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解除空间对象关联
+         * @description 解除空间对象关联
+         *     只删除关联关系，原业务记录和附件保留
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLinkBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/object/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 新增空间对象
+         * @description 新增空间对象
+         *     geometry 为 GeoJSON Point、LineString 或 Polygon；相同 requestId 重复提交返回已创建对象
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapObjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapObjectVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/object/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 删除空间对象及其关联
+         * @description 删除空间对象及其关联
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapObjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/object/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询空间对象详情
+         * @description 查询空间对象详情
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapObjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapObjectVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/object/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询空间对象的三棵关联树
+         * @description 查询空间对象的三棵关联树
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapLinkBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapLinkTreeVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/object/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询项目阶段的空间对象
+         * @description 查询项目阶段的空间对象
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapObjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmMapObjectVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/object/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 修改空间对象属性或几何
+         * @description 修改空间对象属性或几何
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapObjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapObjectVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/map/project/detail": {
         parameters: {
             query?: never;
@@ -1966,6 +2643,49 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["RPmMapOverviewVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/space/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询项目阶段空间地图
+         * @description 查询项目阶段空间地图
+         *     返回阶段信息、图层树、对象清单、初始视野和当前用户可用操作
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapProjectQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapSpaceVo"];
                     };
                 };
             };
@@ -2783,6 +3503,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/project/v1/approverCandidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询自定义负责审批候选人
+         * @description 查询自定义负责审批候选人
+         *     返回编制人所在部门及所属公司的负责人。可传 compilerUserId 或项目 id，缺省为当前用户
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmApproverCandidateVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/project/v1/delete": {
         parameters: {
             query?: never;
@@ -2815,6 +3578,44 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/project/v1/designStageOptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询任务单设计阶段选项
+         * @description 查询任务单设计阶段选项
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListString"];
                     };
                 };
             };
@@ -3918,6 +4719,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/projectStage/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 追加项目建设阶段
+         * @description 追加项目建设阶段
+         *     由设总追加，可附带本阶段工程范围
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectStageBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmProjectStageVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/projectStage/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询项目建设阶段
+         * @description 查询项目建设阶段
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectStageBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmProjectStageVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/provideTask/list": {
         parameters: {
             query?: never;
@@ -4329,6 +5215,49 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/sourceFolder/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 移动材料目录
+         * @description 移动材料目录
+         *     移动到同一阶段的另一目录下，parentId 为空时移为顶级目录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceFolderBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSourceFolder"];
                     };
                 };
             };
@@ -7024,8 +7953,23 @@ export interface components {
              */
             sortType: string;
         };
+        PmApproverCandidateVo: {
+            deptId?: string;
+            deptName?: string;
+            nickname?: string;
+            userId?: string;
+        };
+        PmAttachmentVo: {
+            fileName?: string;
+            fileSize?: string;
+            fileSuffix?: string;
+            ossId?: string;
+            url?: string;
+        };
         PmBasemapConfigBo: {
             authToken?: string;
+            /** @description 底图类别：矢量、影像、地形 */
+            basemapKind?: string;
             coordSystem?: string;
             id?: string;
             isDefault?: string;
@@ -7037,6 +7981,8 @@ export interface components {
         };
         PmBasemapConfigVo: {
             authTokenMasked?: string;
+            /** @description 底图类别：矢量、影像、地形 */
+            basemapKind?: string;
             connectStatus?: string;
             coordSystem?: string;
             hasAuthToken?: boolean;
@@ -7235,6 +8181,8 @@ export interface components {
         };
         /** @description 工程入参。 */
         PmEngineeringBo: {
+            /** @description 流域名称 */
+            basinName?: string;
             constructionNature?: string;
             engineeringCode?: string;
             engineeringGrade?: string;
@@ -7248,6 +8196,8 @@ export interface components {
             longitude?: number;
             ossId?: string;
             ownerName?: string;
+            /** @description 区域 */
+            region?: string;
         };
         /** @description 工程导入。这一批不单独做导入。 */
         PmEngineeringImportVo: {
@@ -7257,6 +8207,8 @@ export interface components {
         };
         /** @description 工程返回。 */
         PmEngineeringVo: {
+            /** @description 流域名称 */
+            basinName?: string;
             constructionNature?: string;
             createBy?: string;
             createDept?: string;
@@ -7275,6 +8227,8 @@ export interface components {
             ossId?: string;
             ownerName?: string;
             projectCount?: string;
+            /** @description 区域 */
+            region?: string;
             updateBy?: string;
             updateTime?: string;
         };
@@ -7304,6 +8258,8 @@ export interface components {
             id?: string;
             ossId?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             provideNodeId?: string;
             provideSpecialty?: string;
             receiveSpecialty?: string;
@@ -7338,17 +8294,164 @@ export interface components {
             sendUserName?: string;
             versionNo?: number;
         };
+        PmMapImportBo: {
+            coordSystem?: string;
+            geojson?: Record<string, never>[][][];
+            imageBounds?: number[];
+            imageOssId?: string;
+            importType?: string;
+            layerId?: string;
+            objectType?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+        };
+        PmMapImportVo: {
+            layer?: components["schemas"]["PmMapLayerVo"];
+            objects?: components["schemas"]["PmMapObjectVo"][];
+        };
+        PmMapLayerBo: {
+            id?: string;
+            layerName?: string;
+            opacity?: number;
+            orderedIds?: number[];
+            parentId?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+            sortNo?: number;
+            visible?: string;
+            writable?: string;
+        };
+        PmMapLayerVo: {
+            children?: components["schemas"]["PmMapLayerVo"][];
+            effectiveVisible?: boolean;
+            effectiveWritable?: boolean;
+            id?: string;
+            imageBounds?: number[];
+            imageOssId?: string;
+            imageSchematic?: boolean;
+            layerName?: string;
+            layerPath?: string;
+            objectCount?: number;
+            opacity?: number;
+            parentId?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+            sortNo?: number;
+            visible?: string;
+            writable?: string;
+        };
+        PmMapLinkBo: {
+            id?: string;
+            module?: string;
+            objectId?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+            sourceId?: string;
+            sourceType?: string;
+            versionId?: string;
+        };
+        PmMapLinkNodeVo: {
+            attachments?: components["schemas"]["PmAttachmentVo"][];
+            children?: components["schemas"]["PmMapLinkNodeVo"][];
+            key?: string;
+            linkId?: string;
+            maintainable?: boolean;
+            module?: string;
+            name?: string;
+            nodeType?: string;
+            selectable?: boolean;
+            sourceId?: string;
+            sourceType?: string;
+            status?: string;
+            versionId?: string;
+            versionNo?: number;
+            versions?: components["schemas"]["PmMapLinkVersionVo"][];
+        };
+        PmMapLinkTreeVo: {
+            objectId?: string;
+            roots?: components["schemas"]["PmMapLinkNodeVo"][];
+        };
+        PmMapLinkVersionVo: {
+            label?: string;
+            ossId?: string;
+            versionId?: string;
+            versionNo?: number;
+        };
+        PmMapObjectBo: {
+            geometry?: Record<string, never>[][][];
+            id?: string;
+            layerId?: string;
+            objectName?: string;
+            objectType?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+            remark?: string;
+            requestId?: string;
+        };
+        PmMapObjectLink: {
+            /** @description 创建者 */
+            createBy?: string;
+            /** @description 创建部门 */
+            createDept?: string;
+            /** @description 创建时间 */
+            createTime?: string;
+            delFlag?: string;
+            id?: string;
+            module?: string;
+            objectId?: string;
+            /** @description 请求参数 */
+            params?: components["schemas"]["MapObject"];
+            pmProjectId?: string;
+            projectStageId?: string;
+            sourceId?: string;
+            sourceType?: string;
+            /** @description 更新者 */
+            updateBy?: string;
+            /** @description 更新时间 */
+            updateTime?: string;
+            versionId?: string;
+        };
+        PmMapObjectVo: {
+            bounds?: number[];
+            createTime?: string;
+            editable?: boolean;
+            geometry?: Record<string, never>[][][];
+            geometryType?: string;
+            id?: string;
+            layerId?: string;
+            layerPath?: string;
+            objectCode?: string;
+            objectName?: string;
+            objectType?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+            remark?: string;
+            sourceType?: string;
+            stageName?: string;
+            updateTime?: string;
+            visible?: boolean;
+        };
         PmMapOverviewVo: {
             locatedCount?: number;
             projects?: components["schemas"]["PmMapProjectItemVo"][];
             totalCount?: number;
             unlocatedCount?: number;
         };
+        PmMapPermissionVo: {
+            canConfigBasemap?: boolean;
+            canEditGeometry?: boolean;
+            canManageLayer?: boolean;
+            canRegisterFieldIssue?: boolean;
+            canView?: boolean;
+        };
         PmMapProjectDetailVo: {
             project?: components["schemas"]["PmMapProjectItemVo"];
             surveyPoints?: components["schemas"]["PmSurveyRecordVo"][];
         };
         PmMapProjectItemVo: {
+            basinName?: string;
+            chiefUserId?: string;
+            chiefUserName?: string;
             constructionNature?: string;
             constructionStage?: string;
             engineeringCode?: string;
@@ -7367,12 +8470,46 @@ export interface components {
             projectCode?: string;
             projectId?: string;
             projectName?: string;
+            region?: string;
+            stages?: components["schemas"]["PmProjectStageVo"][];
+            status?: string;
+            statusName?: string;
         };
         PmMapProjectQueryBo: {
+            basinName?: string;
+            chiefUserId?: string;
             constructionStage?: string;
             engineeringType?: string;
             keyword?: string;
             projectId?: string;
+            projectStageId?: string;
+            region?: string;
+            /** @description 项目状态，对应审批状态 verifyStatus */
+            status?: string;
+        };
+        PmMapSourceLinkItemVo: {
+            linkId?: string;
+            object?: components["schemas"]["PmMapObjectVo"];
+            versionId?: string;
+            versionNo?: number;
+        };
+        PmMapSourceLinksVo: {
+            items?: components["schemas"]["PmMapSourceLinkItemVo"][];
+            locateStatus?: string;
+            maintainable?: boolean;
+            module?: string;
+            pmProjectId?: string;
+            projectStageId?: string;
+            sourceId?: string;
+            sourceType?: string;
+        };
+        PmMapSpaceVo: {
+            bounds?: number[];
+            layers?: components["schemas"]["PmMapLayerVo"][];
+            objects?: components["schemas"]["PmMapObjectVo"][];
+            permissions?: components["schemas"]["PmMapPermissionVo"];
+            project?: components["schemas"]["PmMapProjectItemVo"];
+            stage?: components["schemas"]["PmProjectStageVo"];
         };
         PmMeetingBo: {
             constructionStage?: string;
@@ -7437,6 +8574,8 @@ export interface components {
             pmProjectId?: string;
             processDefinitionId?: string;
             processInstanceId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             remark?: string;
             resultRequirement?: string;
             sortNo?: number;
@@ -7461,6 +8600,8 @@ export interface components {
             plannedEndDate?: string;
             plannedStartDate?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             remark?: string;
             sortNo?: number;
             workContent?: string;
@@ -7478,6 +8619,8 @@ export interface components {
             plannedEndDate?: string;
             plannedStartDate?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             remark?: string;
             resultRequirement?: string;
             sortNo?: number;
@@ -7494,6 +8637,8 @@ export interface components {
             plannedEndDate?: string;
             plannedStartDate?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             remark?: string;
             resultRequirement?: string;
             sortNo?: number;
@@ -7514,6 +8659,8 @@ export interface components {
             plannedEndDate?: string;
             plannedStartDate?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             remark?: string;
             resultRequirement?: string;
             sortNo?: number;
@@ -7527,33 +8674,81 @@ export interface components {
         PmProjectBo: {
             /** @description 立项依据 */
             approvalBasis?: string;
+            /** @description 流域名称 */
+            basinName?: string;
+            /** @description 经营分类 */
+            businessCategory?: string;
+            /** @description 抄送人，英文逗号分隔 */
+            ccUserIds?: string;
+            /** @description 项目总工 */
+            chiefEngineerUserId?: string;
+            /** @description 是否由设总开展项目策划：1 是，0 否 */
+            chiefPlanningFlag?: string;
             chiefUserId?: string;
+            /** @description 设总/负责人，英文逗号分隔 */
+            chiefUserIds?: string;
+            /** @description 编制人 */
+            compilerUserId?: string;
             constructionNature?: string;
             /** @description 建设阶段别名（V1.2 统一口径，传此字段时与 designStage 等价）。 */
             constructionStage?: string;
             contractAmount?: number;
             contractNo?: string;
+            /** @description 自定义负责审批人 */
+            customApproverUserId?: string;
+            /** @description 顾客名称 */
+            customerName?: string;
+            /** @description 顾客要求及公司附加要求，富文本 */
+            customerRequirement?: string;
+            /** @description 生技部副总工程师 */
+            deputyChiefEngineerUserId?: string;
             /** @description 建设阶段（兼容原 designStage 字段）。 */
             designStage?: string;
+            /** @description 设计阶段，多选 */
+            designStages?: string[];
+            /** @description 市场部或生技部分管主任兼副设总 */
+            directorUserId?: string;
             engineeringGrade?: string;
             engineeringId?: string;
             engineeringScale?: string;
             engineeringSubTypes?: string;
             engineeringType?: string;
+            /** @description 是否属于EPC：1 是，0 否 */
+            epcFlag?: string;
+            /** @description 分管高管 */
+            executiveUserId?: string;
             id?: string;
             latitude?: number;
+            /** @description 所在地 */
+            location?: string;
             longitude?: number;
+            /** @description 项目管理目标 */
+            managementGoal?: string;
             ossId?: string;
             /** @description 其他事项 */
             otherMatters?: string;
             plannedEndDate?: string;
             plannedStartDate?: string;
+            /** @description 前置流程 */
+            predecessorProcess?: string;
+            /** @description 生产部门分管负责人 */
+            productionLeaderUserId?: string;
+            /** @description 生产部门专总，英文逗号分隔 */
+            productionSpecialistUserIds?: string;
+            /** @description 项目类别 */
+            projectCategory?: string;
             projectCode?: string;
             projectName?: string;
+            /** @description 记录编号 */
+            recordNo?: string;
+            /** @description 区域 */
+            region?: string;
             /** @description 资源分工 */
             resourceDivision?: string;
             /** @description 安全要求 */
             safetyRequirement?: string;
+            /** @description 任务下达时间 */
+            taskIssueDate?: string;
             /** @description 技术要求 */
             technicalRequirement?: string;
             /** @description 时间要求 */
@@ -7660,6 +8855,20 @@ export interface components {
             specialtyValue?: string;
             updateTime?: string;
         };
+        PmProjectStageBo: {
+            extentGeojson?: Record<string, never>[][][];
+            id?: string;
+            pmProjectId?: string;
+            sortNo?: number;
+            stageName?: string;
+        };
+        PmProjectStageVo: {
+            extentGeojson?: Record<string, never>[][][];
+            id?: string;
+            pmProjectId?: string;
+            sortNo?: number;
+            stageName?: string;
+        };
         /** @description 项目团队。设总在专业名单之外。 */
         PmProjectTeamVo: {
             chiefUserId?: string;
@@ -7672,8 +8881,26 @@ export interface components {
             approval?: boolean;
             /** @description 立项依据 */
             approvalBasis?: string;
+            /** @description 流域名称 */
+            basinName?: string;
+            /** @description 经营分类 */
+            businessCategory?: string;
+            /** @description 抄送人，英文逗号分隔 */
+            ccUserIds?: string;
+            ccUserNames?: string;
+            /** @description 项目总工 */
+            chiefEngineerUserId?: string;
+            chiefEngineerUserName?: string;
+            /** @description 是否由设总开展项目策划：1 是，0 否 */
+            chiefPlanningFlag?: string;
             chiefUserId?: string;
+            /** @description 设总/负责人，英文逗号分隔 */
+            chiefUserIds?: string;
             chiefUserName?: string;
+            chiefUserNames?: string;
+            /** @description 编制人 */
+            compilerUserId?: string;
+            compilerUserName?: string;
             constructionNature?: string;
             constructionStage?: string;
             contractAmount?: string;
@@ -7681,7 +8908,22 @@ export interface components {
             createBy?: string;
             createDept?: string;
             createTime?: string;
+            /** @description 自定义负责审批人 */
+            customApproverUserId?: string;
+            customApproverUserName?: string;
+            /** @description 顾客名称 */
+            customerName?: string;
+            /** @description 顾客要求及公司附加要求，富文本 */
+            customerRequirement?: string;
+            /** @description 生技部副总工程师 */
+            deputyChiefEngineerUserId?: string;
+            deputyChiefEngineerUserName?: string;
             designStage?: string;
+            /** @description 设计阶段名称列表 */
+            designStages?: string[];
+            /** @description 市场部或生技部分管主任兼副设总 */
+            directorUserId?: string;
+            directorUserName?: string;
             engineeringCode?: string;
             engineeringGrade?: string;
             engineeringId?: string;
@@ -7690,25 +8932,50 @@ export interface components {
             engineeringSubTypes?: string;
             engineeringType?: string;
             engineeringTypeName?: string;
+            /** @description 是否属于EPC：1 是，0 否 */
+            epcFlag?: string;
+            /** @description 分管高管 */
+            executiveUserId?: string;
+            executiveUserName?: string;
             historyProcessInstanceId?: string;
             id?: string;
             latitude?: number;
             location?: string;
             longitude?: number;
+            /** @description 项目管理目标 */
+            managementGoal?: string;
             ossId?: string;
             /** @description 其他事项 */
             otherMatters?: string;
             ownerName?: string;
             plannedEndDate?: string;
             plannedStartDate?: string;
+            /** @description 前置流程 */
+            predecessorProcess?: string;
             processDefinitionId?: string;
             processInstanceId?: string;
+            /** @description 生产部门分管负责人 */
+            productionLeaderUserId?: string;
+            productionLeaderUserName?: string;
+            /** @description 生产部门专总，英文逗号分隔 */
+            productionSpecialistUserIds?: string;
+            productionSpecialistUserNames?: string;
+            /** @description 项目类别 */
+            projectCategory?: string;
             projectCode?: string;
             projectName?: string;
+            /** @description 记录编号 */
+            recordNo?: string;
+            /** @description 区域 */
+            region?: string;
             /** @description 资源分工 */
             resourceDivision?: string;
             /** @description 安全要求 */
             safetyRequirement?: string;
+            /** @description 项目阶段 */
+            stages?: components["schemas"]["PmProjectStageVo"][];
+            /** @description 任务下达时间 */
+            taskIssueDate?: string;
             /** @description 技术要求 */
             technicalRequirement?: string;
             /** @description 时间要求 */
@@ -7820,6 +9087,8 @@ export interface components {
             params?: components["schemas"]["MapObject"];
             parentId?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             sortNo?: number;
             /** @description 更新者 */
             updateBy?: string;
@@ -7832,6 +9101,8 @@ export interface components {
             id?: string;
             parentId?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             sortNo?: number;
         };
         PmSourceFolderVo: {
@@ -7842,6 +9113,8 @@ export interface components {
             materialCount?: string;
             parentId?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             sortNo?: number;
         };
         /** @description 来源材料。 */
@@ -7916,10 +9189,14 @@ export interface components {
             materialType?: string;
             ownerUserId?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             receiveDate?: string;
             remark?: string;
             sourceDocNo?: string;
             sourceOrg?: string;
+            /** @description 可选的空间关联，fileIndex 指定绑定 files 中的第几个文件，默认 0 */
+            spatialLink?: components["schemas"]["PmSpatialLinkBo"];
         };
         /** @description 来源材料返回。 */
         PmSourceMaterialVo: {
@@ -7941,12 +9218,19 @@ export interface components {
             ownerUserId?: string;
             ownerUserName?: string;
             pmProjectId?: string;
+            /** @description 所属项目阶段 */
+            projectStageId?: string;
             receiveDate?: string;
             remark?: string;
             sourceDocNo?: string;
             sourceOrg?: string;
             updateBy?: string;
             updateTime?: string;
+        };
+        PmSpatialLinkBo: {
+            fileIndex?: number;
+            newObject?: components["schemas"]["PmMapObjectBo"];
+            objectIds?: number[];
         };
         /** @description 系统字典中的一个专业。 */
         PmSpecialtyVo: {
@@ -8326,6 +9610,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmApproverCandidateVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmApproverCandidateVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         RListPmBasemapConfigVo: {
             /** @description 消息状态码 */
             code?: number;
@@ -8431,6 +9723,22 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmMapLayerVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapLayerVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RListPmMapObjectVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapObjectVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RListPmPlanNodeImportVo: {
             /**
@@ -8490,6 +9798,14 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmProjectSpecialtyVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RListPmProjectStageVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmProjectStageVo"][];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -8674,6 +9990,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListString: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: string[];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         RPmBasemapConfigVo: {
             /** @description 消息状态码 */
             code?: number;
@@ -8750,6 +10074,54 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RPmMapImportVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapImportVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapLayerVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapLayerVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapLinkNodeVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapLinkNodeVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapLinkTreeVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapLinkTreeVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapObjectLink: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapObjectLink"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapObjectVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapObjectVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         RPmMapOverviewVo: {
             /** @description 消息状态码 */
             code?: number;
@@ -8763,6 +10135,22 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmMapProjectDetailVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapSourceLinksVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapSourceLinksVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapSpaceVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapSpaceVo"];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -8819,6 +10207,14 @@ export interface components {
              */
             code?: number;
             data?: components["schemas"]["PmProjectSpecialtyVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmProjectStageVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmProjectStageVo"];
             /** @description 消息内容 */
             msg?: string;
         };

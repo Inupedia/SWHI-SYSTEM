@@ -85,7 +85,7 @@ const uploaded = await enterpriseApi.resource.uploadFile(file, file.name)
 
 | 输出文件 | 上游白名单 | 方法白名单 | 重写后的对外路径前缀 |
 | --- | --- | --- | --- |
-| `contracts/openapi/legacy/enterprise-pm.json` | `/sw-pm/**` | `GET` / `POST` / `PUT` / `DELETE` | `/api/v1/ext/pm/<rest>` |
+| `contracts/openapi/legacy/enterprise-pm.json` | `/sw-pm/**`，以及编号文档中的服务相对路径 `PM_RELATIVE_ROUTES`、`/project/v1/**`、`/engineering/v1/**` | `GET` / `POST` / `PUT` / `DELETE` | `/api/v1/ext/pm/<rest>` |
 | `contracts/openapi/legacy/enterprise-system-readonly.json` | `/system/dict/**`、`/system/user/**`、`/system/dept/**` | 仅 `GET` | `/api/v1/ext/system/<rest>` |
 | `contracts/openapi/legacy/enterprise-resource.json` | `/resource/oss/**` | `GET` / `POST` / `PUT` / `DELETE` | `/api/v1/ext/resource/oss/<rest>` |
 

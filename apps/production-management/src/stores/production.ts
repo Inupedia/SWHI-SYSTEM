@@ -4,6 +4,12 @@ import { loadEveryEnterpriseProject, loadProjectDirectory } from '../services/en
 import { buildEnterpriseSnapshot } from '../services/enterprise-snapshot'
 import { clearEnterpriseSnapshot, installEnterpriseSnapshot, mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
+import {
+  addEnterpriseProjectStage,
+  applyHostedProjectStages,
+  loadEnterpriseProjectStages,
+  mapEnterpriseProjectStages,
+} from '../services/enterprise-project-stage'
 import { useSystemHostStatus } from '../integration/host-status'
 import { useStandardForms } from './standard-forms'
 import {
@@ -47,6 +53,30 @@ interface State {
 }
 let bootstrapVersion = 0
 let queryVersion = 0
+const hostedStageLoads = new Set<string>()
+
+function hostedEnterpriseReady() {
+  const host = useSystemHostStatus.getState()
+  return host.hosted && host.businessAuth === 'authenticated'
+}
+
+async function refreshHostedProjectStages(projectId: string, currentStageName?: string) {
+  const state = useProduction.getState()
+  const data = state.data
+  const project = data?.projects.find((item) => item.id === projectId)
+  const fallback = data?.stages.find((item) => item.projectId === projectId && item.id === project?.currentStageId)
+    ?? data?.stages.find((item) => item.projectId === projectId)
+  if (!data || !project || !fallback) return null
+  const rows = await loadEnterpriseProjectStages(projectId)
+  const mapped = mapEnterpriseProjectStages(projectId, rows, fallback, currentStageName || fallback.name)
+  const next = applyHostedProjectStages(data, projectId, mapped.stages, mapped.currentStageId)
+  installEnterpriseSnapshot(next, state.actorId)
+  useProduction.setState((current) => ({
+    data: structuredClone(next),
+    snapshotVersion: current.snapshotVersion + 1,
+  }))
+  return mapped
+}
 export const defaultQuery: ProjectQuery = {
   search: '',
   status: '',
@@ -113,6 +143,7 @@ export const useProduction = create<State>((set, get) => ({
       set({ loading: true, data: null, error: null, directoryReady: false, directoryError: null,
         ensureDirectory: async () => {}, refreshDirectory: async () => {}, list: { ids: [], total: 0 }, serverProjects: null,
         listSource: 'api', listError: null, listLoading: false, recentIds: [] })
+      hostedStageLoads.clear()
       if (host.businessAuth !== 'authenticated' || !user) {
         clearEnterpriseSnapshot()
         if (host.businessAuth === 'sdk_only') set({ loading: false, error: new ServiceError('FORBIDDEN', '正在验证生产管理会话，请稍候或重新打开应用。') })
@@ -134,6 +165,7 @@ export const useProduction = create<State>((set, get) => ({
           pending = loadProjectDirectory(active).then(rows => {
             if (!active()) return
             const snapshot = buildEnterpriseSnapshot(rows, user, profile?.user)
+            hostedStageLoads.clear()
             installEnterpriseSnapshot(snapshot.data, actorId)
             useStandardForms.getState().syncSnapshot()
             set((state) => ({
@@ -203,6 +235,7 @@ export const useProduction = create<State>((set, get) => ({
         const rows = await loadEveryEnterpriseProject(() => version === queryVersion)
         if (version !== queryVersion) return
         const { data, actorId } = buildEnterpriseSnapshot(rows, host.userSummary)
+        hostedStageLoads.clear()
         installEnterpriseSnapshot(data, actorId)
         const list = await productionService.queryProjects(query, 'normal', actorId)
         if (version !== queryVersion) return
@@ -297,6 +330,14 @@ export const useProduction = create<State>((set, get) => ({
     return project
   },
   async addProjectStage(projectId, input) {
+    if (hostedEnterpriseReady()) {
+      await addEnterpriseProjectStage({ pmProjectId: projectId, stageName: input.name })
+      const mapped = await refreshHostedProjectStages(projectId, input.name.trim())
+      const stage = mapped?.stages.find((item) => item.name === input.name.trim()) ?? mapped?.stages.at(-1)
+      if (!stage) throw new ServiceError('SERVICE_ERROR', '企业后端未返回新建的建设阶段。')
+      hostedStageLoads.add(projectId)
+      return stage
+    }
     const stage = await addProjectStage(projectId, get().actorId, input)
     const project = mockDatabase.projects.find((item) => item.id === projectId)
     set((state) => state.data && project
@@ -311,6 +352,9 @@ export const useProduction = create<State>((set, get) => ({
     return stage
   },
   async renameProjectStage(projectId, stageId, name) {
+    if (hostedEnterpriseReady()) {
+      throw new ServiceError('VALIDATION', '编号文档未提供修改建设阶段名称的接口。')
+    }
     const stage = await renameProjectStage(projectId, stageId, get().actorId, name)
     set((state) => state.data
       ? { data: { ...state.data, stages: state.data.stages.map((item) => item.id === stage.id ? stage : item) } }
@@ -321,5 +365,10 @@ export const useProduction = create<State>((set, get) => ({
     set((s) => ({
       recentIds: [id, ...s.recentIds.filter((x) => x !== id)].slice(0, 4),
     }))
+    if (!hostedEnterpriseReady() || hostedStageLoads.has(id) || !get().data?.projects.some((project) => project.id === id)) return
+    hostedStageLoads.add(id)
+    void refreshHostedProjectStages(id).catch(() => {
+      hostedStageLoads.delete(id)
+    })
   },
 }))

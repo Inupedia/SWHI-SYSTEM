@@ -82,6 +82,8 @@ export function fillApplicationDraft(
     leadId: resolveLead(record.chiefUserId, record.chiefUserName.trim(), people),
     planStart: dateOnly(record.plannedStartDate),
     planEnd: dateOnly(record.plannedEndDate),
+    designStages: [...(project.designStages ?? [])],
+    customApproverUserId: toIdString(project.customApproverUserId),
   }
 }
 
@@ -98,5 +100,7 @@ export function clearApplicationProjectFields(draft: ApplicationDraftInput): App
     leadId: '',
     planStart: '',
     planEnd: '',
+    designStages: [],
+    customApproverUserId: '',
   }
 }

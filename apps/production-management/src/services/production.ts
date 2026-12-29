@@ -69,7 +69,7 @@ export function canAccessProjectStage(projectId: string, stageId: string, actorI
   const project = mockDatabase.projects.find((item) => item.id === projectId && item.accessible)
   const stage = mockDatabase.stages.find((item) => item.id === stageId && item.projectId === projectId)
   if (!project || !stage) return false
-  if (enterpriseActor !== undefined) return actorId === enterpriseActor && project.sourceSystem === 'enterprise-pm' && project.currentStageId === stageId
+  if (enterpriseActor !== undefined) return actorId === enterpriseActor && project.sourceSystem === 'enterprise-pm' && project.stageIds.includes(stageId)
   if (project.leadId === actorId) return true
   if (project.scopeGrants?.some((grant) =>
     grant.active && grant.personId === actorId &&

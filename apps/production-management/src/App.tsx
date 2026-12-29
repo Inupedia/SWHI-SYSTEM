@@ -45,6 +45,11 @@ const HostedCollabProjectsIndex = lazy(() =>
 const HostedCollabWorkflow = lazy(() =>
   import('./features/HostedCollabWorkflow').then((m) => ({ default: m.HostedCollabWorkflow })),
 )
+const HostedMaterials = lazy(() => import('./features/materials/HostedMaterials').then((m) => ({ default: m.HostedMaterials })))
+const HostedProgress = lazy(() => import('./features/progress/HostedProgress').then((m) => ({ default: m.HostedProgress })))
+const HostedDispatch = lazy(() => import('./features/tasks/HostedDispatch').then((m) => ({ default: m.HostedDispatch })))
+const HostedSurvey = lazy(() => import('./features/field-service/HostedSurvey').then((m) => ({ default: m.HostedSurvey })))
+const HostedCloseout = lazy(() => import('./features/delivery/HostedCloseout').then((m) => ({ default: m.HostedCloseout })))
 
 function ProjectScopeGate() {
   const { projectId, stageId } = useParams()
@@ -184,19 +189,74 @@ function App() {
             <Route path="resources" element={<DomainGate domains={PLANNING_AND_DISPATCH}><Workload /></DomainGate>} />
             <Route path="projects/:projectId/stages/:stageId" element={<ProjectScopeGate />}>
               <Route index element={<Navigate to="overview" replace />} />
-              <Route path="tasks" element={<DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>} />
+              <Route
+                path="tasks"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedDispatch />
+                    </HostedSessionGate>
+                  ) : (
+                    <DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>
+                  )
+                }
+              />
               <Route path="execution" element={<DomainGate domains={WORKFLOW_ONLY}><TaskExecution /></DomainGate>} />
               <Route path="collaboration" element={<DomainGate domains={WORKFLOW_ONLY}><Collaboration /></DomainGate>} />
-              <Route path="field-service" element={<DomainGate domains={WORKFLOW_ONLY}><FieldService /></DomainGate>} />
+              <Route
+                path="field-service"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedSurvey />
+                    </HostedSessionGate>
+                  ) : (
+                    <DomainGate domains={WORKFLOW_ONLY}><FieldService /></DomainGate>
+                  )
+                }
+              />
               <Route path="commercial" element={<DomainGate domains={OPERATIONS_ONLY}><Commercial /></DomainGate>} />
               <Route path="outsourcing" element={<DomainGate domains={OPERATIONS_ONLY}><Outsourcing /></DomainGate>} />
-              <Route path="closeout" element={<DomainGate domains={S8_ONLY}><DeliveryCloseout /></DomainGate>} />
+              <Route
+                path="closeout"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedCloseout />
+                    </HostedSessionGate>
+                  ) : (
+                    <DomainGate domains={S8_ONLY}><DeliveryCloseout /></DomainGate>
+                  )
+                }
+              />
               <Route path="forms" element={<StandardForms />} />
               <Route path="forms/:formNo" element={<StandardFormDetail />} />
               <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMap /></DomainGate>} />
               <Route path="planning" element={<DomainGate domains={PLANNING_ONLY}><ProjectPlanning /></DomainGate>} />
-              <Route path="progress" element={<DomainGate domains={PLANNING_AND_PROGRESS}><Progress /></DomainGate>} />
-              <Route path="materials" element={<Materials />} />
+              <Route
+                path="progress"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedProgress />
+                    </HostedSessionGate>
+                  ) : (
+                    <DomainGate domains={PLANNING_AND_PROGRESS}><Progress /></DomainGate>
+                  )
+                }
+              />
+              <Route
+                path="materials"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedMaterials />
+                    </HostedSessionGate>
+                  ) : (
+                    <Materials />
+                  )
+                }
+              />
               <Route path="team" element={<Team />} />
               <Route path="overview" element={<DomainGate domains={PLANNING_AND_PROGRESS}><ProjectOverview /></DomainGate>} />
               <Route path="tasks/:taskId" element={<DomainGate domains={WORKFLOW_ONLY}><TaskWorkflowDetail /></DomainGate>} />

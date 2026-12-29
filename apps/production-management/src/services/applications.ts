@@ -33,7 +33,10 @@ export type ApplicationDraftInput = Pick<
   | 'majorDecisionApplicable'
   | 'majorDecisionReference'
   | 'relatedMaterialIds'
->
+> & {
+  designStages?: string[]
+  customApproverUserId?: string
+}
 
 function now() {
   return new Date().toISOString()

@@ -62,6 +62,8 @@ export type PageDataVoPmTaskReviewVo = components['schemas']["PageDataVoPmTaskRe
 export type PageDataVoPmTimeAdjustmentVo = components['schemas']["PageDataVoPmTimeAdjustmentVo"];
 export type PageDataVoPmWorkbenchItemVo = components['schemas']["PageDataVoPmWorkbenchItemVo"];
 export type PageQueryBo = components['schemas']["PageQueryBo"];
+export type PmApproverCandidateVo = components['schemas']["PmApproverCandidateVo"];
+export type PmAttachmentVo = components['schemas']["PmAttachmentVo"];
 export type PmBasemapConfigBo = components['schemas']["PmBasemapConfigBo"];
 export type PmBasemapConfigVo = components['schemas']["PmBasemapConfigVo"];
 export type PmCalendarItemVo = components['schemas']["PmCalendarItemVo"];
@@ -86,10 +88,25 @@ export type PmExchangeProvideBo = components['schemas']["PmExchangeProvideBo"];
 export type PmExchangeSignBo = components['schemas']["PmExchangeSignBo"];
 export type PmExchangeSignLogVo = components['schemas']["PmExchangeSignLogVo"];
 export type PmExchangeVersionVo = components['schemas']["PmExchangeVersionVo"];
+export type PmMapImportBo = components['schemas']["PmMapImportBo"];
+export type PmMapImportVo = components['schemas']["PmMapImportVo"];
+export type PmMapLayerBo = components['schemas']["PmMapLayerBo"];
+export type PmMapLayerVo = components['schemas']["PmMapLayerVo"];
+export type PmMapLinkBo = components['schemas']["PmMapLinkBo"];
+export type PmMapLinkNodeVo = components['schemas']["PmMapLinkNodeVo"];
+export type PmMapLinkTreeVo = components['schemas']["PmMapLinkTreeVo"];
+export type PmMapLinkVersionVo = components['schemas']["PmMapLinkVersionVo"];
+export type PmMapObjectBo = components['schemas']["PmMapObjectBo"];
+export type PmMapObjectLink = components['schemas']["PmMapObjectLink"];
+export type PmMapObjectVo = components['schemas']["PmMapObjectVo"];
 export type PmMapOverviewVo = components['schemas']["PmMapOverviewVo"];
+export type PmMapPermissionVo = components['schemas']["PmMapPermissionVo"];
 export type PmMapProjectDetailVo = components['schemas']["PmMapProjectDetailVo"];
 export type PmMapProjectItemVo = components['schemas']["PmMapProjectItemVo"];
 export type PmMapProjectQueryBo = components['schemas']["PmMapProjectQueryBo"];
+export type PmMapSourceLinkItemVo = components['schemas']["PmMapSourceLinkItemVo"];
+export type PmMapSourceLinksVo = components['schemas']["PmMapSourceLinksVo"];
+export type PmMapSpaceVo = components['schemas']["PmMapSpaceVo"];
 export type PmMeetingBo = components['schemas']["PmMeetingBo"];
 export type PmMeetingVo = components['schemas']["PmMeetingVo"];
 export type PmPlanNode = components['schemas']["PmPlanNode"];
@@ -108,6 +125,8 @@ export type PmProjectSpecialtyImportVo = components['schemas']["PmProjectSpecial
 export type PmProjectSpecialtyItem = components['schemas']["PmProjectSpecialtyItem"];
 export type PmProjectSpecialtySaveBo = components['schemas']["PmProjectSpecialtySaveBo"];
 export type PmProjectSpecialtyVo = components['schemas']["PmProjectSpecialtyVo"];
+export type PmProjectStageBo = components['schemas']["PmProjectStageBo"];
+export type PmProjectStageVo = components['schemas']["PmProjectStageVo"];
 export type PmProjectTeamVo = components['schemas']["PmProjectTeamVo"];
 export type PmProjectVo = components['schemas']["PmProjectVo"];
 export type PmProvideTask = components['schemas']["PmProvideTask"];
@@ -126,6 +145,7 @@ export type PmSourceMaterialBo = components['schemas']["PmSourceMaterialBo"];
 export type PmSourceMaterialImportVo = components['schemas']["PmSourceMaterialImportVo"];
 export type PmSourceMaterialRegisterBo = components['schemas']["PmSourceMaterialRegisterBo"];
 export type PmSourceMaterialVo = components['schemas']["PmSourceMaterialVo"];
+export type PmSpatialLinkBo = components['schemas']["PmSpatialLinkBo"];
 export type PmSpecialtyVo = components['schemas']["PmSpecialtyVo"];
 export type PmSurveyAssignee = components['schemas']["PmSurveyAssignee"];
 export type PmSurveyAssigneeBo = components['schemas']["PmSurveyAssigneeBo"];
@@ -159,6 +179,7 @@ export type QueryBo = components['schemas']["QueryBo"];
 export type RInstanceDetailVo = components['schemas']["RInstanceDetailVo"];
 export type RJsonNode = components['schemas']["RJsonNode"];
 export type RListLong = components['schemas']["RListLong"];
+export type RListPmApproverCandidateVo = components['schemas']["RListPmApproverCandidateVo"];
 export type RListPmBasemapConfigVo = components['schemas']["RListPmBasemapConfigVo"];
 export type RListPmCalendarItemVo = components['schemas']["RListPmCalendarItemVo"];
 export type RListPmCollectTaskImportVo = components['schemas']["RListPmCollectTaskImportVo"];
@@ -169,12 +190,15 @@ export type RListPmDeliverableVersionVo = components['schemas']["RListPmDelivera
 export type RListPmDeliverableVo = components['schemas']["RListPmDeliverableVo"];
 export type RListPmEngineeringImportVo = components['schemas']["RListPmEngineeringImportVo"];
 export type RListPmEngineeringVo = components['schemas']["RListPmEngineeringVo"];
+export type RListPmMapLayerVo = components['schemas']["RListPmMapLayerVo"];
+export type RListPmMapObjectVo = components['schemas']["RListPmMapObjectVo"];
 export type RListPmPlanNodeImportVo = components['schemas']["RListPmPlanNodeImportVo"];
 export type RListPmPlanNodeVo = components['schemas']["RListPmPlanNodeVo"];
 export type RListPmProjectImportVo = components['schemas']["RListPmProjectImportVo"];
 export type RListPmProjectRoleCandidateVo = components['schemas']["RListPmProjectRoleCandidateVo"];
 export type RListPmProjectSpecialtyImportVo = components['schemas']["RListPmProjectSpecialtyImportVo"];
 export type RListPmProjectSpecialtyVo = components['schemas']["RListPmProjectSpecialtyVo"];
+export type RListPmProjectStageVo = components['schemas']["RListPmProjectStageVo"];
 export type RListPmProjectVo = components['schemas']["RListPmProjectVo"];
 export type RListPmProvideTaskImportVo = components['schemas']["RListPmProvideTaskImportVo"];
 export type RListPmProvideTaskVo = components['schemas']["RListPmProvideTaskVo"];
@@ -192,6 +216,7 @@ export type RListPmTaskReviewImportVo = components['schemas']["RListPmTaskReview
 export type RListPmTaskReviewVo = components['schemas']["RListPmTaskReviewVo"];
 export type RListPmTaskStagePlanVo = components['schemas']["RListPmTaskStagePlanVo"];
 export type RListPmWorkbenchItemVo = components['schemas']["RListPmWorkbenchItemVo"];
+export type RListString = components['schemas']["RListString"];
 export type RPmBasemapConfigVo = components['schemas']["RPmBasemapConfigVo"];
 export type RPmCollectTask = components['schemas']["RPmCollectTask"];
 export type RPmCollectTaskVo = components['schemas']["RPmCollectTaskVo"];
@@ -200,14 +225,23 @@ export type RPmDeliverableVersionVo = components['schemas']["RPmDeliverableVersi
 export type RPmDeliverableVo = components['schemas']["RPmDeliverableVo"];
 export type RPmEngineeringVo = components['schemas']["RPmEngineeringVo"];
 export type RPmExchangeHandoverVo = components['schemas']["RPmExchangeHandoverVo"];
+export type RPmMapImportVo = components['schemas']["RPmMapImportVo"];
+export type RPmMapLayerVo = components['schemas']["RPmMapLayerVo"];
+export type RPmMapLinkNodeVo = components['schemas']["RPmMapLinkNodeVo"];
+export type RPmMapLinkTreeVo = components['schemas']["RPmMapLinkTreeVo"];
+export type RPmMapObjectLink = components['schemas']["RPmMapObjectLink"];
+export type RPmMapObjectVo = components['schemas']["RPmMapObjectVo"];
 export type RPmMapOverviewVo = components['schemas']["RPmMapOverviewVo"];
 export type RPmMapProjectDetailVo = components['schemas']["RPmMapProjectDetailVo"];
+export type RPmMapSourceLinksVo = components['schemas']["RPmMapSourceLinksVo"];
+export type RPmMapSpaceVo = components['schemas']["RPmMapSpaceVo"];
 export type RPmMeetingVo = components['schemas']["RPmMeetingVo"];
 export type RPmPlanNode = components['schemas']["RPmPlanNode"];
 export type RPmPlanNodeVo = components['schemas']["RPmPlanNodeVo"];
 export type RPmProjectRoleCandidateVo = components['schemas']["RPmProjectRoleCandidateVo"];
 export type RPmProjectSpecialty = components['schemas']["RPmProjectSpecialty"];
 export type RPmProjectSpecialtyVo = components['schemas']["RPmProjectSpecialtyVo"];
+export type RPmProjectStageVo = components['schemas']["RPmProjectStageVo"];
 export type RPmProjectTeamVo = components['schemas']["RPmProjectTeamVo"];
 export type RPmProjectVo = components['schemas']["RPmProjectVo"];
 export type RPmProvideTask = components['schemas']["RPmProvideTask"];
@@ -486,12 +520,63 @@ export function createEnterprisePmSdk(
       /** 检测底图服务连通性 (POST /sw-pm/map/basemap/test) */
       basemapTest: (body?: NonNullable<paths["/api/v1/ext/pm/map/basemap/test"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmBasemapConfigVo"]['data']>>("post", "/api/v1/ext/pm/map/basemap/test", body !== undefined ? { body } : undefined, options),
+      /** 新建图层或子图层 (POST /sw-pm/map/layer/add) */
+      layerAdd: (body?: NonNullable<paths["/api/v1/ext/pm/map/layer/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapLayerVo"]['data']>>("post", "/api/v1/ext/pm/map/layer/add", body !== undefined ? { body } : undefined, options),
+      /** 删除空图层 (POST /sw-pm/map/layer/delete) */
+      layerDelete: (body?: NonNullable<paths["/api/v1/ext/pm/map/layer/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.void("post", "/api/v1/ext/pm/map/layer/delete", body !== undefined ? { body } : undefined, options),
+      /** 向图层导入 GeoJSON 或图片 (POST /sw-pm/map/layer/import) */
+      layerImport: (body?: NonNullable<paths["/api/v1/ext/pm/map/layer/import"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapImportVo"]['data']>>("post", "/api/v1/ext/pm/map/layer/import", body !== undefined ? { body } : undefined, options),
+      /** 调整同级图层叠加顺序 (POST /sw-pm/map/layer/reorder) */
+      layerReorder: (body?: NonNullable<paths["/api/v1/ext/pm/map/layer/reorder"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmMapLayerVo"]['data']>[number]>("post", "/api/v1/ext/pm/map/layer/reorder", body !== undefined ? { body } : undefined, options),
+      /** 查询图层树 (POST /sw-pm/map/layer/tree) */
+      layerTree: (body?: NonNullable<paths["/api/v1/ext/pm/map/layer/tree"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmMapLayerVo"]['data']>[number]>("post", "/api/v1/ext/pm/map/layer/tree", body !== undefined ? { body } : undefined, options),
+      /** 修改图层名称、显隐、透明度和可写状态 (POST /sw-pm/map/layer/update) */
+      layerUpdate: (body?: NonNullable<paths["/api/v1/ext/pm/map/layer/update"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapLayerVo"]['data']>>("post", "/api/v1/ext/pm/map/layer/update", body !== undefined ? { body } : undefined, options),
+      /** 添加空间对象关联 (POST /sw-pm/map/link/add) */
+      linkAdd: (body?: NonNullable<paths["/api/v1/ext/pm/map/link/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapObjectLink"]['data']>>("post", "/api/v1/ext/pm/map/link/add", body !== undefined ? { body } : undefined, options),
+      /** 查询业务记录已关联的空间对象 (POST /sw-pm/map/link/bySource) */
+      linkBySource: (body?: NonNullable<paths["/api/v1/ext/pm/map/link/bySource"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapSourceLinksVo"]['data']>>("post", "/api/v1/ext/pm/map/link/bySource", body !== undefined ? { body } : undefined, options),
+      /** 查询可关联的业务目录 (POST /sw-pm/map/link/catalog) */
+      linkCatalog: (body?: NonNullable<paths["/api/v1/ext/pm/map/link/catalog"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapLinkNodeVo"]['data']>>("post", "/api/v1/ext/pm/map/link/catalog", body !== undefined ? { body } : undefined, options),
+      /** 解除空间对象关联 (POST /sw-pm/map/link/remove) */
+      linkRemove: (body?: NonNullable<paths["/api/v1/ext/pm/map/link/remove"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.void("post", "/api/v1/ext/pm/map/link/remove", body !== undefined ? { body } : undefined, options),
+      /** 新增空间对象 (POST /sw-pm/map/object/add) */
+      objectAdd: (body?: NonNullable<paths["/api/v1/ext/pm/map/object/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapObjectVo"]['data']>>("post", "/api/v1/ext/pm/map/object/add", body !== undefined ? { body } : undefined, options),
+      /** 删除空间对象及其关联 (POST /sw-pm/map/object/delete) */
+      objectDelete: (body?: NonNullable<paths["/api/v1/ext/pm/map/object/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.void("post", "/api/v1/ext/pm/map/object/delete", body !== undefined ? { body } : undefined, options),
+      /** 查询空间对象详情 (POST /sw-pm/map/object/detail) */
+      objectDetail: (body?: NonNullable<paths["/api/v1/ext/pm/map/object/detail"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapObjectVo"]['data']>>("post", "/api/v1/ext/pm/map/object/detail", body !== undefined ? { body } : undefined, options),
+      /** 查询空间对象的三棵关联树 (POST /sw-pm/map/object/links) */
+      objectLinks: (body?: NonNullable<paths["/api/v1/ext/pm/map/object/links"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapLinkTreeVo"]['data']>>("post", "/api/v1/ext/pm/map/object/links", body !== undefined ? { body } : undefined, options),
+      /** 查询项目阶段的空间对象 (POST /sw-pm/map/object/list) */
+      objectList: (body?: NonNullable<paths["/api/v1/ext/pm/map/object/list"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmMapObjectVo"]['data']>[number]>("post", "/api/v1/ext/pm/map/object/list", body !== undefined ? { body } : undefined, options),
+      /** 修改空间对象属性或几何 (POST /sw-pm/map/object/update) */
+      objectUpdate: (body?: NonNullable<paths["/api/v1/ext/pm/map/object/update"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapObjectVo"]['data']>>("post", "/api/v1/ext/pm/map/object/update", body !== undefined ? { body } : undefined, options),
       /** 查询单项目地图详情（含建设阶段与踏勘点位） (POST /sw-pm/map/project/detail) */
       projectDetail: (body?: NonNullable<paths["/api/v1/ext/pm/map/project/detail"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmMapProjectDetailVo"]['data']>>("post", "/api/v1/ext/pm/map/project/detail", body !== undefined ? { body } : undefined, options),
       /** 查询全局一张图项目点位清单及数量统计 (POST /sw-pm/map/projects) */
       projects: (body?: NonNullable<paths["/api/v1/ext/pm/map/projects"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmMapOverviewVo"]['data']>>("post", "/api/v1/ext/pm/map/projects", body !== undefined ? { body } : undefined, options),
+      /** 查询项目阶段空间地图 (POST /sw-pm/map/space/detail) */
+      spaceDetail: (body?: NonNullable<paths["/api/v1/ext/pm/map/space/detail"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapSpaceVo"]['data']>>("post", "/api/v1/ext/pm/map/space/detail", body !== undefined ? { body } : undefined, options),
     },
     meeting: {
       /** 新增会议事项 (POST /sw-pm/meeting/add) */
@@ -588,9 +673,15 @@ export function createEnterprisePmSdk(
       /** 分页查询全部项目 (POST /sw-pm/project/v1/allPage) */
       allPage: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/project/v1/allPage"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.page<NonNullable<components['schemas']["PageDataVoPmProjectVo"]['rows']>[number]>("post", "/api/v1/ext/pm/project/v1/allPage", { body: createRuoYiPageQuery(body) }, options),
+      /** 查询自定义负责审批候选人 (POST /sw-pm/project/v1/approverCandidates) */
+      approverCandidates: (body?: NonNullable<paths["/api/v1/ext/pm/project/v1/approverCandidates"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmApproverCandidateVo"]['data']>[number]>("post", "/api/v1/ext/pm/project/v1/approverCandidates", body !== undefined ? { body } : undefined, options),
       /** 删除项目（本期不支持） (POST /sw-pm/project/v1/delete) */
       delete: (body?: NonNullable<paths["/api/v1/ext/pm/project/v1/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.void("post", "/api/v1/ext/pm/project/v1/delete", body !== undefined ? { body } : undefined, options),
+      /** 查询任务单设计阶段选项 (POST /sw-pm/project/v1/designStageOptions) */
+      designStageOptions: (options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListString"]['data']>[number]>("post", "/api/v1/ext/pm/project/v1/designStageOptions", undefined, options),
       /** 查看项目详情 (POST /sw-pm/project/v1/details) */
       details: (body?: NonNullable<paths["/api/v1/ext/pm/project/v1/details"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmProjectVo"]['data']>>("post", "/api/v1/ext/pm/project/v1/details", body !== undefined ? { body } : undefined, options),
@@ -716,6 +807,14 @@ export function createEnterprisePmSdk(
       workflowStart: (body: NonNullable<paths["/api/v1/ext/pm/projectSpecialty/v1/workflow/start"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RStartProcessInstanceVo"]['data']>>("post", "/api/v1/ext/pm/projectSpecialty/v1/workflow/start", { body }, options),
     },
+    projectStage: {
+      /** 追加项目建设阶段 (POST /sw-pm/projectStage/add) */
+      add: (body?: NonNullable<paths["/api/v1/ext/pm/projectStage/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmProjectStageVo"]['data']>>("post", "/api/v1/ext/pm/projectStage/add", body !== undefined ? { body } : undefined, options),
+      /** 查询项目建设阶段 (POST /sw-pm/projectStage/list) */
+      list: (body?: NonNullable<paths["/api/v1/ext/pm/projectStage/list"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmProjectStageVo"]['data']>[number]>("post", "/api/v1/ext/pm/projectStage/list", body !== undefined ? { body } : undefined, options),
+    },
     provideTask: {
       /** 通用新增数据 (POST /sw-pm/provideTask/v1/add) */
       add: (body: NonNullable<paths["/api/v1/ext/pm/provideTask/v1/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
@@ -776,6 +875,9 @@ export function createEnterprisePmSdk(
       /** 删除空材料目录 (POST /sw-pm/sourceFolder/delete) */
       delete: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.void("post", "/api/v1/ext/pm/sourceFolder/delete", body !== undefined ? { body } : undefined, options),
+      /** 移动材料目录 (POST /sw-pm/sourceFolder/move) */
+      move: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/move"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmSourceFolder"]['data']>>("post", "/api/v1/ext/pm/sourceFolder/move", body !== undefined ? { body } : undefined, options),
       /** 查询项目来源材料树状目录（商务/设计） (POST /sw-pm/sourceFolder/tree) */
       tree: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/tree"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.list<NonNullable<components['schemas']["RListPmSourceFolderVo"]['data']>[number]>("post", "/api/v1/ext/pm/sourceFolder/tree", body !== undefined ? { body } : undefined, options),

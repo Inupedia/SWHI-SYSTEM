@@ -8,6 +8,7 @@ import { enterpriseApi } from '@/integration/enterprise-api'
 import type { ApplicationDraftInput } from './applications'
 import { mapProjectVoToRecord, toIdString } from './enterprise-archiving'
 import { loadEveryEnterpriseProject } from './enterprise-directory'
+import { asList } from './enterprise-page'
 import { ServiceError } from './production'
 import type { ApplicationStatus, ApprovalStep, ProjectApplication } from '@/types/domain'
 
@@ -131,6 +132,12 @@ function draftToBo(project: PmProjectVo, input: ApplicationDraftInput): PmProjec
     ...(input.engineeringScale?.trim() ? { engineeringScale: input.engineeringScale.trim() } : {}),
     ...(input.constructionNature?.trim() ? { constructionNature: input.constructionNature.trim() } : {}),
     ...(project.contractNo ? { contractNo: project.contractNo } : {}),
+    ...((input.designStages ?? project.designStages)?.length
+      ? { designStages: [...(input.designStages ?? project.designStages ?? [])] }
+      : {}),
+    ...((input.customApproverUserId?.trim() || toIdString(project.customApproverUserId))
+      ? { customApproverUserId: input.customApproverUserId?.trim() || toIdString(project.customApproverUserId) }
+      : {}),
     ...(input.planStart ? { plannedStartDate: input.planStart } : {}),
     ...(input.planEnd ? { plannedEndDate: input.planEnd } : {}),
     approvalBasis: input.basis.trim(),
@@ -167,6 +174,8 @@ function draftFromProject(project: PmProjectVo): ApplicationDraftInput {
     majorDecisionApplicable: null,
     majorDecisionReference: '',
     relatedMaterialIds: [],
+    designStages: [...(project.designStages ?? [])],
+    customApproverUserId: toIdString(project.customApproverUserId),
   }
 }
 
@@ -191,6 +200,15 @@ async function loadWorkflow(project: PmProjectVo) {
     processInstanceId: current.processInstanceId?.trim() || processInstanceId,
   })
   return { project: current, detail: detail ?? null }
+}
+
+export async function loadDesignStageOptions() {
+  return asList(await enterpriseApi.pm.project.designStageOptions()).map((item) => String(item).trim()).filter(Boolean)
+}
+
+export async function loadApproverCandidates(projectId?: string) {
+  const id = projectId?.trim()
+  return asList(await enterpriseApi.pm.project.approverCandidates(id ? { id } : {}))
 }
 
 export async function listEnterpriseApplications(active: () => boolean = () => true) {
