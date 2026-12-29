@@ -24,24 +24,24 @@ flowchart TB
 2. 根 `package.json` 通过 `pnpm.packageExtensions` 为 `lucide-react` 补充可选 peer `@types/react`，实现工作区内 React 18（`apps/system`、`packages/system-ui`）与 React 19（`apps/production-management`）类型完全隔离。
 3. 独立构建与统一静态网关托管：前端不再使用独立业务 Dockerfile，由 `pnpm deploy:local:pm` 本地/远端构建 `dist/` 后经 `swhi-web` 多端口 Nginx 网关（`infra/web/conf.d/production.conf.template`，`try_files $uri $uri/ /index.html` 与 `frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}`）原子发布与秒级回滚。
 4. **双轨运行与宿主态 Mock 严格隔离**：
-   - `hosted === true`（桌面宿主内运行）：强制走 `EnterpriseSession` + `services/production-api`（含 ADR-023 企业上游白名单代理），严禁加载 `mockDatabase`、严禁暴露 `/settings` 离线演示/演练页，Spotlight、窗口上下文与工作台均禁止回落 Mock 数据；
+   - `hosted === true`（桌面宿主内运行）：经统一数据模式适配层 `src/adapters/data-mode.ts`（`usePmDataMode()`）与 `src/adapters/EnterpriseSessionGate.tsx` 强制走 `services/production-api`（含 ADR-023 企业上游白名单代理），严禁加载 `mockDatabase`、严禁暴露 `/settings` 离线演示/演练页，Spotlight、窗口上下文与工作台均禁止回落 Mock 数据；
    - `!hosted`（独立离线访问）：完整保留离线 P01–P21 视图、`src/mocks/` 与 `ComponentShowcase.tsx` 供外协团队 UI 对照参考。
 
 ---
 
-## 二、非侵入式 SDK 接入点
+## 二、SDK 桥接与双轨适配收口
 
-原版 UI 与业务代码保持原样，仅增加以下 3 处最小适配：
-
-1. **`src/integration/SystemSdkBridge.tsx` + `src/integration/host-status.ts`**：
+1. **`src/adapters/data-mode.ts` + `src/adapters/EnterpriseSessionGate.tsx`**：
+   - 统一收敛 `hosted`（企业实库模式）与 `!hosted`（独立参考模式）路由判定与业务会话门禁，所有页面共享同一路由入口，消除历史双份入口分叉。
+2. **`src/integration/SystemSdkBridge.tsx` + `src/integration/host-status.ts`**：
    - 仅当运行于 iframe 宿主内（`window.parent !== window`）时通过 `createWorkspaceClient({ signal })` 完成受控握手；独立访问时自动降级，零报错。
    - **动态窗口标题同步**：随路由与当前项目/阶段自动调用 `client.window.setTitle(...)`（如 `我的工作台 · 生产项目管理`、`清源水库除险加固工程 · 立项与策划`）。
    - **深链路由联动**：监听 `client.navigation.onOpenRoute(route)` 响应桌面宿主跳转。
    - **只读上下文上报**：防抖去重调用 `client.context.publish(...)` 上报当前页面或项目摘要。
    - **减弱动效同步**：订阅 `client.theme.subscribe` 同步 `data-reduce-motion`。
-2. **`src/app/Shell.tsx` 宿主身份栏收敛**：
-   - 宿主态统一通过侧栏左下角 `<AppShellIdentityFooter>` 展示系统托管身份并隐藏离线演示切换器，顶栏不渲染任何认证状态胶囊。
-3. **跨源 iframe 路由过渡兼容（`src/components/ui/page-transition.tsx`、`src/app/WorkspaceTransition.tsx`）**：
+3. **`src/app/Shell.tsx` + `src/app/ShellChrome.tsx` 宿主身份栏收敛**：
+   - 宿主态统一通过侧栏左下角 `<AppShellIdentityFooter>` 展示系统托管身份并隐藏离线快速跳转切换器，顶栏不渲染任何认证状态胶囊。
+4. **跨源 iframe 路由过渡兼容（`src/components/ui/page-transition.tsx`、`src/app/WorkspaceTransition.tsx`）**：
    - 在独立打开时完整保留 React 19 `<ViewTransition>`；在跨源 iframe（OOPIF）嵌入模式下自动切换为 `WorkspaceTransition` 内置 WAAPI 淡入过渡，规避 Chromium 跨源 iframe 调用 `document.startViewTransition()` 触发的合成器崩溃问题。
 
 ---

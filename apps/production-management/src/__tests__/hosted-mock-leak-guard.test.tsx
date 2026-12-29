@@ -36,7 +36,7 @@ import { clearEnterpriseSnapshot, productionService } from '@/services/productio
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { usePlanning } from '@/stores/planning'
 import { defaultQuery, useProduction } from '@/stores/production'
-import { useS8 } from '@/stores/s8'
+import { useCloseoutAdmin } from '@/stores/closeout-admin'
 
 function createFakeClient() {
   const setTitle = vi.fn().mockResolvedValue(undefined)
@@ -167,7 +167,7 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     resetDomainLoadTracker()
     clearEnterpriseSnapshot()
     usePlanning.setState({ data: null, loading: false, error: null })
-    useS8.setState({ data: null, loading: false, error: null })
+    useCloseoutAdmin.setState({ data: null, loading: false, error: null })
     window.history.replaceState({}, '', '/')
     Reflect.deleteProperty(Element.prototype, 'animate')
     vi.restoreAllMocks()

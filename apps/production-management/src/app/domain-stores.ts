@@ -8,7 +8,7 @@ import { useOperations } from '../stores/operations'
 import { usePlanning } from '../stores/planning'
 import { useProduction } from '../stores/production'
 import { useProgress } from '../stores/progress'
-import { useS8 } from '../stores/s8'
+import { useCloseoutAdmin } from '../stores/closeout-admin'
 import { useSpatial } from '../stores/spatial'
 import { useWorkflow } from '../stores/workflow'
 
@@ -19,7 +19,7 @@ export type DomainStoreKey =
   | 'dispatch'
   | 'workflow'
   | 'operations'
-  | 's8'
+  | 'closeoutAdmin'
 
 export const DOMAIN_LABELS: Record<DomainStoreKey, string> = {
   planning: '策划计划数据',
@@ -28,7 +28,7 @@ export const DOMAIN_LABELS: Record<DomainStoreKey, string> = {
   dispatch: '任务与负荷数据',
   workflow: '任务办理与协同数据',
   operations: '工时、经营与外协数据',
-  s8: '交付、空间与系统配置数据',
+  closeoutAdmin: '交付、空间与系统配置数据',
 }
 
 interface DomainSliceSnapshot {
@@ -50,7 +50,7 @@ export function resetDomainLoadTracker() {
 }
 
 function getExpectedKey(domain: DomainStoreKey, scenario: Scenario, actorId: string, snapshotVersion: number) {
-  return domain === 's8' || domain === 'spatial'
+  return domain === 'closeoutAdmin' || domain === 'spatial'
     ? `${snapshotVersion}:${actorId}:${scenario}`
     : `${snapshotVersion}:${scenario}`
 }
@@ -81,8 +81,8 @@ function readDomainState(domain: DomainStoreKey): DomainSliceSnapshot {
       const s = useOperations.getState()
       return { ready: Boolean(s.data), loading: s.loading, error: s.error }
     }
-    case 's8': {
-      const s = useS8.getState()
+    case 'closeoutAdmin': {
+      const s = useCloseoutAdmin.getState()
       return { ready: Boolean(s.data), loading: s.loading, error: s.error }
     }
   }
@@ -104,8 +104,8 @@ function triggerDomainLoad(domain: DomainStoreKey, scenario: Scenario, actorId: 
       return useWorkflow.getState().load(scenario)
     case 'operations':
       return useOperations.getState().load(scenario)
-    case 's8':
-      return useS8.getState().load(actorId, scenario)
+    case 'closeoutAdmin':
+      return useCloseoutAdmin.getState().load(actorId, scenario)
   }
 }
 
@@ -132,7 +132,7 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
   const needDispatch = domains.includes('dispatch')
   const needWorkflow = domains.includes('workflow')
   const needOperations = domains.includes('operations')
-  const needS8 = domains.includes('s8')
+  const needCloseoutAdmin = domains.includes('closeoutAdmin')
 
   const planning = usePlanning(
     useShallow((state): DomainSliceSnapshot =>
@@ -164,9 +164,9 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
       needOperations ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_DOMAIN_SLICE,
     ),
   )
-  const s8 = useS8(
+  const closeoutAdmin = useCloseoutAdmin(
     useShallow((state): DomainSliceSnapshot =>
-      needS8 ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_DOMAIN_SLICE,
+      needCloseoutAdmin ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_DOMAIN_SLICE,
     ),
   )
 
@@ -200,7 +200,7 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
     dispatch,
     workflow,
     operations,
-    s8,
+    closeoutAdmin,
   }
 
   let firstError: ServiceError | null = null

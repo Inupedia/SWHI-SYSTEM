@@ -1,25 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { ChevronDown, FileText, Plus } from '@swhi/system-ui/icons'
-import {
-  Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  DatePicker,
-  Input,
-  Panel,
-  SelectControl,
-  Textarea,
-  ToneBadge,
-  cn,
-  messageOf,
-  notify,
-} from '@swhi/system-ui'
-import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
+import { Panel, ToneBadge, messageOf, notify } from '@swhi/system-ui'
+import { Empty, SectionHeading } from '@swhi/system-ui/patterns'
 import type { RevenueBasisInput, RevenueResultInput } from '@/services/commercial'
 import type { Discipline, Person, RevenueBasis, RevenueResult, Task } from '@/types/domain'
 import { isLeafTask } from '@/app/utils'
-import { currentMonth, formGridClass, money, personName, scrollToWorkspaceForm } from './shared'
+import { CommercialBasisEditorCollapsible } from './CommercialBasisEditorCollapsible'
+import { CommercialBasisItemRow } from './CommercialBasisItemRow'
+import { currentMonth, scrollToWorkspaceForm } from './shared'
 
 export interface CommercialBasisTabProps {
   projectId: string
@@ -180,138 +167,40 @@ export function CommercialBasisTab({
         />
       </div>
       <div className="space-y-4 p-4">
-        {basisDisciplineOptions.length > 0 && (
-          <Collapsible open={basisFormOpen} onOpenChange={setBasisFormOpen}>
-            <CollapsibleTrigger asChild>
-              <Button type="button" variant="outline" className="w-full justify-between gap-2 bg-card sm:w-auto">
-                <span className="inline-flex items-center gap-2">
-                  <Plus size={14} />
-                  {basisEditId ? '编辑生产依据' : '填写生产依据'}
-                </span>
-                <ChevronDown
-                  size={15}
-                  className={cn('transition-transform', basisFormOpen && 'rotate-180')}
-                  aria-hidden="true"
-                />
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="mt-3 rounded-xl border border-border bg-muted/20 p-3 sm:p-4">
-              <form data-commercial-basis-form onSubmit={saveBasis} className="space-y-4">
-                <div className={formGridClass}>
-                  <FormField label="责任专业" required>
-                    <SelectControl
-                      label="责任专业"
-                      value={resolvedBasisDiscipline}
-                      onChange={setBasisDisciplineId}
-                      options={basisDisciplineOptions.map((item) => ({ value: item.id, label: item.name }))}
-                    />
-                  </FormField>
-                  <FormField label="核算周期" htmlFor="commercial-basis-period" required>
-                    <DatePicker
-                      id="commercial-basis-period"
-                      type="month"
-                      value={basisPeriod}
-                      onChange={setBasisPeriod}
-                      required
-                    />
-                  </FormField>
-                  <FormField label="依据类别" required>
-                    <SelectControl
-                      label="依据类别"
-                      value={basisKind}
-                      onChange={(value) => setBasisKind(value as RevenueBasis['kind'])}
-                      options={['产值', '生产工作量'].map((value) => ({ value, label: value }))}
-                    />
-                  </FormField>
-                  <FormField label="关联任务">
-                    <SelectControl
-                      label="关联任务"
-                      value={basisTaskId}
-                      onChange={setBasisTaskId}
-                      options={[
-                        { value: '', label: '不关联具体任务' },
-                        ...basisTasks.map((item) => ({ value: item.id, label: item.title })),
-                      ]}
-                    />
-                  </FormField>
-                  <FormField label="完成工作量" htmlFor="commercial-basis-quantity" required>
-                    <Input
-                      id="commercial-basis-quantity"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={basisQuantity}
-                      onChange={(event) => setBasisQuantity(event.target.value)}
-                      required
-                    />
-                  </FormField>
-                  <FormField label="计量单位" htmlFor="commercial-basis-unit" required>
-                    <Input
-                      id="commercial-basis-unit"
-                      value={basisUnit}
-                      onChange={(event) => setBasisUnit(event.target.value)}
-                      placeholder="项、米、立方米等"
-                      required
-                    />
-                  </FormField>
-                  <FormField label="生产依据说明" htmlFor="commercial-basis-note" required className="sm:col-span-2">
-                    <Textarea
-                      id="commercial-basis-note"
-                      rows={2}
-                      value={basisNote}
-                      onChange={(event) => setBasisNote(event.target.value)}
-                      required
-                      className="text-control"
-                    />
-                  </FormField>
-                  <FormField
-                    label="证据文件名 / 成果引用"
-                    htmlFor="commercial-basis-evidence"
-                    required
-                    className="sm:col-span-2"
-                  >
-                    <Textarea
-                      id="commercial-basis-evidence"
-                      rows={2}
-                      value={basisEvidence}
-                      onChange={(event) => setBasisEvidence(event.target.value)}
-                      placeholder="每行一个文件名或受控成果引用"
-                      className="text-control"
-                    />
-                  </FormField>
-                </div>
-                <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="max-w-xl text-supporting leading-relaxed text-muted-foreground">
-                    不同计量单位分别保存，不跨单位直接累加；财务结果不能由项目人员直接修改。
-                  </p>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {basisEditId ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-muted-foreground"
-                        onClick={() => {
-                          setBasisEditId('')
-                          setBasisNote('')
-                          setBasisEvidence('')
-                          setBasisTaskId('')
-                        }}
-                      >
-                        取消编辑
-                      </Button>
-                    ) : null}
-                    <Button type="submit" className="shrink-0">
-                      {basisEditId ? '更新并提交依据' : '保存依据草稿'}
-                    </Button>
-                  </div>
-                </div>
-              </form>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
-        {basisDisciplineOptions.length === 0 && (
+        {basisDisciplineOptions.length > 0 ? (
+          <CommercialBasisEditorCollapsible
+            open={basisFormOpen}
+            onOpenChange={setBasisFormOpen}
+            basisEditId={basisEditId}
+            basisDisciplineOptions={basisDisciplineOptions}
+            resolvedBasisDiscipline={resolvedBasisDiscipline}
+            onBasisDisciplineChange={setBasisDisciplineId}
+            basisPeriod={basisPeriod}
+            onBasisPeriodChange={setBasisPeriod}
+            basisKind={basisKind}
+            onBasisKindChange={setBasisKind}
+            basisTasks={basisTasks}
+            basisTaskId={basisTaskId}
+            onBasisTaskIdChange={setBasisTaskId}
+            basisQuantity={basisQuantity}
+            onBasisQuantityChange={setBasisQuantity}
+            basisUnit={basisUnit}
+            onBasisUnitChange={setBasisUnit}
+            basisNote={basisNote}
+            onBasisNoteChange={setBasisNote}
+            basisEvidence={basisEvidence}
+            onBasisEvidenceChange={setBasisEvidence}
+            onCancelEdit={() => {
+              setBasisEditId('')
+              setBasisNote('')
+              setBasisEvidence('')
+              setBasisTaskId('')
+            }}
+            onSubmit={saveBasis}
+          />
+        ) : (
           <p className="rounded-xl bg-surface-secondary px-3.5 py-2.5 text-supporting leading-relaxed text-muted-foreground">
-            当前演示身份不是本项目阶段的专业负责人；可切换到专业负责人填报业务依据。
+            当前账号不是本项目阶段的专业负责人；需由对应专业负责人填报业务依据。
           </p>
         )}
 
@@ -322,284 +211,66 @@ export function CommercialBasisTab({
                 .filter((item) => item.basisId === basis.id)
                 .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))
               const result = results.find((item) => item.basisId === basis.id)
-              const canReview = isCommercial && basis.status === '待经营核对'
-              const canConfirm = isFinance && basis.status === '待正式确认'
-              const correcting = isFinance && correctionBasisId === basis.id && correctionOfResultId === result?.id
-              const reviewNote = reviewNotes[basis.id] ?? ''
+              const correcting =
+                isFinance && correctionBasisId === basis.id && correctionOfResultId === result?.id
 
               return (
-                <article
-                  id={`commercial-basis-${basis.id}`}
-                  tabIndex={-1}
-                  className="grid gap-3 p-4 outline-none md:grid-cols-[minmax(0,1fr)_220px]"
+                <CommercialBasisItemRow
                   key={basis.id}
-                >
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-control font-semibold text-foreground">
-                        {basis.period} · {disciplines.find((item) => item.id === basis.disciplineId)?.name} ·{' '}
-                        {basis.kind}
-                      </strong>
-                      <Status value={basis.status} />
-                    </div>
-                    <p className="text-supporting leading-relaxed text-muted-foreground">{basis.basisNote}</p>
-                    <small className="block text-supporting leading-relaxed text-muted-foreground">
-                      {basis.quantity} {basis.unit}
-                      {basis.taskId ? ` · ${tasks.find((task) => task.id === basis.taskId)?.title ?? ''}` : ''} ·
-                      提交人 {personName(people, basis.submittedBy)}
-                    </small>
-                    {basis.evidence.map((file) => (
-                      <small
-                        className="flex items-start gap-1.5 text-supporting leading-relaxed text-muted-foreground"
-                        key={file.id}
-                      >
-                        <FileText size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-                        {file.filename}
-                      </small>
-                    ))}
-                    {basis.reviewNote && (
-                      <small className="block text-balance text-supporting leading-relaxed text-muted-foreground">
-                        最近核对：{basis.reviewNote}
-                      </small>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-start gap-1.5 md:items-end md:text-right">
-                    {result ? (
-                      <>
-                        <strong className="tabular text-body font-semibold text-foreground">
-                          {money(result.amountYuan)}
-                        </strong>
-                        <small className="text-supporting text-muted-foreground">
-                          {result.sourceResultId} · {result.sourceMode}
-                        </small>
-                        <small className="text-supporting text-muted-foreground">
-                          财务确认：{personName(people, result.confirmedBy)}
-                        </small>
-                        {result.correctionReason && (
-                          <small className="text-supporting text-muted-foreground">
-                            更正：{result.correctionReason}
-                          </small>
-                        )}
-                        {isFinance && (
-                          <Button
-                            type="button"
-                            variant="link"
-                            size="sm"
-                            className="h-auto p-0 text-control"
-                            onClick={() => {
-                              setCorrectionBasisId(basis.id)
-                              setCorrectionOfResultId(result.id)
-                              setSourceResultId('')
-                              setAmountYuan(String(result.amountYuan))
-                              setFinanceEvidence('')
-                              setCorrectionReason('')
-                            }}
-                          >
-                            更正正式金额
-                          </Button>
-                        )}
-                      </>
-                    ) : ['草稿', '退回补充'].includes(basis.status) &&
-                      basis.submittedBy === actorId &&
-                      basisDisciplineOptions.some((item) => item.id === basis.disciplineId) ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0 text-control"
-                          onClick={() => startBasisEdit(basis)}
-                        >
-                          编辑依据
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0 text-control"
-                          disabled={!basis.evidence.length}
-                          onClick={() =>
-                            runAction(() => onSubmitBasis(basis.id, actorId), '生产依据已提交经营核对。')
-                          }
-                        >
-                          提交经营核对
-                        </Button>
-                      </>
-                    ) : (
-                      <span className="text-supporting text-muted-foreground">
-                        {['草稿', '退回补充'].includes(basis.status) && basis.submittedBy === actorId
-                          ? '当前无该专业填报权限'
-                          : '未形成正式金额'}
-                      </span>
-                    )}
-                  </div>
-                  {canReview && (
-                    <div className="flex flex-col gap-2.5 border-t border-border pt-3 md:col-span-2 sm:flex-row sm:items-end">
-                      <FormField
-                        label="经营核对意见"
-                        htmlFor={`commercial-basis-review-${basis.id}`}
-                        className="flex-1"
-                      >
-                        <Input
-                          id={`commercial-basis-review-${basis.id}`}
-                          value={reviewNote}
-                          onChange={(event) =>
-                            setReviewNotes((current) => ({ ...current, [basis.id]: event.target.value }))
-                          }
-                          placeholder="说明口径与依据是否满足"
-                        />
-                      </FormField>
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={!reviewNote.trim()}
-                          onClick={() => {
-                            if (
-                              runAction(
-                                () => onReviewBasis(basis.id, actorId, '退回', reviewNote),
-                                '生产依据已退回补充。',
-                              )
-                            ) {
-                              setReviewNotes((current) => ({ ...current, [basis.id]: '' }))
-                            }
-                          }}
-                        >
-                          退回补充
-                        </Button>
-                        <Button
-                          type="button"
-                          disabled={!reviewNote.trim()}
-                          onClick={() => {
-                            if (
-                              runAction(
-                                () => onReviewBasis(basis.id, actorId, '通过', reviewNote),
-                                '依据已核对，等待财务授权确认金额。',
-                              )
-                            ) {
-                              setReviewNotes((current) => ({ ...current, [basis.id]: '' }))
-                            }
-                          }}
-                        >
-                          核对通过
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  {(canConfirm || correcting) && (
-                    <div className="grid gap-3 border-t border-border pt-3 md:col-span-2 sm:grid-cols-2 xl:grid-cols-4">
-                      <FormField
-                        label={correcting ? '外部更正结果编号' : '权威结果编号'}
-                        htmlFor={`commercial-source-result-${basis.id}`}
-                      >
-                        <Input
-                          id={`commercial-source-result-${basis.id}`}
-                          value={sourceResultId}
-                          onChange={(event) => setSourceResultId(event.target.value)}
-                        />
-                      </FormField>
-                      <FormField label="来源方式">
-                        <SelectControl
-                          label="来源方式"
-                          value={sourceMode}
-                          onChange={(value) => setSourceMode(value as '接口引用' | '归口登记')}
-                          options={['接口引用', '归口登记'].map((value) => ({ value, label: value }))}
-                        />
-                      </FormField>
-                      <FormField label="确认金额 (CNY)" htmlFor={`commercial-amount-${basis.id}`}>
-                        <Input
-                          id={`commercial-amount-${basis.id}`}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={amountYuan}
-                          onChange={(event) => setAmountYuan(event.target.value)}
-                        />
-                      </FormField>
-                      <FormField label="确认凭据" htmlFor={`commercial-evidence-${basis.id}`}>
-                        <Input
-                          id={`commercial-evidence-${basis.id}`}
-                          value={financeEvidence}
-                          onChange={(event) => setFinanceEvidence(event.target.value)}
-                        />
-                      </FormField>
-                      {correcting && (
-                        <FormField
-                          label="外部冲销 / 更正原因"
-                          required
-                          className="sm:col-span-2 xl:col-span-4"
-                          htmlFor={`commercial-correction-${basis.id}`}
-                        >
-                          <Input
-                            id={`commercial-correction-${basis.id}`}
-                            value={correctionReason}
-                            onChange={(event) => setCorrectionReason(event.target.value)}
-                          />
-                        </FormField>
-                      )}
-                      <div className="flex flex-wrap justify-start gap-2 sm:col-span-2 xl:col-span-4">
-                        <Button type="button" onClick={() => confirmBasis(basis)}>
-                          {correcting ? '登记更正结果并替换旧版本' : '登记正式结果'}
-                        </Button>
-                        {correcting ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="text-muted-foreground"
-                            onClick={() => {
-                              setCorrectionBasisId('')
-                              setCorrectionOfResultId('')
-                              setCorrectionReason('')
-                            }}
-                          >
-                            取消更正
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  )}
-                  {linkedHistoricalResult?.basisId === basis.id && (
-                    <div
-                      id={`commercial-result-${linkedHistoricalResult.id}`}
-                      tabIndex={-1}
-                      className="grid gap-1 rounded-lg border border-warning/20 bg-warning-soft/40 p-3 md:col-span-2"
-                      aria-label="历史经营结果"
-                    >
-                      <strong className="text-control font-semibold text-warning">
-                        已替换的历史结果 · {money(linkedHistoricalResult.amountYuan)}
-                      </strong>
-                      <span className="text-supporting text-muted-foreground">
-                        {linkedHistoricalResult.period} · {linkedHistoricalResult.sourceResultId} ·{' '}
-                        {linkedHistoricalResult.sourceMode}
-                      </span>
-                      <span className="text-supporting text-muted-foreground">
-                        确认人 {personName(people, linkedHistoricalResult.confirmedBy)} ·{' '}
-                        {new Intl.DateTimeFormat('zh-CN', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                          timeZone: 'Asia/Shanghai',
-                        }).format(new Date(linkedHistoricalResult.confirmedAt))}
-                      </span>
-                      {linkedHistoricalResult.evidence.map((file) => (
-                        <span
-                          className="flex items-start gap-1.5 text-supporting text-muted-foreground"
-                          key={file.id}
-                        >
-                          <FileText size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-                          {file.filename}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {basisResultHistory.length > 1 && (
-                    <small className="text-supporting leading-relaxed text-muted-foreground md:col-span-2">
-                      来源版本历史：
-                      {basisResultHistory
-                        .map((item) => `${item.sourceResultId} ${item.supersededByResultId ? '（已替换）' : '（当前）'}`)
-                        .join(' → ')}
-                    </small>
-                  )}
-                </article>
+                  basis={basis}
+                  actorId={actorId}
+                  people={people}
+                  disciplines={disciplines}
+                  tasks={tasks}
+                  basisDisciplineOptions={basisDisciplineOptions}
+                  result={result}
+                  basisResultHistory={basisResultHistory}
+                  linkedHistoricalResult={linkedHistoricalResult}
+                  isCommercial={isCommercial}
+                  isFinance={isFinance}
+                  reviewNote={reviewNotes[basis.id] ?? ''}
+                  onReviewNoteChange={(note) =>
+                    setReviewNotes((current) => ({ ...current, [basis.id]: note }))
+                  }
+                  onStartEdit={startBasisEdit}
+                  onSubmitBasis={(basisId) =>
+                    void runAction(() => onSubmitBasis(basisId, actorId), '生产依据已提交经营核对。')
+                  }
+                  onReviewBasis={(basisId, conclusion, note) => {
+                    const msg =
+                      conclusion === '退回'
+                        ? '生产依据已退回补充。'
+                        : '依据已核对，等待财务授权确认金额。'
+                    if (runAction(() => onReviewBasis(basisId, actorId, conclusion, note), msg)) {
+                      setReviewNotes((current) => ({ ...current, [basisId]: '' }))
+                    }
+                  }}
+                  correcting={correcting}
+                  onStartCorrection={(targetBasis, targetResult) => {
+                    setCorrectionBasisId(targetBasis.id)
+                    setCorrectionOfResultId(targetResult.id)
+                    setSourceResultId('')
+                    setAmountYuan(String(targetResult.amountYuan))
+                    setFinanceEvidence('')
+                    setCorrectionReason('')
+                  }}
+                  onCancelCorrection={() => {
+                    setCorrectionBasisId('')
+                    setCorrectionOfResultId('')
+                    setCorrectionReason('')
+                  }}
+                  sourceResultId={sourceResultId}
+                  onSourceResultIdChange={setSourceResultId}
+                  sourceMode={sourceMode}
+                  onSourceModeChange={setSourceMode}
+                  amountYuan={amountYuan}
+                  onAmountYuanChange={setAmountYuan}
+                  financeEvidence={financeEvidence}
+                  onFinanceEvidenceChange={setFinanceEvidence}
+                  correctionReason={correctionReason}
+                  onCorrectionReasonChange={setCorrectionReason}
+                  onConfirmBasis={confirmBasis}
+                />
               )
             })}
           </div>

@@ -26,7 +26,7 @@ import type { DomainStoreKey } from '@/app/domain-stores'
 import { exportCsvFile } from '@/app/utils'
 import { canAccessProjectStage } from '@/services/production'
 import { useProduction } from '@/stores/production'
-import { useS8 } from '@/stores/s8'
+import { useCloseoutAdmin } from '@/stores/closeout-admin'
 import type { CloseoutCheck } from '@/types/domain'
 import { ArchiveTransferPanel } from './delivery/ArchiveTransferPanel'
 import { ClosingReadinessPanel } from './delivery/ClosingReadinessPanel'
@@ -36,7 +36,7 @@ import { DeliveryComposerDialog, type ProductRuleDraft } from './delivery/Delive
 import { EnterpriseCloseoutWorkspace } from './delivery/EnterpriseCloseoutWorkspace'
 import { CustomerVisitsPanel, PostEvaluationPanel } from './delivery/VisitsAndEvaluationPanels'
 
-const S8_ONLY: readonly DomainStoreKey[] = ['s8']
+const CLOSEOUT_ADMIN_ONLY: readonly DomainStoreKey[] = ['closeoutAdmin']
 
 const closeoutTabs = [
   ['delivery', '成果交付'],
@@ -57,7 +57,7 @@ export function DeliveryCloseout() {
     )
   }
   return (
-    <DomainGate domains={S8_ONLY}>
+    <DomainGate domains={CLOSEOUT_ADMIN_ONLY}>
       <PreviewDeliveryCloseoutWorkspace />
     </DomainGate>
   )
@@ -69,8 +69,8 @@ function PreviewDeliveryCloseoutWorkspace() {
   const [params, setParams] = useSearchParams()
   const production = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
-  const data = useS8((state) => state.data)
-  const actions = useS8(
+  const data = useCloseoutAdmin((state) => state.data)
+  const actions = useCloseoutAdmin(
     useShallow((state) => ({
       createDeliveryDraft: state.createDeliveryDraft,
       setDeliveryRecipient: state.setDeliveryRecipient,

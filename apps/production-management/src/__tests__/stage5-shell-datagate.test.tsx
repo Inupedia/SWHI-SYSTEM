@@ -39,7 +39,7 @@ import { useOperations } from '@/stores/operations'
 import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import { useProgress } from '@/stores/progress'
-import { useS8 } from '@/stores/s8'
+import { useCloseoutAdmin } from '@/stores/closeout-admin'
 import { useWorkflow } from '@/stores/workflow'
 import { CURRENT_PERSON } from '@/types/domain'
 
@@ -65,7 +65,7 @@ function resetAllStores() {
   useDispatch.setState({ data: null, loading: false, error: null })
   useWorkflow.setState({ data: null, loading: false, error: null })
   useOperations.setState({ data: null, loading: false, error: null })
-  useS8.setState({ data: null, loading: false, error: null })
+  useCloseoutAdmin.setState({ data: null, loading: false, error: null })
   useSystemHostStatus.setState({
     hosted: false,
     connected: false,
@@ -93,7 +93,7 @@ describe('Stage 5: DataGate on-demand loading & fault isolation', () => {
     useDispatch.setState({ data: null, loading: true, error: null })
     useWorkflow.setState({ data: null, loading: true, error: null })
     useOperations.setState({ data: null, loading: true, error: null })
-    useS8.setState({ data: null, loading: true, error: null })
+    useCloseoutAdmin.setState({ data: null, loading: true, error: null })
 
     const html = renderRoute(
       '/workbench',
@@ -151,14 +151,14 @@ describe('Stage 5: DataGate on-demand loading & fault isolation', () => {
     expect(errorHtml).toContain('核心索引暂不可用')
   })
 
-  it('isolates a secondary store failure (s8 / operations) to its own route without blocking healthy routes or Shell nav', () => {
+  it('isolates a secondary store failure (closeoutAdmin / operations) to its own route without blocking healthy routes or Shell nav', () => {
     const db = createDatabase()
     useProduction.setState({ data: db, loading: false, error: null })
     usePlanning.setState({ data: { versions: [], nodes: [] }, loading: false, error: null })
-    useS8.setState({
+    useCloseoutAdmin.setState({
       data: null,
       loading: false,
-      error: new ServiceError('SERVICE_ERROR', 'S8 空间与配置服务不可用'),
+      error: new ServiceError('SERVICE_ERROR', '交付与配置服务不可用'),
     })
     useOperations.setState({
       data: null,
@@ -180,7 +180,7 @@ describe('Stage 5: DataGate on-demand loading & fault isolation', () => {
           <Route
             path="settings"
             element={
-              <DomainGate domains={['s8']}>
+              <DomainGate domains={['closeoutAdmin']}>
                 <div data-testid="settings-page">系统配置内容</div>
               </DomainGate>
             }
@@ -202,17 +202,17 @@ describe('Stage 5: DataGate on-demand loading & fault isolation', () => {
     expect(healthyHtml).toContain('data-testid="healthy-workbench"')
     expect(healthyHtml).toContain('健康工作台')
     expect(healthyHtml).not.toContain('data-testid="domain-gate-error"')
-    expect(healthyHtml).not.toContain('S8 空间与配置服务不可用')
+    expect(healthyHtml).not.toContain('交付与配置服务不可用')
 
-    // 2. Failing s8 route (/settings) renders localized Failure while Shell navigation stays functional
-    const failedS8Html = renderRoute('/settings', routes)
-    expect(failedS8Html).toContain('data-testid="domain-gate-error"')
-    expect(failedS8Html).toContain('data-domain="s8"')
-    expect(failedS8Html).toContain('S8 空间与配置服务不可用')
-    expect(failedS8Html).not.toContain('data-testid="settings-page"')
+    // 2. Failing closeoutAdmin route (/settings) renders localized Failure while Shell navigation stays functional
+    const failedCloseoutHtml = renderRoute('/settings', routes)
+    expect(failedCloseoutHtml).toContain('data-testid="domain-gate-error"')
+    expect(failedCloseoutHtml).toContain('data-domain="closeoutAdmin"')
+    expect(failedCloseoutHtml).toContain('交付与配置服务不可用')
+    expect(failedCloseoutHtml).not.toContain('data-testid="settings-page"')
     // Shell nav links remain rendered so user can navigate away to healthy routes
-    expect(failedS8Html).toContain('href="/workbench"')
-    expect(failedS8Html).toContain('href="/projects"')
+    expect(failedCloseoutHtml).toContain('href="/workbench"')
+    expect(failedCloseoutHtml).toContain('href="/projects"')
 
     // 3. Failing operations route (/hours) renders localized Failure scoped to operations
     const failedOpsHtml = renderRoute('/hours', routes)

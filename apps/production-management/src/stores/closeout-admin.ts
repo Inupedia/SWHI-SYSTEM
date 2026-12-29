@@ -11,7 +11,7 @@ type DeliveryData = ReturnType<typeof deliveryService.snapshot>
 type CloseoutData = ReturnType<typeof closeoutService.snapshot>
 type SpatialData = ReturnType<typeof spatialService.snapshot>
 type AdministrationData = ReturnType<typeof administrationService.snapshot>
-type Data = {
+export type CloseoutAdminData = {
   batches: DeliveryData['batches']
   archives: DeliveryData['archives']
   closeouts: CloseoutData['closeouts']
@@ -28,37 +28,60 @@ type Data = {
   auditEvents: AdministrationData['auditEvents']
 }
 
-function collect(actorId: string): Data {
+function collect(actorId: string): CloseoutAdminData {
   const delivery = deliveryService.snapshot()
   const closeout = closeoutService.snapshot()
   const spatial = spatialService.snapshot(actorId)
   const administration = administrationService.snapshot(actorId)
   return {
-    batches: delivery.batches, archives: delivery.archives,
-    closeouts: closeout.closeouts, visits: closeout.visits, evaluations: closeout.evaluations,
-    objects: spatial.objects, layers: spatial.layers, preferences: spatial.preferences, projects: spatial.projects,
-    releases: administration.releases, jobs: administration.jobs, backups: administration.backups,
-    restoreRuns: administration.restoreRuns, auditEvents: administration.auditEvents,
+    batches: delivery.batches,
+    archives: delivery.archives,
+    closeouts: closeout.closeouts,
+    visits: closeout.visits,
+    evaluations: closeout.evaluations,
+    objects: spatial.objects,
+    layers: spatial.layers,
+    preferences: spatial.preferences,
+    projects: spatial.projects,
+    releases: administration.releases,
+    jobs: administration.jobs,
+    backups: administration.backups,
+    restoreRuns: administration.restoreRuns,
+    auditEvents: administration.auditEvents,
   }
 }
 
-function syncProduction(data: Data, todos = mockDatabase.todos) {
-  useProduction.setState((state) => state.data ? ({ data: {
-    ...state.data,
-    projects: structuredClone(mockDatabase.projects),
-    stages: structuredClone(mockDatabase.stages),
-    people: structuredClone(mockDatabase.people),
-    deliveryBatches: structuredClone(data.batches), archiveTransfers: structuredClone(data.archives),
-    closeouts: structuredClone(data.closeouts), customerVisits: structuredClone(data.visits), evaluationReports: structuredClone(data.evaluations),
-    spatialObjects: structuredClone(data.objects), spatialLayers: structuredClone(data.layers), spatialViewPreferences: structuredClone(data.preferences),
-    systemConfigReleases: structuredClone(data.releases), interfaceJobs: structuredClone(data.jobs),
-    mockBackupSnapshots: structuredClone(data.backups), mockBackupRestoreRuns: structuredClone(data.restoreRuns), businessAuditEvents: structuredClone(data.auditEvents),
-    todos: structuredClone(todos),
-  } }) : {})
+function syncProduction(data: CloseoutAdminData, todos = mockDatabase.todos) {
+  useProduction.setState((state) =>
+    state.data
+      ? {
+          data: {
+            ...state.data,
+            projects: structuredClone(mockDatabase.projects),
+            stages: structuredClone(mockDatabase.stages),
+            people: structuredClone(mockDatabase.people),
+            deliveryBatches: structuredClone(data.batches),
+            archiveTransfers: structuredClone(data.archives),
+            closeouts: structuredClone(data.closeouts),
+            customerVisits: structuredClone(data.visits),
+            evaluationReports: structuredClone(data.evaluations),
+            spatialObjects: structuredClone(data.objects),
+            spatialLayers: structuredClone(data.layers),
+            spatialViewPreferences: structuredClone(data.preferences),
+            systemConfigReleases: structuredClone(data.releases),
+            interfaceJobs: structuredClone(data.jobs),
+            mockBackupSnapshots: structuredClone(data.backups),
+            mockBackupRestoreRuns: structuredClone(data.restoreRuns),
+            businessAuditEvents: structuredClone(data.auditEvents),
+            todos: structuredClone(todos),
+          },
+        }
+      : {},
+  )
 }
 
-interface State {
-  data: Data | null
+interface CloseoutAdminState {
+  data: CloseoutAdminData | null
   loading: boolean
   error: ServiceError | null
   load: (actorId: string, scenario?: Scenario) => Promise<void>
@@ -104,10 +127,12 @@ interface State {
 let loadVersion = 0
 
 function wrapError(error: unknown) {
-  return error instanceof ServiceError ? error : new ServiceError('SERVICE_ERROR', 'S8 业务操作失败，请稍后重试。')
+  return error instanceof ServiceError
+    ? error
+    : new ServiceError('SERVICE_ERROR', '交付与系统配置操作失败，请稍后重试。')
 }
 
-export const useS8 = create<State>((set) => {
+export const useCloseoutAdmin = create<CloseoutAdminState>((set) => {
   const run = <T,>(command: () => T): T => {
     try {
       const result = command()
@@ -126,21 +151,35 @@ export const useS8 = create<State>((set) => {
     }
   }
   return {
-    data: null, loading: false, error: null,
+    data: null,
+    loading: false,
+    error: null,
     async load(actorId, scenario = useProduction.getState().scenario) {
       const version = ++loadVersion
       set({ loading: true, error: null })
       try {
         const [delivery, closeout, spatial, administration] = await Promise.all([
-          deliveryService.listAll(scenario), closeoutService.listAll(scenario), spatialService.listAll(actorId, scenario), administrationService.listAll(actorId, scenario),
+          deliveryService.listAll(scenario),
+          closeoutService.listAll(scenario),
+          spatialService.listAll(actorId, scenario),
+          administrationService.listAll(actorId, scenario),
         ])
         if (version !== loadVersion) return
-        const data: Data = {
-          batches: delivery.batches, archives: delivery.archives,
-          closeouts: closeout.closeouts, visits: closeout.visits, evaluations: closeout.evaluations,
-          objects: spatial.objects, layers: spatial.layers, preferences: spatial.preferences, projects: spatial.projects,
-          releases: administration.releases, jobs: administration.jobs, backups: administration.backups,
-          restoreRuns: administration.restoreRuns, auditEvents: administration.auditEvents,
+        const data: CloseoutAdminData = {
+          batches: delivery.batches,
+          archives: delivery.archives,
+          closeouts: closeout.closeouts,
+          visits: closeout.visits,
+          evaluations: closeout.evaluations,
+          objects: spatial.objects,
+          layers: spatial.layers,
+          preferences: spatial.preferences,
+          projects: spatial.projects,
+          releases: administration.releases,
+          jobs: administration.jobs,
+          backups: administration.backups,
+          restoreRuns: administration.restoreRuns,
+          auditEvents: administration.auditEvents,
         }
         set({ data, loading: false })
         syncProduction(data, delivery.todos)
@@ -183,7 +222,8 @@ export const useS8 = create<State>((set) => {
     retryInterfaceJob: (...args) => run(() => administrationService.retryInterfaceJob(...args)),
     createMockBackup: (...args) => run(() => administrationService.createMockBackup(...args)),
     restoreMockBackup: (...args) => run(() => administrationService.restoreMockBackup(...args)),
-    simulateDuplicateNotificationSubmission: (...args) => run(() => administrationService.simulateDuplicateNotificationSubmission(...args)),
+    simulateDuplicateNotificationSubmission: (...args) =>
+      run(() => administrationService.simulateDuplicateNotificationSubmission(...args)),
     queryAudit: (...args) => administrationService.queryAudit(...args),
   }
 })

@@ -12,7 +12,7 @@ import {
 } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
 import { usePmDataMode } from '@/adapters/data-mode'
-import { useS8 } from '@/stores/s8'
+import { useCloseoutAdmin } from '@/stores/closeout-admin'
 import { defaultQuery, useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
 import { DataGate, WorkspaceSkeleton } from './DataGate'
@@ -70,15 +70,15 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       recentIds: state.recentIds,
     })),
   )
-  const s8Releases = useS8((state) => state.data?.releases)
+  const closeoutReleases = useCloseoutAdmin((state) => state.data?.releases)
   const canOpenAdministration = useMemo(() => {
     if (isEnterpriseHost) return false
-    const releases = s8Releases ?? data?.systemConfigReleases ?? []
+    const releases = closeoutReleases ?? data?.systemConfigReleases ?? []
     const published = releases
       .filter((release) => release.status === '已发布')
       .sort((a, b) => b.version - a.version)[0]
     return Boolean(published?.adminIds.includes(actorId) || published?.auditorIds.includes(actorId))
-  }, [isEnterpriseHost, s8Releases, data?.systemConfigReleases, actorId])
+  }, [isEnterpriseHost, closeoutReleases, data?.systemConfigReleases, actorId])
 
   const person = data?.people.find((p) => p.id === actorId)
   const shellUser = isEnterpriseHost

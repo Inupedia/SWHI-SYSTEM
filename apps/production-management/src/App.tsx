@@ -111,7 +111,7 @@ const PLANNING_AND_DISPATCH: readonly DomainStoreKey[] = ['planning', 'dispatch'
 const WORKFLOW_ONLY: readonly DomainStoreKey[] = ['workflow']
 const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const SPATIAL_ONLY: readonly DomainStoreKey[] = ['spatial']
-const S8_ONLY: readonly DomainStoreKey[] = ['s8']
+const CLOSEOUT_ADMIN_ONLY: readonly DomainStoreKey[] = ['closeoutAdmin']
 
 function EnterpriseSettingsUnavailable() {
   return (
@@ -151,7 +151,7 @@ function App() {
             <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
             <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
             <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMapIndex /></DomainGate>} />
-            <Route path="settings" element={hosted ? <EnterpriseSessionGate><EnterpriseSettingsUnavailable /></EnterpriseSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="settings" element={hosted ? <EnterpriseSessionGate><EnterpriseSettingsUnavailable /></EnterpriseSessionGate> : <DomainGate domains={CLOSEOUT_ADMIN_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
             <Route path="collab" element={hosted ? <EnterpriseSessionGate><CollabProjectsIndex /></EnterpriseSessionGate> : <CollabProjectsIndex />} />
             <Route path="collab/:projectId/:stageId" element={hosted ? <EnterpriseSessionGate><CollabStageWorkflow /></EnterpriseSessionGate> : <CollabStageWorkflow />} />

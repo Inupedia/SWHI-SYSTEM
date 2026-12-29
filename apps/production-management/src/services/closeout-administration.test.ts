@@ -12,7 +12,7 @@ const stageId = 'project-1-preliminary'
 
 beforeEach(() => Object.assign(mockDatabase, createDatabase()))
 
-describe('S8 delivery, closeout, spatial and administration workflows', () => {
+describe('Delivery, closeout, spatial and administration workflows', () => {
   it('requires product quality and applicable signatures before customer receipt and separate archive handoff', () => {
     const taskId = 's6-task-completed'
     const role = '设计主办'
