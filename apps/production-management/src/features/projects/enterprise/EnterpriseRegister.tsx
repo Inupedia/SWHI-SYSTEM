@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, FeedbackModal, Input, SelectControl } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
 import { classifyEnterpriseApiError, enterpriseApi } from '@/integration/enterprise-api'
 import { requiredId } from '@/services/enterprise-project-operations'
 import {
+  fieldNames,
+  loadRegister,
+  nodeKey,
+  registerDetail,
+  registers,
   type BusinessRow,
   type Register,
   type Scope,
-  registers,
-  nodeKey,
-  loadRegister,
-  registerDetail,
-  fieldNames,
 } from '@/services/enterprise-registers'
 
 function nameOf(row: BusinessRow) {
@@ -27,18 +27,20 @@ function nameOf(row: BusinessRow) {
     'opinion',
     'userId',
     'id',
-  ])
+  ]) {
     if (row[key]) return String(row[key])
+  }
   return '未命名记录'
 }
+
 function Fields({ row }: { row: BusinessRow }) {
   return (
-    <dl className="grid grid-cols-1 gap-2 text-sm md:grid-cols-2">
+    <dl className="grid grid-cols-1 gap-2 text-supporting md:grid-cols-2">
       {Object.entries(row).map(([key, value]) =>
         fieldNames[key] && value != null && typeof value !== 'object' && value !== '' ? (
           <div key={key} className="flex gap-2 break-all">
             <dt className="shrink-0 text-muted-foreground">{fieldNames[key]}</dt>
-            <dd>{String(value)}</dd>
+            <dd className="text-foreground">{String(value)}</dd>
           </div>
         ) : null,
       )}
@@ -84,10 +86,12 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
   const [selection, select] = useState<BusinessRow>()
   const { busy, run, error, clearError } = useRequest()
   const seq = useRef(0)
+
   function refresh() {
     reload((n) => n + 1)
     select(undefined)
   }
+
   useEffect(() => {
     const current = ++seq.current
     setRows(undefined)
@@ -105,6 +109,7 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
       seq.current++
     }
   }, [kind, scope, page, search, revision])
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -128,19 +133,30 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
       {problem || error ? (
         <>
           <Empty title={`${registers[kind]}暂不可用`} detail="数据校验或接口请求异常，请稍后重试。" />
-          <FeedbackModal open tone="error" title={`${registers[kind]}加载失败`} message={problem || error} onDismiss={() => { setProblem(''); clearError() }} />
+          <FeedbackModal
+            open
+            tone="error"
+            title={`${registers[kind]}加载失败`}
+            message={problem || error}
+            onDismiss={() => {
+              setProblem('')
+              clearError()
+            }}
+          />
         </>
       ) : !rows ? (
-        <p role="status">加载中…</p>
+        <p role="status" className="text-supporting text-muted-foreground">
+          加载中…
+        </p>
       ) : (
         <>
-          <p>
+          <p className="text-supporting text-muted-foreground tabular">
             {registers[kind]} · 共 {rows.total} 条
           </p>
           {rows.rows.map((row, i) => (
-            <div className="space-y-2 border-t py-3" key={row.id ?? i}>
-              <div className="flex items-center justify-between">
-                <strong>{nameOf(row)}</strong>
+            <div className="space-y-2 border-t border-border/80 py-3" key={row.id ?? i}>
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-control font-semibold text-foreground">{nameOf(row)}</strong>
                 {kind !== 'surveyRecord' && row.id && (
                   <Button
                     size="sm"
@@ -165,12 +181,17 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
               <Fields row={selection && row.id === selection.id ? selection : row} />
             </div>
           ))}
-          <div className="flex gap-2">
-            <Button disabled={page <= 1} onClick={() => change(page - 1)}>
+          <div className="flex items-center gap-2 text-supporting tabular">
+            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => change(page - 1)}>
               上一页
             </Button>
             <span>第 {page} 页</span>
-            <Button disabled={page * 15 >= rows.total} onClick={() => change(page + 1)}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page * 15 >= rows.total}
+              onClick={() => change(page + 1)}
+            >
               下一页
             </Button>
           </div>
@@ -193,6 +214,7 @@ export function EnterpriseRegister({
   const [nodes, setNodes] = useState<{ value: string; label: string }[]>([])
   const [error, setError] = useState('')
   const field = nodeKey(kind)
+
   useEffect(() => {
     if (!field || !projectId) return
     let active = true
@@ -210,7 +232,8 @@ export function EnterpriseRegister({
               ? [
                   {
                     value: item.id,
-                    label: (item.nodeName || item.id) + ' · ' + (item.nodeType || '') + ' ' + item.id,
+                    label:
+                      (item.nodeName || item.id) + ' · ' + (item.nodeType || '') + ' ' + item.id,
                   },
                 ]
               : [],
@@ -224,7 +247,12 @@ export function EnterpriseRegister({
       active = false
     }
   }, [field, projectId])
-  const scope = useMemo(() => ({ projectId, engineeringId, nodeId }), [projectId, engineeringId, nodeId])
+
+  const scope = useMemo(
+    () => ({ projectId, engineeringId, nodeId }),
+    [projectId, engineeringId, nodeId],
+  )
+
   return (
     <div className="space-y-3">
       {field && (

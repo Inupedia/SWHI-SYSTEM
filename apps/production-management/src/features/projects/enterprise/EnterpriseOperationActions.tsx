@@ -1,23 +1,17 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, FeedbackModal, Input, SelectControl, Textarea, notify } from '@swhi/system-ui'
-import { Empty, useConfirm } from '@swhi/system-ui/patterns'
-import { EnterpriseRegister } from './EnterpriseRegister'
-import { registers, type Register } from '@/services/enterprise-registers'
+import { useConfirm } from '@swhi/system-ui/patterns'
 import { EnterpriseAttachmentField } from '@/components/EnterpriseAttachmentField'
-import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { classifyEnterpriseApiError } from '@/integration/enterprise-api'
 import {
-  projectActions,
-  recordActions,
-  projectQueries,
-  sections,
-  type RecordData,
   type Action,
-  type Section,
   type FormValues,
+  type RecordData,
+  type Section,
 } from '@/services/enterprise-project-operations'
+import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 
-const names: Record<string, string> = {
+export const FIELD_NAMES: Record<string, string> = {
   items: '完整专业名单，每行 专业值|负责人ID',
   stages: '阶段计划，每行 阶段|人员ID|开始日期|结束日期',
   files: '文件，每行 文件名|OSS文件ID',
@@ -135,19 +129,23 @@ const names: Record<string, string> = {
   assigneeUserName: '办理人',
   stageStatus: '阶段状态',
 }
-function isRecord(v: unknown): v is RecordData {
+
+export function isRecord(v: unknown): v is RecordData {
   return !!v && typeof v === 'object' && !Array.isArray(v)
 }
-function describe(value: unknown): string {
-  if (Array.isArray(value)) return value.map(describe).join('、')
-  if (isRecord(value))
+
+export function describeRecord(value: unknown): string {
+  if (Array.isArray(value)) return value.map(describeRecord).join('、')
+  if (isRecord(value)) {
     return Object.entries(value)
-      .filter(([k, v]) => names[k] && v != null && k !== 'authToken' && k !== 'children')
-      .map(([k, v]) => names[k] + ' ' + describe(v))
+      .filter(([k, v]) => FIELD_NAMES[k] && v != null && k !== 'authToken' && k !== 'children')
+      .map(([k, v]) => FIELD_NAMES[k] + ' ' + describeRecord(v))
       .join(' · ')
+  }
   return String(value ?? '')
 }
-function summary(row: RecordData) {
+
+export function summarizeRecord(row: RecordData) {
   return String(
     row.meetingName ??
       row.materialName ??
@@ -163,17 +161,26 @@ function summary(row: RecordData) {
       '',
   )
 }
-function errorText(error: unknown) {
+
+export function formatEnterpriseError(error: unknown) {
   return classifyEnterpriseApiError(error).message || '请求失败'
 }
 
-function Choice({ field, options, initial }: { field: string; options: string[]; initial: string }) {
+function ChoiceField({
+  field,
+  options,
+  initial,
+}: {
+  field: string
+  options: string[]
+  initial: string
+}) {
   const [value, setValue] = useState(options.includes(initial) ? initial : '')
   return (
-    <div>
-      <span>{names[field]} *</span>
+    <div className="grid gap-1 text-supporting">
+      <span className="font-medium text-foreground">{FIELD_NAMES[field]} *</span>
       <SelectControl
-        label={names[field]!}
+        label={FIELD_NAMES[field]!}
         width="full"
         value={value}
         onChange={setValue}
@@ -206,16 +213,24 @@ function AttachmentInput({ field, initial }: { field: string; initial: string })
   )
 }
 
-function Actions({
+export function EnterpriseOperationActions({
   actions,
   projectId,
   row = {},
   refresh,
+  renderResults,
 }: {
   actions: Action[]
   projectId: string
   row?: RecordData
   refresh: () => void
+  renderResults: (params: {
+    data: unknown
+    section?: Section
+    parentId?: unknown
+    page: number
+    change: (next: number) => void
+  }) => ReactNode
 }) {
   const confirm = useConfirm()
   const [action, select] = useState<Action>()
@@ -226,12 +241,14 @@ function Actions({
   const [page, setPage] = useState(1)
   const mounted = useRef(true)
   const lock = useRef(false)
+
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
     }
   }, [])
+
   async function run(op: Action, values: FormValues, next = 1) {
     if (lock.current) return
     lock.current = true
@@ -245,19 +262,20 @@ function Actions({
         ['proposedStartDate', 'proposedEndDate'],
         ['startDate', 'endDate'],
       ] as const) {
-        if (values[start] && values[end] && values[start] > values[end])
+        if (values[start] && values[end] && values[start] > values[end]) {
           throw new Error('结束日期不能早于开始日期')
+        }
       }
       if (op.write) {
         const accepted = await confirm({
           title: '确认' + op.title,
           description: [
             op.title.includes('底图') ? '此操作涉及全局底图配置' : '项目 ' + projectId,
-            summary(row),
+            summarizeRecord(row),
             row.id ? 'ID ' + String(row.id) : '',
             ...Object.entries(values)
               .filter(([k]) => k !== 'authToken')
-              .map(([k, v]) => names[k] + ' ' + v),
+              .map(([k, v]) => FIELD_NAMES[k] + ' ' + v),
           ]
             .filter(Boolean)
             .join(' · '),
@@ -276,16 +294,18 @@ function Actions({
         setPage(next)
       }
     } catch (e) {
-      if (mounted.current) setError(errorText(e))
+      if (mounted.current) setError(formatEnterpriseError(e))
     } finally {
       lock.current = false
       if (mounted.current) setBusy(false)
     }
   }
+
   if (!actions.length) return null
+
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1.5">
         {actions.map((op) => (
           <Button
             type="button"
@@ -306,17 +326,23 @@ function Actions({
         ))}
       </div>
       {action && (
-        <div className="rounded-md border p-3 space-y-2">
-          <div className="flex justify-between">
-            <strong>{action.title}</strong>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => select(undefined)}>
+        <div className="space-y-2 rounded-md bg-surface-secondary/50 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="text-control font-semibold text-foreground">{action.title}</strong>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => select(undefined)}
+            >
               收起
             </Button>
           </div>
           {(action.write || action.fields.length > 0) && (
             <form
               key={action.title}
-              className="grid gap-2"
+              className="grid gap-2.5"
               onSubmit={(event) => {
                 event.preventDefault()
                 if (uploading || busy) return
@@ -326,12 +352,14 @@ function Actions({
                   const key = field.replace(/^\?/, '')
                   const value = String(data.get(key) ?? '').trim()
                   if (!field.startsWith('?') && !value) {
-                    setError('请填写' + names[key])
+                    setError('请填写' + FIELD_NAMES[key])
                     return
                   }
                   if (
                     key === 'files' &&
-                    value.split('\n').some((line) => line.split('|').length !== 2 || line.startsWith('|'))
+                    value
+                      .split('\n')
+                      .some((line) => line.split('|').length !== 2 || line.startsWith('|'))
                   ) {
                     setError('请确认文件已上传且文件名不含竖线')
                     return
@@ -344,18 +372,21 @@ function Actions({
               {action.fields.map((field) => {
                 const key = field.replace(/^\?/, '')
                 const date = /Date$|^validUntil$/.test(key)
-                if (key === 'ossId' || key === 'files')
+                if (key === 'ossId' || key === 'files') {
                   return (
                     <AttachmentInput
                       key={key}
                       field={key}
                       initial={
-                        key === 'ossId' && typeof row.ossId === 'string' && !action.title.includes('版本')
+                        key === 'ossId' &&
+                        typeof row.ossId === 'string' &&
+                        !action.title.includes('版本')
                           ? row.ossId
                           : ''
                       }
                     />
                   )
+                }
                 const props = {
                   name: key,
                   required: !field.startsWith('?'),
@@ -370,13 +401,25 @@ function Actions({
                       : key === 'action' && action.title === '处理时间调整'
                         ? ['采纳', '退回', '转计划变更', '生效']
                         : null
-                if (choices)
-                  return <Choice key={key} field={key} initial={props.defaultValue} options={choices} />
+                if (choices) {
+                  return (
+                    <ChoiceField
+                      key={key}
+                      field={key}
+                      initial={props.defaultValue}
+                      options={choices}
+                    />
+                  )
+                }
                 return (
-                  <label key={key} className="grid gap-1">
-                    {names[key]}
-                    {props.required ? ' *' : '（选填）'}
-                    {['items', 'stages', 'files', 'content', 'remark', 'opinion', 'reply'].includes(key) ? (
+                  <label key={key} className="grid gap-1 text-supporting text-foreground">
+                    <span className="font-medium">
+                      {FIELD_NAMES[key]}
+                      {props.required ? ' *' : '（选填）'}
+                    </span>
+                    {['items', 'stages', 'files', 'content', 'remark', 'opinion', 'reply'].includes(
+                      key,
+                    ) ? (
                       <Textarea {...props} />
                     ) : (
                       <Input
@@ -388,12 +431,16 @@ function Actions({
                   </label>
                 )
               })}
-              <Button type="submit" disabled={busy || uploading}>
+              <Button type="submit" size="sm" disabled={busy || uploading}>
                 {action.write ? '核对并提交' : '查询'}
               </Button>
             </form>
           )}
-          {busy && <p role="status" className="text-supporting text-muted-foreground">处理中…</p>}
+          {busy && (
+            <p role="status" className="text-supporting text-muted-foreground">
+              处理中…
+            </p>
+          )}
           <FeedbackModal
             open={Boolean(error)}
             tone="error"
@@ -401,224 +448,16 @@ function Actions({
             message={error}
             onDismiss={() => setError('')}
           />
-          {result !== undefined && (
-            <Results
-              data={result}
-              section={action.child}
-              parentId={row.id}
-              projectId={projectId}
-              refresh={refresh}
-              page={page}
-              change={(n) => void run(action, {}, n)}
-            />
-          )}
+          {result !== undefined &&
+            renderResults({
+              data: result,
+              section: action.child,
+              parentId: row.id,
+              page,
+              change: (n) => void run(action, {}, n),
+            })}
         </div>
       )}
     </div>
-  )
-}
-
-function Results({
-  data,
-  parentId,
-  section,
-  projectId,
-  refresh,
-  page,
-  change,
-}: {
-  data: unknown
-  parentId?: unknown
-  section?: Section
-  projectId: string
-  refresh: () => void
-  page: number
-  change: (page: number) => void
-}) {
-  const paged = isRecord(data) && Array.isArray(data.rows) ? data : null
-  const entries: unknown[] = paged
-    ? (paged.rows as unknown[])
-    : Array.isArray(data)
-      ? data
-      : data == null
-        ? []
-        : [data]
-  const rows = entries.filter(isRecord)
-  const relation =
-    section === '校审意见'
-      ? 'taskNodeId'
-      : section === '踏勘记录'
-        ? 'planNodeId'
-        : section === '材料文件'
-          ? 'materialId'
-          : section === '成果版本'
-            ? 'deliverableId'
-            : undefined
-  if (relation && rows.some((row) => !parentId || row[relation] !== parentId))
-    return (
-      <>
-        <Empty title="返回记录校验异常" detail="返回记录不属于当前选择，已停止展示。" />
-        <FeedbackModal open tone="error" title="数据归属校验异常" message="返回记录不属于当前选择，已停止展示。" />
-      </>
-    )
-  if (rows.some((row) => row.pmProjectId != null && row.pmProjectId !== projectId))
-    return (
-      <>
-        <Empty title="返回数据校验异常" detail="返回数据与当前项目不一致，已停止展示。" />
-        <FeedbackModal open tone="error" title="数据归属校验异常" message="返回数据与当前项目不一致，已停止展示。" />
-      </>
-    )
-  return (
-    <div className="space-y-2">
-      {paged && (
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={page <= 1}
-            onClick={() => change(page - 1)}
-          >
-            上一页
-          </Button>
-          <span>
-            第 {page} 页，共 {String(paged.total)} 条
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!rows.length || page * Number(paged.size || 15) >= Number(paged.total)}
-            onClick={() => change(page + 1)}
-          >
-            下一页
-          </Button>
-        </div>
-      )}
-      {!rows.length && <p>暂无记录</p>}
-      {rows.map((row, i) => (
-        <div key={String(row.id ?? i)} className="space-y-2 border-t py-2 break-words">
-          <strong>{summary(row)}</strong>
-          <p>{describe(row)}</p>
-          {section && (
-            <Actions
-              projectId={projectId}
-              row={row}
-              actions={recordActions(section, projectId, row)}
-              refresh={refresh}
-            />
-          )}
-          {section === '来源目录' && Array.isArray(row.children) && row.children.length > 0 && (
-            <div className="pl-3">
-              <Results
-                data={row.children}
-                section={section}
-                projectId={projectId}
-                refresh={refresh}
-                page={1}
-                change={change}
-              />
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-type MainSection = (typeof sections)[number]
-function ProjectSection({
-  projectId,
-  section,
-  page,
-  refresh,
-  change,
-}: {
-  projectId: string
-  section: MainSection
-  page: number
-  refresh: () => void
-  change: (n: number) => void
-}) {
-  const [data, setData] = useState<unknown>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    projectQueries(projectId, page)[section]()
-      .then(
-        (value) => {
-          if (active) setData(value ?? [])
-        },
-        (reason) => {
-          if (active) setError(errorText(reason))
-        },
-      )
-    return () => {
-      active = false
-    }
-  }, [projectId, section, page])
-  if (error)
-    return (
-      <>
-        <Empty
-          title={`无法加载${section}`}
-          detail="点击重试以重新获取企业项目数据。"
-          action={<Button type="button" size="sm" variant="outline" onClick={refresh}>重试</Button>}
-        />
-        <FeedbackModal open tone="error" title={`无法加载${section}`} message={error} onRetry={refresh} />
-      </>
-    )
-  if (data === undefined) return <p role="status">正在加载{section}…</p>
-  return (
-    <>
-      <Actions actions={projectActions(section, projectId)} projectId={projectId} refresh={refresh} />
-      <Results
-        section={section}
-        data={data}
-        page={page}
-        change={change}
-        projectId={projectId}
-        refresh={refresh}
-      />
-    </>
-  )
-}
-
-export function EnterpriseProjectDetails({ projectId, engineeringId }: { projectId: string; engineeringId: string }) {
-  const [register, setRegister] = useState<Register>()
-  const keys = Object.keys(registers) as Register[]
-  const [section, setSection] = useState<MainSection>()
-  const [page, change] = useState(1)
-  const [revision, reload] = useState(0)
-  if (!projectId.trim()) return null
-  return (
-    <section className="space-y-2 text-sm" aria-label="关联项目资料">
-      <SelectControl
-        label="关联项目资料"
-        width="full"
-        value={register ?? section ?? ''}
-        options={[
-          { label: '选择项目业务', value: '' },
-          ...sections.map((value) => ({ label: value, value })),
-          ...keys.map((value) => ({ label: registers[value] + '台账', value })),
-        ]}
-        onChange={(value) => {
-          setRegister(keys.find((key) => key === value))
-          setSection(sections.find((s) => s === value))
-          change(1)
-        }}
-      />
-      {register && <EnterpriseRegister key={register} kind={register} projectId={projectId} engineeringId={engineeringId} />}
-      {section && (
-        <ProjectSection
-          key={[projectId, section, page, revision].join('/')}
-          projectId={projectId}
-          section={section}
-          page={page}
-          change={change}
-          refresh={() => reload((n) => n + 1)}
-        />
-      )}
-    </section>
   )
 }

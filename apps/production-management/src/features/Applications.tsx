@@ -1,62 +1,26 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AppPage,
   Button,
-  Checkbox,
-  DatePicker,
-  Input,
-  Label,
+  ContentSurface,
   PageHeader,
-  Panel,
   ScrollArea,
-  SelectControl,
-  Textarea,
-  cn,
   messageOf,
   notify,
 } from '@swhi/system-ui'
-import {
-  BackLink,
-  Empty,
-  Failure,
-  FormField,
-  Loading,
-  PageCanvas,
-  SectionHeading,
-  Status,
-  useConfirm,
-} from '@swhi/system-ui/patterns'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight } from '@swhi/system-ui/icons'
+import { BackLink, Empty, Failure, Loading, Status, useConfirm } from '@swhi/system-ui/patterns'
+import { ApplicationActionSidebar } from '@/features/applications/ApplicationActionSidebar'
+import { ApplicationFormCard } from '@/features/applications/ApplicationFormFields'
+import type {
+  ApplicationDraftInput,
+  ApplicationMaterialReference,
+} from '@/services/applications'
 import { useProduction } from '@/stores/production'
 import { useProjectSetup } from '@/stores/project-setup'
-import { ApprovalHistory } from '@/features/applications/ApprovalHistory'
-import { NewApplicationProjectFields } from '@/features/applications/NewApplicationProjectFields'
-import type { ApplicationDraftInput, ApplicationMaterialReference } from '@/services/applications'
 import type { ProjectApplication } from '@/types/domain'
-import {
-  CONSTRUCTION_NATURES,
-  CONSTRUCTION_STAGES,
-  ENGINEERING_GRADES,
-  ENGINEERING_SCALES,
-  ENGINEERING_SUB_TYPES,
-  ENGINEERING_TYPES,
-  isGradeScaleOptionalType,
-} from '@/types/dictionaries'
 
 export { Applications } from '@/features/applications/ApplicationsIndex'
-
-const fieldLabelClass = 'text-control font-medium text-foreground'
-const requiredMark = (
-  <b aria-hidden="true" className="ml-0.5 font-semibold text-danger">
-    *
-  </b>
-)
-
-function withCurrentOption(options: { value: string; label: string }[], value: string) {
-  if (!value || options.some((option) => option.value === value)) return options
-  return [{ value, label: value }, ...options]
-}
 
 function blankDraft(defaultContractId = ''): ApplicationDraftInput {
   return {
@@ -84,62 +48,9 @@ function blankDraft(defaultContractId = ''): ApplicationDraftInput {
     relatedMaterialIds: [],
   }
 }
+
 function currentRound(application: ProjectApplication) {
   return Math.max(0, ...application.submissionSnapshots.map((item) => item.round))
-}
-
-export function ApplicationDetail() {
-  const { applicationId = 'new' } = useParams()
-  const { data, loading, error, load, openApplication } = useProjectSetup()
-  const isNew = applicationId === 'new'
-  const application = data?.applications.find((item) => item.id === applicationId)
-
-  useEffect(() => {
-    if (!data) void load()
-  }, [data, load])
-  const setupReady = Boolean(data)
-  useEffect(() => {
-    if (!isNew && setupReady) void openApplication(applicationId).catch(() => undefined)
-  }, [applicationId, setupReady, isNew, openApplication])
-
-  if (loading && !data)
-    return (
-      <AppPage layout="viewport">
-        <PageCanvas>
-          <Loading />
-        </PageCanvas>
-      </AppPage>
-    )
-  if (error && !data)
-    return (
-      <AppPage layout="viewport">
-        <Empty fill title="申请详情加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
-        <Failure error={error} retry={() => void load()} />
-      </AppPage>
-    )
-  if (!isNew && !application) {
-    return (
-      <AppPage layout="viewport">
-        <div className="shrink-0">
-          <BackLink to="/applications" label="返回立项申请" />
-        </div>
-        <PageCanvas>
-          <Empty
-            fill
-            title="没有找到这条立项申请"
-            detail="申请可能已被移除，请返回申请列表重新打开。"
-            action={
-              <Button asChild>
-                <Link to="/applications">返回立项申请</Link>
-              </Button>
-            }
-          />
-        </PageCanvas>
-      </AppPage>
-    )
-  }
-
-  return <ApplicationEditor key={applicationId} application={application ?? null} isNew={isNew} />
 }
 
 function toDraftInput(application: ProjectApplication): ApplicationDraftInput {
@@ -163,17 +74,105 @@ function toDraftInput(application: ProjectApplication): ApplicationDraftInput {
   return draft
 }
 
-function ApplicationEditor({ application, isNew }: { application: ProjectApplication | null; isNew: boolean }) {
+export function ApplicationDetail() {
+  const { applicationId = 'new' } = useParams()
+  const { data, loading, error, load, openApplication } = useProjectSetup()
+  const isNew = applicationId === 'new'
+  const application = data?.applications.find((item) => item.id === applicationId)
+
+  useEffect(() => {
+    if (!data) void load()
+  }, [data, load])
+
+  const setupReady = Boolean(data)
+  useEffect(() => {
+    if (!isNew && setupReady) void openApplication(applicationId).catch(() => undefined)
+  }, [applicationId, setupReady, isNew, openApplication])
+
+  if (loading && !data) {
+    return (
+      <AppPage layout="viewport">
+        <ContentSurface variant="card" className="p-4">
+          <Loading />
+        </ContentSurface>
+      </AppPage>
+    )
+  }
+
+  if (error && !data) {
+    return (
+      <AppPage layout="viewport">
+        <Empty
+          fill
+          title="申请详情加载失败"
+          detail={error.message}
+          action={
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              重试
+            </Button>
+          }
+        />
+        <Failure error={error} retry={() => void load()} />
+      </AppPage>
+    )
+  }
+
+  if (!isNew && !application) {
+    return (
+      <AppPage layout="viewport">
+        <div className="shrink-0">
+          <BackLink to="/applications" label="返回立项申请" />
+        </div>
+        <ContentSurface variant="card" className="min-h-0 flex-1 p-4">
+          <Empty
+            fill
+            title="没有找到这条立项申请"
+            detail="申请可能已被移除，请返回申请列表重新打开。"
+            action={
+              <Button asChild>
+                <Link to="/applications">返回立项申请</Link>
+              </Button>
+            }
+          />
+        </ContentSurface>
+      </AppPage>
+    )
+  }
+
+  return <ApplicationEditor key={applicationId} application={application ?? null} isNew={isNew} />
+}
+
+function ApplicationEditor({
+  application,
+  isNew,
+}: {
+  application: ProjectApplication | null
+  isNew: boolean
+}) {
   const navigate = useNavigate()
   const location = useLocation()
   const from = location.state?.from
-  const backTo = typeof from === 'string' && /^\/(applications|workbench)([?#]|$)/.test(from) ? from : '/applications'
+  const backTo =
+    typeof from === 'string' && /^\/(applications|workbench)([?#]|$)/.test(from)
+      ? from
+      : '/applications'
   const backLabel = backTo.startsWith('/workbench') ? '返回我的工作台' : '返回立项申请'
   const actorId = useProduction((state) => state.actorId)
   const globalData = useProduction((state) => state.data)
-  const { data, saveApplication, submitApplication, withdrawApplication, decideApplication, archiveApplication, listApplicationMaterialReferences, rememberApplicationProject } = useProjectSetup()
+  const {
+    data,
+    saveApplication,
+    submitApplication,
+    withdrawApplication,
+    decideApplication,
+    archiveApplication,
+    listApplicationMaterialReferences,
+    rememberApplicationProject,
+  } = useProjectSetup()
   const defaultContractId = data?.contracts[0]?.id ?? ''
-  const [form, setForm] = useState<ApplicationDraftInput>(() => application ? toDraftInput(application) : blankDraft(defaultContractId))
+  const [form, setForm] = useState<ApplicationDraftInput>(() =>
+    application ? toDraftInput(application) : blankDraft(defaultContractId),
+  )
   const [leadLabel, setLeadLabel] = useState('')
   const [stageLocked, setStageLocked] = useState(false)
   const applicationStamp = application
@@ -190,17 +189,22 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
         application.otherMatters,
       ].join('\0')
     : ''
-  /* oxlint-disable react/set-state-in-effect -- Populate default contract when project-setup data finishes loading for a new draft. */
+
+  /* oxlint-disable react/set-state-in-effect -- Sync form when contract/application record finishes loading. */
   useEffect(() => {
     if (isNew && !form.contractId && defaultContractId) {
-      setForm((current) => current.contractId ? current : { ...current, contractId: defaultContractId })
+      setForm((current) =>
+        current.contractId ? current : { ...current, contractId: defaultContractId },
+      )
     }
   }, [defaultContractId, form.contractId, isNew])
+
   useEffect(() => {
     if (!application || isNew) return
     setForm(toDraftInput(application))
   }, [application, applicationStamp, isNew])
   /* oxlint-enable react/set-state-in-effect */
+
   const leadOptions = useMemo(() => {
     const options = (globalData?.people ?? []).map((person) => ({
       value: person.id,
@@ -209,6 +213,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
     if (!form.leadId || options.some((option) => option.value === form.leadId)) return options
     return [{ value: form.leadId, label: leadLabel || form.leadId }, ...options]
   }, [form.leadId, globalData?.people, leadLabel])
+
   const [materialReferenceResult, setMaterialReferenceResult] = useState<{
     key: string
     items: ApplicationMaterialReference[]
@@ -217,7 +222,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const [opinion, setOpinion] = useState('')
-  const suggestedArchiveCode = `DEMO-2026-${String((globalData?.projects.length ?? 0) + 1).padStart(3, '0')}`
+  const suggestedArchiveCode = `XM-2026-${String((globalData?.projects.length ?? 0) + 1).padStart(3, '0')}`
   const [archiveCode, setArchiveCode] = useState('')
   const archiveCodeValue = archiveCode || suggestedArchiveCode
   const materialReferenceKey = `${form.contractId}:${actorId}`
@@ -231,32 +236,50 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
       .catch(() => {
         if (active) setMaterialReferenceResult({ key: materialReferenceKey, items: [], failed: true })
       })
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [actorId, form.contractId, listApplicationMaterialReferences, materialReferenceKey])
-  const materialReferences = materialReferenceResult?.key === materialReferenceKey
-    ? materialReferenceResult.items
-    : []
+
+  const materialReferences =
+    materialReferenceResult?.key === materialReferenceKey ? materialReferenceResult.items : []
 
   const contractOptions = (data?.contracts ?? []).map((contract) => ({
     value: contract.id,
     label: `${contract.code} · ${contract.owner}`,
   }))
-  const editable = isNew || (!!application && application.applicantId === actorId && ['草稿', '退回'].includes(application.status))
+  const editable =
+    isNew ||
+    (!!application &&
+      application.applicantId === actorId &&
+      ['草稿', '退回'].includes(application.status))
   const round = application ? currentRound(application) : 0
   const currentStep = application?.approvalSteps
     .filter((step) => step.round === round)
     .sort((a, b) => a.order - b.order)
     .find((step) => step.state === '待处理')
-  const canDecide = !!application && application.status === '待审批' && currentStep?.approverId === actorId
-  const canArchive = !!application && application.status === '待建档' && application.archiveActorId === actorId
+  const canDecide =
+    !!application && application.status === '待审批' && currentStep?.approverId === actorId
+  const canArchive =
+    !!application && application.status === '待建档' && application.archiveActorId === actorId
   const actor = globalData?.people.find((person) => person.id === actorId)
-  const applicationName = isNew ? '新建立项申请' : application?.projectName.trim() || application?.applicationNo || '立项申请'
+  const applicantName =
+    globalData?.people.find((person) => person.id === application?.applicantId)?.name ??
+    actor?.name ??
+    '当前申请人'
+  const applicationName = isNew
+    ? '新建立项申请'
+    : application?.projectName.trim() || application?.applicationNo || '立项申请'
 
   async function saveDraft() {
     setBusy(true)
     try {
-      const saved = await saveApplication(form, isNew ? undefined : application?.id, application?.revision)
-      notify.success('草稿已保存', { description: '当前内容仅保存在演示 Store 中。' })
+      const saved = await saveApplication(
+        form,
+        isNew ? undefined : application?.id,
+        application?.revision,
+      )
+      notify.success('草稿已保存')
       navigate(`/applications/${saved.id}`, { replace: true, state: { from: backTo } })
     } catch (caught) {
       notify.error(messageOf(caught, '保存失败，请检查申请内容后重试。'))
@@ -270,7 +293,11 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
     setBusy(true)
     let savedId: string | undefined
     try {
-      const saved = await saveApplication(form, isNew ? undefined : application?.id, application?.revision)
+      const saved = await saveApplication(
+        form,
+        isNew ? undefined : application?.id,
+        application?.revision,
+      )
       savedId = saved.id
       await submitApplication(saved.id)
       notify.success('立项申请已提交审批')
@@ -279,7 +306,9 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
       const description = messageOf(caught, '提交失败，请检查必填项后重试。')
       if (savedId) {
         notify.error('已保存草稿，提交未完成', { description })
-        if (isNew) navigate(`/applications/${savedId}`, { replace: true, state: { from: backTo } })
+        if (isNew) {
+          navigate(`/applications/${savedId}`, { replace: true, state: { from: backTo } })
+        }
       } else {
         notify.error(description)
       }
@@ -306,11 +335,11 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
     const confirmed = await confirm({
       title: '确认建档并创建项目？',
       description: `将以工程编码「${archiveCodeValue}」建立正式项目记录。`,
-      details: '建档后申请进入已建档状态；重复确认不会重复创建项目。正式编号仍由经营合同岗位确认。',
+      details: '建档后申请进入已建档状态；重复确认不会重复创建项目。',
       confirmLabel: '确认建档',
     })
     if (!confirmed) return
-    await act(() => archiveApplication(application.id, archiveCodeValue), '演示建档完成；重复确认不会重复创建项目。')
+    await act(() => archiveApplication(application.id, archiveCodeValue), '项目建档已完成')
   }
 
   async function withdraw() {
@@ -318,12 +347,12 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
     const confirmed = await confirm({
       title: '撤回这项立项申请？',
       description: '撤回后本次审批流程终止，申请人可修改后重新提交。',
-      details: '已产生的审批意见不会被删除，仍保留在审批历史中。',
+      details: '已产生的审批意见保留在审批历史中。',
       confirmLabel: '撤回申请',
       tone: 'danger',
     })
     if (!confirmed) return
-    await act(() => withdrawApplication(application.id), '申请已撤回；审批意见未被删除。')
+    await act(() => withdrawApplication(application.id), '申请已撤回，历史审批意见已保留。')
   }
 
   return (
@@ -337,474 +366,56 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
         meta={application ? <Status value={application.status} /> : undefined}
       />
 
-      <ScrollArea className="min-h-0 flex-1 xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid gap-4 max-lg:pb-28 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden!" }}>
-        <Panel className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-          <div className="shrink-0 border-b border-border p-4">
-            <SectionHeading
-              title="申请内容"
-              description={`申请人：${globalData?.people.find((person) => person.id === application?.applicantId)?.name ?? actor?.name ?? '当前演示身份'}`}
-            />
-          </div>
-          <form onSubmit={submit} className="min-h-0 flex-1 flex flex-col">
-            <ScrollArea className="flex-1" contentClassName="space-y-6 p-4 sm:p-5">
-            <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
-              <FormField label="合同引用（已核对）">
-                <SelectControl
-                  label="合同引用（已核对）"
-                  value={form.contractId}
-                  disabled={!editable}
-                  onChange={(contractId) => setForm((current) => ({ ...current, contractId, relatedMaterialIds: [] }))}
-                  options={contractOptions}
-                />
-              </FormField>
-              {isNew ? (
-                <NewApplicationProjectFields
-                  form={form}
-                  people={globalData?.people ?? []}
-                  onProjectId={rememberApplicationProject}
-                  onApply={(next, nextLeadLabel, nextStageLocked) => {
-                    setLeadLabel(nextLeadLabel)
-                    setStageLocked(nextStageLocked)
-                    setForm(next)
-                  }}
-                />
-              ) : (
-                <FormField label="项目名称" htmlFor="application-project-name" required>
-                  <Input
-                    id="application-project-name"
-                    required={editable}
-                    value={form.projectName}
-                    readOnly={!editable}
-                    maxLength={200}
-                    onChange={(event) => setForm((current) => ({ ...current, projectName: event.target.value }))}
-                    className={cn(!editable && 'bg-muted/40')}
-                  />
-                </FormField>
-              )}
-              <FormField label="工程类型">
-                <SelectControl
-                  label="工程类型"
-                  value={form.projectType}
-                  disabled={!editable}
-                  onChange={(projectType) =>
-                    setForm((current) => {
-                      const optional = isGradeScaleOptionalType(projectType)
-                      return {
-                        ...current,
-                        projectType,
-                        projectSubTypes: projectType === '多类型组合' ? (current.projectSubTypes ?? []) : [],
-                        engineeringGrade: optional && (!current.engineeringGrade || current.engineeringGrade === '待确定')
-                          ? '不适用'
-                          : (current.engineeringGrade ?? '待确定'),
-                        engineeringScale: current.engineeringScale ?? '',
-                      }
-                    })
-                  }
-                  options={withCurrentOption(ENGINEERING_TYPES.map((item) => ({ value: item.label, label: `${item.code} ${item.label}` })), form.projectType)}
-                />
-              </FormField>
-              <FormField label="建设阶段" required hint={stageLocked ? '已按项目建档回填，不能修改' : undefined}>
-                <SelectControl
-                  label="建设阶段"
-                  value={form.stageName}
-                  disabled={!editable || stageLocked}
-                  onChange={(stageName) => setForm((current) => ({ ...current, stageName }))}
-                  options={withCurrentOption(
-                    [{ value: '', label: '请选择建设阶段' }, ...CONSTRUCTION_STAGES.map((value) => ({ value, label: value }))],
-                    form.stageName,
-                  )}
-                />
-              </FormField>
-              {form.projectType === '多类型组合' && (
-                <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3 md:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-control font-medium text-foreground">
-                      多类型组合 — 具体组成类型{editable ? requiredMark : null}
-                    </span>
-                    <span className="text-supporting text-muted-foreground">至少选择两项，便于后续分类检索</span>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {ENGINEERING_SUB_TYPES.map((item) => {
-                      const checked = (form.projectSubTypes ?? []).includes(item.label)
-                      return (
-                        <label key={item.code} className="flex items-center gap-2 text-supporting text-foreground">
-                          <Checkbox
-                            checked={checked}
-                            disabled={!editable}
-                            onCheckedChange={(value) => {
-                              setForm((current) => {
-                                const list = current.projectSubTypes ?? []
-                                const next = value === true
-                                  ? [...new Set([...list, item.label])]
-                                  : list.filter((entry) => entry !== item.label)
-                                return { ...current, projectSubTypes: next }
-                              })
-                            }}
-                          />
-                          <span>{item.code} {item.label}</span>
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              <FormField
-                label="工程等别"
-                hint={isGradeScaleOptionalType(form.projectType) ? '规划/专题咨询等项目可选“不适用”或“待确定”' : undefined}
-              >
-                <SelectControl
-                  label="工程等别"
-                  value={form.engineeringGrade ?? '待确定'}
-                  disabled={!editable}
-                  onChange={(engineeringGrade) => setForm((current) => ({ ...current, engineeringGrade }))}
-                  options={withCurrentOption(ENGINEERING_GRADES.map((value) => ({ value, label: value })), form.engineeringGrade ?? '')}
-                />
-              </FormField>
-              <FormField label="工程规模">
-                <SelectControl
-                  label="工程规模"
-                  value={form.engineeringScale ?? ''}
-                  disabled={!editable}
-                  onChange={(engineeringScale) => setForm((current) => ({ ...current, engineeringScale }))}
-                  options={withCurrentOption(
-                    [{ value: '', label: '请选择工程规模' }, ...ENGINEERING_SCALES.map((value) => ({ value, label: value }))],
-                    form.engineeringScale ?? '',
-                  )}
-                />
-              </FormField>
-              <FormField label="建设性质">
-                <SelectControl
-                  label="建设性质"
-                  value={form.constructionNature ?? '新建'}
-                  disabled={!editable}
-                  onChange={(constructionNature) => setForm((current) => ({ ...current, constructionNature }))}
-                  options={withCurrentOption(CONSTRUCTION_NATURES.map((value) => ({ value, label: value })), form.constructionNature ?? '')}
-                />
-              </FormField>
-              <FormField label="项目设总">
-                <SelectControl
-                  label="项目设总"
-                  value={form.leadId}
-                  disabled={!editable}
-                  onChange={(leadId) => setForm((current) => ({ ...current, leadId }))}
-                  options={leadOptions}
-                />
-              </FormField>
-              <FormField label="是否适用重大事项报批（按演示配置）">
-                <SelectControl
-                  label="是否适用重大事项报批（按演示配置）"
-                  value={form.majorDecisionApplicable === null ? '' : String(form.majorDecisionApplicable)}
-                  disabled={!editable}
-                  onChange={(value) => setForm((current) => ({
-                    ...current,
-                    majorDecisionApplicable: value === '' ? null : value === 'true',
-                    ...(value !== 'true' ? { majorDecisionReference: '' } : {}),
-                  }))}
-                  options={[{ value: '', label: '请选择' }, { value: 'false', label: '不适用' }, { value: 'true', label: '适用' }]}
-                />
-              </FormField>
-              <FormField label="计划开始" htmlFor="application-plan-start" required>
-                <DatePicker
-                  id="application-plan-start"
-                  required={editable}
-                  value={form.planStart}
-                  readOnly={!editable}
-                  onChange={(nextDate) => setForm((current) => ({ ...current, planStart: nextDate }))}
-                  className={cn(!editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="计划结束" htmlFor="application-plan-end" required>
-                <DatePicker
-                  id="application-plan-end"
-                  required={editable}
-                  value={form.planEnd}
-                  min={form.planStart || undefined}
-                  readOnly={!editable}
-                  onChange={(nextDate) => setForm((current) => ({ ...current, planEnd: nextDate }))}
-                  className={cn(!editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="立项依据" htmlFor="application-basis" required className="md:col-span-2">
-                <Textarea
-                  id="application-basis"
-                  required={editable}
-                  value={form.basis}
-                  readOnly={!editable}
-                  maxLength={10000}
-                  rows={3}
-                  onChange={(event) => setForm((current) => ({ ...current, basis: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="工作内容" htmlFor="application-work-content" required className="md:col-span-2">
-                <Textarea
-                  id="application-work-content"
-                  required={editable}
-                  value={form.workContent}
-                  readOnly={!editable}
-                  maxLength={10000}
-                  rows={3}
-                  onChange={(event) => setForm((current) => ({ ...current, workContent: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="资源分工" htmlFor="application-resources" required className="md:col-span-2">
-                <Textarea
-                  id="application-resources"
-                  required={editable}
-                  value={form.resources}
-                  readOnly={!editable}
-                  maxLength={10000}
-                  rows={3}
-                  onChange={(event) => setForm((current) => ({ ...current, resources: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="技术要求" htmlFor="application-technical" required className="md:col-span-2">
-                <Textarea
-                  id="application-technical"
-                  required={editable}
-                  value={form.technicalRequirements}
-                  readOnly={!editable}
-                  maxLength={10000}
-                  rows={3}
-                  onChange={(event) => setForm((current) => ({ ...current, technicalRequirements: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="时间要求" htmlFor="application-time" required className="md:col-span-2">
-                <Textarea
-                  id="application-time"
-                  required={editable}
-                  value={form.timeRequirements}
-                  readOnly={!editable}
-                  maxLength={10000}
-                  rows={2}
-                  onChange={(event) => setForm((current) => ({ ...current, timeRequirements: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="安全要点" htmlFor="application-safety" required className="md:col-span-2">
-                <Textarea
-                  id="application-safety"
-                  required={editable}
-                  value={form.safetyPoints}
-                  readOnly={!editable}
-                  maxLength={10000}
-                  rows={2}
-                  onChange={(event) => setForm((current) => ({ ...current, safetyPoints: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              <FormField label="其他事项" htmlFor="application-other" required className="md:col-span-2">
-                <Textarea
-                  id="application-other"
-                  required={editable}
-                  value={form.otherMatters}
-                  readOnly={!editable}
-                  maxLength={5000}
-                  rows={2}
-                  onChange={(event) => setForm((current) => ({ ...current, otherMatters: event.target.value }))}
-                  className={cn('text-control', !editable && 'bg-muted/40')}
-                />
-              </FormField>
-              {form.majorDecisionApplicable && (
-                <FormField label="报批结论引用" htmlFor="application-major-decision" required className="md:col-span-2">
-                  <Input
-                    id="application-major-decision"
-                    required={editable}
-                    value={form.majorDecisionReference}
-                    readOnly={!editable}
-                    maxLength={1000}
-                    onChange={(event) => setForm((current) => ({ ...current, majorDecisionReference: event.target.value }))}
-                    className={cn(!editable && 'bg-muted/40')}
-                  />
-                </FormField>
-              )}
+      <ScrollArea
+        className="min-h-0 flex-1 xl:[&>[data-orientation=vertical]]:hidden"
+        contentClassName="grid gap-4 max-lg:pb-28 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] xl:h-full"
+        viewportProps={{ className: 'xl:overflow-y-hidden!' }}
+      >
+        <ApplicationFormCard
+          application={application}
+          isNew={isNew}
+          editable={editable}
+          busy={busy}
+          applicantName={applicantName}
+          form={form}
+          setForm={setForm}
+          people={globalData?.people ?? []}
+          contractOptions={contractOptions}
+          leadOptions={leadOptions}
+          stageLocked={stageLocked}
+          setLeadLabel={setLeadLabel}
+          setStageLocked={setStageLocked}
+          materialReferenceKey={materialReferenceKey}
+          materialReferenceResult={materialReferenceResult}
+          materialReferences={materialReferences}
+          onRememberProjectId={rememberApplicationProject}
+          onSaveDraft={() => void saveDraft()}
+          onSubmit={(event) => void submit(event)}
+        />
 
-              <fieldset className="grid gap-2 md:col-span-2" disabled={!editable}>
-                <legend className={fieldLabelClass}>
-                  关联来源材料 <span className="font-normal">可选</span>
-                </legend>
-                {materialReferenceResult?.key !== materialReferenceKey ? (
-                  <p className="text-supporting text-muted-foreground">正在读取当前合同下可引用的材料…</p>
-                ) : materialReferenceResult.failed ? (
-                  <p className="text-supporting text-muted-foreground">暂时无法读取关联材料，请重试或稍后再保存。</p>
-                ) : materialReferences.length ? (
-                  <div className="divide-y divide-border/80 rounded-xl bg-surface-secondary/75">
-                    {materialReferences.map((reference) => (
-                      <div key={reference.id} className="flex items-start gap-2.5 px-3 py-2.5">
-                        <Checkbox
-                          id={`application-material-${reference.id}`}
-                          checked={form.relatedMaterialIds.includes(reference.id)}
-                          onCheckedChange={(checked) => setForm((current) => ({
-                            ...current,
-                            relatedMaterialIds: checked === true
-                              ? [...new Set([...current.relatedMaterialIds, reference.id])]
-                              : current.relatedMaterialIds.filter((id) => id !== reference.id),
-                          }))}
-                          className="mt-0.5"
-                        />
-                        <div className="min-w-0">
-                          <Label
-                            htmlFor={`application-material-${reference.id}`}
-                            className="block cursor-pointer text-control font-medium leading-snug text-foreground"
-                          >
-                            {reference.materialNo} · {reference.name}
-                          </Label>
-                          <small className="mt-0.5 block text-supporting leading-relaxed text-muted-foreground">
-                            {reference.currentFiles.length
-                              ? reference.currentFiles.map((file) => `${file.name} · V${file.version}`).join('；')
-                              : '暂未登记文件版本'}
-                          </small>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-supporting text-muted-foreground">当前合同没有可关联材料，或当前身份没有查看权限。</p>
-                )}
-                <p className="text-supporting leading-relaxed text-muted-foreground">
-                  提交时会将当前文件版本写入立项快照；材料授权仍按来源材料自身权限控制。
-                </p>
-              </fieldset>
-
-              <fieldset className="grid gap-2 md:col-span-2" disabled={!editable}>
-                <legend className={fieldLabelClass}>
-                  发放范围 {requiredMark}
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {(globalData?.people ?? []).map((person) => (
-                    <div key={person.id} className="flex items-center gap-2 rounded-xl bg-surface-secondary px-3 py-2">
-                      <Checkbox
-                        id={`application-distribution-${person.id}`}
-                        checked={form.distributionIds.includes(person.id)}
-                        onCheckedChange={(checked) => setForm((current) => ({
-                          ...current,
-                          distributionIds: checked === true
-                            ? [...current.distributionIds, person.id]
-                            : current.distributionIds.filter((id) => id !== person.id),
-                        }))}
-                      />
-                      <Label
-                        htmlFor={`application-distribution-${person.id}`}
-                        className="cursor-pointer text-control font-normal leading-snug text-foreground"
-                      >
-                        {person.name} · {person.department}
-                      </Label>
-                    </div>
-                  ))}
-                </div>
-              </fieldset>
-            </div>
-            </ScrollArea>
-
-            {editable && (
-              <div className="z-30 flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card/95 p-4 backdrop-blur-sm max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:shadow-float print:hidden">
-                <Button type="button" variant="outline" disabled={busy} onClick={() => void saveDraft()}>
-                  保存草稿
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={busy}
-                  className="gap-2 px-4"
-                >
-                  {busy ? '正在提交…' : application?.status === '退回' ? '修改并重提' : '提交审批'}
-                </Button>
-              </div>
-            )}
-          </form>
-        </Panel>
-
-        <ScrollArea as="aside" className="min-w-0 xl:min-h-0 max-xl:[&>[data-orientation=vertical]]:hidden" contentClassName="flex flex-col gap-4" viewportProps={{ className: "max-xl:overflow-y-visible!" }}>
-          <Panel className="relative shrink-0 overflow-hidden">
-            <div className="border-b border-border p-4">
-              <SectionHeading title="当前处理" />
-            </div>
-            <div className="space-y-3 p-4">
-              <Status value={application?.status ?? '草稿'} />
-              <p className="break-words text-supporting leading-relaxed text-muted-foreground">
-                {application?.contractSnapshot ?? '选择已核对的合同来源后，保存时会记录合同摘要快照。'}
-              </p>
-              {canDecide && (
-                <div className="space-y-2.5 border-t border-border pt-3">
-                  <FormField label="审批意见" htmlFor="application-opinion">
-                    <Textarea
-                    id="application-opinion"
-                    value={opinion}
-                    rows={3}
-                    maxLength={2000}
-                    onChange={(event) => setOpinion(event.target.value)}
-                    placeholder="退回时必须填写意见"
-                    className="text-control"
-                  />
-                  </FormField>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy || !opinion.trim()}
-                      onClick={() => void act(() => decideApplication(application!.id, '退回', opinion), '申请已退回；原审批记录保留。')}
-                    >
-                      退回申请
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void act(() => decideApplication(application!.id, '同意', opinion), '审批意见已记录。')}
-                    >
-                      同意
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {canArchive && (
-                <div className="space-y-2.5 border-t border-border pt-3">
-                  <FormField label="统一工程编码" htmlFor="application-archive-code">
-                    <Input
-                    id="application-archive-code"
-                    value={archiveCodeValue}
-                    onChange={(event) => setArchiveCode(event.target.value)}
-                    maxLength={50}
-                  />
-                  </FormField>
-                  <p className="text-supporting leading-relaxed text-muted-foreground">建议编码仅供演示；正式编号由经营合同岗位确认。</p>
-                  <Button
-                    type="button"
-                    disabled={busy || !archiveCodeValue.trim()}
-                    onClick={() => void archive()}
-                  >
-                    确认建档
-                  </Button>
-                </div>
-              )}
-              {application?.status === '待审批' && application.applicantId === actorId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || application.approvalSteps.some((step) => step.round === round && step.state !== '待处理')}
-                  onClick={() => void withdraw()}
-                >
-                  撤回未处理申请
-                </Button>
-              )}
-              {application?.projectId && (
-                <Button asChild variant="link" size="sm" className="h-auto justify-start p-0 text-control">
-                  <Link to={`/projects/${application.projectId}/stages/${globalData?.projects.find((project) => project.id === application.projectId)?.currentStageId}/overview`}>
-                    查看已建档项目
-                    <ArrowRight size={14} />
-                  </Link>
-                </Button>
-              )}
-              {application && !canDecide && !canArchive && !editable && application.status !== '已建档' && (
-                <p className="text-supporting leading-relaxed text-muted-foreground">
-                  当前环节由对应审批人或编码确认人办理，您当前可查看申请详情与审批记录。
-                </p>
-              )}
-            </div>
-          </Panel>
-          {application && <ApprovalHistory application={application} people={globalData?.people ?? []} />}
-        </ScrollArea>
+        <ApplicationActionSidebar
+          application={application}
+          actorId={actorId}
+          round={round}
+          editable={editable}
+          canDecide={canDecide}
+          canArchive={canArchive}
+          busy={busy}
+          opinion={opinion}
+          setOpinion={setOpinion}
+          archiveCodeValue={archiveCodeValue}
+          setArchiveCode={setArchiveCode}
+          projects={globalData?.projects ?? []}
+          people={globalData?.people ?? []}
+          onDecide={(decision) =>
+            void act(
+              () => decideApplication(application!.id, decision, opinion),
+              decision === '退回' ? '申请已退回，原审批记录保留。' : '审批意见已记录。',
+            )
+          }
+          onArchive={() => void archive()}
+          onWithdraw={() => void withdraw()}
+        />
       </ScrollArea>
     </AppPage>
   )

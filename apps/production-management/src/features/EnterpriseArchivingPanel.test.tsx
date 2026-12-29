@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { SystemUIProvider } from '@swhi/system-ui'
-import { EnterpriseArchivingPanel } from './EnterpriseArchivingPanel'
+import { EnterpriseArchivingPanel } from './projects/enterprise/EnterpriseArchivingPanel'
 import { useSystemHostStatus } from '@/integration/host-status'
 import {
   clearProductionCsrfToken,

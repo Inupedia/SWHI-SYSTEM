@@ -19,7 +19,6 @@ import {
   Empty,
   Failure,
   Loading,
-  PageCanvas,
   ProjectPhase,
   RecordMotionItem,
   Status,
@@ -97,9 +96,9 @@ export function Applications() {
   if (loading && !appData)
     return (
       <AppPage layout="viewport">
-        <PageCanvas>
+        <ContentSurface variant="card" className="p-4">
           <Loading />
-        </PageCanvas>
+        </ContentSurface>
       </AppPage>
     )
   if (error && !appData)

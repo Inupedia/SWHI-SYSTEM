@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as SelectPrimitive from "@animate-ui/react/primitives/radix-ui/select"
+import { Select as RadixSelect } from "radix-ui"
 import { cva } from "class-variance-authority"
 import { Check, ChevronDown, ChevronUp } from "lucide-react"
 
@@ -14,7 +15,9 @@ const Select = SelectPrimitive.Root
 
 const SelectGroup = SelectPrimitive.Group
 
-const SelectValue = SelectPrimitive.Value
+// Render Radix Select.Value directly so initial mount hydration ("" -> default label)
+// never triggers @animate-ui useValueSwap's 400ms blur(4px) crossfade across pages.
+const SelectValue = RadixSelect.Value
 
 const selectTriggerVariants = cva(
   "flex w-full items-center justify-between whitespace-nowrap rounded-md border border-input aria-invalid:border-destructive aria-invalid:keyboard-focus:ring-destructive bg-card px-3 py-0 text-control shadow-none transition-[border-color,box-shadow,background-color] hover:bg-surface-secondary/60 data-[placeholder]:text-muted-foreground outline-none focus:outline-none focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/15 keyboard-focus:border-ring keyboard-focus:ring-2 keyboard-focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
