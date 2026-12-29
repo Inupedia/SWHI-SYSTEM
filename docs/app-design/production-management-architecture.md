@@ -25,7 +25,7 @@ flowchart TB
 3. 独立构建与统一静态网关托管：前端不再使用独立业务 Dockerfile，由 `pnpm deploy:local:pm` 本地/远端构建 `dist/` 后经 `swhi-web` 多端口 Nginx 网关（`infra/web/conf.d/production.conf.template`，`try_files $uri $uri/ /index.html` 与 `frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}`）原子发布与秒级回滚。
 4. **双轨运行与宿主态 Mock 严格隔离**：
    - `hosted === true`（桌面宿主内运行）：强制走 `EnterpriseSession` + `services/production-api`（含 ADR-023 企业上游白名单代理），严禁加载 `mockDatabase`、严禁暴露 `/settings` 离线演示/演练页，Spotlight、窗口上下文与工作台均禁止回落 Mock 数据；
-   - `!hosted`（独立离线访问）：完整保留离线 P01–P21 视图、`src/mocks/`、`securityDemoService` 与 `ComponentShowcase.tsx` 供外协团队 UI 对照参考。
+   - `!hosted`（独立离线访问）：完整保留离线 P01–P21 视图、`src/mocks/` 与 `ComponentShowcase.tsx` 供外协团队 UI 对照参考。
 
 ---
 

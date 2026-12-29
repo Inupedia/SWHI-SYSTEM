@@ -35,7 +35,7 @@ import {
 import { useOperations } from '@/stores/operations'
 import { useProduction } from '@/stores/production'
 import type { OutsourcingRecord } from '@/types/domain'
-import type { OutsourcingDraftInput } from '@/mocks/services/outsourcing'
+import type { OutsourcingDraftInput } from '@/services/outsourcing'
 import { exportCsvFile, isLeafTask } from '@/app/utils'
 import { OutsourcingDetailPanel } from './OutsourcingDetailPanel'
 import { OutsourcingRequestDialog } from './OutsourcingRequestDialog'

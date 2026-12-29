@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createDatabase } from '../database'
+import { createDatabase } from '../mocks/database'
 import { mockDatabase } from '@/services/production'
 import { hoursService } from './hours'
 import { commercialService } from './commercial'

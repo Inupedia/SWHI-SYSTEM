@@ -30,6 +30,7 @@ import {
   notify,
 } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
+import { useS8 } from '@/stores/s8'
 import { defaultQuery, useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
 import { DataGate, WorkspaceSkeleton } from './DataGate'
@@ -38,8 +39,6 @@ import { QuickNavigation } from './QuickNavigation'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import {
   globalNav,
-  HOSTED_GLOBAL_PATHS,
-  HOSTED_PROJECT_KEYS,
   projectNav,
   projectNavGroups,
   RouterNavItem,
@@ -141,33 +140,15 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     actorId: state.actorId,
     recentIds: state.recentIds,
   })))
-  const visibleGlobalNav = useMemo(
-    () =>
-      hostStatus.hosted
-        ? globalNav.filter(([path]) => HOSTED_GLOBAL_PATHS.has(path))
-        : globalNav,
-    [hostStatus.hosted],
-  )
-  const visibleProjectNavGroups = useMemo(
-    () =>
-      hostStatus.hosted
-        ? projectNavGroups
-            .map((group) => ({
-              ...group,
-              items: group.items.filter(([key]) => HOSTED_PROJECT_KEYS.has(key)),
-            }))
-            .filter((group) => group.items.length > 0)
-        : projectNavGroups,
-    [hostStatus.hosted],
-  )
+  const s8Releases = useS8((state) => state.data?.releases)
   const canOpenAdministration = useMemo(() => {
     if (hostStatus.hosted) return false
-    const releases = data?.systemConfigReleases ?? []
+    const releases = s8Releases ?? data?.systemConfigReleases ?? []
     const published = releases
       .filter((release) => release.status === '已发布')
       .sort((a, b) => b.version - a.version)[0]
     return Boolean(published?.adminIds.includes(actorId) || published?.auditorIds.includes(actorId))
-  }, [hostStatus.hosted, data?.systemConfigReleases, actorId])
+  }, [hostStatus.hosted, s8Releases, data?.systemConfigReleases, actorId])
   const person = data?.people.find((p) => p.id === actorId)
   const shellUser = hostStatus.hosted
     ? hostStatus.userSummary
@@ -209,7 +190,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     })
     .slice(0, 6)
   const quickNavItems = [
-    ...visibleProjectNavGroups.flatMap(({ label: group, items }) =>
+    ...projectNavGroups.flatMap(({ label: group, items }) =>
       currentStageRoot ? items.map(([path, label, icon]) => ({ to: `${currentStageRoot}/${path}`, label, icon, group })) : []
     ),
     ...quickProjects.flatMap((project) => {
@@ -218,7 +199,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
         ? [{ to: stagePath(project.id, stage.id), label: project.name, icon: FolderKanban, group: '项目' }]
         : []
     }),
-    ...visibleGlobalNav.map(([path, label, icon]) => ({
+    ...globalNav.map(([path, label, icon]) => ({
       to: path === '/projects' ? projectListUrl : path,
       label,
       icon,
@@ -241,8 +222,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     return location.pathname.includes(`/${key}`)
   })
   const currentProjectGroupKey =
-    visibleProjectNavGroups.find((group) => group.items.some(([key]) => key === currentProjectNav?.[0]))?.key ??
-    visibleProjectNavGroups[0]?.key ??
+    projectNavGroups.find((group) => group.items.some(([key]) => key === currentProjectNav?.[0]))?.key ??
     projectNavGroups[0].key
   const [projectGroupPrefs, setProjectGroupPrefs] = useState<Record<string, { open: boolean; atPath: string }>>({})
   const todoCount = data?.todos.filter((t) => t.assigneeId === actorId).length ?? 0
@@ -287,7 +267,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       return (
         <nav className="px-2.5 pt-3" aria-label="工作空间">
           <AppShellNavGroup label="工作空间" collapsed={collapsedMode} first>
-            {visibleGlobalNav.map(([path, label, Icon]) => (
+            {globalNav.map(([path, label, Icon]) => (
               <RouterNavItem
                 key={path}
                 to={path === '/projects' ? projectListUrl : path}
@@ -365,7 +345,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
           </div>
         </AppShellCollapsibleSection>
         <div className="mt-2" aria-label="项目导航" role="group">
-          {visibleProjectNavGroups.map((group) => {
+          {projectNavGroups.map((group) => {
             const isCurrentGroup = group.key === currentProjectGroupKey
             const pref = projectGroupPrefs[group.key]
             const expanded = pref

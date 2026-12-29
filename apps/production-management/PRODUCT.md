@@ -20,7 +20,7 @@ web
 
 当前产品采用**双轨运行架构**：
 - **宿主企业真实模式（`hosted === true`，生产与企业联调默认）**：运行在 SWHI System 桌面宿主 iframe 内，经 ADR-011 Launch Ticket、ADR-022 企业登录与 ADR-023 白名单 BFF 代理（`services/production-api` + `@swhi/api-client/legacy`）访问真实企业后端，严格隔离 Mock 数据源（宿主态禁止加载 `mockDatabase`、禁止回落演示数据、`/settings` 走宿主门控关闭演示演练页）。
-- **离线演示对照模式（`!hosted`，独立直接访问保留）**：完整保留 P01–P21 离线界面、`src/mocks/` 演示数据、`securityDemoService` 与 `ComponentShowcase`，专供外协开发团队进行 UI 与交互对照参考；任何离线演示交互不得作为真实审批、权限或生产验收依据。
+- **离线演示对照模式（`!hosted`，独立直接访问保留）**：完整保留 P01–P21 离线界面、`src/mocks/` 演示数据与 `ComponentShowcase`，专供外协开发团队进行 UI 与交互对照参考；任何离线演示交互不得作为真实审批、权限或生产验收依据。
 
 ## Operating Context
 
@@ -67,7 +67,7 @@ web
 - 全平台共享产品与设计规范：根目录 [PRODUCT.md](../../PRODUCT.md)、[DESIGN.md](../../DESIGN.md)、[docs/design/component-api.md](../../docs/design/component-api.md)。
 - 架构与企业上游 BFF 规范：[production-management-architecture.md](../../docs/app-design/production-management-architecture.md)、[ADR-023](../../docs/adr/ADR-023-enterprise-upstream-bff-bridge.md)、[Legacy OpenAPI 同步指南](../../docs/guides/legacy-openapi-sdk-sync.md)。
 - 原独立仓 `prd/` 资料已按基线完成迁入核对，不在本 monorepo 内重复保存。
-- 离线演示资产（`src/mocks/`、`securityDemoService`、`ComponentShowcase.tsx`）仅作为外协团队 UI 对照参考，不构成真实业务数据、权限或生产性能验收证据。
+- 离线演示资产（`src/mocks/`、`ComponentShowcase.tsx`）仅作为外协团队 UI 对照参考，不构成真实业务数据、权限或生产性能验收证据。
 
 ## Product Principles
 

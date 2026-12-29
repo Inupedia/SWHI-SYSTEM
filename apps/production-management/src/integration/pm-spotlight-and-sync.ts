@@ -10,23 +10,6 @@ import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { useProduction } from '@/stores/production'
 import type { Database } from '@/types/domain'
 
-export const HOSTED_WORKSPACE_COMMAND_ROUTES = new Set([
-  '/workbench',
-  '/projects',
-  '/collab',
-  '/applications',
-  '/map',
-])
-
-export const HOSTED_PROJECT_SECTION_KEYS = new Set([
-  'overview',
-  'team',
-  'planning',
-  'execution',
-  'collaboration',
-  'map',
-])
-
 export const WORKSPACE_COMMANDS: ReadonlyArray<{
   id: string
   route: string
@@ -292,15 +275,9 @@ export function buildPmHostSyncPayload(params: {
   }
 
   const commands: SpotlightCommandItem[] = []
-  const visibleProjectSections = hosted
-    ? PROJECT_SECTIONS.filter((sec) => HOSTED_PROJECT_SECTION_KEYS.has(sec.key))
-    : PROJECT_SECTIONS
-  const visibleWorkspaceCommands = hosted
-    ? WORKSPACE_COMMANDS.filter((ws) => HOSTED_WORKSPACE_COMMAND_ROUTES.has(ws.route))
-    : WORKSPACE_COMMANDS
 
   if (activeProject) {
-    for (const sec of visibleProjectSections) {
+    for (const sec of PROJECT_SECTIONS) {
       const route =
         sec.key === 'overview'
           ? stagePath(activeProject.id, activeProject.stageId)
@@ -321,7 +298,7 @@ export function buildPmHostSyncPayload(params: {
     }
   }
 
-  for (const ws of visibleWorkspaceCommands) {
+  for (const ws of WORKSPACE_COMMANDS) {
     commands.push({
       id: ws.id,
       title: ws.title,

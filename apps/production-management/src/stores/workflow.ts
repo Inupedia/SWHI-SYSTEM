@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { collaborationService, type CoordinationDraftInput, type FieldIssueDraftInput, type FieldServiceLogInput, type HandoffDraftInput } from '@/mocks/services/collaboration'
-import { taskWorkflowService, type NewWorkflowFile, type TaskOpinionInput, type TaskSubmissionInput } from '@/mocks/services/task-workflow'
+import { collaborationService, type CoordinationDraftInput, type FieldIssueDraftInput, type FieldServiceLogInput, type HandoffDraftInput } from '../services/collaboration'
+import { taskWorkflowService, type NewWorkflowFile, type TaskOpinionInput, type TaskSubmissionInput } from '../services/task-workflow'
 import { ServiceError } from '../services/production'
 import type {
   Assignment,

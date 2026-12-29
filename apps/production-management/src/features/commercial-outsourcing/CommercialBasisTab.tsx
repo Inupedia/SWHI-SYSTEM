@@ -16,7 +16,7 @@ import {
   notify,
 } from '@swhi/system-ui'
 import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
-import type { RevenueBasisInput, RevenueResultInput } from '@/mocks/services/commercial'
+import type { RevenueBasisInput, RevenueResultInput } from '@/services/commercial'
 import type { Discipline, Person, RevenueBasis, RevenueResult, Task } from '@/types/domain'
 import { isLeafTask } from '@/app/utils'
 import { currentMonth, formGridClass, money, personName, scrollToWorkspaceForm } from './shared'

@@ -12,7 +12,7 @@ import {
   listWorkPackageExecutions,
   saveSurveyRecord,
   triggerOneClickSurvey,
-} from '@/mocks/services/v12-workflows'
+} from '../services/v12-workflows'
 import {
   createTimeAdjustmentSuggestion,
   decideTimeAdjustmentSuggestion,
@@ -21,7 +21,7 @@ import {
   operateDeliverableWorkPackage,
   saveTaskPhaseSchedules,
   submitDeliverableWorkPackage,
-} from '@/mocks/services/v12-deliverables'
+} from '../services/v12-deliverables'
 import {
   buildWorkbenchCalendarEvents,
   cancelWorkbenchMeeting,

@@ -139,12 +139,10 @@ export function HostedCollabProjectsIndex() {
                 <RefreshCw size={14} />
                 刷新
               </Button>
-              {!hosted && (
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <Plus size={14} />
-                  新建协同项目
-                </Button>
-              )}
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus size={14} />
+                新建协同项目
+              </Button>
             </div>
           }
         />
@@ -166,22 +164,12 @@ export function HostedCollabProjectsIndex() {
           <Empty
             variant="empty"
             title="暂无可协同项目"
-            detail={
-              hosted
-                ? '请在「全部项目」或「立项申请」中确认企业项目授权后再进入协同设计流程。'
-                : '点击「新建协同项目」即可一键创建真实项目，并自动初始化文件中心工程目录与即时通讯项目群。'
-            }
+            detail="点击「新建协同项目」即可一键创建真实项目，并自动初始化文件中心工程目录与即时通讯项目群；也可在「全部项目」或「立项申请」中查看企业项目目录。"
             action={
-              hosted ? (
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/projects">前往全部项目</Link>
-                </Button>
-              ) : (
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <Plus size={14} />
-                  新建第一个协同项目
-                </Button>
-              )
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus size={14} />
+                新建第一个协同项目
+              </Button>
             }
           />
         ) : (
@@ -249,15 +237,13 @@ export function HostedCollabProjectsIndex() {
           </ContentSurface>
         )}
 
-        {!hosted && (
-          <CreateCollabProjectDialog
-            open={createOpen}
-            onOpenChange={setCreateOpen}
-            onCreated={(created) => {
-              navigate(`/collab/${encodeURIComponent(created.id)}/${encodeURIComponent(created.currentStageId)}`)
-            }}
-          />
-        )}
+        <CreateCollabProjectDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          onCreated={(created) => {
+            navigate(`/collab/${encodeURIComponent(created.id)}/${encodeURIComponent(created.currentStageId)}`)
+          }}
+        />
       </PageCanvas>
     </AppPage>
   )

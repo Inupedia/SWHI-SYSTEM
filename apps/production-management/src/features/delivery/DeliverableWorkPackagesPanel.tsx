@@ -7,7 +7,7 @@ import {
   listDeliverableWorkPackages,
   operateDeliverableWorkPackage,
   submitDeliverableWorkPackage,
-} from '@/mocks/services/v12-deliverables'
+} from '@/services/v12-deliverables'
 import type { Discipline, Person } from '@/types/domain'
 
 const SAMPLE_DELIVERABLE_FILES = [

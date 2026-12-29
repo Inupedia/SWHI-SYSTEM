@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { AppPage, Button, Skeleton } from '@swhi/system-ui'
 import { Empty, Failure } from '@swhi/system-ui/patterns'
@@ -92,40 +92,13 @@ function GateFailure({
 export function DomainGate({
   domains,
   label,
-  previewOnly = false,
   children,
 }: {
   domains: readonly DomainStoreKey[]
   label?: string
-  previewOnly?: boolean
   children: ReactNode
 }) {
-  const hosted = useSystemHostStatus((state) => state.hosted)
-  const effectiveDomains = hosted && previewOnly ? ([] as const) : domains
-  const { loading, ready, error, failedDomain, retry } = useDomainStores(effectiveDomains)
-
-  if (hosted && previewOnly) {
-    return (
-      <AppPage layout="viewport" data-testid="hosted-preview-domain-gate">
-        <Empty
-          fill
-          variant="locked"
-          title="该模块尚未接入企业生产数据源"
-          detail="宿主模式下已隔离本地内存演示模块（ADR-039），请使用已对接企业上游（BFF）或原生协同服务的业务功能。"
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button asChild size="sm" variant="outline">
-                <Link to="/workbench">返回工作台</Link>
-              </Button>
-              <Button asChild size="sm" variant="outline">
-                <Link to="/collab">进入协同设计流程</Link>
-              </Button>
-            </div>
-          }
-        />
-      </AppPage>
-    )
-  }
+  const { loading, ready, error, failedDomain, retry } = useDomainStores(domains)
 
   if (error) {
     return (

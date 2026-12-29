@@ -22,23 +22,6 @@ import type { LucideIcon } from '@swhi/system-ui/icons'
 import { AppShellNavItem } from '@swhi/system-ui'
 import { preloadRoute } from './preload'
 
-export const HOSTED_GLOBAL_PATHS = new Set([
-  '/workbench',
-  '/projects',
-  '/collab',
-  '/applications',
-  '/map',
-])
-
-export const HOSTED_PROJECT_KEYS = new Set([
-  'overview',
-  'team',
-  'planning',
-  'execution',
-  'collaboration',
-  'map',
-])
-
 export const globalNav: [string, string, LucideIcon][] = [
   ['/workbench', '我的工作台', LayoutDashboard],
   ['/projects', '全部项目', FolderKanban],

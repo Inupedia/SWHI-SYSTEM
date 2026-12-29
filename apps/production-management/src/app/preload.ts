@@ -1,43 +1,31 @@
 type Loader = () => Promise<unknown>
 
-const previewFeatureLoaders: Record<string, Loader> = import.meta.env.DEV
-  ? {
-      hours: () => import('../features/Hours'),
-      'hours-review': () => import('../features/Hours'),
-      resources: () => import('../features/Workload'),
-      settings: () => import('../features/Administration'),
-    }
-  : {}
-
 const featureLoaders: Record<string, Loader> = {
   projects: () => import('../features/Projects'),
   collab: () => import('../features/HostedCollabProjectsIndex'),
   applications: () => import('../features/Applications'),
+  hours: () => import('../features/Hours'),
+  'hours-review': () => import('../features/Hours'),
+  resources: () => import('../features/Workload'),
   map: () => import('../features/Spatial'),
-  ...previewFeatureLoaders,
+  settings: () => import('../features/Administration'),
 }
-
-const previewStageLoaders: Record<string, Loader> = import.meta.env.DEV
-  ? {
-      materials: () => import('../features/Materials'),
-      progress: () => import('../features/Progress'),
-      tasks: () => import('../features/TaskDispatch'),
-      'field-service': () => import('../features/FieldService'),
-      commercial: () => import('../features/CommercialOutsourcing'),
-      outsourcing: () => import('../features/CommercialOutsourcing'),
-      closeout: () => import('../features/DeliveryCloseout'),
-      forms: () => import('../features/StandardForms'),
-    }
-  : {}
 
 const stageLoaders: Record<string, Loader> = {
   overview: () => import('../features/ProjectSpace'),
   planning: () => import('../features/Planning'),
+  materials: () => import('../features/Materials'),
   team: () => import('../features/Team'),
-  execution: () => import('../features/HostedCollabWorkflow'),
-  collaboration: () => import('../features/HostedCollabWorkflow'),
+  progress: () => import('../features/Progress'),
+  tasks: () => import('../features/TaskDispatch'),
+  execution: () => import('../features/TaskExecution'),
+  collaboration: () => import('../features/Collaboration'),
+  'field-service': () => import('../features/FieldService'),
+  commercial: () => import('../features/CommercialOutsourcing'),
+  outsourcing: () => import('../features/CommercialOutsourcing'),
+  closeout: () => import('../features/DeliveryCloseout'),
+  forms: () => import('../features/StandardForms'),
   map: () => import('../features/Spatial'),
-  ...previewStageLoaders,
 }
 
 function warm(loader?: Loader) {

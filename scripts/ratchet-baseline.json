@@ -13,7 +13,7 @@
     "apps/app-factory/src/features/releases/ReleasesPanel.tsx": 541,
     "apps/files/src/App.tsx": 547,
     "apps/files/src/app/useFilesWorkspace.ts": 731,
-    "apps/production-management/src/app/Shell.tsx": 598,
+    "apps/production-management/src/app/Shell.tsx": 578,
     "apps/production-management/src/features/Administration.tsx": 978,
     "apps/production-management/src/features/Applications.tsx": 811,
     "apps/production-management/src/features/Collaboration.tsx": 1000,

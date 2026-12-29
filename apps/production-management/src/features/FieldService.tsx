@@ -41,12 +41,12 @@ import {
 } from '@swhi/system-ui/patterns'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { SurveyTabPanel } from './field-service/SurveyTabPanel'
-import { listSurveyAssignments } from '@/mocks/services/v12-workflows'
+import { listSurveyAssignments } from '@/services/v12-workflows'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import { isLeafTask } from '@/app/utils'
 import type { DesignChangeRecord, FieldIssue } from '@/types/domain'
-import type { NewWorkflowFile } from '@/mocks/services/task-workflow'
+import type { NewWorkflowFile } from '@/services/task-workflow'
 
 export function FieldService() {
   const { projectId = '', stageId = '' } = useParams()

@@ -53,7 +53,7 @@ import { useDispatch } from '@/stores/dispatch'
 import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import type { Assignment, PlanNode, Role, Task } from '@/types/domain'
-import type { AssignmentInput, TaskDraftInput } from '@/mocks/services/dispatch'
+import type { AssignmentInput, TaskDraftInput } from '@/services/dispatch'
 import { hasCurrentQualification } from '@/services/team'
 
 const taskRoles: Role[] = ['设计主办', '校核主办', '审查主办']
