@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Shared constants, config loading, app registry, and rsync helpers for deploy-local.sh.
+# Shared constants, config loading, app registry, and cleanup helpers for deploy-local.sh.
+
+# shellcheck source=scripts/deploy/lib/ssh.sh
+source "${DEPLOY_LIB_DIR}/ssh.sh"
 
 log_step() {
   echo "==> $*"
@@ -51,8 +54,11 @@ load_local_deploy_config() {
   FACTORY_PREVIEW_PORT_BASE="${FACTORY_PREVIEW_PORT_BASE:-3210}"
   FACTORY_PREVIEW_PORT_COUNT="${FACTORY_PREVIEW_PORT_COUNT:-20}"
   SWHI_IMAGE_KEEP="${SWHI_IMAGE_KEEP:-3}"
-  SWHI_BUILDER_CACHE_KEEP_UNTIL="${SWHI_BUILDER_CACHE_KEEP_UNTIL:-24h}"
+  SWHI_BUILDER_CACHE_KEEP_UNTIL="${SWHI_BUILDER_CACHE_KEEP_UNTIL:-168h}"
+  SWHI_BUILDER_CACHE_KEEP_STORAGE="${SWHI_BUILDER_CACHE_KEEP_STORAGE:-8GB}"
   SWHI_SKIP_IMAGE_PRUNE="${SWHI_SKIP_IMAGE_PRUNE:-0}"
+  SWHI_FORCE_REBUILD="${SWHI_FORCE_REBUILD:-0}"
+  SWHI_FORCE_MIGRATE="${SWHI_FORCE_MIGRATE:-0}"
   ENV_FILE=".env.local-server"
 
   if [[ -z "$SSH_HOST" || -z "$REMOTE_DIR" ]]; then
@@ -433,45 +439,6 @@ web_app_health_path() {
   esac
 }
 
-SOURCE_SYNCED=0
-
-sync_source_to_remote() {
-  if [[ "$SOURCE_SYNCED" -eq 1 ]]; then
-    return 0
-  fi
-  log_step "Syncing source changes to ${SSH_HOST}:${REMOTE_DIR} ..."
-  ssh -n "$SSH_HOST" "mkdir -p '$REMOTE_DIR'"
-  rsync -az --delete \
-    --exclude='.git' \
-    --exclude='.github' \
-    --exclude='.turbo' \
-    --exclude='.factory-dev' \
-    --exclude='.factory-runtime' \
-    --exclude='.tools' \
-    --exclude='.pnpm-store' \
-    --exclude='/runtime' \
-    --exclude='/runtime/' \
-    --exclude='node_modules' \
-    --exclude='**/node_modules' \
-    --exclude='**/dist' \
-    --exclude='**/coverage' \
-    --exclude='test-results' \
-    --exclude='playwright-report' \
-    --exclude='tests/e2e/__screenshots__' \
-    --exclude='infra/app-factory/template/*' \
-    --exclude='infra/app-factory/skills/*' \
-    --exclude='infra/app-factory/hidden-tests/*' \
-    --exclude='infra/app-factory/distribution/*' \
-    --exclude='infra/app-factory/ms-playwright/*' \
-    --exclude='.env' \
-    --exclude='.env.local' \
-    --exclude='.env.*.local' \
-    --exclude='.env.local-server' \
-    --exclude='.DS_Store' \
-    "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
-  SOURCE_SYNCED=1
-}
-
 # Temp secret transfer files (cleaned automatically on EXIT).
 FACTORY_KEY_TMP_LOCAL=""
 FACTORY_KEY_TMP_REMOTE=""
@@ -486,9 +453,10 @@ cleanup_deploy_tmp() {
     rm -f "$ENTERPRISE_ENV_TMP_LOCAL"
   fi
   if [[ -n "${FACTORY_KEY_TMP_REMOTE:-}" && -n "${SSH_HOST:-}" ]]; then
-    ssh -n "$SSH_HOST" "rm -f '${FACTORY_KEY_TMP_REMOTE}'" >/dev/null 2>&1 || true
+    run_ssh -n "$SSH_HOST" "rm -f '${FACTORY_KEY_TMP_REMOTE}'" >/dev/null 2>&1 || true
   fi
   if [[ -n "${ENTERPRISE_ENV_TMP_REMOTE:-}" && -n "${SSH_HOST:-}" ]]; then
-    ssh -n "$SSH_HOST" "rm -f '${ENTERPRISE_ENV_TMP_REMOTE}'" >/dev/null 2>&1 || true
+    run_ssh -n "$SSH_HOST" "rm -f '${ENTERPRISE_ENV_TMP_REMOTE}'" >/dev/null 2>&1 || true
   fi
+  close_ssh_multiplex
 }

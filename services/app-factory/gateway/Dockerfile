@@ -14,7 +14,8 @@
 #   - GET /health/live on every listener (compose probes 3110)
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
-COPY services/app-factory/gateway/ /app/
+# Layer 1: manifests only so source edits reuse dependency installation cache
+COPY services/app-factory/gateway/package.json services/app-factory/gateway/package-lock.json* services/app-factory/gateway/pnpm-lock.yaml* ./
 RUN --mount=type=cache,id=swhi-gateway-npm,target=/root/.npm \
     --mount=type=cache,id=swhi-gateway-pnpm,target=/pnpm/store \
     if [ -f package-lock.json ]; then \
@@ -27,7 +28,12 @@ RUN --mount=type=cache,id=swhi-gateway-npm,target=/root/.npm \
       echo "WARNING: services/app-factory/gateway has no lockfile; using npm install (zero runtime deps)." >&2; \
       npm install --no-audit --no-fund --no-package-lock; \
     fi
-RUN if node -e "const p=require('./package.json');process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then npm run build; fi
+# Layer 2: TypeScript sources & build, then prune devDependencies before copying into runner
+COPY services/app-factory/gateway/tsconfig.json ./
+COPY services/app-factory/gateway/src ./src
+RUN if node -e "const p=require('./package.json');process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then npm run build; fi && \
+    npm prune --omit=dev --no-audit --no-fund >/dev/null 2>&1 || true && \
+    mkdir -p /app/node_modules
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
@@ -47,7 +53,9 @@ RUN apt-get update && \
       /data/app-factory/gateway \
       /data/app-factory/home && \
     chown -R 10001:10001 /data/app-factory
-COPY --from=builder /app /app
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules ./node_modules
 USER 10001:10001
 EXPOSE 3110-3309
 # Artifact ports bind lazily from the registry; the control listener is always

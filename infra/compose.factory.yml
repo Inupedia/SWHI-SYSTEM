@@ -8,10 +8,12 @@ services:
   # Engineering Service / BFF (@swhi/app-factory-service): control plane, job
   # dispatch, Publisher role, artifact + workspace ownership.
   factory-api:
-    image: swhi-system-factory-api:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-factory-api:${SWHI_FACTORY_API_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ..
       dockerfile: services/app-factory/Dockerfile
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_FACTORY_API_FINGERPRINT:-}
     restart: unless-stopped
     user: '10001:10001'
     read_only: true
@@ -101,7 +103,7 @@ services:
   # `file-api`, `message-api`, `production-api`, `factory-gateway`, or external Internet;
   # model inference goes solely through `ai-api` scoped lease proxy.
   factory-runner:
-    image: swhi-system-factory-runner:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-factory-runner:${SWHI_FACTORY_RUNNER_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ..
       dockerfile: services/app-factory/runner/Dockerfile
@@ -109,6 +111,8 @@ services:
       # bridge on this host stalls on cdn.playwright.dev while the host itself
       # reaches it; this only affects the trusted image build, not runtime egress.
       network: host
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_FACTORY_RUNNER_FINGERPRINT:-}
     restart: unless-stopped
     user: '10001:10001'
     read_only: true
@@ -191,10 +195,12 @@ services:
   # Static artifact gateway. One listener per pre-allocated official/preview
   # Origin; serves the read-only registry + verified `dist` only.
   factory-gateway:
-    image: swhi-system-factory-gateway:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-factory-gateway:${SWHI_FACTORY_GATEWAY_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ..
       dockerfile: services/app-factory/gateway/Dockerfile
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_FACTORY_GATEWAY_FINGERPRINT:-}
     restart: unless-stopped
     user: '10001:10001'
     read_only: true

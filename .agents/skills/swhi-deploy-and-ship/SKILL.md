@@ -15,7 +15,7 @@ description: >-
 ## 1. 部署前先同步远端分支（防代码漂移与二次发布）
 
 1. 执行 `git fetch origin` 并检查 `git status -sb` 与 `git log --oneline HEAD..origin/main`。
-2. 若远端已有新提交，先在本地合并/变基并补跑受影响包的 `typecheck` / `test`，再执行构建与部署，避免推送被拒或远端运行旧合入版本。
+2. 若远端已有新提交，先在本地合并/变基并通过远端沙箱补跑受影响包的 `pnpm typecheck:remote <pkg>` / `pnpm test:remote <pkg>`，再执行构建与部署，避免推送被拒或远端运行旧合入版本。
 
 ## 2. 按 `git diff` 决策最小部署粒度（Hotfix First）
 
@@ -27,17 +27,19 @@ description: >-
 | 仅 `apps/production-management/**` | `pnpm deploy:local:pm` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/files/**` | `pnpm deploy:local:files-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/message/**` | `pnpm deploy:local:message-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
+| 仅 `apps/ai/**` | `pnpm deploy:local:ai-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/app-factory/**` | `pnpm deploy:local:factory-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
 | 仅 `apps/dev-diagnostics/**` | `pnpm deploy:local:diagnostics-web` | 秒级原子静态发布，零 Docker 构建、零容器重启 |
-| 多个官方前端或仅影响前端的 `packages/system-ui` / `system-theme*` / `system-core` / `system-sdk` | `pnpm deploy:local:frontends` | 一次发布全部 6 个静态前端，仍为零容器重启 |
+| 多个官方前端或仅影响前端的 `packages/system-ui` / `system-theme*` / `system-core` / `system-sdk` | `pnpm deploy:local:frontends` | 单次 Turbo 并行构建 + 指纹跳过未变更应用，发布全部 7 个静态前端，零容器重启 |
 | 仅 `infra/web/**`（Nginx 配置/snippet） | `pnpm deploy:local -- --web-config` | 先 `nginx -t` 校验再热应用，不重建后端 |
 | 仅 `services/production-api/**`（可含 PM 前端） | `pnpm deploy:local:production` | 仅重建 `production-api` + 静态发布 PM |
-| 仅 `services/file-api/**` 或 `services/file-preview/**`（可含 Files 前端） | `pnpm deploy:local:files` | 仅重建 Files 模块；注意 `services/file-preview/**` 改动会触发 `libredwg` 镜像重建，非必要不改该目录 |
+| 仅 `services/file-api/**` 或 `services/file-preview/**`（可含 Files 前端） | `pnpm deploy:local:files` | 按指纹仅重建实际改动的服务（改 `file-api` 不再重建/重启 `files-preview`）+ 静态发布 Files |
 | 仅 `services/message-api/**`（可含 Message 前端） | `pnpm deploy:local:message` | 仅重建 `message-api` + 静态发布 Message |
+| 仅 `services/ai-api/**`（可含 AI 前端） | `pnpm deploy:local:ai` | 仅重建 `ai-api` + 静态发布 AI |
 | 仅 `services/app-factory/**`（可含 Factory 前端） | `pnpm deploy:local:factory` | 仅更新 App Factory 栈与必要配置同步 |
 | `services/platform-api/**`、`packages/service-kit/**` 或多后端同时变更（不含 App Factory） | `pnpm deploy:local:api`（+ 对应前端静态发布命令） | 仅重建后端 API 容器，跳过 App Factory 重建 |
-| 仅日常 6 容器栈跨前后端同步（不含 App Factory） | `pnpm deploy:local` | Core + PM + Files |
-| **Core + PM + Files + App Factory 均需重建容器** | `pnpm deploy:local:full` | 耗时长，仅跨全栈容器变更时使用 |
+| 日常栈跨前后端同步（不含 App Factory） | `pnpm deploy:local` | Core + PM + Files + Message（按指纹增量复用未变更镜像与前端） |
+| **全栈同步（含 AI + App Factory）** | `pnpm deploy:local:full` | 默认按服务输入指纹跳过未改动镜像/迁移/容器重建；如需强制全量加 `-- --force-rebuild` |
 | 前端发布后异常需紧急回退 | `pnpm deploy:local:rollback -- <app>` | 1 秒原子切回上一健康版本 |
 
 > 若单模块后端仅改了 1 个独立服务（例如仅改 `services/file-api` 未改 `services/file-preview`），确认缓存命中后再执行模块发布；静态前端热修优先用对应的单个 `:web` / `:pm` / `:files-web` / `:factory-web` 命令。
@@ -51,6 +53,6 @@ description: >-
 
 ## 4. 交付收尾：门禁 + Commit & Push
 
-1. 按变更面运行对应门禁（修改文档或规范文件必跑 `pnpm check:docs`；跨包或代码改动跑对应 `typecheck`、`test`、`lint`、`check:boundaries`、`check:design`、`build` 及 OpenAPI 零漂移检查）。
+1. 本机运行秒级 `pnpm check:static`；代码或跨包改动**一律通过远端隔离沙箱**运行对应 `pnpm test:remote <pkg>`、`pnpm typecheck:remote <pkg>`、`pnpm lint:remote` 或全量 `pnpm check:remote`（严禁在本机跑重型 `test` / `typecheck` / `build` / `test:e2e`）。
 2. 检查 `git status -s`，确认无未预期临时文件或敏感配置（`.env.*`）。
 3. 使用清晰提交信息执行 `git commit` 并 `git push origin <branch>`（若推送提示远端更新，先拉取合并/变基并复测后再推送）。

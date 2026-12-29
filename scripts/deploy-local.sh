@@ -34,10 +34,13 @@ set -euo pipefail
 #                                           # Add optional modules to --core / default / --full deploys
 #   --prune                                 # Pass --remove-orphans on stack profile deploys (never on partial updates)
 #   --skip-image-prune                      # Skip post-deploy SWHI image retention & build-cache governance
+#   --force-rebuild                         # Bypass input fingerprints and rebuild all targeted frontends & images
+#   --force-migrate                         # Force DB migrations even when service image & migration files are unchanged
 #
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_LIB_DIR="${ROOT_DIR}/scripts/deploy/lib"
+DEPLOY_STARTED_AT="$(date +%s)"
 
 # shellcheck source=scripts/deploy/lib/common.sh
 source "${DEPLOY_LIB_DIR}/common.sh"
@@ -45,8 +48,12 @@ source "${DEPLOY_LIB_DIR}/common.sh"
 source "${DEPLOY_LIB_DIR}/env.sh"
 # shellcheck source=scripts/deploy/lib/web-release.sh
 source "${DEPLOY_LIB_DIR}/web-release.sh"
+# shellcheck source=scripts/deploy/lib/web-batch.sh
+source "${DEPLOY_LIB_DIR}/web-batch.sh"
 # shellcheck source=scripts/deploy/lib/migrate.sh
 source "${DEPLOY_LIB_DIR}/migrate.sh"
+# shellcheck source=scripts/deploy/lib/compose-plan.sh
+source "${DEPLOY_LIB_DIR}/compose-plan.sh"
 # shellcheck source=scripts/deploy/lib/compose.sh
 source "${DEPLOY_LIB_DIR}/compose.sh"
 # shellcheck source=scripts/deploy/lib/verify.sh
@@ -64,6 +71,8 @@ WITH_SDK_DEMO=0
 REMOTE_BUILD=0
 PRUNE_ORPHANS=0
 SKIP_IMAGE_PRUNE=0
+FORCE_REBUILD=0
+FORCE_MIGRATE=0
 LOG_SERVICE=""
 ROLLBACK_APP=""
 ROLLBACK_RELEASE=""
@@ -194,6 +203,14 @@ while [[ $# -gt 0 ]]; do
       SKIP_IMAGE_PRUNE=1
       shift
       ;;
+    --force-rebuild)
+      FORCE_REBUILD=1
+      shift
+      ;;
+    --force-migrate)
+      FORCE_MIGRATE=1
+      shift
+      ;;
     --web-config)
       MODE="web-config"
       shift
@@ -245,7 +262,14 @@ load_local_deploy_config
 if [[ "$SKIP_IMAGE_PRUNE" -eq 1 ]]; then
   SWHI_SKIP_IMAGE_PRUNE=1
 fi
+if [[ "$FORCE_REBUILD" -eq 1 ]]; then
+  SWHI_FORCE_REBUILD=1
+fi
+if [[ "$FORCE_MIGRATE" -eq 1 ]]; then
+  SWHI_FORCE_MIGRATE=1
+fi
 trap cleanup_deploy_tmp EXIT
+init_ssh_multiplex
 
 # Operational shortcuts
 case "$MODE" in
@@ -307,9 +331,7 @@ case "$MODE" in
       [[ -z "$app_key" ]] && continue
       frontend_apps+=("$app_key")
     done < <(web_app_keys)
-    for app_key in "${frontend_apps[@]}"; do
-      release_web_app "$app_key" 0
-    done
+    release_web_apps 0 "${frontend_apps[@]}"
     exit 0
     ;;
 esac
@@ -409,9 +431,7 @@ case "$MODE" in
     sync_source_to_remote
     sync_remote_env 0 0 1 0 1
     # Stage static bundles before swhi-web apply so first-time migration has releases on disk.
-    release_web_app "system" 1
-    release_web_app "ai" 1
-    release_web_app "app-factory" 1
+    release_web_apps 1 "system" "ai" "app-factory"
     compose_deploy_stack "factory" 0 0 1 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG" 0 1
     verify_deployment 1 0 0 1 "$WITH_SDK_DEMO" 0 1
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
@@ -419,14 +439,14 @@ case "$MODE" in
   core|default|full)
     sync_source_to_remote
     sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_MESSAGE" "$WITH_AI"
-    # Stage target static bundles before retiring legacy frontend containers / starting swhi-web.
-    release_web_app "system" 1
-    release_web_app "dev-diagnostics" 1
-    if [[ "$WITH_PRODUCTION" -eq 1 ]]; then release_web_app "production-management" 1; fi
-    if [[ "$WITH_FILES" -eq 1 ]]; then release_web_app "files" 1; fi
-    if [[ "$WITH_MESSAGE" -eq 1 ]]; then release_web_app "message" 1; fi
-    if [[ "$WITH_AI" -eq 1 ]]; then release_web_app "ai" 1; fi
-    if [[ "$WITH_FACTORY" -eq 1 ]]; then release_web_app "app-factory" 1; fi
+    # Stage target static bundles in one parallel Turbo build + batch upload before compose apply.
+    stage_web_apps=("system" "dev-diagnostics")
+    if [[ "$WITH_PRODUCTION" -eq 1 ]]; then stage_web_apps+=("production-management"); fi
+    if [[ "$WITH_FILES" -eq 1 ]]; then stage_web_apps+=("files"); fi
+    if [[ "$WITH_MESSAGE" -eq 1 ]]; then stage_web_apps+=("message"); fi
+    if [[ "$WITH_AI" -eq 1 ]]; then stage_web_apps+=("ai"); fi
+    if [[ "$WITH_FACTORY" -eq 1 ]]; then stage_web_apps+=("app-factory"); fi
+    release_web_apps 1 "${stage_web_apps[@]}"
     compose_deploy_stack "$MODE" "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$PRUNE_ORPHANS" "$SWHI_IMAGE_TAG" "$WITH_MESSAGE" "$WITH_AI"
     verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$WITH_MESSAGE" "$WITH_AI"
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
@@ -436,6 +456,7 @@ esac
 echo ""
 echo "=========================================================="
 echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP}) [mode=${MODE}]"
+echo " Duration                  : $(( $(date +%s) - DEPLOY_STARTED_AT ))s"
 echo " Image Tag                 : ${SWHI_IMAGE_TAG}"
 echo " Web System URL            : http://${REMOTE_IP}:${SYSTEM_PORT}"
 if [[ "$WITH_PRODUCTION" -eq 1 ]]; then

@@ -5,10 +5,12 @@
 services:
   # Independent-origin SDK verification app (opt-in via `pnpm deploy:local:sdk` or `--with-sdk-demo`)
   sdk-test-app:
-    image: swhi-system-sdk-test-app:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-sdk-test-app:${SWHI_SDK_TEST_APP_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ..
       dockerfile: examples/sdk-test-app/Dockerfile
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_SDK_TEST_APP_FINGERPRINT:-}
     restart: unless-stopped
     ports:
       - '${SDK_TEST_HTTP_PORT:-3081}:8080'

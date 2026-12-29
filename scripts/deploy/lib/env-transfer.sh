@@ -68,10 +68,10 @@ prepare_local_secret_transfers() {
 stream_secret_transfers_to_remote() {
   if [[ -n "$FACTORY_KEY_TMP_LOCAL" ]]; then
     FACTORY_KEY_TMP_REMOTE="${REMOTE_DIR}/.factory-deploy-env.tmp"
-    ssh "$SSH_HOST" "umask 077 && cat > '$FACTORY_KEY_TMP_REMOTE'" < "$FACTORY_KEY_TMP_LOCAL"
+    run_ssh "$SSH_HOST" "umask 077 && cat > '$FACTORY_KEY_TMP_REMOTE'" < "$FACTORY_KEY_TMP_LOCAL"
   fi
   if [[ -n "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
     ENTERPRISE_ENV_TMP_REMOTE="${REMOTE_DIR}/.enterprise-deploy-env.tmp"
-    ssh "$SSH_HOST" "umask 077 && cat > '$ENTERPRISE_ENV_TMP_REMOTE'" < "$ENTERPRISE_ENV_TMP_LOCAL"
+    run_ssh "$SSH_HOST" "umask 077 && cat > '$ENTERPRISE_ENV_TMP_REMOTE'" < "$ENTERPRISE_ENV_TMP_LOCAL"
   fi
 }

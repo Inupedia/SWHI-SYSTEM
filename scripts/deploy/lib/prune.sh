@@ -10,7 +10,8 @@
 prune_swhi_images_and_cache() {
   local current_tag="${1:-${SWHI_IMAGE_TAG:-}}"
   local keep_count="${SWHI_IMAGE_KEEP:-3}"
-  local cache_until="${SWHI_BUILDER_CACHE_KEEP_UNTIL:-24h}"
+  local cache_until="${SWHI_BUILDER_CACHE_KEEP_UNTIL:-168h}"
+  local cache_keep_storage="${SWHI_BUILDER_CACHE_KEEP_STORAGE:-8GB}"
 
   if [[ "${SWHI_SKIP_IMAGE_PRUNE:-0}" == "1" ]]; then
     log_info "Skipping SWHI image & build-cache governance (SWHI_SKIP_IMAGE_PRUNE=1)."
@@ -22,14 +23,16 @@ prune_swhi_images_and_cache() {
     keep_count=3
   fi
 
-  log_step "Running SWHI-only image retention (keep=${keep_count}/repo) & build cache governance (until=${cache_until}) on ${SSH_HOST} ..."
+  log_step "Running SWHI-only image retention (keep=${keep_count}/repo) & build cache governance (until=${cache_until}, reserve=${cache_keep_storage}) on ${SSH_HOST} ..."
 
-  if ! ssh "$SSH_HOST" bash -s -- "$keep_count" "$cache_until" "${current_tag:-__NONE__}" <<'REMOTE_PRUNE'
+  if ! run_ssh "$SSH_HOST" bash -s -- "$keep_count" "$cache_until" "${current_tag:-__NONE__}" "${cache_keep_storage:-__NONE__}" <<'REMOTE_PRUNE'
 set -euo pipefail
 KEEP_COUNT="$1"
 CACHE_UNTIL="$2"
 CURRENT_TAG="$3"
+CACHE_KEEP_STORAGE="${4:-__NONE__}"
 [[ "$CURRENT_TAG" == "__NONE__" ]] && CURRENT_TAG=""
+[[ "$CACHE_KEEP_STORAGE" == "__NONE__" ]] && CACHE_KEEP_STORAGE=""
 
 # 1. Snapshot all image references currently referenced by ANY container (running or stopped).
 ACTIVE_REFS=""
@@ -110,12 +113,21 @@ echo "    SWHI image retention summary: removed=${removed_total}, skipped=${skip
 
 # 3. Controlled BuildKit build-cache cleanup (never --all; preserves recent hot cache and never touches images/volumes).
 if [[ -n "$CACHE_UNTIL" && "$CACHE_UNTIL" != "none" && "$CACHE_UNTIL" != "0" ]]; then
-  if prune_out="$(docker builder prune -f --filter "until=${CACHE_UNTIL}" 2>&1)"; then
+  PRUNE_CMD=(docker builder prune -f --filter "until=${CACHE_UNTIL}")
+  if [[ -n "$CACHE_KEEP_STORAGE" && "$CACHE_KEEP_STORAGE" != "0" && "$CACHE_KEEP_STORAGE" != "none" ]]; then
+    BUILDER_HELP="$(docker builder prune --help 2>&1 || true)"
+    if grep -q -- '--reserved-space' <<< "$BUILDER_HELP"; then
+      PRUNE_CMD+=(--reserved-space "$CACHE_KEEP_STORAGE")
+    elif grep -q -- '--keep-storage' <<< "$BUILDER_HELP"; then
+      PRUNE_CMD+=(--keep-storage "$CACHE_KEEP_STORAGE")
+    fi
+  fi
+  if prune_out="$("${PRUNE_CMD[@]}" 2>&1)"; then
     reclaimed_line="$(printf '%s\n' "$prune_out" | grep -iE '(Total reclaimed space|^Total:)' | tail -n 1 || true)"
     if [[ -n "$reclaimed_line" ]]; then
-      echo "    Build cache prune (until=${CACHE_UNTIL}): ${reclaimed_line}"
+      echo "    Build cache prune (until=${CACHE_UNTIL}, reserve=${CACHE_KEEP_STORAGE:-none}): ${reclaimed_line}"
     else
-      echo "    Build cache prune (until=${CACHE_UNTIL}): completed"
+      echo "    Build cache prune (until=${CACHE_UNTIL}, reserve=${CACHE_KEEP_STORAGE:-none}): completed"
     fi
   else
     echo "    WARNING: docker builder prune (until=${CACHE_UNTIL}) failed (non-fatal): ${prune_out}" >&2

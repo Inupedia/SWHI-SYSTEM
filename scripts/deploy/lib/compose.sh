@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Modular Docker Compose lifecycle management on the remote SSH target.
+# Supports per-service input-fingerprint image reuse, selective builds, and parallel DB migrations.
+
 emit_remote_detect_compose_args() {
   cat <<'DETECT_DC'
 build_active_dc() {
@@ -15,7 +17,7 @@ DETECT_DC
 }
 
 compose_status() {
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$SYSTEM_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$MESSAGE_PORT" "$AI_PORT" <<EOF
+  run_ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$SYSTEM_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$MESSAGE_PORT" "$AI_PORT" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"; ENV_FILE="\$2"; SYSTEM_PORT="\$3"; PRODUCTION_PORT="\$4"
 FILES_PORT="\$5"; FACTORY_PORT="\$6"; MESSAGE_PORT="\$7"; AI_PORT="\${8:-3088}"
@@ -43,7 +45,7 @@ EOF
 
 compose_logs() {
   local service="${1:-}"
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "${service:-__ALL__}" <<EOF
+  run_ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "${service:-__ALL__}" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"
 ENV_FILE="\$2"
@@ -63,7 +65,7 @@ EOF
 }
 
 compose_down() {
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" <<EOF
+  run_ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"
 ENV_FILE="\$2"
@@ -77,7 +79,7 @@ EOF
 
 compose_factory_down() {
   log_step "Stopping App Factory containers on ${SSH_HOST} (preserving core/production/files & swhi_factory_data volume) ..."
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" <<'REMOTE_FACTORY_DOWN'
+  run_ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" <<'REMOTE_FACTORY_DOWN'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -90,7 +92,6 @@ for svc in factory-gateway factory-runner factory-api; do
     docker rm -f "$ctr" >/dev/null 2>&1 || true
   fi
 done
-# Also retire legacy factory-web if still present
 if docker ps -a --format '{{.Names}}' | grep -qx "swhi-system-factory-web-1"; then
   echo "    Removing legacy container swhi-system-factory-web-1 ..."
   docker rm -f swhi-system-factory-web-1 >/dev/null 2>&1 || true
@@ -106,16 +107,26 @@ compose_deploy_stack() {
 
   if [[ -z "$image_tag" ]]; then resolve_swhi_image_tag; image_tag="$SWHI_IMAGE_TAG"; fi
 
-  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, pm=${with_production}, files=${with_files}, message=${with_message}, ai=${with_ai}, factory=${with_factory}, sdk=${with_sdk}) ..."
+  local force_rebuild="${SWHI_FORCE_REBUILD:-0}"
+  local force_migrate="${SWHI_FORCE_MIGRATE:-0}"
+  local service_fingerprints_compact
+  service_fingerprints_compact="$(compute_service_fingerprints_compact || true)"
 
-  local migrate_helpers
+  log_step "Planning & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, force_rebuild=${force_rebuild}, pm=${with_production}, files=${with_files}, message=${with_message}, ai=${with_ai}, factory=${with_factory}, sdk=${with_sdk}) ..."
+
+  local plan_helpers migrate_helpers
+  plan_helpers="$(emit_remote_compose_plan_helpers)"
   migrate_helpers="$(emit_remote_migrate_helpers)"
 
-  ssh "$SSH_HOST" bash -s -- \
-    "$REMOTE_DIR" "$ENV_FILE" "$mode" "$with_production" "$with_files" "$with_factory" "$with_sdk" "$prune_orphans" "$image_tag" "$with_message" "$with_ai" <<EOF
+  run_ssh "$SSH_HOST" bash -s -- \
+    "$REMOTE_DIR" "$ENV_FILE" "$mode" "$with_production" "$with_files" "$with_factory" "$with_sdk" \
+    "$prune_orphans" "$image_tag" "$with_message" "$with_ai" "$force_rebuild" "$force_migrate" \
+    "${service_fingerprints_compact:-__NONE__}" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"; ENV_FILE="\$2"; MODE="\$3"; WITH_PRODUCTION="\$4"; WITH_FILES="\$5"
-WITH_FACTORY="\$6"; WITH_SDK="\$7"; PRUNE_ORPHANS="\$8"; IMAGE_TAG="\$9"; WITH_MESSAGE="\${10:-0}"; WITH_AI="\${11:-0}"
+WITH_FACTORY="\$6"; WITH_SDK="\$7"; PRUNE_ORPHANS="\$8"; IMAGE_TAG="\$9"
+WITH_MESSAGE="\${10:-0}"; WITH_AI="\${11:-0}"; FORCE_REBUILD="\${12:-0}"; FORCE_MIGRATE="\${13:-0}"
+SERVICE_FINGERPRINTS_SPEC="\${14:-__NONE__}"
 cd "\$REMOTE_DIR"
 
 mkdir -p "\${REMOTE_DIR}/runtime/web"
@@ -126,23 +137,17 @@ set -a
 source "\$ENV_FILE"
 set +a
 
-# Enforce immutable tag & disable Buildx default provenance attestations AFTER
-# sourcing \$ENV_FILE so cached rebuilds on Docker 29 + containerd snapshotter
-# never mint phantom OCI Image Indexes or decouple running containers to hex IDs.
 export SWHI_IMAGE_TAG="\$IMAGE_TAG"
+export SWHI_BUILD_CONCURRENCY="${SWHI_BUILD_CONCURRENCY:-3}"
 export DOCKER_BUILDKIT=1
 export COMPOSE_DOCKER_CLI_BUILD=1
 export BUILDX_NO_DEFAULT_ATTESTATIONS=1
 
-echo "    Remote build env: SWHI_IMAGE_TAG=\${SWHI_IMAGE_TAG}, DOCKER_BUILDKIT=\${DOCKER_BUILDKIT}, BUILDX_NO_DEFAULT_ATTESTATIONS=\${BUILDX_NO_DEFAULT_ATTESTATIONS}"
+echo "    Remote build env: SWHI_IMAGE_TAG=\${SWHI_IMAGE_TAG}, FORCE_REBUILD=\${FORCE_REBUILD}, DOCKER_BUILDKIT=\${DOCKER_BUILDKIT}, BUILDX_NO_DEFAULT_ATTESTATIONS=\${BUILDX_NO_DEFAULT_ATTESTATIONS}"
 
 DC=(docker compose --env-file "\$ENV_FILE" -f infra/compose.yml)
-if [[ "\$WITH_PRODUCTION" == "1" ]]; then
-  DC+=(-f infra/compose.production.yml)
-fi
-if [[ "\$WITH_FILES" == "1" ]]; then
-  DC+=(-f infra/compose.files.yml)
-fi
+if [[ "\$WITH_PRODUCTION" == "1" ]]; then DC+=(-f infra/compose.production.yml); fi
+if [[ "\$WITH_FILES" == "1" ]]; then DC+=(-f infra/compose.files.yml); fi
 if [[ "\$WITH_MESSAGE" == "1" ]]; then DC+=(-f infra/compose.message.yml); fi
 if [[ "\$WITH_AI" == "1" ]]; then DC+=(-f infra/compose.ai.yml); fi
 if [[ "\$WITH_FACTORY" == "1" ]]; then DC+=(-f infra/compose.factory.yml); fi
@@ -159,7 +164,10 @@ if [[ "\$WITH_FACTORY" == "1" ]]; then
   fi
 fi
 
+${plan_helpers}
 ${migrate_helpers}
+
+load_target_fingerprints "\$SERVICE_FINGERPRINTS_SPEC"
 
 sync_factory_asset() {
   local src="\$1" dst="\$2" label="\$3"
@@ -183,8 +191,7 @@ sync_factory_asset() {
 }
 
 materialize_template_file_deps() {
-  local dst="\$1"
-  local link target
+  local dst="\$1" link target
   [[ -d "\$dst/node_modules/@swhi" ]] || return 0
   for link in "\$dst"/node_modules/@swhi/*; do
     [[ -L "\$link" ]] || continue
@@ -232,15 +239,11 @@ sync_factory_runtime_assets() {
   sync_factory_asset services/app-factory/engineering/distribution infra/app-factory/distribution "distribution"
 }
 
-# Validate swhi-web Nginx templates and rendered config in an ephemeral container
-# (no published ports, no impact on running swhi-web) BEFORE applying any change.
 validate_swhi_web_config() {
   echo "    Validating swhi-web Nginx templates & syntax via entrypoint (nginx -t) ..."
   "\${DC[@]}" run -T --rm --no-deps swhi-web nginx -t </dev/null
 }
 
-# Retire legacy 4 standalone frontend containers (and historical s01-production)
-# ONLY after static releases are on disk and swhi-web passed nginx -t.
 retire_legacy_frontend_containers() {
   local ctr
   for ctr in \
@@ -258,7 +261,8 @@ retire_legacy_frontend_containers() {
 
 apply_swhi_web() {
   local force_reload="\${1:-0}"
-  "\${DC[@]}" build swhi-web </dev/null
+  plan_service_builds "\$FORCE_REBUILD" swhi-web
+  build_planned_services
   validate_swhi_web_config
   retire_legacy_frontend_containers
   if [[ "\$force_reload" == "1" ]] && docker ps --format '{{.Names}}' | grep -qx "swhi-system-swhi-web-1"; then
@@ -269,107 +273,109 @@ apply_swhi_web() {
   fi
 }
 
-# Resolve the currently running/local image tag for a core service (platform-api or swhi-web)
-# so incremental module deploys can sync .env.local-server changes WITHOUT rebuilding images
-# and WITHOUT spurious image-tag churn causing unnecessary container recreation.
-resolve_existing_service_image_tag() {
-  local svc="\$1"
-  local ctr="swhi-system-\${svc}-1"
-  local repo="swhi-system-\${svc}"
-  local cfg_img="" tag=""
-
-  cfg_img="\$(docker inspect --format '{{.Config.Image}}' "\$ctr" 2>/dev/null || true)"
-  if [[ "\$cfg_img" == "\${repo}:"* ]]; then
-    tag="\${cfg_img#"\${repo}:"}"
-    if docker image inspect "\${repo}:\${tag}" >/dev/null 2>&1; then
-      printf '%s' "\$tag"
-      return 0
-    fi
-  elif [[ "\$cfg_img" == "\$repo" ]]; then
-    if docker image inspect "\${repo}:latest" >/dev/null 2>&1; then
-      printf 'latest'
-      return 0
-    fi
-  fi
-
-  tag="\$(docker images --format '{{.CreatedAt}}\t{{.Tag}}' "\$repo" 2>/dev/null \
-    | awk -F'\t' '\$2 != "" && \$2 != "<none>" { print \$0 }' \
-    | LC_ALL=C sort -t \$'\t' -k1,1r \
-    | head -n 1 \
-    | cut -f2 || true)"
-  if [[ -n "\$tag" ]]; then
-    printf '%s' "\$tag"
-    return 0
-  fi
-  printf '%s' "\$IMAGE_TAG"
-}
-
-# P0-2: Sync platform-api & swhi-web config after incremental module deploys (production/files).
-# - NEVER passes --force-recreate, NEVER rebuilds platform-api or swhi-web images.
-# - Always runs validate_swhi_web_config (nginx -t) BEFORE applying swhi-web config.
-# - Docker Compose skips with zero downtime when .env.local-server injected config is unchanged,
-#   and recreates only the affected container(s) when Origins/CSP/credentials/providers changed.
+# Sync platform-api & swhi-web config after incremental module deploys WITHOUT rebuilding images.
 sync_core_config_without_rebuild() {
   local platform_tag web_tag
   platform_tag="\$(resolve_existing_service_image_tag platform-api)"
   web_tag="\$(resolve_existing_service_image_tag swhi-web)"
+  platform_tag="\${platform_tag:-\$IMAGE_TAG}"
+  web_tag="\${web_tag:-\$IMAGE_TAG}"
   echo "    Syncing platform-api (tag=\${platform_tag}) and swhi-web (tag=\${web_tag}) config without image rebuild ..."
-  SWHI_IMAGE_TAG="\$web_tag" validate_swhi_web_config
-  if [[ "\$platform_tag" == "\$web_tag" ]]; then
-    SWHI_IMAGE_TAG="\$platform_tag" "\${DC[@]}" up -d --no-deps platform-api swhi-web </dev/null
-  else
-    SWHI_IMAGE_TAG="\$platform_tag" "\${DC[@]}" up -d --no-deps platform-api </dev/null
-    SWHI_IMAGE_TAG="\$web_tag" "\${DC[@]}" up -d --no-deps swhi-web </dev/null
+  SWHI_SWHI_WEB_IMAGE_TAG="\$web_tag" SWHI_IMAGE_TAG="\$web_tag" validate_swhi_web_config
+  SWHI_PLATFORM_API_IMAGE_TAG="\$platform_tag" SWHI_SWHI_WEB_IMAGE_TAG="\$web_tag" \
+    "\${DC[@]}" up -d --no-deps platform-api swhi-web </dev/null
+}
+
+run_module_migrations_and_registrations() {
+  local do_platform="\$1" do_prod="\$2" do_files="\$3" do_msg="\$4" do_ai="\$5" do_factory="\$6"
+  if [[ "\$do_platform" == "1" ]] && should_run_migration "platform-api" "\$FORCE_REBUILD" "\$FORCE_MIGRATE"; then
+    migrate_platform_api
+  fi
+  if [[ "\$do_platform" == "1" ]]; then
+    register_diagnostics_app_if_enabled
+  fi
+
+  local pending_mods=()
+  if [[ "\$do_prod" == "1" ]] && should_run_migration "production-api" "\$FORCE_REBUILD" "\$FORCE_MIGRATE"; then
+    pending_mods+=(production-api)
+  fi
+  if [[ "\$do_files" == "1" ]] && should_run_migration "file-api" "\$FORCE_REBUILD" "\$FORCE_MIGRATE"; then
+    pending_mods+=(file-api)
+  fi
+  if [[ "\$do_msg" == "1" ]] && should_run_migration "message-api" "\$FORCE_REBUILD" "\$FORCE_MIGRATE"; then
+    pending_mods+=(message-api)
+  fi
+  if [[ "\$do_ai" == "1" ]] && should_run_migration "ai-api" "\$FORCE_REBUILD" "\$FORCE_MIGRATE"; then
+    pending_mods+=(ai-api)
+  fi
+  if [[ "\$do_factory" == "1" ]] && should_run_migration "factory-api" "\$FORCE_REBUILD" "\$FORCE_MIGRATE"; then
+    pending_mods+=(factory-api)
+  fi
+
+  if [[ "\${#pending_mods[@]}" -gt 0 ]]; then
+    run_parallel_module_migrations "\${pending_mods[@]}"
+  fi
+
+  if [[ "\$do_msg" == "1" ]] && should_run_app_registration "system.message" "message-api" "\${MESSAGE_PUBLIC_ORIGIN:-}" "" "\$FORCE_REBUILD"; then
+    register_message_app
+  fi
+  if [[ "\$do_ai" == "1" ]] && should_run_app_registration "ai.workspace" "ai-api" "\${AI_PUBLIC_ORIGIN:-}" "" "\$FORCE_REBUILD"; then
+    register_ai_app
+  fi
+  if [[ "\$do_factory" == "1" ]] && should_run_app_registration "factory.workspace" "factory-api" "\${FACTORY_PUBLIC_ORIGIN:-}" "\${FACTORY_APP_GRANT_LOGINS:-}" "\$FORCE_REBUILD"; then
+    register_factory_app
   fi
 }
 
 if [[ "\$MODE" == "web-config" ]]; then
   apply_swhi_web 1
 elif [[ "\$MODE" == "sdk-demo" ]]; then
-  "\${DC[@]}" build sdk-test-app </dev/null
+  plan_service_builds "\$FORCE_REBUILD" sdk-test-app
+  build_planned_services
   "\${DC[@]}" up -d --no-deps sdk-test-app </dev/null
 elif [[ "\$MODE" == "production" ]]; then
-  # Partial module update: NEVER --remove-orphans, NEVER force-recreate platform-api/swhi-web.
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
   PROD_SERVICES=(production-api)
-  if [[ "\$WITH_SDK" == "1" ]]; then
-    PROD_SERVICES+=(sdk-test-app)
-  fi
-  "\${DC[@]}" build "\${PROD_SERVICES[@]}" </dev/null
-  migrate_production_api
-  "\${DC[@]}" up -d --no-deps --force-recreate "\${PROD_SERVICES[@]}" </dev/null
+  if [[ "\$WITH_SDK" == "1" ]]; then PROD_SERVICES+=(sdk-test-app); fi
+  plan_service_builds "\$FORCE_REBUILD" "\${PROD_SERVICES[@]}"
+  build_planned_services
+  run_module_migrations_and_registrations 0 1 0 0 0 0
+  "\${DC[@]}" up -d --no-deps "\${PROD_SERVICES[@]}" </dev/null
   sync_core_config_without_rebuild
 elif [[ "\$MODE" == "files" ]]; then
-  # Partial module update: NEVER --remove-orphans, NEVER force-recreate platform-api/swhi-web.
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
   FILES_SERVICES=(files-preview file-api)
-  if [[ "\$WITH_SDK" == "1" ]]; then
-    FILES_SERVICES+=(sdk-test-app)
-  fi
-  "\${DC[@]}" build "\${FILES_SERVICES[@]}" </dev/null
-  migrate_file_api
-  "\${DC[@]}" up -d --no-deps --force-recreate "\${FILES_SERVICES[@]}" </dev/null
+  if [[ "\$WITH_SDK" == "1" ]]; then FILES_SERVICES+=(sdk-test-app); fi
+  plan_service_builds "\$FORCE_REBUILD" "\${FILES_SERVICES[@]}"
+  build_planned_services
+  run_module_migrations_and_registrations 0 0 1 0 0 0
+  "\${DC[@]}" up -d --no-deps "\${FILES_SERVICES[@]}" </dev/null
   sync_core_config_without_rebuild
 elif [[ "\$MODE" == "message" ]]; then
-  "\${DC[@]}" up -d postgres </dev/null; wait_for_postgres
-  "\${DC[@]}" build message-api </dev/null
-  migrate_message_api; register_message_app
-  "\${DC[@]}" up -d --no-deps --force-recreate message-api </dev/null
+  "\${DC[@]}" up -d postgres </dev/null
+  wait_for_postgres
+  plan_service_builds "\$FORCE_REBUILD" message-api
+  build_planned_services
+  run_module_migrations_and_registrations 0 0 0 1 0 0
+  "\${DC[@]}" up -d --no-deps message-api </dev/null
   sync_core_config_without_rebuild
 elif [[ "\$MODE" == "ai" ]]; then
-  "\${DC[@]}" up -d postgres </dev/null; wait_for_postgres
-  "\${DC[@]}" build ai-api </dev/null
-  migrate_ai_api; register_ai_app
-  "\${DC[@]}" up -d --no-deps --force-recreate ai-api </dev/null
+  "\${DC[@]}" up -d postgres </dev/null
+  wait_for_postgres
+  plan_service_builds "\$FORCE_REBUILD" ai-api
+  build_planned_services
+  run_module_migrations_and_registrations 0 0 0 0 1 0
+  "\${DC[@]}" up -d --no-deps ai-api </dev/null
   sync_core_config_without_rebuild
   if grep -q '^MESSAGE_SERVICE_SECRET=.\+' "\$ENV_FILE" 2>/dev/null && docker ps --format '{{.Names}}' | grep -qx 'swhi-system-message-api-1'; then
     msg_tag="\$(resolve_existing_service_image_tag message-api)"
-    SWHI_IMAGE_TAG="\$msg_tag" docker compose --env-file "\$ENV_FILE" -f infra/compose.yml -f infra/compose.message.yml up -d --no-deps message-api </dev/null
+    msg_tag="\${msg_tag:-\$IMAGE_TAG}"
+    SWHI_MESSAGE_API_IMAGE_TAG="\$msg_tag" SWHI_IMAGE_TAG="\$msg_tag" \
+      docker compose --env-file "\$ENV_FILE" -f infra/compose.yml -f infra/compose.message.yml up -d --no-deps message-api </dev/null
   fi
 elif [[ "\$MODE" == "api" ]]; then
-  # Update active backend APIs only; swhi-web dynamically re-resolves via Docker DNS (10s TTL).
   HAS_AI_ACTIVE=0
   if [[ "\$WITH_AI" == "1" ]] || grep -q '^AI_SERVICE_SECRET=.\+' "\$ENV_FILE" 2>/dev/null; then
     HAS_AI_ACTIVE=1
@@ -383,30 +389,24 @@ elif [[ "\$MODE" == "api" ]]; then
   if [[ "\$WITH_MESSAGE" == "1" ]]; then API_SERVICES+=(message-api); fi
   if [[ "\$HAS_AI_ACTIVE" == "1" ]]; then API_SERVICES+=(ai-api); fi
   if [[ "\$WITH_SDK" == "1" ]]; then API_SERVICES+=(sdk-test-app); fi
-  "\${DC[@]}" build "\${API_SERVICES[@]}" </dev/null
-  migrate_platform_api
-  register_diagnostics_app_if_enabled
-  if [[ "\$WITH_PRODUCTION" == "1" ]]; then migrate_production_api; fi
-  if [[ "\$WITH_FILES" == "1" ]]; then migrate_file_api; fi
-  if [[ "\$WITH_MESSAGE" == "1" ]]; then migrate_message_api; register_message_app; fi
-  if [[ "\$HAS_AI_ACTIVE" == "1" ]]; then migrate_ai_api; register_ai_app; fi
-  "\${DC[@]}" up -d --no-deps --force-recreate "\${API_SERVICES[@]}" </dev/null
+  plan_service_builds "\$FORCE_REBUILD" "\${API_SERVICES[@]}"
+  build_planned_services
+  run_module_migrations_and_registrations 1 "\$WITH_PRODUCTION" "\$WITH_FILES" "\$WITH_MESSAGE" "\$HAS_AI_ACTIVE" 0
+  "\${DC[@]}" up -d --no-deps "\${API_SERVICES[@]}" </dev/null
 elif [[ "\$MODE" == "factory" ]]; then
-  # Factory module update: sync assets + update platform-api (Origin/CSP) + factory stack + validated swhi-web refresh.
-  # NEVER --remove-orphans so production-api / file-api / files-preview stay intact.
   sync_factory_runtime_assets
   ensure_template_dependency_cache
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
-  ensure_module_db "\$POSTGRES_FACTORY_DB" "\$POSTGRES_FACTORY_APP_USER" "\$POSTGRES_FACTORY_APP_PASSWORD"
   FACTORY_BACKEND_SERVICES=(platform-api ai-api factory-api factory-runner factory-gateway)
   if [[ "\$WITH_SDK" == "1" ]]; then FACTORY_BACKEND_SERVICES+=(sdk-test-app); fi
-  "\${DC[@]}" build "\${FACTORY_BACKEND_SERVICES[@]}" </dev/null
-  migrate_platform_api; migrate_ai_api; register_ai_app; migrate_factory_api; register_factory_app
-  "\${DC[@]}" up -d "\${FACTORY_BACKEND_SERVICES[@]}" </dev/null
-  apply_swhi_web 1
+  plan_service_builds "\$FORCE_REBUILD" "\${FACTORY_BACKEND_SERVICES[@]}" swhi-web
+  build_planned_services
+  validate_swhi_web_config
+  run_module_migrations_and_registrations 1 0 0 0 1 1
+  retire_legacy_frontend_containers
+  "\${DC[@]}" up -d "\${FACTORY_BACKEND_SERVICES[@]}" swhi-web </dev/null
 else
-  # Stack profile deploys: core (3), default (6 = core+pm+files), full (9 = +factory), or custom --with-* combinations.
   if [[ "\$WITH_FACTORY" == "1" ]]; then
     sync_factory_runtime_assets
     ensure_template_dependency_cache
@@ -415,40 +415,21 @@ else
   wait_for_postgres
 
   BACKEND_SERVICES=(platform-api)
-  if [[ "\$WITH_PRODUCTION" == "1" ]]; then
-    BACKEND_SERVICES+=(production-api)
-  fi
-  if [[ "\$WITH_FILES" == "1" ]]; then
-    BACKEND_SERVICES+=(files-preview file-api)
-  fi
+  if [[ "\$WITH_PRODUCTION" == "1" ]]; then BACKEND_SERVICES+=(production-api); fi
+  if [[ "\$WITH_FILES" == "1" ]]; then BACKEND_SERVICES+=(files-preview file-api); fi
   if [[ "\$WITH_MESSAGE" == "1" ]]; then BACKEND_SERVICES+=(message-api); fi
   if [[ "\$WITH_AI" == "1" ]]; then BACKEND_SERVICES+=(ai-api); fi
   if [[ "\$WITH_FACTORY" == "1" ]]; then BACKEND_SERVICES+=(factory-api factory-runner factory-gateway); fi
-  if [[ "\$WITH_SDK" == "1" ]]; then
-    BACKEND_SERVICES+=(sdk-test-app)
-  fi
+  if [[ "\$WITH_SDK" == "1" ]]; then BACKEND_SERVICES+=(sdk-test-app); fi
 
-  "\${DC[@]}" build "\${BACKEND_SERVICES[@]}" swhi-web </dev/null
+  plan_service_builds "\$FORCE_REBUILD" "\${BACKEND_SERVICES[@]}" swhi-web
+  build_planned_services
   validate_swhi_web_config
-
-  migrate_platform_api
-  register_diagnostics_app_if_enabled
-  if [[ "\$WITH_PRODUCTION" == "1" ]]; then
-    migrate_production_api
-  fi
-  if [[ "\$WITH_FILES" == "1" ]]; then
-    migrate_file_api
-  fi
-  if [[ "\$WITH_MESSAGE" == "1" ]]; then migrate_message_api; register_message_app; fi
-  if [[ "\$WITH_AI" == "1" ]]; then migrate_ai_api; register_ai_app; fi
-  if [[ "\$WITH_FACTORY" == "1" ]]; then migrate_factory_api; register_factory_app; fi
-
+  run_module_migrations_and_registrations 1 "\$WITH_PRODUCTION" "\$WITH_FILES" "\$WITH_MESSAGE" "\$WITH_AI" "\$WITH_FACTORY"
   retire_legacy_frontend_containers
 
   UP_ARGS=(-d)
-  if [[ "\$PRUNE_ORPHANS" == "1" ]]; then
-    UP_ARGS+=(--remove-orphans)
-  fi
+  if [[ "\$PRUNE_ORPHANS" == "1" ]]; then UP_ARGS+=(--remove-orphans); fi
   "\${DC[@]}" up "\${UP_ARGS[@]}" "\${BACKEND_SERVICES[@]}" swhi-web </dev/null
 fi
 EOF

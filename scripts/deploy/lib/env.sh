@@ -17,7 +17,7 @@ sync_remote_env() {
   stream_secret_transfers_to_remote
 
   log_step "Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
-  ssh "$SSH_HOST" bash -s -- \
+  run_ssh "$SSH_HOST" bash -s -- \
     "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" \
     "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" \
     "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" \

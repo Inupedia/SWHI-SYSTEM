@@ -47,7 +47,7 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 7 份模块化 
 
 ### 1.4 镜像不可变标签、配置隔离与安全红线
 
-- **不可变镜像标签**：全部自研服务镜像均通过 `SWHI_IMAGE_TAG` 显式打标（由 `scripts/deploy-local.sh` 结合 Git SHA 与时间戳生成），避免无版本 `latest` 覆盖导致无法回溯；发布完成后由 `scripts/deploy/lib/prune.sh` 按保留策略清理过期镜像与缓存（可加 `--skip-image-prune` 跳过）。
+- **不可变镜像标签与按服务指纹复用**：全部自研服务镜像均通过 `SWHI_IMAGE_TAG`（及按服务覆盖变量 `SWHI_<SERVICE>_IMAGE_TAG`）显式打标，并在镜像 metadata 写入输入指纹 `org.swhi.input-fingerprint`（由 `scripts/deploy/lib/fingerprint.mjs` 按各 Dockerfile 实际输入计算）。部署时自动跳过未改动服务的镜像构建、数据库迁移与容器重启（保留 `--force-rebuild` 与 `--force-migrate` 强制开关）；发布完成后由 `scripts/deploy/lib/prune.sh` 按保留策略清理过期镜像，BuildKit 热缓存默认保留 `168h` 且预留 `8GB`（可通过 `SWHI_BUILDER_CACHE_KEEP_UNTIL` / `SWHI_BUILDER_CACHE_KEEP_STORAGE` 或 `--skip-image-prune` 调整）。
 - **敏感配置解耦**：私有内网主机、SSH 别名与远端目录收口于被 `.gitignore` 忽略的 `.env.deploy.local`（模板见 `.env.deploy.example`），服务器运行密钥收口于远端 `.env.local-server`，严禁写入受版本控制的源码或文档。
 - **运行时隔离**：`platform-api`、`production-api`、`file-api`、`files-preview` 等后端均以非 root（`10001:10001`）、`read_only: true`、`no-new-privileges:true` 与最小权限数据库账号运行；测试库强制以 `_test` 结尾并由 `assertIsolatedTestDatabaseUrl()` 防护。
 - **严禁事项**：生产环境严禁部署 Vite dev server、`examples/sdk-test-app`、测试 fixture 或预设弱密码账号。
@@ -59,10 +59,11 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 7 份模块化 
 部署入口统一为 `scripts/deploy-local.sh`（通过根 `package.json` `deploy:local*` 命令调用）：
 
 ```bash
-# 全栈 / 模块化容器编排（在远端 SSH 主机构建与切换）
-pnpm deploy:local                         # 日常 6 容器栈（core + production + files）
+# 全栈 / 模块化容器编排（在远端 SSH 主机增量构建与切换；自动启用 SSH ControlMaster 连接复用）
+pnpm deploy:local                         # 日常多容器栈（core + production + files + message）
 pnpm deploy:local:core                    # 最小 3 容器栈（postgres + platform-api + swhi-web）
-pnpm deploy:local:full                    # 全量 9 容器栈（含 App Factory）
+pnpm deploy:local:full                    # 全量 11 容器栈（含 message / ai / App Factory，仅重建有变更服务）
+pnpm deploy:local:full -- --force-rebuild # 强制重建全部目标前端与镜像（跳过指纹复用）
 pnpm deploy:local:production              # 仅更新 Production 后端 + 前端静态发布
 pnpm deploy:local:files                   # 仅更新 Files 后端/预览沙箱 + 前端静态发布
 pnpm deploy:local:message                 # 仅更新 Message 后端 + 前端静态发布
@@ -92,10 +93,30 @@ pnpm deploy:local -- --logs [service]     # 查看服务日志
 pnpm deploy:local -- --down               # 停止容器（保留全部锁定数据卷）
 ```
 
-**原子发布与自动回退机制（`scripts/deploy/lib/web-release.sh`）**：
-1. 每次前端构建产物写入不可变目录 `runtime/web/<app>/releases/<release_id>/`，校验关键入口（`index.html`、`assets/` 及各应用必选静态资产，如 `production-management` 校验 `favicon.svg`）；
-2. 通过 `ln -sfn` 原子切换 `current` 软链，并在发布后立即执行远端健康与静态资源回归探测；
-3. 若校验失败则自动切回上一健康版本（`previous`），确保持续可用；历史发布目录按保留窗口清理。
+**原子发布、批量 Turborepo 构建与自动回退机制（`scripts/deploy/lib/web-release.sh` + `scripts/deploy/lib/web-batch.sh`）**：
+1. 批量前端发布（`--frontends` / `--factory` / `--full` 等）先通过单次 `pnpm exec turbo run build --filter=...` 并行构建并复用共享包缓存，按 `dist/` 内容指纹跳过未变更应用，对变更应用并发执行增量 `rsync --copy-dest`；
+2. 每次变更产物写入不可变目录 `runtime/web/<app>/releases/<release_id>/`，校验关键入口（`index.html`、`assets/` 及各应用必选静态资产，如 `production-management` 校验 `favicon.svg`）；
+3. 通过 `ln -sfn` + `mv -Tf` 原子切换 `current` 软链，并在发布后立即执行远端健康与静态资源回归探测，通过后落盘 `.dist-fingerprint`；
+4. 若校验失败则自动切回上一健康版本（`previous`），确保持续可用；历史发布目录按保留窗口清理。
+
+### 2.1 远端隔离测试与门禁沙箱（`scripts/remote-verify.sh`）
+
+开发机仅保留 `pnpm dev:web` 与秒级 `pnpm check:static`，所有单测、真实 PostgreSQL 集成测试、类型检查、构建与 Playwright E2E 均通过 `scripts/remote-verify.sh` 卸载至远端 Linux 服务器隔离沙箱执行：
+
+```bash
+pnpm test:remote [@swhi/<pkg>]        # 远端单包或全仓单测 + 真实隔离 PG _test 集成测试（--no-pg 可跳过 PG）
+pnpm test:scripts:remote              # 远端运行根脚本单测（scripts/*.test.mjs）
+pnpm typecheck:remote [@swhi/<pkg>]   # 远端增量类型检查
+pnpm lint:remote                      # 远端 ESLint + oxlint
+pnpm build:remote [@swhi/<pkg>]       # 远端清理旧 dist 后基于 .turbo 缓存执行构建
+pnpm test:e2e:remote [playwright参数]  # 远端无头 Chromium/WebKit E2E（只读复用宿主机 ms-playwright）
+pnpm check:remote [-- --with-e2e]     # 远端全套 CI 门禁（static+lint+typecheck+test+build+artifacts+openapi）
+pnpm exec:remote -- <任意命令>         # 在远端隔离工作区执行单文件测试等自定义命令（加 --with-pg 挂载测试库）
+bash scripts/remote-verify.sh down    # 停止并清理 swhi-ci-postgres（追加 --clean 一并清空远端 CI 缓存目录）
+```
+
+- **硬隔离边界**：代码同步至 `${SWHI_REMOTE_CI_DIR:-${SWHI_REMOTE_DIR}-ci}/workspace`（脚本强制拒绝与线上 `${SWHI_REMOTE_DIR}` 重合或嵌套）；测试数据库运行于独立桥接网络 `swhi-ci-net` 下的内存盘容器 `swhi-ci-postgres`（`tmpfs`，不暴露宿主机端口、不创建持久卷，每次运行重建 `*_test` 隔离库），**绝不触碰线上 `swhi-system-postgres-1` 与 4 个锁定持久卷**。
+- **持久缓存加速**：同一宿主机绑定挂载下复用 `pnpm-store` 硬链接、`node_modules` 与 `.turbo` 构建/测试缓存，锁文件指纹未变时自动跳过 `pnpm install`。
 
 ---
 

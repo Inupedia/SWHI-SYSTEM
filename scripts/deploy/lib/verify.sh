@@ -16,7 +16,7 @@ verify_deployment() {
 
   log_step "Verifying live health endpoints (core=${check_core}, pm=${check_production}, files=${check_files}, message=${check_message}, ai=${check_ai}, factory=${check_factory}, sdk=${check_sdk}) ..."
 
-  ssh "$SSH_HOST" bash -s -- \
+  run_ssh "$SSH_HOST" bash -s -- \
     "$REMOTE_DIR" \
     "$ENV_FILE" \
     "$SYSTEM_PORT" \
@@ -127,17 +127,17 @@ if [[ "$CHECK_FACTORY" == "1" ]]; then
       sleep 2
       continue
     fi
-    if ! "${DC[@]}" exec -T factory-api node -e "fetch('http://127.0.0.1:${FACTORY_API_PORT}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+    if ! factory_api_body="$("${DC[@]}" exec -T factory-api node -e "fetch('http://127.0.0.1:${FACTORY_API_PORT}/health/ready').then(async r=>{const t=await r.text();if(!r.ok)process.exit(1);process.stdout.write(t)}).catch(()=>process.exit(1))" 2>/dev/null)"; then
       sleep 2
       continue
     fi
-    if ! "${DC[@]}" exec -T factory-runner node -e "fetch('http://127.0.0.1:${FACTORY_RUNNER_PORT}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+    if ! factory_runner_body="$("${DC[@]}" exec -T factory-runner node -e "fetch('http://127.0.0.1:${FACTORY_RUNNER_PORT}/health/ready').then(async r=>{const t=await r.text();if(!r.ok)process.exit(1);process.stdout.write(t)}).catch(()=>process.exit(1))" 2>/dev/null)"; then
       sleep 2
       continue
     fi
     factory_ok=1
-    echo "    Factory BFF health PASSED: $( "${DC[@]}" exec -T factory-api node -e "fetch('http://127.0.0.1:${FACTORY_API_PORT}/health/ready').then(r=>r.text()).then(t=>{process.stdout.write(t);process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null || true )"
-    echo "    Factory Runner health PASSED: $( "${DC[@]}" exec -T factory-runner node -e "fetch('http://127.0.0.1:${FACTORY_RUNNER_PORT}/health/ready').then(r=>r.text()).then(t=>{process.stdout.write(t);process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null || true )"
+    echo "    Factory BFF health PASSED: ${factory_api_body}"
+    echo "    Factory Runner health PASSED: ${factory_runner_body}"
     echo "    Factory Gateway health PASSED (control listener :3399; artifact ports bind on demand)"
     check_html_200 "Factory UI" "http://127.0.0.1:${FACTORY_PORT}/"
     break

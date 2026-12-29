@@ -4,10 +4,12 @@
 
 services:
   message-api:
-    image: swhi-system-message-api:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-message-api:${SWHI_MESSAGE_API_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ..
       dockerfile: services/message-api/Dockerfile
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_MESSAGE_API_FINGERPRINT:-}
     restart: unless-stopped
     user: '10001:10001'
     read_only: true

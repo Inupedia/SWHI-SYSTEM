@@ -6,9 +6,11 @@ services:
   # Isolated LibreOffice preview sandbox: zero network egress, read-only rootfs,
   # strict memory/PID/capability limits, Unix Socket IPC only.
   files-preview:
-    image: swhi-system-files-preview:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-files-preview:${SWHI_FILES_PREVIEW_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ../services/file-preview
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_FILES_PREVIEW_FINGERPRINT:-}
     network_mode: none
     restart: unless-stopped
     user: '10001:10001'
@@ -37,10 +39,12 @@ services:
 
   # Independent Resource & File Service (@swhi/file-api, isolated swhi_files DB, SWHI-Managed + Enterprise NAS / S3)
   file-api:
-    image: swhi-system-file-api:${SWHI_IMAGE_TAG:-latest}
+    image: swhi-system-file-api:${SWHI_FILE_API_IMAGE_TAG:-${SWHI_IMAGE_TAG:-latest}}
     build:
       context: ..
       dockerfile: services/file-api/Dockerfile
+      labels:
+        org.swhi.input-fingerprint: ${SWHI_FILE_API_FINGERPRINT:-}
     restart: unless-stopped
     user: '10001:10001'
     read_only: true
