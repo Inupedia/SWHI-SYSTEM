@@ -1,4 +1,15 @@
 import { UpstreamInferenceError } from '../inference/upstream.js';
+import { TurnConcurrencyLimiter } from './concurrency-limiter.js';
+
+const AI_API_MAX_CONCURRENT_RUNNER_TURNS = Math.max(
+  1,
+  Math.min(24, Number(process.env.AI_RUNNER_MAX_CONCURRENT_TURNS ?? 6) || 6)
+);
+const globalRunnerTurnLimiter = new TurnConcurrencyLimiter({
+  maxConcurrentTurns: AI_API_MAX_CONCURRENT_RUNNER_TURNS,
+  maxQueuedTurns: 48,
+  queueTimeoutMs: 90_000,
+});
 
 export interface AgentRunnerSkillPayload {
   slug: string;
@@ -98,6 +109,20 @@ export async function executeAgentRunnerTurn(params: {
     ? AbortSignal.any([params.signal, timeoutSignal])
     : timeoutSignal;
 
+  let releaseSlot: () => void;
+  try {
+    releaseSlot = await globalRunnerTurnLimiter.acquire(combinedSignal);
+  } catch (err) {
+    if (params.signal?.aborted) {
+      throw new UpstreamInferenceError(499, 'CLIENT_ABORTED', '用户已停止当前智能体执行');
+    }
+    throw new UpstreamInferenceError(
+      429,
+      'RUNNER_QUEUE_TIMEOUT',
+      err instanceof Error ? err.message : '智能体执行队列繁忙，请稍后重试'
+    );
+  }
+
   let res: Response;
   try {
     res = await fetchFn(`${base}/internal/agent-runner/turns`, {
@@ -110,6 +135,7 @@ export async function executeAgentRunnerTurn(params: {
       signal: combinedSignal,
     });
   } catch (err) {
+    releaseSlot();
     if (params.signal?.aborted) {
       throw new UpstreamInferenceError(499, 'CLIENT_ABORTED', '用户已停止当前智能体执行');
     }
@@ -120,16 +146,24 @@ export async function executeAgentRunnerTurn(params: {
     );
   }
 
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as
-      | { error?: { code?: string; message?: string } }
-      | null;
-    const code = body?.error?.code ?? 'AI_UPSTREAM_UNAVAILABLE';
-    const msg = body?.error?.message ?? `DSH 执行返回 HTTP ${res.status}`;
-    throw new UpstreamInferenceError(res.status === 499 ? 499 : 502, code, msg);
-  }
+  try {
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as
+        | { error?: { code?: string; message?: string } }
+        | null;
+      const code = body?.error?.code ?? 'AI_UPSTREAM_UNAVAILABLE';
+      const msg = body?.error?.message ?? `DSH 执行返回 HTTP ${res.status}`;
+      throw new UpstreamInferenceError(
+        res.status === 499 ? 499 : res.status === 429 ? 429 : 502,
+        code,
+        msg
+      );
+    }
 
-  return (await res.json()) as AgentRunnerTurnResult;
+    return (await res.json()) as AgentRunnerTurnResult;
+  } finally {
+    releaseSlot();
+  }
 }
 
 export async function probeAgentRunnerReady(params: {

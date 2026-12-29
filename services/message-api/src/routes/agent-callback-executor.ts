@@ -11,6 +11,7 @@ import {
   mergeFailedPlanIntoMessage,
   validateAgentCallbackTarget,
 } from './agent-card-builders.js';
+import { hasSharedConversationAudienceChanged } from './agent-context-builder.js';
 import { mapMessageRow, type MessageRow } from './message-helpers.js';
 
 const inflightPlanCommits = new Set<string>();
@@ -91,6 +92,76 @@ export async function runMessageAgentCallback(params: {
       [conversationId]
     );
     const projectId = convRes.rows[0]?.project_id ?? null;
+
+    const existingMeta = (existingMsg.metadata ?? {}) as Record<string, unknown>;
+    const snap = existingMeta.teamAudienceSnapshot as
+      | { snapshotMemberIds?: string[]; effectiveMinSeq?: number }
+      | undefined;
+    if (
+      snap &&
+      Array.isArray(snap.snapshotMemberIds) &&
+      typeof snap.effectiveMinSeq === 'number'
+    ) {
+      const changed = await hasSharedConversationAudienceChanged({
+        pool,
+        conversationId,
+        snapshotMemberIds: snap.snapshotMemberIds,
+        effectiveMinSeq: snap.effectiveMinSeq,
+      });
+      if (changed) {
+        await persistMergedState({
+          projectId,
+          existingRow,
+          buildMerged: (freshMsg) => {
+            const freshBoard = freshMsg.card?.collabBoard;
+            const sanitizedBoard = freshBoard
+              ? {
+                  ...freshBoard,
+                  status: 'circuit_broken' as const,
+                  pendingPlanToken: null,
+                  pendingQuestion: null,
+                  synthesisMarkdown: null,
+                  errorMessage: '等待审批期间群成员发生变更，已自动熔断并禁止提交变更方案',
+                  tasks: freshBoard.tasks.map((t) => ({
+                    ...t,
+                    summary: null,
+                    planToken: null,
+                    questionPrompt: null,
+                    humanAnswer: null,
+                  })),
+                }
+              : undefined;
+            const nextMeta: Record<string, unknown> = {
+              ...(freshMsg.metadata ?? {}),
+              audienceChangedAborted: true,
+              toolOutputs: [],
+              toolSteps: [],
+            };
+            return {
+              card: freshMsg.card
+                ? {
+                    ...freshMsg.card,
+                    statusLabel: '成员变更已熔断',
+                    statusTone: 'danger',
+                    actions: undefined,
+                    ...(sanitizedBoard ? { collabBoard: sanitizedBoard } : {}),
+                    updatedAt: new Date().toISOString(),
+                  }
+                : null,
+              metadata: nextMeta,
+            };
+          },
+          fallbackLabel: '[成员变更已熔断]',
+          payloadFlag: { audienceChangedAborted: true },
+        }).catch(() => {});
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'AUDIENCE_CHANGED_CIRCUIT_BROKEN',
+          message: '群聊成员已发生变更，该协作方案已自动熔断禁止提交',
+        };
+      }
+    }
 
     const brokerRes = await commitPlanViaPlatformBroker({
       config,

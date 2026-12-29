@@ -119,6 +119,12 @@ export function messageContainsPlanToken(
     )
   );
   if (cardHasToken) return true;
+  if (
+    card?.collabBoard?.pendingPlanToken === planToken ||
+    card?.collabBoard?.tasks.some((t) => t.planToken === planToken)
+  ) {
+    return true;
+  }
   const outputs = Array.isArray(metadata?.toolOutputs) ? metadata.toolOutputs : [];
   return outputs.some(
     (item) =>
@@ -137,6 +143,14 @@ export function validateAgentCallbackTarget(params: {
 }): { ok: false; statusCode: number; code: string; message: string } | null {
   const { card, metadata, actorUserId, planToken } = params;
   const meta = metadata ?? {};
+  if (meta.audienceChangedAborted === true || card?.collabBoard?.status === 'circuit_broken') {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: 'AUDIENCE_CHANGED_CIRCUIT_BROKEN',
+      message: '群聊成员已发生变更，该协同方案已自动熔断并禁止执行',
+    };
+  }
   if (
     typeof meta.triggerActorUserId === 'string' &&
     meta.triggerActorUserId !== actorUserId
@@ -161,6 +175,14 @@ export function validateAgentCallbackTarget(params: {
       ? (meta.planStates as Record<string, AiPlanExecutionRecord>)
       : {};
   const priorState = planStates[planToken]?.status;
+  if (priorState === 'executing') {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: 'PLAN_COMMIT_IN_PROGRESS',
+      message: '该变更方案正在执行中，请勿重复点击',
+    };
+  }
   if (
     (Array.isArray(meta.committedPlanTokens) &&
       meta.committedPlanTokens.includes(planToken)) ||
@@ -392,11 +414,16 @@ export async function commitPlanViaPlatformBroker(params: {
     };
   }
   if (!validated.data.ok) {
+    const isUnverified = validated.data.executionStatus === 'unverified';
     return {
       ok: false,
-      statusCode: 422,
-      code: 'PLAN_EXECUTION_FAILED',
-      message: validated.data.summary || '变更方案执行未成功，请检查条件后重试',
+      statusCode: isUnverified ? 504 : 422,
+      code: isUnverified ? 'PLAN_EXECUTION_UNVERIFIED' : 'PLAN_EXECUTION_FAILED',
+      message:
+        validated.data.summary ||
+        (isUnverified
+          ? '调用业务服务执行超时，结果待核实；请先核实回执避免重复提交'
+          : '变更方案执行未成功，请检查条件后重试'),
     };
   }
 

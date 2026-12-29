@@ -1,207 +1,35 @@
 import type { AiActorProofHeaders, QueryableDb } from '@swhi/service-kit';
 import type {
   AiActiveWorkspaceContext,
-  AiAgentDefinition,
   AiAppPolicy,
   AiAudienceScope,
   AiCallerId,
   AiChatMessage,
-  AiSkillDefinition,
+  AiPlanExecutionStatus,
+  AiTeamPlanExecutionOutcome,
   AiTeamRunResponse,
   AiUsageCounters,
 } from '@swhi/system-contracts';
-import { evaluateEffectiveAgentPermissions } from '../agents/permissions.js';
-import { validateAiAgentForCaller } from '../agents/store.js';
 import { recordAiUsage } from '../audit/audit.js';
 import type { AiApiConfig } from '../config/env.js';
 import { executeChatCompletion } from '../inference/upstream.js';
 import type { DecryptedAiModelSettings } from '../models/settings.js';
 import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
-import { listAiAppPolicies } from '../policies/store.js';
-import { getAiSkillBySlug } from '../skills/store.js';
+import { sanitizeAcyclicTaskDag } from './dag-state.js';
+import { validateAndResolveTeamMembers } from './roster-lock.js';
 import {
+  buildTeamRunSnapshotResponse,
   createTeamRunWithTasks,
   getTeamRunWithTasks,
+  updateTeamRunActorProof,
   updateTeamRunState,
   updateTeamTaskOutcome,
   type PlannedTeamTaskInput,
 } from './store.js';
 import { driveTeamRunWaves } from './wave-driver.js';
 
-const MAX_TEAM_TASKS = 6;
-
-export interface ResolvedTeamMember {
-  agent: AiAgentDefinition;
-  skills: AiSkillDefinition[];
-  authorizedToolIds: string[];
-}
-
-export async function validateAndResolveTeamMembers(params: {
-  db: QueryableDb;
-  toolBroker: AiToolBrokerAdapter;
-  callerAppId: AiCallerId;
-  actorUserId: string;
-  actorProof?: AiActorProofHeaders;
-  audienceMode: 'private' | 'shared';
-  coordinatorSlug: string;
-  participantSlugs: readonly string[];
-}): Promise<
-  | { ok: true; coordinator: ResolvedTeamMember; roster: Map<string, ResolvedTeamMember> }
-  | { ok: false; status: number; code: string; message: string }
-> {
-  const uniqueSlugs = Array.from(
-    new Set([params.coordinatorSlug, ...params.participantSlugs])
-  );
-  const [catalog, policies] = await Promise.all([
-    params.toolBroker.fetchCatalog(params.actorUserId, undefined, {
-      actorProof: params.actorProof,
-    }),
-    listAiAppPolicies(params.db),
-  ]);
-
-  const roster = new Map<string, ResolvedTeamMember>();
-  for (const slug of uniqueSlugs) {
-    const checked = await validateAiAgentForCaller(params.db, slug, params.callerAppId, {
-      actorUserId: params.actorUserId,
-      audienceMode: params.audienceMode,
-    });
-    if (!checked.ok) return checked;
-    const { agent } = checked;
-
-    if (
-      params.audienceMode === 'shared' &&
-      (agent.scope !== 'org' || agent.publishStatus !== 'published')
-    ) {
-      return {
-        ok: false,
-        status: 403,
-        code: 'AI_AGENT_GROUP_FORBIDDEN',
-        message: `群聊多智能体协作仅允许已发布的组织级智能体（「${agent.name}」为个人或未发布状态）`,
-      };
-    }
-
-    const rawSkills = await Promise.all(
-      (agent.skillSlugs ?? []).map((sk) =>
-        getAiSkillBySlug(params.db, sk, {
-          userId: params.actorUserId,
-          audienceMode: 'private',
-        })
-      )
-    );
-    const activeSkills = rawSkills.filter((s): s is AiSkillDefinition => s !== null && s.enabled);
-
-    if (params.audienceMode === 'shared') {
-      const illegalSkill = activeSkills.find(
-        (s) => s.scope !== 'org' || s.publishStatus !== 'published'
-      );
-      if (illegalSkill) {
-        return {
-          ok: false,
-          status: 403,
-          code: 'AI_SKILL_GROUP_FORBIDDEN',
-          message: `群聊协作禁止加载个人或未发布 Skill（「${illegalSkill.name}」）以防私人参考资料外泄`,
-        };
-      }
-    }
-
-    const preview = evaluateEffectiveAgentPermissions({
-      request: {
-        scope: agent.scope ?? 'org',
-        publishStatus: agent.publishStatus ?? 'published',
-        allowedAppIds: agent.allowedAppIds,
-        toolPolicy: agent.toolPolicy,
-        allowedToolIds: agent.allowedToolIds,
-        skillSlugs: activeSkills.map((s) => s.slug),
-        audienceMode: params.audienceMode,
-      },
-      userAuthorizedTools: catalog.tools,
-      allDeclaredTools: catalog.tools,
-      policies,
-      mountedSkills: activeSkills,
-    });
-    if (params.audienceMode === 'shared' && !preview.groupChatEligible) {
-      return {
-        ok: false,
-        status: 403,
-        code: 'AI_AGENT_GROUP_FORBIDDEN',
-        message: preview.groupChatIneligibleReason ?? `智能体「${agent.name}」不可用于群聊协同`,
-      };
-    }
-
-    roster.set(agent.slug, {
-      agent,
-      skills: activeSkills,
-      authorizedToolIds: preview.authorizationCeilingToolIds,
-    });
-  }
-
-  return {
-    ok: true,
-    coordinator: roster.get(params.coordinatorSlug)!,
-    roster,
-  };
-}
-
-function sanitizeAcyclicTaskDag(
-  rawTasks: Array<Record<string, unknown>>,
-  roster: ReadonlyMap<string, ResolvedTeamMember>,
-  defaultGoal: string
-): PlannedTeamTaskInput[] {
-  const members = [...roster.values()];
-  const fallbackList = (): PlannedTeamTaskInput[] =>
-    members.slice(0, MAX_TEAM_TASKS).map((m, idx) => ({
-      taskKey: `T${idx + 1}`,
-      title: `${m.agent.name}专项核查`,
-      instruction: `请围绕目标「${defaultGoal}」，从「${m.agent.name}」职责完成专项分析并给出结论。`,
-      assignedAgentSlug: m.agent.slug,
-      assignedAgentName: m.agent.name,
-      dependsOnKeys: [],
-    }));
-
-  if (!Array.isArray(rawTasks) || rawTasks.length === 0) {
-    return fallbackList();
-  }
-
-  const prelim: PlannedTeamTaskInput[] = [];
-  const validKeys = new Set<string>();
-  for (let i = 0; i < Math.min(rawTasks.length, MAX_TEAM_TASKS); i += 1) {
-    const item = rawTasks[i] ?? {};
-    const key =
-      typeof item.taskKey === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(item.taskKey.trim())
-        ? item.taskKey.trim()
-        : `T${i + 1}`;
-    if (validKeys.has(key)) continue;
-    validKeys.add(key);
-
-    const reqSlug = typeof item.assignedAgentSlug === 'string' ? item.assignedAgentSlug.trim() : '';
-    const assigned = roster.get(reqSlug) ?? members[i % members.length]!;
-    prelim.push({
-      taskKey: key,
-      title:
-        typeof item.title === 'string' && item.title.trim()
-          ? item.title.trim().slice(0, 160)
-          : `${assigned.agent.name}子任务 ${key}`,
-      instruction:
-        typeof item.instruction === 'string' && item.instruction.trim()
-          ? item.instruction.trim().slice(0, 4000)
-          : defaultGoal,
-      assignedAgentSlug: assigned.agent.slug,
-      assignedAgentName: assigned.agent.name,
-      dependsOnKeys: Array.isArray(item.dependsOnKeys)
-        ? item.dependsOnKeys.filter((d): d is string => typeof d === 'string')
-        : [],
-    });
-  }
-
-  if (prelim.length === 0) return fallbackList();
-
-  const acceptedKeys = new Set<string>();
-  for (const t of prelim) {
-    t.dependsOnKeys = t.dependsOnKeys.filter((dep) => dep !== t.taskKey && acceptedKeys.has(dep));
-    acceptedKeys.add(t.taskKey);
-  }
-  return prelim;
-}
+export { validateAndResolveTeamMembers } from './roster-lock.js';
+export type { ResolvedTeamMember } from './dag-state.js';
 
 export async function startNewAgentTeamRun(params: {
   db: QueryableDb;
@@ -210,6 +38,7 @@ export async function startNewAgentTeamRun(params: {
   policy: AiAppPolicy;
   toolBroker: AiToolBrokerAdapter;
   fetchImpl?: typeof fetch;
+  onScheduleBackgroundRun?: (teamRunId: string) => void;
   callerAppId: AiCallerId;
   conversationId: string;
   cardMessageId?: string;
@@ -222,6 +51,7 @@ export async function startNewAgentTeamRun(params: {
   messages: readonly AiChatMessage[];
   activeContext?: AiActiveWorkspaceContext | null;
   audienceScope: AiAudienceScope;
+  asyncMode?: boolean;
 }): Promise<
   | { ok: true; response: AiTeamRunResponse }
   | { ok: false; status: number; code: string; message: string }
@@ -231,8 +61,8 @@ export async function startNewAgentTeamRun(params: {
     db: params.db,
     toolBroker: params.toolBroker,
     callerAppId: params.callerAppId,
-    actorUserId: params.actorUserId,
-    actorProof: params.actorProof,
+    initiatorUserId: params.actorUserId,
+    initiatorActorProof: params.actorProof,
     audienceMode,
     coordinatorSlug: params.coordinatorAgentSlug,
     participantSlugs: params.participantAgentSlugs,
@@ -243,7 +73,12 @@ export async function startNewAgentTeamRun(params: {
     .map((m) => `- ${m.agent.slug}（${m.agent.name}）：${m.agent.description}`)
     .join('\n');
 
-  let planUsage: AiUsageCounters = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  let planUsage: AiUsageCounters = {
+    modelCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+  };
   let plannedTasks: PlannedTeamTaskInput[];
 
   if (resolved.roster.size === 1) {
@@ -259,6 +94,7 @@ export async function startNewAgentTeamRun(params: {
       },
     ];
   } else {
+    const planStartMs = Date.now();
     try {
       const planRes = await executeChatCompletion({
         settings: params.settings,
@@ -281,6 +117,7 @@ export async function startNewAgentTeamRun(params: {
         allowedOrigins: params.config.allowedModelOrigins,
         fetchImpl: params.fetchImpl,
       });
+      const planDurationMs = Math.max(1, Date.now() - planStartMs);
       planUsage = planRes.usage;
       await recordAiUsage(params.db, {
         callerAppId: params.callerAppId,
@@ -290,7 +127,7 @@ export async function startNewAgentTeamRun(params: {
         model: planRes.model,
         role: 'structured',
         ...planRes.usage,
-        durationMs: 50,
+        durationMs: planDurationMs,
         outcome: 'success',
       });
       const parsed = JSON.parse(planRes.content) as { tasks?: Array<Record<string, unknown>> };
@@ -307,6 +144,10 @@ export async function startNewAgentTeamRun(params: {
     callerAppId: params.callerAppId,
     actorUserId: params.actorUserId,
     actorLogin: params.actorLogin,
+    actorProof: params.actorProof,
+    lockedRoster: resolved.lockedRoster,
+    baseMessages: params.messages,
+    activeContext: params.activeContext ?? null,
     coordinatorAgentSlug: resolved.coordinator.agent.slug,
     participantAgentSlugs: [...resolved.roster.keys()],
     goal: params.goal,
@@ -321,6 +162,19 @@ export async function startNewAgentTeamRun(params: {
       usage: planUsage,
     });
     created.run.usage = planUsage;
+  }
+
+  if (params.asyncMode && params.onScheduleBackgroundRun) {
+    params.onScheduleBackgroundRun(created.run.id);
+    return {
+      ok: true,
+      response: buildTeamRunSnapshotResponse({
+        run: created.run,
+        tasks: created.tasks,
+        coordinatorAgentName: resolved.coordinator.agent.name,
+        model: params.settings.model,
+      }),
+    };
   }
 
   const response = await driveTeamRunWaves({
@@ -340,6 +194,55 @@ export async function startNewAgentTeamRun(params: {
   return { ok: true, response };
 }
 
+async function resolveAuthoritativePlanOutcome(params: {
+  toolBroker: AiToolBrokerAdapter;
+  initiatorUserId: string;
+  planToken: string;
+  actorProof?: AiActorProofHeaders;
+  fallbackOutcome?: AiTeamPlanExecutionOutcome;
+}): Promise<
+  | { ok: true; status: AiPlanExecutionStatus; summary: string | null }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  if (params.toolBroker.verifyPlanStatus) {
+    const verified = await params.toolBroker.verifyPlanStatus({
+      actorUserId: params.initiatorUserId,
+      planToken: params.planToken,
+      actorProof: params.actorProof,
+    });
+    if (!verified.ok) {
+      return {
+        ok: false,
+        status: verified.statusCode,
+        code: verified.code,
+        message: verified.message,
+      };
+    }
+    const receiptSummary =
+      verified.data.receipt?.summary ?? verified.data.lastSummary ?? null;
+    return {
+      ok: true,
+      status: verified.data.status,
+      summary: receiptSummary,
+    };
+  }
+
+  if (params.fallbackOutcome) {
+    return {
+      ok: true,
+      status: params.fallbackOutcome.status,
+      summary: params.fallbackOutcome.summary ?? null,
+    };
+  }
+
+  return {
+    ok: false,
+    status: 409,
+    code: 'PLAN_RECEIPT_UNVERIFIED',
+    message: '未获取到平台权威变更执行回执，拒绝直接推进下游任务',
+  };
+}
+
 export async function resumeExistingAgentTeamRun(params: {
   db: QueryableDb;
   config: AiApiConfig;
@@ -347,14 +250,18 @@ export async function resumeExistingAgentTeamRun(params: {
   policy: AiAppPolicy;
   toolBroker: AiToolBrokerAdapter;
   fetchImpl?: typeof fetch;
+  onScheduleBackgroundRun?: (teamRunId: string) => void;
   teamRunId: string;
   callerAppId: AiCallerId;
   actorUserId: string;
   actorLogin?: string;
   actorProof?: AiActorProofHeaders;
   humanAnswer?: string;
+  planToken?: string;
   committedPlanToken?: string;
+  planExecutionOutcome?: AiTeamPlanExecutionOutcome;
   audienceScope?: AiAudienceScope;
+  asyncMode?: boolean;
 }): Promise<
   | { ok: true; response: AiTeamRunResponse }
   | { ok: false; status: number; code: string; message: string }
@@ -367,53 +274,204 @@ export async function resumeExistingAgentTeamRun(params: {
   if (new Date(run.deadline_at).getTime() <= Date.now()) {
     return { ok: false, status: 410, code: 'TEAM_RUN_EXPIRED', message: '协作任务已超过截止有效期' };
   }
+  if (run.status !== 'awaiting_human' && run.status !== 'awaiting_confirmation') {
+    return {
+      ok: false,
+      status: 409,
+      code: 'TEAM_RUN_NOT_PAUSED',
+      message: '当前协作任务不在待人工干预或待确认状态，无法恢复执行',
+    };
+  }
+
+  const targetPlanToken = params.planToken ?? params.committedPlanToken;
+  if (targetPlanToken) {
+    if (run.status !== 'awaiting_confirmation') {
+      return {
+        ok: false,
+        status: 409,
+        code: 'TEAM_RUN_NOT_AWAITING_CONFIRMATION',
+        message: '当前协作任务不在待确认方案状态',
+      };
+    }
+    if (params.actorUserId !== run.actor_user_id) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'TEAM_PLAN_CONFIRM_INITIATOR_ONLY',
+        message: '仅发起该协同任务的成员可确认并推进变更方案',
+      };
+    }
+  } else if (params.humanAnswer) {
+    if (run.status !== 'awaiting_human') {
+      return {
+        ok: false,
+        status: 409,
+        code: 'TEAM_RUN_NOT_AWAITING_HUMAN',
+        message: '当前协作任务不在待补充说明状态',
+      };
+    }
+  } else {
+    return {
+      ok: false,
+      status: 400,
+      code: 'TEAM_RESUME_PAYLOAD_MISSING',
+      message: '恢复协作任务须提供补充说明或变更确认令牌',
+    };
+  }
+
+  const isInitiator = params.actorUserId === run.actor_user_id;
+  if (isInitiator && params.actorProof) {
+    await updateTeamRunActorProof(params.db, run.id, params.actorProof);
+    run.actor_proof = params.actorProof;
+  }
+  const effectiveInitiatorProof =
+    (isInitiator ? params.actorProof : undefined) ?? run.actor_proof ?? undefined;
 
   const effectiveAudience = params.audienceScope ?? run.audience_scope;
   const audienceMode = effectiveAudience.mode === 'shared' ? 'shared' : 'private';
 
+  // Always resolve against initiator's identity + locked historical snapshots!
   const resolved = await validateAndResolveTeamMembers({
     db: params.db,
     toolBroker: params.toolBroker,
     callerAppId: params.callerAppId,
-    actorUserId: params.actorUserId,
-    actorProof: params.actorProof,
+    initiatorUserId: run.actor_user_id,
+    initiatorActorProof: effectiveInitiatorProof,
     audienceMode,
     coordinatorSlug: run.coordinator_agent_slug,
     participantSlugs: run.participant_agent_slugs,
+    lockedRoster: run.locked_roster ?? null,
   });
   if (!resolved.ok) return resolved;
 
-  if (params.humanAnswer) {
-    const waitingTask = tasks.find((t) => t.status === 'awaiting_human');
-    if (waitingTask) {
-      await updateTeamTaskOutcome(params.db, waitingTask.id, {
-        status: 'pending',
-        questionPrompt: waitingTask.question_prompt,
-        humanAnswer: params.humanAnswer,
+  if (targetPlanToken) {
+    const planTask = tasks.find(
+      (t) => t.status === 'awaiting_confirmation' && t.plan_token === targetPlanToken
+    );
+    if (!planTask) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'PLAN_TOKEN_MISMATCH',
+        message: '该变更确认凭据不匹配当前待确认的协作子任务',
+      };
+    }
+
+    const verifiedOutcome = await resolveAuthoritativePlanOutcome({
+      toolBroker: params.toolBroker,
+      initiatorUserId: run.actor_user_id,
+      planToken: targetPlanToken,
+      actorProof: effectiveInitiatorProof,
+      fallbackOutcome: params.planExecutionOutcome,
+    });
+    if (!verifiedOutcome.ok) return verifiedOutcome;
+
+    if (
+      verifiedOutcome.status === 'succeeded' ||
+      verifiedOutcome.status === 'partially_succeeded'
+    ) {
+      const receiptNote =
+        verifiedOutcome.summary || `${planTask.summary ?? '变更方案'}（已由平台回执确认执行）`;
+      await updateTeamTaskOutcome(params.db, planTask.id, {
+        status: 'succeeded',
+        summary: receiptNote.slice(0, 360),
+        planToken: planTask.plan_token,
+      });
+    } else if (
+      verifiedOutcome.status === 'executing' ||
+      verifiedOutcome.status === 'pending_confirmation'
+    ) {
+      const latest = (await getTeamRunWithTasks(params.db, run.id))!;
+      return {
+        ok: true,
+        response: buildTeamRunSnapshotResponse({
+          run: latest.run,
+          tasks: latest.tasks,
+          coordinatorAgentName: resolved.coordinator.agent.name,
+          model: params.settings.model,
+        }),
+      };
+    } else if (verifiedOutcome.status === 'unverified') {
+      const warnMsg =
+        verifiedOutcome.summary ||
+        '业务执行超时，结果待核实；请先核实业务回执，避免重复提交';
+      await updateTeamTaskOutcome(params.db, planTask.id, {
+        status: 'awaiting_confirmation',
+        summary: `待核实：${warnMsg}`.slice(0, 360),
+        planToken: planTask.plan_token,
+      });
+      await updateTeamRunState(params.db, run.id, {
+        status: 'awaiting_confirmation',
+        pendingPlanToken: planTask.plan_token,
+        pendingQuestion: null,
+        errorMessage: warnMsg.slice(0, 360),
+      });
+      const latest = (await getTeamRunWithTasks(params.db, run.id))!;
+      return {
+        ok: true,
+        response: buildTeamRunSnapshotResponse({
+          run: latest.run,
+          tasks: latest.tasks,
+          coordinatorAgentName: resolved.coordinator.agent.name,
+          model: params.settings.model,
+        }),
+      };
+    } else {
+      // 'failed' -> mark planTask failed and let DAG settle blocked dependents & remaining waves!
+      const failSummary = verifiedOutcome.summary || '变更方案执行失败';
+      await updateTeamTaskOutcome(params.db, planTask.id, {
+        status: 'failed',
+        summary: failSummary.slice(0, 360),
+        planToken: planTask.plan_token,
       });
     }
   }
 
-  if (params.committedPlanToken) {
-    const planTask = tasks.find(
-      (t) => t.status === 'awaiting_confirmation' && t.plan_token === params.committedPlanToken
-    );
-    if (planTask) {
-      await updateTeamTaskOutcome(params.db, planTask.id, {
-        status: 'succeeded',
-        summary: `${planTask.summary ?? '变更方案'}（已由真人确认执行）`,
-        planToken: planTask.plan_token,
-      });
+  if (params.humanAnswer) {
+    const waitingTask = tasks.find((t) => t.status === 'awaiting_human');
+    if (!waitingTask) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'TEAM_RUN_NOT_AWAITING_HUMAN',
+        message: '未找到待补充说明的协作子任务',
+      };
     }
+    await updateTeamTaskOutcome(params.db, waitingTask.id, {
+      status: 'pending',
+      questionPrompt: waitingTask.question_prompt,
+      humanAnswer: params.humanAnswer,
+      answeredByUserId: params.actorUserId,
+      answeredByLogin: params.actorLogin ?? null,
+    });
   }
 
   await updateTeamRunState(params.db, run.id, {
     status: 'running',
     pendingQuestion: null,
     pendingPlanToken: null,
+    errorMessage: null,
   });
 
   const refreshed = (await getTeamRunWithTasks(params.db, run.id))!;
+  const baseMessages: readonly AiChatMessage[] =
+    Array.isArray(refreshed.run.base_messages) && refreshed.run.base_messages.length > 0
+      ? refreshed.run.base_messages
+      : [{ role: 'user', content: refreshed.run.goal }];
+
+  if (params.asyncMode && params.onScheduleBackgroundRun) {
+    params.onScheduleBackgroundRun(refreshed.run.id);
+    return {
+      ok: true,
+      response: buildTeamRunSnapshotResponse({
+        run: refreshed.run,
+        tasks: refreshed.tasks,
+        coordinatorAgentName: resolved.coordinator.agent.name,
+        model: params.settings.model,
+      }),
+    };
+  }
+
   const response = await driveTeamRunWaves({
     db: params.db,
     config: params.config,
@@ -421,12 +479,12 @@ export async function resumeExistingAgentTeamRun(params: {
     policy: params.policy,
     toolBroker: params.toolBroker,
     fetchImpl: params.fetchImpl,
-    actorProof: params.actorProof,
+    actorProof: effectiveInitiatorProof,
     run: refreshed.run,
     roster: resolved.roster,
     coordinator: resolved.coordinator,
-    baseMessages: [{ role: 'user', content: refreshed.run.goal }],
-    activeContext: null,
+    baseMessages,
+    activeContext: refreshed.run.active_context ?? null,
   });
   return { ok: true, response };
 }

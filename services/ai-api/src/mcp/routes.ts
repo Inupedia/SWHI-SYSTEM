@@ -12,10 +12,15 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { evaluateEffectiveAgentPermissions } from '../agents/permissions.js';
 import { validateAiAgentForCaller } from '../agents/store.js';
-import { requireInternalAiAuth, sendAiError } from '../auth/session.js';
+import {
+  extractIncomingAiActorProof,
+  requireInternalAiAuth,
+  sendAiError,
+} from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import {
   createPlatformAiToolBrokerClient,
+  isBrokerAuthOrLockError,
   type AiToolBrokerAdapter,
 } from '../orchestrator/tool-broker-client.js';
 import { listAiAppPolicies } from '../policies/store.js';
@@ -96,10 +101,12 @@ export function registerAiInternalMcpRoutes(
       }
       const { agent } = agentRes;
 
+      const incomingProof = extractIncomingAiActorProof(request);
       let rootRunId: string = randomUUID();
       let runId: string = rootRunId;
       let delegationDepth = 0;
       let parentAllowedToolIds: AppAiToolId[] | undefined;
+      let inheritedProof = incomingProof;
 
       if (body.parentRunId) {
         const parent = await getMcpRunById(db, body.parentRunId);
@@ -119,10 +126,11 @@ export function registerAiInternalMcpRoutes(
           );
         }
         parentAllowedToolIds = parent.allowed_tool_ids;
+        inheritedProof = incomingProof ?? parent.actor_proof ?? undefined;
       }
 
       const [catalog, policies, skills] = await Promise.all([
-        toolBroker.fetchCatalog(body.actorUserId),
+        toolBroker.fetchCatalog(body.actorUserId, undefined, { actorProof: inheritedProof }),
         listAiAppPolicies(db),
         Promise.all(
           (agent.skillSlugs ?? []).map((slug) =>
@@ -133,6 +141,15 @@ export function registerAiInternalMcpRoutes(
           )
         ),
       ]);
+      if (isBrokerAuthOrLockError(catalog.brokerError)) {
+        return sendAiError(
+          reply,
+          catalog.brokerError.statusCode,
+          catalog.brokerError.code,
+          catalog.brokerError.message,
+          request.id
+        );
+      }
       const validSkills = skills.filter((s): s is NonNullable<typeof s> => s !== null && s.enabled);
       const skillVersions = Object.fromEntries(validSkills.map((s) => [s.slug, s.currentVersion]));
 
@@ -169,12 +186,12 @@ export function registerAiInternalMcpRoutes(
            actor_user_id, actor_login, caller_app_id, agent_slug,
            agent_version, skill_versions, runtime_version, policy_version,
            audience_scope, allowed_tool_ids, active_context, available_actions,
-           hard_caps, status, deadline_at
+           hard_caps, actor_proof, status, deadline_at
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
            $9, $10::jsonb, '0.4.0-rc.1', 'adr-040-v1',
            $11::jsonb, $12::jsonb, $13::jsonb, $14::jsonb,
-           $15::jsonb, 'active', $16
+           $15::jsonb, $16::jsonb, 'active', $17
          )`,
         [
           runId,
@@ -192,6 +209,7 @@ export function registerAiInternalMcpRoutes(
           body.activeContext ? JSON.stringify(body.activeContext) : null,
           JSON.stringify(body.availableActions ?? []),
           JSON.stringify(body.hardCaps),
+          inheritedProof ? JSON.stringify(inheritedProof) : null,
           deadlineAt,
         ]
       );
@@ -249,10 +267,21 @@ export function registerAiInternalMcpRoutes(
         return sendAiError(reply, 403, 'REAUTH_AGENT_REVOKED', agentCheck.message, request.id);
       }
 
+      const incomingProof = extractIncomingAiActorProof(request);
+      const effectiveProof = incomingProof ?? run.actor_proof ?? undefined;
       const [catalog, policies] = await Promise.all([
-        toolBroker.fetchCatalog(run.actor_user_id),
+        toolBroker.fetchCatalog(run.actor_user_id, undefined, { actorProof: effectiveProof }),
         listAiAppPolicies(db),
       ]);
+      if (isBrokerAuthOrLockError(catalog.brokerError)) {
+        return sendAiError(
+          reply,
+          catalog.brokerError.statusCode,
+          catalog.brokerError.code,
+          catalog.brokerError.message,
+          request.id
+        );
+      }
       const policy = policies.find((p) => p.appId === run.caller_app_id);
       if (policy && !policy.enabled) {
         return sendAiError(reply, 403, 'REAUTH_APP_DISABLED', '应用 AI 策略已关闭，拒绝续签', request.id);
@@ -261,8 +290,17 @@ export function registerAiInternalMcpRoutes(
       const liveGrantedSet = new Set(catalog.tools.map((t) => t.tool.id));
       const revalidatedTools = run.allowed_tool_ids.filter((id) => liveGrantedSet.has(id));
       await db.query(
-        `UPDATE ai_mcp_runs SET allowed_tool_ids = $2::jsonb, status = 'active', updated_at = now() WHERE run_id = $1`,
-        [run.run_id, JSON.stringify(revalidatedTools)]
+        `UPDATE ai_mcp_runs
+         SET allowed_tool_ids = $2::jsonb,
+             actor_proof = COALESCE($3::jsonb, actor_proof),
+             status = 'active',
+             updated_at = now()
+         WHERE run_id = $1`,
+        [
+          run.run_id,
+          JSON.stringify(revalidatedTools),
+          incomingProof ? JSON.stringify(incomingProof) : null,
+        ]
       );
 
       const creds = await mintDualShortCredentials(db, run.run_id, request.body.shortCredentialTtlSeconds);

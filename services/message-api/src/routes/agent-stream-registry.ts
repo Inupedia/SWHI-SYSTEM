@@ -18,6 +18,7 @@ import {
   resolveMessageAgentBySlug,
 } from './agent-catalog-resolver.js';
 import { executeMessageAgentCallback } from './agent-runtime.js';
+import type { TeamCardReconciler } from './agent-team-reconciler.js';
 import {
   mapConversationRow,
   runInTransaction,
@@ -267,7 +268,11 @@ export function registerAgentCallbackRoute(
   config: MessageApiConfig,
   platformClient: PlatformAuthClient,
   eventBus: MessageEventBus,
-  fetchImpl?: typeof fetch
+  options?: {
+    fetchImpl?: typeof fetch;
+    aiClient?: AiInternalClient;
+    reconciler?: TeamCardReconciler;
+  }
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -299,12 +304,14 @@ export function registerAgentCallbackRoute(
         pool,
         config,
         eventBus,
+        aiClient: options?.aiClient,
+        reconciler: options?.reconciler,
         conversationId: request.params.id,
         messageId: request.params.messageId,
         actorUserId: session.userId,
         platformBusinessSessionId: session.platformBusinessSessionId,
         planToken: request.body.planToken,
-        fetchImpl,
+        fetchImpl: options?.fetchImpl,
       });
       if (!outcome.ok) {
         return sendError(

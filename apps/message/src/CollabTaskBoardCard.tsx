@@ -34,6 +34,10 @@ function renderTaskStatusIcon(status: AiTeamTaskStatus) {
       return (
         <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />
       );
+    case 'blocked':
+      return (
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      );
     default:
       return (
         <Clock className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -53,6 +57,8 @@ function formatTaskStatusLabel(status: AiTeamTaskStatus): string {
       return '待确认';
     case 'failed':
       return '失败';
+    case 'blocked':
+      return '前置阻塞';
     case 'skipped':
       return '已收敛跳过';
     default:
@@ -64,7 +70,7 @@ export interface CollabTaskBoardCardProps {
   card: MessageCard;
   conversationId?: string;
   messageId?: string;
-  onConfirmPlan?: (planToken: string) => Promise<void> | void;
+  onConfirmPlan?: (planToken: string) => Promise<boolean | void> | void;
   committingPlanToken?: string | null;
   committedPlanTokens?: ReadonlySet<string>;
 }
@@ -86,13 +92,19 @@ export function CollabTaskBoardCard({
   if (!board) return null;
 
   const doneCount = board.tasks.filter((t) => t.status === 'succeeded').length;
+  const failedCount = board.tasks.filter((t) => t.status === 'failed').length;
+  const blockedCount = board.tasks.filter(
+    (t) => t.status === 'blocked' || t.status === 'skipped'
+  ).length;
   const statusTone =
     card.statusTone ??
     (board.status === 'succeeded'
       ? 'success'
       : board.status === 'circuit_broken' || board.status === 'failed'
         ? 'danger'
-        : board.status === 'awaiting_human' || board.status === 'awaiting_confirmation'
+        : board.status === 'partially_succeeded' ||
+            board.status === 'awaiting_human' ||
+            board.status === 'awaiting_confirmation'
           ? 'warning'
           : 'brand');
 
@@ -119,11 +131,9 @@ export function CollabTaskBoardCard({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await onConfirmPlan?.(planToken);
-      if (canInteract && conversationId && messageId) {
-        await resumeAgentTeamMessage(conversationId, messageId, {
-          committedPlanToken: planToken,
-        });
+      const outcome = await onConfirmPlan?.(planToken);
+      if (outcome === false) {
+        setSubmitError('变更方案执行未成功或结果待核实，任务图已暂停继续推进');
       }
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '确认并恢复任务图失败');
@@ -151,6 +161,8 @@ export function CollabTaskBoardCard({
           <ToneBadge tone="brand">
             {doneCount}/{board.tasks.length}
           </ToneBadge>
+          {failedCount > 0 ? <ToneBadge tone="danger">失败 {failedCount}</ToneBadge> : null}
+          {blockedCount > 0 ? <ToneBadge tone="warning">阻塞 {blockedCount}</ToneBadge> : null}
         </span>
 
         <div className="flex items-center gap-1.5">

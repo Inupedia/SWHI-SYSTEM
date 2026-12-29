@@ -23,6 +23,7 @@ import {
   registerAgentConversationRoutes,
   registerAgentStopRoute,
 } from './routes/agent-stream-registry.js';
+import { TeamCardReconciler } from './routes/agent-team-reconciler.js';
 import { registerAgentTeamResumeRoute } from './routes/agent-team-resume-route.js';
 import { registerCollabActionRoutes } from './routes/collab-actions.js';
 import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
@@ -98,13 +99,24 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   const grantSyncWorker = new MessageGrantSyncWorker(pool, config, (err) => {
     app.log.warn({ err }, 'MessageGrantSyncWorker warning');
   });
+  const teamReconciler = new TeamCardReconciler({
+    pool,
+    config,
+    eventBus,
+    aiClient: options.aiClient,
+    onWarn: (err) => {
+      app.log.warn({ err }, 'TeamCardReconciler warning');
+    },
+  });
   if (options.enablePgListen) {
     await eventBus.startPgBridge(config.databaseUrl, (err) => {
       app.log.warn({ err }, 'MessageEventBus PG LISTEN bridge warning');
     });
     grantSyncWorker.start();
+    void teamReconciler.recoverInFlightTeamCards();
   }
   app.addHook('onClose', async () => {
+    await teamReconciler.stop();
     grantSyncWorker.stop();
     await eventBus.close();
   });
@@ -112,9 +124,20 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   registerAuthRoutes(app, pool, config, platformClient);
   registerAgentConversationRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
   registerAgentStopRoute(app, pool, config, platformClient);
-  registerAgentCallbackRoute(app, pool, config, platformClient, eventBus);
-  registerAgentTeamResumeRoute(app, pool, config, platformClient, eventBus, options.aiClient);
-  registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient);
+  registerAgentCallbackRoute(app, pool, config, platformClient, eventBus, {
+    aiClient: options.aiClient,
+    reconciler: teamReconciler,
+  });
+  registerAgentTeamResumeRoute(
+    app,
+    pool,
+    config,
+    platformClient,
+    eventBus,
+    options.aiClient,
+    teamReconciler
+  );
+  registerMessageRoutes(app, pool, config, platformClient, eventBus, options.aiClient, teamReconciler);
   registerConversationSettingsRoutes(app, pool, config, platformClient, eventBus);
   registerMessageForwardingRoutes(app, pool, config, platformClient, eventBus);
   registerSearchAndAssetRoutes(app, pool, config, platformClient);

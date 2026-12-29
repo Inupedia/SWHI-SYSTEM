@@ -26,7 +26,7 @@ export interface AgentTurnToolExecutionState {
   committedPlanTokens: ReadonlySet<string>;
   planStates: Readonly<Record<string, AiPlanExecutionRecord>>;
   callbackError: string | null;
-  handleConfirmPlan: (planToken: string) => Promise<void>;
+  handleConfirmPlan: (planToken: string) => Promise<boolean>;
   runClientAction: (action: AiClientAction) => void;
 }
 
@@ -53,8 +53,8 @@ export function useAgentTurnToolExecution(params: {
   const toolData = useMemo(() => extractAgentTurnToolData(meta), [meta]);
 
   const planStates = useMemo(
-    () => ({ ...toolData.planStates, ...localPlanStates }),
-    [toolData.planStates, localPlanStates]
+    () => ({ ...localPlanStates, ...toolData.planStates }),
+    [localPlanStates, toolData.planStates]
   );
 
   const committedPlanTokens = useMemo(() => {
@@ -123,25 +123,29 @@ export function useAgentTurnToolExecution(params: {
   }, [isRecalled, meta, msg.createdAt, msg.id, msg.status, runClientAction, toolData.clientActions]);
 
   const handleConfirmPlan = useCallback(
-    async (planToken: string) => {
-      if (!planToken || committingPlanToken || committedPlanTokens.has(planToken)) return;
+    async (planToken: string): Promise<boolean> => {
+      if (!planToken || committingPlanToken || committedPlanTokens.has(planToken)) return false;
       setCallbackError(null);
       setCommittingPlanToken(planToken);
       try {
         const res = await commitAgentMessagePlan(msg.conversationId, msg.id, planToken);
-        if (!res.commit.ok) {
+        const execStatus = res.commit.executionStatus ?? (res.commit.ok ? 'succeeded' : 'failed');
+        if (
+          !res.commit.ok ||
+          (execStatus !== 'succeeded' && execStatus !== 'partially_succeeded')
+        ) {
           const errSummary = res.commit.summary || '变更方案确认执行失败';
           setLocalPlanStates((prev) => ({
             ...prev,
-            [planToken]: { status: res.commit.executionStatus ?? 'failed', summary: errSummary },
+            [planToken]: { status: execStatus, summary: errSummary },
           }));
           setCallbackError(errSummary);
-          return;
+          return false;
         }
         setLocalPlanStates((prev) => ({
           ...prev,
           [planToken]: {
-            status: res.commit.executionStatus ?? 'succeeded',
+            status: execStatus,
             summary: res.commit.summary,
           },
         }));
@@ -156,13 +160,21 @@ export function useAgentTurnToolExecution(params: {
         if (res.commit.clientActions.length > 0) {
           setLocalActionsByToken((prev) => ({ ...prev, [planToken]: res.commit.clientActions }));
         }
+        return true;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : '变更方案确认执行失败';
+        const errObj = err as { status?: number; code?: string };
+        const fallbackStatus =
+          (typeof errObj?.status === 'number' && errObj.status >= 500) ||
+          errObj?.code === 'PLAN_EXECUTION_UNVERIFIED'
+            ? 'unverified'
+            : 'failed';
         setLocalPlanStates((prev) => ({
           ...prev,
-          [planToken]: { status: 'failed', summary: errMsg },
+          [planToken]: { status: fallbackStatus, summary: errMsg },
         }));
         setCallbackError(errMsg);
+        return false;
       } finally {
         setCommittingPlanToken(null);
       }

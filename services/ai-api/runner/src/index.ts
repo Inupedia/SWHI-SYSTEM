@@ -16,6 +16,8 @@ export interface AgentRunnerServerConfig {
   runnerToken: string;
   workRoot: string;
   maxWarmSlots: number;
+  maxConcurrentTurns: number;
+  queueTimeoutMs: number;
   idleTtlMs: number;
   enforceNetworkIsolation: boolean;
   dshBin?: string;
@@ -26,6 +28,21 @@ export function loadAgentRunnerConfig(): AgentRunnerServerConfig {
   if (!runnerToken || runnerToken.length < 16) {
     throw new Error('AGENT_RUNNER_TOKEN (>= 16 chars) is required');
   }
+  const maxWarmSlots = Math.max(
+    1,
+    Math.min(8, Number(process.env.AGENT_RUNNER_MAX_WARM_SLOTS ?? 4) || 4)
+  );
+  const maxConcurrentTurns = Math.max(
+    1,
+    Math.min(
+      16,
+      Number(process.env.AGENT_RUNNER_MAX_CONCURRENT_TURNS ?? maxWarmSlots) || maxWarmSlots
+    )
+  );
+  const queueTimeoutMs = Math.max(
+    1_000,
+    Math.min(180_000, Number(process.env.AGENT_RUNNER_QUEUE_TIMEOUT_MS ?? 60_000) || 60_000)
+  );
   return {
     host: (process.env.AGENT_RUNNER_HOST ?? '0.0.0.0').trim(),
     port: Math.max(1, Number(process.env.AGENT_RUNNER_PORT ?? 3011) || 3011),
@@ -33,10 +50,9 @@ export function loadAgentRunnerConfig(): AgentRunnerServerConfig {
     workRoot:
       process.env.AGENT_RUNNER_WORK_ROOT?.trim() ||
       path.join(os.tmpdir(), 'swhi-agent-runner'),
-    maxWarmSlots: Math.max(
-      1,
-      Math.min(8, Number(process.env.AGENT_RUNNER_MAX_WARM_SLOTS ?? 4) || 4)
-    ),
+    maxWarmSlots,
+    maxConcurrentTurns,
+    queueTimeoutMs,
     idleTtlMs: Math.max(
       500,
       Math.min(600_000, Number(process.env.AGENT_RUNNER_IDLE_TTL_MS ?? 180_000) || 180_000)
@@ -111,6 +127,8 @@ export async function buildAgentRunnerServer(
   const pool = new RestrictedDshPool({
     workRoot: config.workRoot,
     maxWarmSlots: config.maxWarmSlots,
+    maxConcurrentTurns: config.maxConcurrentTurns,
+    queueTimeoutMs: config.queueTimeoutMs,
     idleTtlMs: config.idleTtlMs,
     dshBin: config.dshBin,
   });
@@ -209,7 +227,12 @@ export async function buildAgentRunnerServer(
         err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
           ? err.code
           : 'AGENT_RUNNER_EXECUTION_FAILED';
-      const status = code === 'CLIENT_ABORTED' ? 499 : 502;
+      const status =
+        code === 'CLIENT_ABORTED'
+          ? 499
+          : code === 'RUNNER_QUEUE_TIMEOUT' || code === 'RUNNER_QUEUE_FULL'
+            ? 429
+            : 502;
       return reply.code(status).send({
         error: {
           code,

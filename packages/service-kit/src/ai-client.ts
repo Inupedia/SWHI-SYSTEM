@@ -125,6 +125,10 @@ export interface AiInternalClient {
     input: Omit<AiInternalTeamResumeRequest, 'callerAppId'>,
     options?: { signal?: AbortSignal; actorProof?: AiActorProofHeaders }
   ): Promise<AiTeamRunResponse>;
+  getAgentTeamRun?(
+    teamRunId: string,
+    options?: { signal?: AbortSignal; actorProof?: AiActorProofHeaders }
+  ): Promise<AiTeamRunResponse>;
 }
 
 export function createAiInternalClient(config: AiInternalClientConfig): AiInternalClient {
@@ -408,6 +412,19 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
           body: payload,
           signal: options?.signal,
           timeoutMs: 180_000,
+          actorProof: options?.actorProof,
+        },
+        AiTeamRunResponseSchema
+      );
+    },
+
+    async getAgentTeamRun(teamRunId, options) {
+      return requestJson(
+        `/api/v1/internal/ai/team/${encodeURIComponent(teamRunId)}`,
+        {
+          method: 'GET',
+          signal: options?.signal,
+          timeoutMs: 15_000,
           actorProof: options?.actorProof,
         },
         AiTeamRunResponseSchema

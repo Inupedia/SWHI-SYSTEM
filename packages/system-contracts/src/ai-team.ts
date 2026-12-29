@@ -16,6 +16,7 @@ export const AiTeamTaskStatusSchema = z.enum([
   'awaiting_confirmation',
   'succeeded',
   'failed',
+  'blocked',
   'skipped',
 ]);
 export type AiTeamTaskStatus = z.infer<typeof AiTeamTaskStatusSchema>;
@@ -25,6 +26,7 @@ export const AiTeamRunStatusSchema = z.enum([
   'awaiting_human',
   'awaiting_confirmation',
   'succeeded',
+  'partially_succeeded',
   'failed',
   'circuit_broken',
 ]);
@@ -41,6 +43,7 @@ export const AiTeamTaskBoardItemSchema = z.object({
   planToken: z.string().max(4096).nullable().optional(),
   questionPrompt: z.string().max(400).nullable().optional(),
   humanAnswer: z.string().max(1000).nullable().optional(),
+  answeredByLogin: z.string().max(120).nullable().optional(),
 });
 export type AiTeamTaskBoardItem = z.infer<typeof AiTeamTaskBoardItemSchema>;
 
@@ -78,9 +81,23 @@ export const AiInternalTeamRunRequestSchema = z
     messages: z.array(AiChatMessageSchema).min(1).max(40),
     activeContext: AiActiveWorkspaceContextSchema.nullable().optional(),
     audienceScope: AiAudienceScopeSchema.default({ mode: 'shared' }),
+    asyncMode: z.boolean().optional(),
   })
   .strict();
 export type AiInternalTeamRunRequest = z.infer<typeof AiInternalTeamRunRequestSchema>;
+
+export const AiTeamPlanExecutionOutcomeSchema = z.object({
+  status: z.enum([
+    'succeeded',
+    'partially_succeeded',
+    'executing',
+    'failed',
+    'unverified',
+    'pending_confirmation',
+  ]),
+  summary: z.string().max(600).optional(),
+});
+export type AiTeamPlanExecutionOutcome = z.infer<typeof AiTeamPlanExecutionOutcomeSchema>;
 
 export const AiInternalTeamResumeRequestSchema = z
   .object({
@@ -88,8 +105,11 @@ export const AiInternalTeamResumeRequestSchema = z
     actorUserId: z.string().trim().min(1).max(64),
     actorLogin: z.string().trim().max(120).optional(),
     humanAnswer: z.string().trim().min(1).max(1000).optional(),
+    planToken: z.string().trim().min(1).max(4096).optional(),
     committedPlanToken: z.string().trim().min(1).max(4096).optional(),
+    planExecutionOutcome: AiTeamPlanExecutionOutcomeSchema.optional(),
     audienceScope: AiAudienceScopeSchema.optional(),
+    asyncMode: z.boolean().optional(),
   })
   .strict();
 export type AiInternalTeamResumeRequest = z.infer<typeof AiInternalTeamResumeRequestSchema>;

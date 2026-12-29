@@ -23,6 +23,7 @@ import { isAiAdmin, requireAiSession, sendAiError } from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import {
   createPlatformAiToolBrokerClient,
+  isBrokerAuthOrLockError,
   type AiToolBrokerAdapter,
 } from '../orchestrator/tool-broker-client.js';
 import {
@@ -80,6 +81,8 @@ export function registerAiSkillRoutes(
         response: {
           200: z.object({ items: z.array(AppAiToolDescriptorSchema) }),
           401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
         },
       },
       preValidation: requireUser,
@@ -91,6 +94,15 @@ export function registerAiSkillRoutes(
           ? { platformBusinessSessionId: session.platformBusinessSessionId }
           : undefined,
       });
+      if (isBrokerAuthOrLockError(catalog.brokerError)) {
+        return sendAiError(
+          reply,
+          catalog.brokerError.statusCode,
+          catalog.brokerError.code,
+          catalog.brokerError.message,
+          request.id
+        );
+      }
       return reply.code(200).send({ items: catalog.tools });
     }
   );

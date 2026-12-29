@@ -15,9 +15,15 @@ import {
   summarizeRichOutputForModel,
 } from '../orchestrator/agent-prompt.js';
 import { reconcileToolEvidenceAndOutput } from '../orchestrator/agent-tool-executor.js';
-import type { AiToolBrokerAdapter } from '../orchestrator/tool-broker-client.js';
-import { getAiSkillBySlug } from '../skills/store.js';
-import { authenticateShortCredential } from './store.js';
+import {
+  isBrokerAuthOrLockError,
+  type AiToolBrokerAdapter,
+} from '../orchestrator/tool-broker-client.js';
+import { getLockedAiSkillSnapshot } from '../skills/version-lock.js';
+import {
+  authenticateShortCredential,
+  reserveMcpToolCallBudget,
+} from './store.js';
 import { getMcpTurnCollector } from './turn-collector.js';
 
 export async function handleInternalMcpJsonRpc(params: {
@@ -62,16 +68,34 @@ export async function handleInternalMcpJsonRpc(params: {
     return rpcOk({});
   }
 
+  const actorProof = run.actor_proof ?? rootRun.actor_proof ?? undefined;
   const allowedSet = new Set<AppAiToolId>(run.allowed_tool_ids);
-  const lockedSkillSlugs = Object.keys(run.skill_versions ?? {});
+  const lockedSkillEntries = Object.entries(run.skill_versions ?? {});
+  const isSharedAudience = run.audience_scope?.mode === 'shared';
   const lockedSkills = (
-    await Promise.all(lockedSkillSlugs.map((slug) => getAiSkillBySlug(db, slug)))
-  ).filter((s): s is NonNullable<typeof s> => s !== null);
+    await Promise.all(
+      lockedSkillEntries.map(([slug, ver]) =>
+        getLockedAiSkillSnapshot(db, slug, Number(ver) || 1)
+      )
+    )
+  ).filter(
+    (s): s is NonNullable<typeof s> =>
+      s !== null &&
+      s.enabled &&
+      (isSharedAudience
+        ? s.scope === 'org' && s.publishStatus === 'published'
+        : (s.scope === 'org' && s.publishStatus === 'published') ||
+          s.ownerUserId === run.actor_user_id)
+  );
+  const lockedSkillSlugs = lockedSkills.map((s) => s.slug);
   const hasRefs = lockedSkills.some((s) => s.references.length > 0);
   const availableActions = run.available_actions ?? [];
 
   if (rpc.method === 'tools/list') {
-    const catalog = await toolBroker.fetchCatalog(run.actor_user_id);
+    const catalog = await toolBroker.fetchCatalog(run.actor_user_id, undefined, { actorProof });
+    if (isBrokerAuthOrLockError(catalog.brokerError)) {
+      return rpcErr(-32004, `${catalog.brokerError.code}: ${catalog.brokerError.message}`);
+    }
     const tools: Array<Record<string, unknown>> = catalog.tools
       .filter(
         (d) =>
@@ -125,13 +149,6 @@ export async function handleInternalMcpJsonRpc(params: {
       });
     }
 
-    if (rootRun.usage_counters.toolCalls >= rootRun.hard_caps.maxToolCalls) {
-      collector?.markBudgetTruncated(
-        `已达单任务工具执行次数预算上限（${rootRun.usage_counters.toolCalls}/${rootRun.hard_caps.maxToolCalls}），后续工具调用已收敛并保留当前结果。`
-      );
-      return rpcErr(-32001, `MAX_TOOL_CALLS_EXCEEDED (${rootRun.hard_caps.maxToolCalls})`);
-    }
-
     if (wireName === 'read_skill_reference') {
       const slug = String(args.slug ?? '');
       const refPath = String(args.path ?? '').replace(/^\/+/, '');
@@ -140,32 +157,40 @@ export async function handleInternalMcpJsonRpc(params: {
       if (!skill || !ref) {
         return rpcErr(-32003, `SKILL_REFERENCE_NOT_AUTHORIZED: ${slug}/${refPath}`);
       }
-      await db.query(`UPDATE ai_mcp_runs SET usage_counters = $2::jsonb WHERE run_id = $1`, [
-        rootRun.run_id,
-        JSON.stringify({
-          ...rootRun.usage_counters,
-          toolCalls: rootRun.usage_counters.toolCalls + 1,
-        }),
-      ]);
+      const reserved = await reserveMcpToolCallBudget(db, rootRun.run_id, {
+        isMutationPlan: false,
+        maxToolCalls: rootRun.hard_caps.maxToolCalls,
+        maxMutationPlans: rootRun.hard_caps.maxMutationPlans,
+      });
+      if (!reserved.ok) {
+        collector?.markBudgetTruncated(
+          `已达单任务工具执行次数预算上限（${reserved.counters.toolCalls}/${rootRun.hard_caps.maxToolCalls}），后续工具调用已收敛并保留当前结果。`
+        );
+        return rpcErr(-32001, `MAX_TOOL_CALLS_EXCEEDED (${rootRun.hard_caps.maxToolCalls})`);
+      }
+
       const sliced = Buffer.from(ref.content, 'utf8')
         .subarray(0, rootRun.hard_caps.maxEvidenceBytes)
         .toString('utf8');
       const step: AiAgentToolStep = {
         callId,
         toolId: 'ai.workspace.read_skill_reference',
-        title: `读取资料：${slug}/${refPath}`,
+        title: `读取资料：${slug}@v${skill.currentVersion}/${refPath}`,
         appId: 'ai.workspace',
         appName: 'AI 中心',
         kind: 'query',
         status: 'completed',
-        summary: `已读取参考资料 ${refPath}`,
+        summary: `已读取锁定版本 v${skill.currentVersion} 参考资料 ${refPath}`,
       };
       collector?.recordToolStart({ ...step, status: 'running' });
       collector?.recordToolResult({ step, consumedBytes: Buffer.byteLength(sliced, 'utf8') });
       return rpcOk({ content: [{ type: 'text', text: sliced }], isError: false });
     }
 
-    const catalog = await toolBroker.fetchCatalog(run.actor_user_id);
+    const catalog = await toolBroker.fetchCatalog(run.actor_user_id, undefined, { actorProof });
+    if (isBrokerAuthOrLockError(catalog.brokerError)) {
+      return rpcErr(-32004, `${catalog.brokerError.code}: ${catalog.brokerError.message}`);
+    }
     const target = catalog.tools.find(
       (d) => toOpenAiToolName(d.tool.id) === wireName || d.tool.id === wireName
     );
@@ -184,6 +209,17 @@ export async function handleInternalMcpJsonRpc(params: {
     };
 
     if (target.tool.executionTarget === 'client' && target.appId !== 'system') {
+      const reservedClient = await reserveMcpToolCallBudget(db, rootRun.run_id, {
+        isMutationPlan: false,
+        maxToolCalls: rootRun.hard_caps.maxToolCalls,
+        maxMutationPlans: rootRun.hard_caps.maxMutationPlans,
+      });
+      if (!reservedClient.ok) {
+        collector?.markBudgetTruncated(
+          `已达单任务工具执行次数预算上限（${reservedClient.counters.toolCalls}/${rootRun.hard_caps.maxToolCalls}），后续工具调用已收敛并保留当前结果。`
+        );
+        return rpcErr(-32001, `MAX_TOOL_CALLS_EXCEEDED (${rootRun.hard_caps.maxToolCalls})`);
+      }
       const clientAction: AiClientAction = {
         type: 'client.tool',
         appId: target.appId,
@@ -205,18 +241,20 @@ export async function handleInternalMcpJsonRpc(params: {
     }
 
     const isPlan = target.tool.kind === 'mutation';
-    if (isPlan && rootRun.usage_counters.mutationPlans >= rootRun.hard_caps.maxMutationPlans) {
-      return rpcErr(-32002, `MAX_MUTATION_PLANS_EXCEEDED (${rootRun.hard_caps.maxMutationPlans})`);
+    const reserved = await reserveMcpToolCallBudget(db, rootRun.run_id, {
+      isMutationPlan: isPlan,
+      maxToolCalls: rootRun.hard_caps.maxToolCalls,
+      maxMutationPlans: rootRun.hard_caps.maxMutationPlans,
+    });
+    if (!reserved.ok) {
+      if (reserved.reason === 'max_mutation_plans') {
+        return rpcErr(-32002, `MAX_MUTATION_PLANS_EXCEEDED (${rootRun.hard_caps.maxMutationPlans})`);
+      }
+      collector?.markBudgetTruncated(
+        `已达单任务工具执行次数预算上限（${reserved.counters.toolCalls}/${rootRun.hard_caps.maxToolCalls}），后续工具调用已收敛并保留当前结果。`
+      );
+      return rpcErr(-32001, `MAX_TOOL_CALLS_EXCEEDED (${rootRun.hard_caps.maxToolCalls})`);
     }
-
-    await db.query(`UPDATE ai_mcp_runs SET usage_counters = $2::jsonb WHERE run_id = $1`, [
-      rootRun.run_id,
-      JSON.stringify({
-        ...rootRun.usage_counters,
-        toolCalls: rootRun.usage_counters.toolCalls + 1,
-        mutationPlans: rootRun.usage_counters.mutationPlans + (isPlan ? 1 : 0),
-      }),
-    ]);
 
     collector?.recordToolStart(runningStep);
     const executed = await toolBroker.executeTool({
@@ -226,6 +264,7 @@ export async function handleInternalMcpJsonRpc(params: {
       input: args,
       activeContext: run.active_context ?? null,
       audienceScope: run.audience_scope,
+      actorProof,
     });
 
     const usedBytes = collector?.evidenceBytesUsed ?? 0;

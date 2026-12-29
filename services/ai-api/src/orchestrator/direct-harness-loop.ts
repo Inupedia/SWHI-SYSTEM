@@ -111,6 +111,19 @@ export async function runDirectHarnessLoop(
   const catalog = await options.toolBroker.fetchCatalog(options.actorUserId, options.signal, {
     actorProof: options.actorProof,
   });
+  if (
+    catalog.brokerError &&
+    (catalog.brokerError.statusCode === 401 ||
+      catalog.brokerError.statusCode === 403 ||
+      catalog.brokerError.statusCode === 423)
+  ) {
+    const { UpstreamInferenceError } = await import('../inference/upstream.js');
+    throw new UpstreamInferenceError(
+      catalog.brokerError.statusCode,
+      catalog.brokerError.code,
+      catalog.brokerError.message
+    );
+  }
   const agentAllowedTools = filterToolsByAgentPolicy(
     catalog.tools,
     options.toolPolicy,

@@ -2,7 +2,6 @@ import {
   AiInternalClientError,
   type AiInternalClient,
 } from '@swhi/service-kit';
-import type { AiCollabTaskBoardPayload } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -11,13 +10,15 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
-import { buildMessageAiClient } from './agent-catalog-resolver.js';
+import { buildMessageAiClient, deriveAgentUserId } from './agent-catalog-resolver.js';
 import { hasSharedConversationAudienceChanged } from './agent-context-builder.js';
 import { updateExistingAgentCardMessage } from './agent-runtime.js';
 import {
-  buildCollabMessageBody,
-  buildCollabTaskBoardMessageCard,
-} from './agent-team-runtime.js';
+  applyTeamResponseToMessageCard,
+  sanitizeCircuitBrokenBoard,
+  type TeamCardReconciler,
+} from './agent-team-reconciler.js';
+import { buildCollabTaskBoardMessageCard } from './agent-team-runtime.js';
 import { mapMessageRow, type MessageRow } from './message-helpers.js';
 
 export function registerAgentTeamResumeRoute(
@@ -26,7 +27,8 @@ export function registerAgentTeamResumeRoute(
   config: MessageApiConfig,
   platformClient: PlatformAuthClient,
   eventBus: MessageEventBus,
-  aiClientOverride?: AiInternalClient
+  aiClientOverride?: AiInternalClient,
+  reconciler?: TeamCardReconciler
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -41,16 +43,24 @@ export function registerAgentTeamResumeRoute(
         body: z
           .object({
             humanAnswer: z.string().trim().min(1).max(1000).optional(),
+            planToken: z.string().trim().min(1).max(4096).optional(),
             committedPlanToken: z.string().trim().min(1).max(4096).optional(),
           })
           .refine(
-            (v) => Boolean(v.humanAnswer || v.committedPlanToken),
-            'humanAnswer or committedPlanToken is required'
+            (v) => Boolean(v.humanAnswer || v.planToken || v.committedPlanToken),
+            'humanAnswer or planToken is required'
           ),
       },
     },
     async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
+      const session = await requireMessageSession(
+        request,
+        reply,
+        pool,
+        config,
+        true,
+        platformClient
+      );
       if (!session) return;
 
       const conversationId = request.params.id;
@@ -77,7 +87,28 @@ export function registerAgentTeamResumeRoute(
       const teamRunId =
         board?.teamRunId ?? (typeof meta.teamRunId === 'string' ? meta.teamRunId : '');
       if (!board || !teamRunId) {
-        return sendError(reply, 400, 'NOT_TEAM_CARD', '目标消息不是可恢复的多智能体协作任务卡', request.id);
+        return sendError(
+          reply,
+          400,
+          'NOT_TEAM_CARD',
+          '目标消息不是可恢复的多智能体协作任务卡',
+          request.id
+        );
+      }
+
+      const targetPlanToken = request.body.planToken ?? request.body.committedPlanToken;
+      if (
+        targetPlanToken &&
+        typeof meta.triggerActorUserId === 'string' &&
+        meta.triggerActorUserId !== session.userId
+      ) {
+        return sendError(
+          reply,
+          403,
+          'FORBIDDEN',
+          '仅发起该协同任务的成员可确认并推进变更方案',
+          request.id
+        );
       }
 
       const convRes = await pool.query<{
@@ -102,11 +133,10 @@ export function registerAgentTeamResumeRoute(
           effectiveMinSeq: snap.effectiveMinSeq,
         });
         if (changed) {
-          const brokenBoard: AiCollabTaskBoardPayload = {
-            ...board,
-            status: 'circuit_broken',
-            errorMessage: '等待人工补充/审批期间群成员发生变更，已熔断禁止恢复',
-          };
+          const brokenBoard = sanitizeCircuitBrokenBoard(
+            board,
+            '等待人工补充/审批期间群成员发生变更，已熔断禁止恢复'
+          );
           await updateExistingAgentCardMessage({
             pool,
             eventBus,
@@ -116,7 +146,12 @@ export function registerAgentTeamResumeRoute(
             actorId: session.userId,
             body: '等待人工响应期间群聊成员发生变更，为保障历史可见边界，该协作任务已自动熔断，请重新发起。',
             card: buildCollabTaskBoardMessageCard(brokenBoard),
-            metadata: { ...meta, audienceChangedAborted: true },
+            metadata: {
+              ...meta,
+              audienceChangedAborted: true,
+              toolOutputs: [],
+              toolSteps: [],
+            },
             status: 'complete',
           });
           return sendError(
@@ -134,6 +169,7 @@ export function registerAgentTeamResumeRoute(
         return sendError(reply, 503, 'AI_SERVICE_UNAVAILABLE', 'AI 协同服务暂不可用', request.id);
       }
 
+      const useAsync = Boolean(reconciler && typeof aiClient.getAgentTeamRun === 'function');
       try {
         const resumed = await aiClient.resumeAgentTeam(
           teamRunId,
@@ -141,41 +177,44 @@ export function registerAgentTeamResumeRoute(
             actorUserId: session.userId,
             actorLogin: session.login,
             humanAnswer: request.body.humanAnswer,
-            committedPlanToken: request.body.committedPlanToken,
+            ...(targetPlanToken ? { planToken: targetPlanToken, committedPlanToken: targetPlanToken } : {}),
             audienceScope: {
               mode: 'shared',
               conversationKind: conv?.kind ?? 'group',
               projectId,
               memberUserIds: snap?.snapshotMemberIds ?? [],
             },
+            ...(useAsync ? { asyncMode: true } : {}),
           },
           session.platformBusinessSessionId
             ? { actorProof: { platformBusinessSessionId: session.platformBusinessSessionId } }
             : undefined
         );
 
-        const prevOutputs = Array.isArray(meta.toolOutputs) ? meta.toolOutputs : [];
-        const mergedOutputs = [...prevOutputs, ...resumed.outputs].slice(-12);
-        const updated = await updateExistingAgentCardMessage({
+        const agentSlug =
+          typeof meta.agentSlug === 'string' ? meta.agentSlug : board.coordinatorAgentSlug;
+        const applied = await applyTeamResponseToMessageCard({
           pool,
           eventBus,
           conversationId,
           projectId,
           messageId,
-          actorId: session.userId,
-          body: buildCollabMessageBody(resumed),
-          card: buildCollabTaskBoardMessageCard(resumed.board),
-          metadata: {
-            ...meta,
-            teamRunId: resumed.teamRunId,
-            model: resumed.model,
-            totalTokens: resumed.usage.totalTokens,
-            ...(resumed.steps.length > 0 ? { toolSteps: resumed.steps } : {}),
-            ...(mergedOutputs.length > 0 ? { toolOutputs: mergedOutputs } : {}),
-          },
-          status: 'complete',
+          actorId: deriveAgentUserId(agentSlug),
+          existingMeta: meta,
+          teamRes: resumed,
         });
-        return reply.code(200).send({ item: updated ?? existingMsg });
+
+        if (!applied.settled && useAsync && reconciler) {
+          reconciler.watchTeamRun({
+            teamRunId: resumed.teamRunId,
+            conversationId,
+            projectId,
+            messageId,
+            actorId: deriveAgentUserId(agentSlug),
+          });
+        }
+
+        return reply.code(200).send({ item: applied.item ?? existingMsg });
       } catch (err) {
         const status = err instanceof AiInternalClientError ? err.statusCode : 502;
         const code = err instanceof AiInternalClientError ? err.code : 'TEAM_RESUME_FAILED';

@@ -380,8 +380,10 @@ export function createInMemoryAiDb(): QueryableDb {
               available_actions: JSON.parse(String(values[10] ?? '[]')),
               hard_caps: JSON.parse(String(values[11])),
               usage_counters: JSON.parse(String(values[12])),
+              actor_proof:
+                values.length >= 15 && values[13] ? JSON.parse(String(values[13])) : null,
               status: 'active',
-              deadline_at: values[13] as Date,
+              deadline_at: (values.length >= 15 ? values[14] : values[13]) as Date,
             }
           : {
               run_id: String(values[0]),
@@ -402,6 +404,8 @@ export function createInMemoryAiDb(): QueryableDb {
               available_actions:
                 values.length >= 16 ? JSON.parse(String(values[13] ?? '[]')) : [],
               hard_caps: JSON.parse(String(values.length >= 16 ? values[14] : values[12])),
+              actor_proof:
+                values.length >= 17 && values[15] ? JSON.parse(String(values[15])) : null,
               usage_counters: {
                 toolCalls: 0,
                 mutationPlans: 0,
@@ -411,7 +415,9 @@ export function createInMemoryAiDb(): QueryableDb {
                 totalTokens: 0,
               },
               status: 'active',
-              deadline_at: (values.length >= 16 ? values[15] : values[13]) as Date,
+              deadline_at: (
+                values.length >= 17 ? values[16] : values.length >= 16 ? values[15] : values[13]
+              ) as Date,
             };
         mcpRuns.set(row.run_id, row);
         return result([row] as unknown as T[], 1) as never;
@@ -433,6 +439,9 @@ export function createInMemoryAiDb(): QueryableDb {
           found.usage_counters = JSON.parse(String(values[6]));
           found.status = 'active';
           found.deadline_at = values[7] as Date;
+          if (values.length >= 9) {
+            found.actor_proof = values[8] ? JSON.parse(String(values[8])) : null;
+          }
         }
         return result<T>([], 1) as never;
       }
@@ -441,9 +450,57 @@ export function createInMemoryAiDb(): QueryableDb {
         const found = mcpRuns.get(String(values[0]));
         if (found) {
           found.allowed_tool_ids = JSON.parse(String(values[1]));
+          if (values.length >= 3 && values[2]) {
+            found.actor_proof = JSON.parse(String(values[2]));
+          }
           found.status = 'active';
         }
         return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_mcp_runs SET usage_counters = jsonb_build_object')) {
+        const found = mcpRuns.get(String(values[0]));
+        if (!found) return result<T>([], 0) as never;
+        const prev = (found.usage_counters ?? {
+          toolCalls: 0,
+          mutationPlans: 0,
+          modelCalls: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+        }) as {
+          toolCalls: number;
+          mutationPlans: number;
+          modelCalls: number;
+          inputTokens: number;
+          outputTokens: number;
+          totalTokens: number;
+        };
+        if (sql.includes('AND COALESCE')) {
+          const planDelta = Number(values[1] ?? 0);
+          const maxToolCalls = Number(values[2] ?? 0);
+          const maxMutationPlans = Number(values[3] ?? 0);
+          if (
+            prev.toolCalls >= maxToolCalls ||
+            (planDelta > 0 && prev.mutationPlans >= maxMutationPlans)
+          ) {
+            return result<T>([], 0) as never;
+          }
+          found.usage_counters = {
+            ...prev,
+            toolCalls: prev.toolCalls + 1,
+            mutationPlans: prev.mutationPlans + planDelta,
+          };
+          return result([{ usage_counters: found.usage_counters } as unknown as T], 1) as never;
+        }
+        found.usage_counters = {
+          ...prev,
+          modelCalls: prev.modelCalls + 1,
+          inputTokens: prev.inputTokens + Number(values[1] ?? 0),
+          outputTokens: prev.outputTokens + Number(values[2] ?? 0),
+          totalTokens: prev.totalTokens + Number(values[3] ?? 0),
+        };
+        return result([{ usage_counters: found.usage_counters } as unknown as T], 1) as never;
       }
 
       if (sql.startsWith('UPDATE ai_mcp_runs SET usage_counters = $2')) {
@@ -841,31 +898,30 @@ export function createInMemoryAiDb(): QueryableDb {
 
       if (sql.startsWith('INSERT INTO ai_task_runs')) {
         const runId = String(values[0]);
-        if (!taskRuns.has(runId)) {
-          taskRuns.set(runId, {
-            run_id: runId,
-            task_id: values[1] ?? null,
-            caller_app_id: String(values[2]),
-            agent_slug: values[3] ?? null,
-            actor_user_id: values[4] ?? null,
-            actor_login: values[5] ?? null,
-            correlation_id: values[6] ?? null,
-            model: String(values[7]),
-            role: String(values[8]),
-            status: String(values[9]),
-            model_calls: Number(values[10] ?? 0),
-            tool_calls: Number(values[11] ?? 0),
-            failed_tool_calls: Number(values[12] ?? 0),
-            permission_denied_count: Number(values[13] ?? 0),
-            evidence_count: Number(values[14] ?? 0),
-            mutation_plan_count: Number(values[15] ?? 0),
-            total_tokens: Number(values[16] ?? 0),
-            duration_ms: Number(values[17] ?? 0),
-            tool_steps: values[18] ? JSON.parse(String(values[18])) : [],
-            error_code: values[19] ?? null,
-            created_at: new Date(),
-          });
-        }
+        const prev = taskRuns.get(runId);
+        taskRuns.set(runId, {
+          run_id: runId,
+          task_id: values[1] ?? prev?.task_id ?? null,
+          caller_app_id: String(values[2]),
+          agent_slug: values[3] ?? prev?.agent_slug ?? null,
+          actor_user_id: values[4] ?? prev?.actor_user_id ?? null,
+          actor_login: values[5] ?? prev?.actor_login ?? null,
+          correlation_id: values[6] ?? prev?.correlation_id ?? null,
+          model: String(values[7]),
+          role: String(values[8]),
+          status: String(values[9]),
+          model_calls: Number(values[10] ?? 0),
+          tool_calls: Number(values[11] ?? 0),
+          failed_tool_calls: Number(values[12] ?? 0),
+          permission_denied_count: Number(values[13] ?? 0),
+          evidence_count: Number(values[14] ?? 0),
+          mutation_plan_count: Number(values[15] ?? 0),
+          total_tokens: Number(values[16] ?? 0),
+          duration_ms: Number(values[17] ?? 0),
+          tool_steps: values[18] ? JSON.parse(String(values[18])) : [],
+          error_code: values[19] ?? null,
+          created_at: prev?.created_at ?? new Date(),
+        });
         return result<T>([], 1) as never;
       }
 
@@ -874,6 +930,7 @@ export function createInMemoryAiDb(): QueryableDb {
       }
 
       if (sql.startsWith('INSERT INTO ai_team_runs')) {
+        const hasExtendedCols = values.length >= 16;
         const row = {
           id: String(values[0]),
           conversation_id: String(values[1]),
@@ -892,8 +949,15 @@ export function createInMemoryAiDb(): QueryableDb {
           pending_plan_token: null,
           error_message: null,
           usage: JSON.parse(String(values[10])),
+          actor_proof: hasExtendedCols && values[11] ? JSON.parse(String(values[11])) : null,
+          locked_roster: hasExtendedCols && values[12] ? JSON.parse(String(values[12])) : null,
+          base_messages: hasExtendedCols && values[13] ? JSON.parse(String(values[13])) : [],
+          active_context: hasExtendedCols && values[14] ? JSON.parse(String(values[14])) : null,
+          lease_owner: null,
+          lease_expires_at: null,
           version: 1,
-          deadline_at: values[11] as Date,
+          deadline_at: (hasExtendedCols ? values[15] : values[11]) as Date,
+          updated_at: new Date(),
         };
         teamRuns.set(row.id, row);
         return result([row] as unknown as T[], 1) as never;
@@ -902,6 +966,59 @@ export function createInMemoryAiDb(): QueryableDb {
       if (sql.includes('FROM ai_team_runs WHERE id = $1')) {
         const found = teamRuns.get(String(values[0]));
         return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.includes("FROM ai_team_runs WHERE status = 'running'")) {
+        const limit = Number(values[0] ?? 8);
+        const now = Date.now();
+        const recoverable = [...teamRuns.values()]
+          .filter(
+            (r) =>
+              r.status === 'running' &&
+              (r.deadline_at as Date).getTime() > now &&
+              (!r.lease_expires_at || (r.lease_expires_at as Date).getTime() < now)
+          )
+          .slice(0, limit)
+          .map((r) => ({ id: r.id }));
+        return result(recoverable as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_team_runs SET lease_owner = $2')) {
+        const found = teamRuns.get(String(values[0]));
+        const owner = String(values[1]);
+        const now = Date.now();
+        if (
+          found &&
+          found.status === 'running' &&
+          (!found.lease_expires_at ||
+            (found.lease_expires_at as Date).getTime() < now ||
+            found.lease_owner === owner)
+        ) {
+          found.lease_owner = owner;
+          found.lease_expires_at = values[2] as Date;
+          found.updated_at = new Date();
+          return result<T>([], 1) as never;
+        }
+        return result<T>([], 0) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_team_runs SET lease_owner = NULL')) {
+        const found = teamRuns.get(String(values[0]));
+        if (found && found.lease_owner === String(values[1])) {
+          found.lease_owner = null;
+          found.lease_expires_at = null;
+          return result<T>([], 1) as never;
+        }
+        return result<T>([], 0) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_team_runs SET actor_proof = $2')) {
+        const found = teamRuns.get(String(values[0]));
+        if (found) {
+          found.actor_proof = values[1] ? JSON.parse(String(values[1])) : null;
+          found.updated_at = new Date();
+        }
+        return result<T>([], 1) as never;
       }
 
       if (sql.startsWith('UPDATE ai_team_runs SET status = $2')) {
@@ -941,6 +1058,8 @@ export function createInMemoryAiDb(): QueryableDb {
           plan_token: null,
           question_prompt: null,
           human_answer: null,
+          answered_by_user_id: null,
+          answered_by_login: null,
           version: 1,
           lease_expires_at: null,
         };
@@ -986,21 +1105,41 @@ export function createInMemoryAiDb(): QueryableDb {
         return result<T>([], 0) as never;
       }
 
+      if (sql.startsWith('UPDATE ai_team_tasks SET lease_expires_at = $2')) {
+        const runId = String(values[0]);
+        let count = 0;
+        for (const t of teamTasks.values()) {
+          if (t.team_run_id === runId && t.status === 'running') {
+            t.lease_expires_at = values[1] as Date;
+            count += 1;
+          }
+        }
+        return result<T>([], count) as never;
+      }
+
       if (sql.startsWith('UPDATE ai_team_tasks SET status = $2')) {
         const found = teamTasks.get(String(values[0]));
-        if (found) {
-          found.status = String(values[1]);
-          if (values[2] !== null && values[2] !== undefined) found.summary = String(values[2]);
-          if (values[3] !== null && values[3] !== undefined) found.result_markdown = String(values[3]);
-          if (values[4]) found.steps = JSON.parse(String(values[4]));
-          if (values[5]) found.outputs = JSON.parse(String(values[5]));
-          if (values[6]) found.evidence = JSON.parse(String(values[6]));
-          found.plan_token = values[7] ?? null;
-          found.question_prompt = values[8] ?? null;
-          if (values[9] !== null && values[9] !== undefined) found.human_answer = String(values[9]);
-          found.lease_expires_at = null;
-          found.version = Number(found.version) + 1;
+        if (!found) return result<T>([], 0) as never;
+        if (values[12] !== null && values[12] !== undefined && found.status !== String(values[12])) {
+          return result<T>([], 0) as never;
         }
+        found.status = String(values[1]);
+        if (values[2] !== null && values[2] !== undefined) found.summary = String(values[2]);
+        if (values[3] !== null && values[3] !== undefined) found.result_markdown = String(values[3]);
+        if (values[4]) found.steps = JSON.parse(String(values[4]));
+        if (values[5]) found.outputs = JSON.parse(String(values[5]));
+        if (values[6]) found.evidence = JSON.parse(String(values[6]));
+        found.plan_token = values[7] ?? null;
+        found.question_prompt = values[8] ?? null;
+        if (values[9] !== null && values[9] !== undefined) found.human_answer = String(values[9]);
+        if (values[10] !== null && values[10] !== undefined) {
+          found.answered_by_user_id = String(values[10]);
+        }
+        if (values[11] !== null && values[11] !== undefined) {
+          found.answered_by_login = String(values[11]);
+        }
+        found.lease_expires_at = null;
+        found.version = Number(found.version) + 1;
         return result<T>([], 1) as never;
       }
 

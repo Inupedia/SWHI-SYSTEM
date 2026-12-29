@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type {
   AiAgentDefinition,
   AiAgentToolPolicy,
@@ -34,10 +35,12 @@ import {
 } from '@swhi/system-ui';
 import {
   ArrowUpCircle,
+  Play,
   Save,
   Sparkles,
   Trash2,
 } from '@swhi/system-ui/icons';
+import { AgentDraftTrialDialog } from './AgentDraftTrialDialog';
 import {
   GOVERNANCE_SCOPE_LABELS,
   PUBLISH_STATUS_META,
@@ -180,6 +183,7 @@ export function AgentEditorSheet({
   onTryInWorkbench,
   onDelete,
 }: AgentEditorSheetProps) {
+  const [trialOpen, setTrialOpen] = useState(false);
   const statusMeta = draft ? PUBLISH_STATUS_META[draft.publishStatus] : null;
 
   return (
@@ -385,7 +389,7 @@ export function AgentEditorSheet({
             </ScrollArea>
 
             <SheetFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-border/80 px-5 py-3.5 sm:justify-between">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {!draft.isNew && !draft.builtIn ? (
                   <Button
                     type="button"
@@ -398,6 +402,17 @@ export function AgentEditorSheet({
                     删除
                   </Button>
                 ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-testid="ai-trial-draft-btn"
+                  disabled={saving}
+                  onClick={() => setTrialOpen(true)}
+                >
+                  <Play className="size-3.5" aria-hidden="true" />
+                  试运行草稿
+                </Button>
                 {!draft.isNew && onTryInWorkbench ? (
                   <Button
                     type="button"
@@ -409,7 +424,7 @@ export function AgentEditorSheet({
                     }}
                   >
                     <Sparkles className="size-4" aria-hidden="true" />
-                    去工作台试运行
+                    工作台运行已保存版
                   </Button>
                 ) : null}
               </div>
@@ -453,6 +468,12 @@ export function AgentEditorSheet({
                 </Button>
               </div>
             </SheetFooter>
+
+            <AgentDraftTrialDialog
+              open={trialOpen}
+              draft={draft}
+              onOpenChange={setTrialOpen}
+            />
           </>
         ) : null}
       </SheetContent>

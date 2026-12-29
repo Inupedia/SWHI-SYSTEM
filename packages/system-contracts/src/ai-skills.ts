@@ -156,3 +156,42 @@ export const AiEffectivePermissionPreviewResponseSchema = z.object({
 export type AiEffectivePermissionPreviewResponse = z.infer<
   typeof AiEffectivePermissionPreviewResponseSchema
 >;
+
+export const AiAgentDraftTrialInputSchema = z
+  .object({
+    slug: AiSkillSlugSchema.optional(),
+    name: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(240).default(''),
+    category: z.enum(['general', 'engineering', 'project', 'document']).default('engineering'),
+    role: z.enum(['chat', 'reasoning', 'vision', 'structured']).default('chat'),
+    scope: AiGovernanceScopeSchema.default('personal'),
+    publishStatus: AiPublishStatusSchema.default('draft'),
+    systemPrompt: z.string().trim().min(1).max(16_000),
+    allowedAppIds: z.array(AiCallerIdSchema).max(16).default(['ai.workspace']),
+    toolPolicy: z.enum(['all_authorized', 'allowlist', 'none']).default('allowlist'),
+    allowedToolIds: z.array(AppAiToolIdSchema).max(48).default([]),
+    skillSlugs: z.array(AiSkillSlugSchema).max(24).default([]),
+  })
+  .strict();
+export type AiAgentDraftTrialInput = z.infer<typeof AiAgentDraftTrialInputSchema>;
+
+export const AiAgentDraftTrialDiagnosticsSchema = z.object({
+  versionTag: z.string().min(1).max(80),
+  savedVersion: z.number().int().min(1).nullable(),
+  isUnsavedDraft: z.boolean(),
+  contentSha256: z.string().min(8).max(64),
+  model: z.string().min(1).max(160),
+  role: z.enum(['chat', 'reasoning', 'vision', 'structured']),
+  mountedSkills: z.array(
+    z.object({
+      slug: AiSkillSlugSchema,
+      name: z.string().max(80),
+      version: z.number().int().min(1),
+    })
+  ),
+  activatedSkillSlugs: z.array(AiSkillSlugSchema),
+  authorizationCeilingToolIds: z.array(AppAiToolIdSchema),
+  calledToolIds: z.array(z.string().max(120)),
+  blockedSkillTools: z.array(AiBlockedSkillToolItemSchema),
+});
+export type AiAgentDraftTrialDiagnostics = z.infer<typeof AiAgentDraftTrialDiagnosticsSchema>;

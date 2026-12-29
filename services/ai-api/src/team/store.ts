@@ -1,18 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import type { QueryableDb } from '@swhi/service-kit';
+import type { AiActorProofHeaders, QueryableDb } from '@swhi/service-kit';
 import type {
+  AiActiveWorkspaceContext,
   AiAgentToolStep,
   AiAudienceScope,
   AiCallerId,
+  AiChatMessage,
   AiCollabTaskBoardPayload,
   AiEvidenceReceipt,
   AiTeamPendingQuestion,
+  AiTeamRunResponse,
   AiTeamRunStatus,
   AiTeamTaskBoardItem,
   AiTeamTaskStatus,
   AiToolRichOutput,
   AiUsageCounters,
 } from '@swhi/system-contracts';
+import type { LockedTeamRosterMap } from './roster-lock.js';
 
 export interface TeamRunRow {
   id: string;
@@ -32,6 +36,12 @@ export interface TeamRunRow {
   pending_plan_token: string | null;
   error_message: string | null;
   usage: AiUsageCounters;
+  actor_proof?: AiActorProofHeaders | null;
+  locked_roster?: LockedTeamRosterMap | null;
+  base_messages?: AiChatMessage[] | null;
+  active_context?: AiActiveWorkspaceContext | null;
+  lease_owner?: string | null;
+  lease_expires_at?: Date | string | null;
   version: number;
   deadline_at: Date | string;
 }
@@ -56,6 +66,8 @@ export interface TeamTaskRow {
   plan_token: string | null;
   question_prompt: string | null;
   human_answer: string | null;
+  answered_by_user_id?: string | null;
+  answered_by_login?: string | null;
   version: number;
   lease_expires_at: Date | string | null;
 }
@@ -77,6 +89,10 @@ export async function createTeamRunWithTasks(
     callerAppId: AiCallerId;
     actorUserId: string;
     actorLogin?: string;
+    actorProof?: AiActorProofHeaders;
+    lockedRoster?: LockedTeamRosterMap;
+    baseMessages?: readonly AiChatMessage[];
+    activeContext?: AiActiveWorkspaceContext | null;
     coordinatorAgentSlug: string;
     participantAgentSlugs: string[];
     goal: string;
@@ -97,11 +113,13 @@ export async function createTeamRunWithTasks(
     `INSERT INTO ai_team_runs (
        id, conversation_id, caller_app_id, actor_user_id, actor_login,
        coordinator_agent_slug, participant_agent_slugs, goal, status,
-       audience_scope, card_message_id, usage, version, deadline_at
+       audience_scope, card_message_id, usage, actor_proof, locked_roster,
+       base_messages, active_context, version, deadline_at
      ) VALUES (
        $1, $2, $3, $4, $5,
        $6, $7::jsonb, $8, 'running',
-       $9::jsonb, $10, $11::jsonb, 1, $12
+       $9::jsonb, $10, $11::jsonb, $12::jsonb, $13::jsonb,
+       $14::jsonb, $15::jsonb, 1, $16
      )`,
     [
       teamRunId,
@@ -115,6 +133,10 @@ export async function createTeamRunWithTasks(
       JSON.stringify(params.audienceScope),
       params.cardMessageId ?? null,
       JSON.stringify(initialUsage),
+      params.actorProof ? JSON.stringify(params.actorProof) : null,
+      params.lockedRoster ? JSON.stringify(params.lockedRoster) : null,
+      JSON.stringify((params.baseMessages ?? []).slice(-12)),
+      params.activeContext ? JSON.stringify(params.activeContext) : null,
       params.deadlineAt,
     ]
   );
@@ -161,6 +183,92 @@ export async function getTeamRunWithTasks(
   return { run, tasks: tasksRes.rows };
 }
 
+export async function claimTeamRunExecutionLease(
+  db: QueryableDb,
+  teamRunId: string,
+  leaseOwner: string,
+  leaseDurationMs = 90_000
+): Promise<boolean> {
+  const leaseExpiresAt = new Date(Date.now() + leaseDurationMs);
+  const res = await db.query(
+    `UPDATE ai_team_runs
+     SET lease_owner = $2,
+         lease_expires_at = $3,
+         updated_at = now()
+     WHERE id = $1
+       AND status = 'running'
+       AND (lease_expires_at IS NULL OR lease_expires_at < now() OR lease_owner = $2)`,
+    [teamRunId, leaseOwner, leaseExpiresAt]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+export async function renewRunningTeamWaveLeases(
+  db: QueryableDb,
+  teamRunId: string,
+  leaseOwner: string,
+  runLeaseMs = 90_000,
+  taskLeaseMs = 120_000
+): Promise<boolean> {
+  const stillOwned = await claimTeamRunExecutionLease(db, teamRunId, leaseOwner, runLeaseMs);
+  if (!stillOwned) return false;
+  await db.query(
+    `UPDATE ai_team_tasks
+     SET lease_expires_at = $2,
+         updated_at = now()
+     WHERE team_run_id = $1
+       AND status = 'running'`,
+    [teamRunId, new Date(Date.now() + taskLeaseMs)]
+  );
+  return true;
+}
+
+export async function releaseTeamRunExecutionLease(
+  db: QueryableDb,
+  teamRunId: string,
+  leaseOwner: string
+): Promise<void> {
+  await db.query(
+    `UPDATE ai_team_runs
+     SET lease_owner = NULL,
+         lease_expires_at = NULL,
+         updated_at = now()
+     WHERE id = $1 AND lease_owner = $2`,
+    [teamRunId, leaseOwner]
+  );
+}
+
+export async function listRecoverableRunningTeamRunIds(
+  db: QueryableDb,
+  limit = 8
+): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `SELECT id
+     FROM ai_team_runs
+     WHERE status = 'running'
+       AND deadline_at > now()
+       AND (lease_expires_at IS NULL OR lease_expires_at < now())
+     ORDER BY updated_at ASC
+     LIMIT $1`,
+    [limit]
+  );
+  return res.rows.map((r) => r.id);
+}
+
+export async function updateTeamRunActorProof(
+  db: QueryableDb,
+  teamRunId: string,
+  actorProof: AiActorProofHeaders
+): Promise<void> {
+  await db.query(
+    `UPDATE ai_team_runs
+     SET actor_proof = $2::jsonb,
+         updated_at = now()
+     WHERE id = $1`,
+    [teamRunId, JSON.stringify(actorProof)]
+  );
+}
+
 export async function releaseExpiredRunningTeamTasks(
   db: QueryableDb,
   teamRunId: string
@@ -204,6 +312,7 @@ export async function updateTeamTaskOutcome(
   taskId: string,
   patch: {
     status: AiTeamTaskStatus;
+    expectedStatus?: AiTeamTaskStatus;
     summary?: string | null;
     resultMarkdown?: string | null;
     steps?: readonly AiAgentToolStep[];
@@ -212,6 +321,8 @@ export async function updateTeamTaskOutcome(
     planToken?: string | null;
     questionPrompt?: string | null;
     humanAnswer?: string | null;
+    answeredByUserId?: string | null;
+    answeredByLogin?: string | null;
   }
 ): Promise<void> {
   await db.query(
@@ -225,10 +336,13 @@ export async function updateTeamTaskOutcome(
          plan_token = $8,
          question_prompt = $9,
          human_answer = COALESCE($10, human_answer),
+         answered_by_user_id = COALESCE($11, answered_by_user_id),
+         answered_by_login = COALESCE($12, answered_by_login),
          lease_expires_at = NULL,
          version = version + 1,
          updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1
+       AND ($13::text IS NULL OR status = $13)`,
     [
       taskId,
       patch.status,
@@ -240,6 +354,9 @@ export async function updateTeamTaskOutcome(
       patch.planToken ?? null,
       patch.questionPrompt ?? null,
       patch.humanAnswer ?? null,
+      patch.answeredByUserId ?? null,
+      patch.answeredByLogin ?? null,
+      patch.expectedStatus ?? null,
     ]
   );
 }
@@ -295,6 +412,7 @@ export function buildCollabBoardPayload(
     planToken: t.plan_token ?? null,
     questionPrompt: t.question_prompt ?? null,
     humanAnswer: t.human_answer ?? null,
+    answeredByLogin: t.answered_by_login ?? null,
   }));
 
   return {
@@ -308,5 +426,36 @@ export function buildCollabBoardPayload(
     pendingPlanToken: run.pending_plan_token ?? null,
     synthesisMarkdown: run.synthesis_markdown ?? null,
     errorMessage: run.error_message ?? null,
+  };
+}
+
+export function buildTeamRunSnapshotResponse(params: {
+  run: TeamRunRow;
+  tasks: readonly TeamTaskRow[];
+  coordinatorAgentName: string;
+  model: string;
+}): AiTeamRunResponse {
+  const allSteps: AiAgentToolStep[] = [];
+  const allOutputs: AiToolRichOutput[] = [];
+  const allEvidence: AiEvidenceReceipt[] = [];
+  for (const t of params.tasks) {
+    for (const s of t.steps ?? []) if (allSteps.length < 16) allSteps.push(s);
+    for (const o of t.outputs ?? []) if (allOutputs.length < 12) allOutputs.push(o);
+    for (const e of t.evidence ?? []) if (allEvidence.length < 24) allEvidence.push(e);
+  }
+  return {
+    teamRunId: params.run.id,
+    status: params.run.status,
+    model: params.model,
+    board: buildCollabBoardPayload(params.run, params.tasks, params.coordinatorAgentName),
+    steps: allSteps,
+    outputs: allOutputs,
+    ...(allEvidence.length > 0 ? { evidence: allEvidence } : {}),
+    usage: params.run.usage ?? {
+      modelCalls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    },
   };
 }

@@ -33,6 +33,7 @@ import {
 import type { AiApiConfig } from '../config/env.js';
 import {
   createPlatformAiToolBrokerClient,
+  isBrokerAuthOrLockError,
   type AiToolBrokerAdapter,
 } from '../orchestrator/tool-broker-client.js';
 import { listAiAppPolicies } from '../policies/store.js';
@@ -99,6 +100,8 @@ export function registerAiGovernanceRoutes(
         response: {
           200: AiEffectivePermissionPreviewResponseSchema,
           401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
         },
       },
       preValidation: requireUser,
@@ -130,6 +133,16 @@ export function registerAiGovernanceRoutes(
           )
         ),
       ]);
+
+      if (isBrokerAuthOrLockError(userCatalog.brokerError)) {
+        return sendAiError(
+          reply,
+          userCatalog.brokerError.statusCode,
+          userCatalog.brokerError.code,
+          userCatalog.brokerError.message,
+          request.id
+        );
+      }
 
       const preview = evaluateEffectiveAgentPermissions({
         request: request.body,

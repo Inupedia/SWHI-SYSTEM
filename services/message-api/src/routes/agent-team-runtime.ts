@@ -22,12 +22,15 @@ import {
 } from './agent-catalog-resolver.js';
 import {
   buildConversationAgentExecutionContext,
-  hasSharedConversationAudienceChanged,
 } from './agent-context-builder.js';
 import {
   persistAgentReply,
   updateExistingAgentCardMessage,
 } from './agent-runtime.js';
+import {
+  applyTeamResponseToMessageCard,
+  type TeamCardReconciler,
+} from './agent-team-reconciler.js';
 
 function statusMetaForBoard(status: AiCollabTaskBoardPayload['status']): {
   label: string;
@@ -42,6 +45,8 @@ function statusMetaForBoard(status: AiCollabTaskBoardPayload['status']): {
       return { label: '待确认方案', tone: 'warning' };
     case 'succeeded':
       return { label: '协同已完成', tone: 'success' };
+    case 'partially_succeeded':
+      return { label: '部分已完成', tone: 'warning' };
     case 'circuit_broken':
       return { label: '成员变更已熔断', tone: 'danger' };
     default:
@@ -53,11 +58,19 @@ export function buildCollabTaskBoardMessageCard(
   board: AiCollabTaskBoardPayload
 ): MessageCard {
   const doneCount = board.tasks.filter((t) => t.status === 'succeeded').length;
+  const failedCount = board.tasks.filter((t) => t.status === 'failed').length;
+  const blockedCount = board.tasks.filter(
+    (t) => t.status === 'blocked' || t.status === 'skipped'
+  ).length;
+  const extraParts: string[] = [];
+  if (failedCount > 0) extraParts.push(`失败 ${failedCount}`);
+  if (blockedCount > 0) extraParts.push(`阻塞 ${blockedCount}`);
+  const suffix = extraParts.length > 0 ? `（${extraParts.join(' · ')}）` : '';
   const meta = statusMetaForBoard(board.status);
   return {
     kind: 'collab_task_board',
     title: board.goal.slice(0, 160),
-    subtitle: `协调专员：${board.coordinatorAgentName} · 进度 ${doneCount}/${board.tasks.length}`,
+    subtitle: `协调专员：${board.coordinatorAgentName} · 进度 ${doneCount}/${board.tasks.length}${suffix}`,
     statusLabel: meta.label,
     statusTone: meta.tone,
     collabBoard: board,
@@ -66,11 +79,23 @@ export function buildCollabTaskBoardMessageCard(
 }
 
 export function buildCollabMessageBody(res: AiTeamRunResponse): string {
+  if (res.board.status === 'running') {
+    const runningTask = res.board.tasks.find((t) => t.status === 'running' || t.status === 'pending');
+    return runningTask
+      ? `正在推进协同子任务 **${runningTask.taskKey} · ${runningTask.title}**（${runningTask.assignedAgentName}）…`
+      : '多智能体协同任务正在后台持续推进…';
+  }
   if (res.board.status === 'awaiting_human' && res.board.pendingQuestion) {
     return `**${res.board.pendingQuestion.agentName}** 需要您补充信息后继续执行：\n> ${res.board.pendingQuestion.prompt}`;
   }
   if (res.board.status === 'awaiting_confirmation') {
+    if (res.board.errorMessage) {
+      return `变更执行结果待核实：${res.board.errorMessage}`;
+    }
     return '多智能体协同已生成待确认变更方案，请在下方协作任务卡或方案卡片中确认执行。';
+  }
+  if (res.board.status === 'partially_succeeded') {
+    return (res.board.synthesisMarkdown ?? '').trim() || '多智能体协同部分完成，部分节点未通过或因前置依赖已阻塞。';
   }
   return (res.board.synthesisMarkdown ?? '').trim() || '多智能体协同任务已完成。';
 }
@@ -80,6 +105,7 @@ export async function runGroupMultiAgentTurn(params: {
   config: MessageApiConfig;
   eventBus: MessageEventBus;
   aiClient: AiInternalClient | null;
+  reconciler?: TeamCardReconciler;
   knownAgents: readonly AiAgentSummary[];
   conversationId: string;
   conversationKind: 'direct' | 'group' | 'project' | 'department';
@@ -213,6 +239,9 @@ export async function runGroupMultiAgentTurn(params: {
   });
 
   try {
+    const useAsync = Boolean(
+      params.reconciler && typeof aiClient.getAgentTeamRun === 'function'
+    );
     const teamRes = await aiClient.runAgentTeam(
       {
         conversationId,
@@ -225,69 +254,41 @@ export async function runGroupMultiAgentTurn(params: {
         messages: execCtx.chatMessages,
         ...(execCtx.activeContext ? { activeContext: execCtx.activeContext } : {}),
         audienceScope: execCtx.audienceScope,
+        ...(useAsync ? { asyncMode: true } : {}),
       },
       params.platformBusinessSessionId
         ? { actorProof: { platformBusinessSessionId: params.platformBusinessSessionId } }
         : undefined
     );
 
-    const audienceChanged = await hasSharedConversationAudienceChanged({
-      pool,
-      conversationId,
-      snapshotMemberIds: execCtx.snapshotMemberIds,
-      effectiveMinSeq: execCtx.effectiveMinSeq,
-    });
-
-    if (audienceChanged) {
-      const brokenBoard: AiCollabTaskBoardPayload = {
-        ...teamRes.board,
-        status: 'circuit_broken',
-        synthesisMarkdown: null,
-        errorMessage: '群成员在协同执行期间发生变更，已自动熔断保护历史可见边界',
-      };
-      await updateExistingAgentCardMessage({
-        pool,
-        eventBus,
-        conversationId,
-        projectId,
-        messageId: cardMessageId,
-        actorId: agentUserId,
-        body: '群聊成员在多智能体协同期间发生变更，已自动熔断并阻断结果投递，请重新发起协同任务。',
-        card: buildCollabTaskBoardMessageCard(brokenBoard),
-        metadata: {
-          agentSlug: coordinatorSlug,
-          teamRunId: teamRes.teamRunId,
-          audienceChangedAborted: true,
-        },
-        status: 'complete',
-      });
-      return;
-    }
-
-    await updateExistingAgentCardMessage({
+    const baseMeta: Record<string, unknown> = {
+      agentSlug: coordinatorSlug,
+      triggerActorUserId: actorUserId,
+      teamAudienceSnapshot: {
+        snapshotMemberIds: execCtx.snapshotMemberIds,
+        effectiveMinSeq: execCtx.effectiveMinSeq,
+      },
+    };
+    const applied = await applyTeamResponseToMessageCard({
       pool,
       eventBus,
       conversationId,
       projectId,
       messageId: cardMessageId,
       actorId: agentUserId,
-      body: buildCollabMessageBody(teamRes),
-      card: buildCollabTaskBoardMessageCard(teamRes.board),
-      metadata: {
-        agentSlug: coordinatorSlug,
-        teamRunId: teamRes.teamRunId,
-        triggerActorUserId: actorUserId,
-        model: teamRes.model,
-        totalTokens: teamRes.usage.totalTokens,
-        ...(teamRes.steps.length > 0 ? { toolSteps: teamRes.steps } : {}),
-        ...(teamRes.outputs.length > 0 ? { toolOutputs: teamRes.outputs } : {}),
-        teamAudienceSnapshot: {
-          snapshotMemberIds: execCtx.snapshotMemberIds,
-          effectiveMinSeq: execCtx.effectiveMinSeq,
-        },
-      },
-      status: 'complete',
+      existingMeta: baseMeta,
+      teamRes,
     });
+
+    if (!applied.settled && useAsync && params.reconciler) {
+      params.reconciler.watchTeamRun({
+        teamRunId: teamRes.teamRunId,
+        conversationId,
+        projectId,
+        messageId: cardMessageId,
+        actorId: agentUserId,
+      });
+    }
   } catch (error) {
     const errMsg =
       error instanceof AiInternalClientError

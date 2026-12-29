@@ -265,8 +265,9 @@ export function AgentTurnRow({
               onRevealFile={(r) => onRevealFile?.(r)}
               onAgentCallback={(payload) => {
                 if (typeof payload.planToken === 'string') {
-                  void toolExec.handleConfirmPlan(payload.planToken);
+                  return toolExec.handleConfirmPlan(payload.planToken);
                 }
+                return Promise.resolve(false);
               }}
               committingPlanToken={toolExec.committingPlanToken}
               committedPlanTokens={toolExec.committedPlanTokens}

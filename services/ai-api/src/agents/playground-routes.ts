@@ -22,6 +22,7 @@ import {
   createPlatformAiToolBrokerClient,
   type AiToolBrokerAdapter,
 } from '../orchestrator/tool-broker-client.js';
+import { registerAiAgentDraftTrialRoutes } from './draft-trial-routes.js';
 import { registerAiPlaygroundStreamRoutes } from './playground-stream.js';
 import { validateAiAgentForCaller } from './store.js';
 import {
@@ -57,7 +58,7 @@ export function registerAiPlaygroundRoutes(
     deps.toolBroker ??
     createPlatformAiToolBrokerClient({
       platformApiInternalUrl: config.platformApiInternalUrl,
-      internalToken: config.internalToken,
+      internalToken: config.brokerToken ?? config.internalToken,
       fetchImpl,
     });
 
@@ -125,13 +126,7 @@ export function registerAiPlaygroundRoutes(
           { actorUserId: session.user.id, audienceMode: 'private' }
         );
         if (!agentCheck.ok) {
-          return sendAiError(
-            reply,
-            agentCheck.status,
-            agentCheck.code,
-            agentCheck.message,
-            request.id
-          );
+          return sendAiError(reply, agentCheck.status, agentCheck.code, agentCheck.message, request.id);
         }
       }
       const thread = await createPlaygroundThread(db, session.user.id, {
@@ -226,6 +221,7 @@ export function registerAiPlaygroundRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           422: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
           429: ApiErrorEnvelopeSchema,
           502: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
@@ -392,10 +388,13 @@ export function registerAiPlaygroundRoutes(
           }),
           400: ApiErrorEnvelopeSchema,
           401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
           422: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
+          504: ApiErrorEnvelopeSchema,
         },
       },
       preValidation: requireUser,
@@ -473,11 +472,12 @@ export function registerAiPlaygroundRoutes(
       }).catch(() => {});
 
       if (!committed.data.ok) {
+        const isUnverified = committed.data.executionStatus === 'unverified';
         return sendAiError(
           reply,
-          422,
-          'PLAN_EXECUTION_FAILED',
-          committed.data.summary || '变更方案执行未成功，请检查条件后重试',
+          isUnverified ? 504 : 422,
+          isUnverified ? 'PLAN_EXECUTION_UNVERIFIED' : 'PLAN_EXECUTION_FAILED',
+          committed.data.summary || (isUnverified ? '执行超时，结果待核实' : '变更方案执行未成功，请检查条件后重试'),
           request.id
         );
       }
@@ -489,4 +489,5 @@ export function registerAiPlaygroundRoutes(
   );
 
   registerAiPlaygroundStreamRoutes(app, { ...deps, toolBroker });
+  registerAiAgentDraftTrialRoutes(app, { ...deps, toolBroker });
 }

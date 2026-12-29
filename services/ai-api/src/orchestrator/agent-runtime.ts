@@ -7,6 +7,7 @@ import {
   type AiCallerId,
   type AppAiToolId,
 } from '@swhi/system-contracts';
+import { UpstreamInferenceError } from '../inference/upstream.js';
 import {
   mintDualShortCredentials,
   ZERO_MCP_USAGE_COUNTERS,
@@ -26,6 +27,7 @@ import {
   runDirectHarnessLoop,
   type DirectHarnessTurnOptions,
 } from './direct-harness-loop.js';
+import { isBrokerAuthOrLockError } from './tool-broker-client.js';
 import { selectRoutedToolsForTurn } from './tool-router.js';
 
 export interface RunSwhiAgentTurnOptions extends DirectHarnessTurnOptions {
@@ -150,6 +152,13 @@ export async function runSwhiAgentTurn(
   const catalog = await options.toolBroker.fetchCatalog(options.actorUserId, options.signal, {
     actorProof: options.actorProof,
   });
+  if (isBrokerAuthOrLockError(catalog.brokerError)) {
+    throw new UpstreamInferenceError(
+      catalog.brokerError.statusCode,
+      catalog.brokerError.code,
+      catalog.brokerError.message
+    );
+  }
   const agentAllowedTools = filterToolsByAgentPolicy(
     catalog.tools,
     options.toolPolicy,
@@ -251,6 +260,7 @@ export async function runSwhiAgentTurn(
            usage_counters = $7::jsonb,
            status = 'active',
            deadline_at = $8,
+           actor_proof = $9::jsonb,
            updated_at = now()
        WHERE run_id = $1`,
       [
@@ -262,6 +272,7 @@ export async function runSwhiAgentTurn(
         JSON.stringify(hardCaps),
         JSON.stringify(ZERO_MCP_USAGE_COUNTERS),
         deadlineAt,
+        options.actorProof ? JSON.stringify(options.actorProof) : null,
       ]
     );
   } else {
@@ -272,13 +283,13 @@ export async function runSwhiAgentTurn(
          actor_user_id, actor_login, caller_app_id, agent_slug,
          agent_version, skill_versions, runtime_version, policy_version,
          audience_scope, allowed_tool_ids, active_context, available_actions,
-         hard_caps, usage_counters, status, deadline_at
+         hard_caps, usage_counters, actor_proof, status, deadline_at
        ) VALUES (
          $1, $1, NULL, 0,
          $2, $3, $4, $5,
          $6, $7::jsonb, '0.4.0-rc.1', 'adr-040-v1',
          $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb,
-         $12::jsonb, $13::jsonb, 'active', $14
+         $12::jsonb, $13::jsonb, $14::jsonb, 'active', $15
        )`,
       [
         mcpRunId,
@@ -294,6 +305,7 @@ export async function runSwhiAgentTurn(
         JSON.stringify(options.toolPolicy === 'none' ? [] : availableActions),
         JSON.stringify(hardCaps),
         JSON.stringify(ZERO_MCP_USAGE_COUNTERS),
+        options.actorProof ? JSON.stringify(options.actorProof) : null,
         deadlineAt,
       ]
     );

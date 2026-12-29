@@ -1,6 +1,7 @@
 import {
   generateOpaqueToken,
   sha256Hex,
+  type AiActorProofHeaders,
   type QueryableDb,
 } from '@swhi/service-kit';
 import type {
@@ -49,6 +50,7 @@ export interface McpRunRow {
   allowed_tool_ids: AppAiToolId[];
   active_context?: AiActiveWorkspaceContext | null;
   available_actions?: SpotlightActionDescriptor[];
+  actor_proof?: AiActorProofHeaders | null;
   hard_caps: McpHardCaps;
   usage_counters: McpUsageCounters;
   status: 'active' | 'paused_for_approval' | 'completed' | 'failed';
@@ -93,26 +95,81 @@ export async function getMcpRunById(db: QueryableDb, runId: string): Promise<Mcp
   return rows[0] ?? null;
 }
 
+/**
+ * Atomically reserves 1 tool call (and optionally 1 mutation plan) against `rootRunId`'s
+ * `usage_counters` without read-modify-write races under parallel DSH tool invocations.
+ */
+export async function reserveMcpToolCallBudget(
+  db: QueryableDb,
+  rootRunId: string,
+  options: {
+    isMutationPlan: boolean;
+    maxToolCalls: number;
+    maxMutationPlans: number;
+  }
+): Promise<
+  | { ok: true; counters: McpUsageCounters }
+  | { ok: false; reason: 'max_tool_calls' | 'max_mutation_plans'; counters: McpUsageCounters }
+> {
+  const planDelta = options.isMutationPlan ? 1 : 0;
+  const { rows } = await db.query<{ usage_counters: McpUsageCounters }>(
+    `UPDATE ai_mcp_runs
+     SET usage_counters = jsonb_build_object(
+           'toolCalls', COALESCE((usage_counters->>'toolCalls')::int, 0) + 1,
+           'mutationPlans', COALESCE((usage_counters->>'mutationPlans')::int, 0) + $2::int,
+           'modelCalls', COALESCE((usage_counters->>'modelCalls')::int, 0),
+           'inputTokens', COALESCE((usage_counters->>'inputTokens')::int, 0),
+           'outputTokens', COALESCE((usage_counters->>'outputTokens')::int, 0),
+           'totalTokens', COALESCE((usage_counters->>'totalTokens')::int, 0)
+         ),
+         updated_at = now()
+     WHERE run_id = $1
+       AND COALESCE((usage_counters->>'toolCalls')::int, 0) < $3::int
+       AND ($2::int = 0 OR COALESCE((usage_counters->>'mutationPlans')::int, 0) < $4::int)
+     RETURNING usage_counters`,
+    [rootRunId, planDelta, options.maxToolCalls, options.maxMutationPlans]
+  );
+
+  if (rows[0]?.usage_counters) {
+    return { ok: true, counters: rows[0].usage_counters };
+  }
+
+  const latest = await getMcpRunById(db, rootRunId);
+  const counters = latest?.usage_counters ?? ZERO_MCP_USAGE_COUNTERS;
+  if (
+    options.isMutationPlan &&
+    (Number(counters.mutationPlans) || 0) >= options.maxMutationPlans &&
+    (Number(counters.toolCalls) || 0) < options.maxToolCalls
+  ) {
+    return { ok: false, reason: 'max_mutation_plans', counters };
+  }
+  return { ok: false, reason: 'max_tool_calls', counters };
+}
+
 export async function addMcpRunModelUsage(
   db: QueryableDb,
   rootRunId: string,
   delta: { inputTokens: number; outputTokens: number; totalTokens: number }
 ): Promise<McpUsageCounters> {
-  const run = await getMcpRunById(db, rootRunId);
-  const prev = run?.usage_counters ?? ZERO_MCP_USAGE_COUNTERS;
-  const next: McpUsageCounters = {
-    toolCalls: Number(prev.toolCalls) || 0,
-    mutationPlans: Number(prev.mutationPlans) || 0,
-    modelCalls: (Number(prev.modelCalls) || 0) + 1,
-    inputTokens: (Number(prev.inputTokens) || 0) + Math.max(0, Math.floor(delta.inputTokens)),
-    outputTokens: (Number(prev.outputTokens) || 0) + Math.max(0, Math.floor(delta.outputTokens)),
-    totalTokens: (Number(prev.totalTokens) || 0) + Math.max(0, Math.floor(delta.totalTokens)),
-  };
-  await db.query(
-    `UPDATE ai_mcp_runs SET usage_counters = $2::jsonb, updated_at = now() WHERE run_id = $1`,
-    [rootRunId, JSON.stringify(next)]
+  const safeInput = Math.max(0, Math.floor(delta.inputTokens));
+  const safeOutput = Math.max(0, Math.floor(delta.outputTokens));
+  const safeTotal = Math.max(0, Math.floor(delta.totalTokens));
+  const { rows } = await db.query<{ usage_counters: McpUsageCounters }>(
+    `UPDATE ai_mcp_runs
+     SET usage_counters = jsonb_build_object(
+           'toolCalls', COALESCE((usage_counters->>'toolCalls')::int, 0),
+           'mutationPlans', COALESCE((usage_counters->>'mutationPlans')::int, 0),
+           'modelCalls', COALESCE((usage_counters->>'modelCalls')::int, 0) + 1,
+           'inputTokens', COALESCE((usage_counters->>'inputTokens')::int, 0) + $2::int,
+           'outputTokens', COALESCE((usage_counters->>'outputTokens')::int, 0) + $3::int,
+           'totalTokens', COALESCE((usage_counters->>'totalTokens')::int, 0) + $4::int
+         ),
+         updated_at = now()
+     WHERE run_id = $1
+     RETURNING usage_counters`,
+    [rootRunId, safeInput, safeOutput, safeTotal]
   );
-  return next;
+  return rows[0]?.usage_counters ?? ZERO_MCP_USAGE_COUNTERS;
 }
 
 export async function authenticateShortCredential(

@@ -94,7 +94,18 @@ export async function recordAiTaskRun(
        $13, $14, $15, $16,
        $17, $18, $19::jsonb, $20
      )
-     ON CONFLICT (run_id) DO NOTHING`,
+     ON CONFLICT (run_id) DO UPDATE SET
+       status = EXCLUDED.status,
+       model_calls = EXCLUDED.model_calls,
+       tool_calls = EXCLUDED.tool_calls,
+       failed_tool_calls = EXCLUDED.failed_tool_calls,
+       permission_denied_count = EXCLUDED.permission_denied_count,
+       evidence_count = EXCLUDED.evidence_count,
+       mutation_plan_count = EXCLUDED.mutation_plan_count,
+       total_tokens = EXCLUDED.total_tokens,
+       duration_ms = EXCLUDED.duration_ms,
+       tool_steps = EXCLUDED.tool_steps,
+       error_code = EXCLUDED.error_code`,
     [
       safeRunId,
       safeTaskId,

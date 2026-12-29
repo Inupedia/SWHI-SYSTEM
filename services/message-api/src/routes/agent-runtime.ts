@@ -21,6 +21,10 @@ import {
   listAvailableMessageAgents,
 } from './agent-catalog-resolver.js';
 import { runSingleConversationAgentTurn } from './agent-single-turn.js';
+import {
+  resumeTeamCardAfterPlanCallback,
+  type TeamCardReconciler,
+} from './agent-team-reconciler.js';
 import { runGroupMultiAgentTurn } from './agent-team-runtime.js';
 import { mapMessageRow, runInTransaction, type MessageRow } from './message-helpers.js';
 
@@ -198,6 +202,7 @@ export async function maybeTriggerConversationAgent(params: {
   config: MessageApiConfig;
   eventBus: MessageEventBus;
   aiClient?: AiInternalClient;
+  reconciler?: TeamCardReconciler;
   conversationId: string;
   actorUserId: string;
   actorLogin: string;
@@ -265,6 +270,7 @@ export async function maybeTriggerConversationAgent(params: {
         config,
         eventBus,
         aiClient,
+        reconciler: params.reconciler,
         knownAgents,
         conversationId,
         conversationKind: conv.kind ?? 'group',
@@ -313,6 +319,8 @@ export async function executeMessageAgentCallback(params: {
   pool: Pool;
   config: MessageApiConfig;
   eventBus: MessageEventBus;
+  aiClient?: AiInternalClient;
+  reconciler?: TeamCardReconciler;
   conversationId: string;
   messageId: string;
   actorUserId: string;
@@ -324,7 +332,7 @@ export async function executeMessageAgentCallback(params: {
   | { ok: false; statusCode: number; code: string; message: string }
 > {
   const { pool, eventBus, conversationId, messageId, actorUserId } = params;
-  return runMessageAgentCallback({
+  const callbackOutcome = await runMessageAgentCallback({
     ...params,
     persistMergedState: async ({
       projectId,
@@ -382,5 +390,19 @@ export async function executeMessageAgentCallback(params: {
       );
       return updated.message;
     },
+  });
+
+  return resumeTeamCardAfterPlanCallback({
+    pool,
+    config: params.config,
+    eventBus,
+    aiClient: params.aiClient,
+    reconciler: params.reconciler,
+    conversationId,
+    messageId,
+    actorUserId,
+    platformBusinessSessionId: params.platformBusinessSessionId,
+    planToken: params.planToken,
+    callbackOutcome,
   });
 }

@@ -39,7 +39,7 @@ export interface WorkflowCardProps {
   onOpenApp: (appId: string, route?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
   onRevealFile: (ref: FileRef) => void;
-  onAgentCallback?: (payload: Record<string, unknown>) => void;
+  onAgentCallback?: (payload: Record<string, unknown>) => Promise<boolean> | void;
   committingPlanToken?: string | null;
   committedPlanTokens?: ReadonlySet<string>;
 }
@@ -63,9 +63,7 @@ export function WorkflowCard({
         messageId={messageId}
         onConfirmPlan={
           onAgentCallback
-            ? (planToken) => {
-                onAgentCallback({ planToken });
-              }
+            ? (planToken) => onAgentCallback({ planToken })
             : undefined
         }
         committingPlanToken={committingPlanToken}

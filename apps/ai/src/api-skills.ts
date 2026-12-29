@@ -1,5 +1,9 @@
 import type {
+  AiActiveWorkspaceContext,
   AiAgentDefinition,
+  AiAgentDraftTrialDiagnostics,
+  AiAgentDraftTrialInput,
+  AiAgentRunResponse,
   AiEffectivePermissionPreviewRequest,
   AiEffectivePermissionPreviewResponse,
   AiExportSkillMarkdownResponse,
@@ -220,6 +224,20 @@ export async function previewAgentEffectivePermissionsApi(
   input: AiEffectivePermissionPreviewRequest
 ): Promise<AiEffectivePermissionPreviewResponse> {
   return aiHttpClient.requestJson('/api/v1/ai/agents/preview-permissions', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function runAgentDraftTrialApi(input: {
+  prompt: string;
+  draft: AiAgentDraftTrialInput;
+  activeContext?: AiActiveWorkspaceContext | null;
+}): Promise<{
+  run: AiAgentRunResponse;
+  diagnostics: AiAgentDraftTrialDiagnostics;
+}> {
+  return aiHttpClient.requestJson('/api/v1/ai/agents/trial-run', {
     method: 'POST',
     body: input,
   });

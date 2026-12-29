@@ -15,6 +15,7 @@ import {
   insertOutboxStreamEvent,
 } from '../events/outbox.js';
 import { maybeTriggerConversationAgent } from './agent-runtime.js';
+import type { TeamCardReconciler } from './agent-team-reconciler.js';
 import { registerConversationRoutes } from './conversations.js';
 import {
   bindMessageFileRefs,
@@ -36,7 +37,8 @@ export function registerMessageRoutes(
   config: MessageApiConfig,
   platformClient: PlatformAuthClient,
   eventBus: MessageEventBus,
-  aiClient?: AiInternalClient
+  aiClient?: AiInternalClient,
+  reconciler?: TeamCardReconciler
 ): void {
   registerConversationRoutes(app, pool, config, platformClient, eventBus);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
@@ -424,7 +426,7 @@ export function registerMessageRoutes(
         senderUserId: session.userId, senderDisplayName: session.displayName, previewText, mentions: effectiveMentions,
       }).catch(() => {});
       void maybeTriggerConversationAgent({
-        pool, config, eventBus, aiClient, conversationId: request.params.id,
+        pool, config, eventBus, aiClient, reconciler, conversationId: request.params.id,
         actorUserId: session.userId, actorLogin: session.login, platformBusinessSessionId: session.platformBusinessSessionId,
         triggerMessage: outcome.message, activeContext: body.activeContext ?? null,
       }).catch((err) => {

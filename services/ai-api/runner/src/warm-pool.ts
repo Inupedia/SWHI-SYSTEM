@@ -6,6 +6,7 @@ import {
   type HarnessNotification,
   type SdkPromptContentBlock,
 } from '@deepseek-ai/dsh-sdk-client';
+import { TurnConcurrencyLimiter } from './concurrency-limiter.js';
 import { buildTurnPatchBundle } from './preset-compiler.js';
 import type { RunnerTurnRequest, RunnerTurnResponse } from './schemas.js';
 
@@ -30,6 +31,9 @@ interface WarmSlot {
 export interface RestrictedDshPoolOptions {
   workRoot: string;
   maxWarmSlots: number;
+  maxConcurrentTurns?: number;
+  maxQueuedTurns?: number;
+  queueTimeoutMs?: number;
   idleTtlMs: number;
   dshBin?: string;
 }
@@ -142,9 +146,15 @@ function parseTurnTelemetry(notifications: readonly HarnessNotification[]): {
 
 export class RestrictedDshPool {
   private readonly slots = new Map<string, WarmSlot>();
+  private readonly limiter: TurnConcurrencyLimiter;
   private readonly sweepTimer: NodeJS.Timeout;
 
   constructor(private readonly options: RestrictedDshPoolOptions) {
+    this.limiter = new TurnConcurrencyLimiter({
+      maxConcurrentTurns: options.maxConcurrentTurns ?? options.maxWarmSlots,
+      maxQueuedTurns: options.maxQueuedTurns ?? 32,
+      queueTimeoutMs: options.queueTimeoutMs ?? 60_000,
+    });
     const intervalMs = Math.max(250, Math.min(30_000, Math.floor(options.idleTtlMs / 2)));
     this.sweepTimer = setInterval(() => {
       void this.evictExpiredIdleSlots();
@@ -155,7 +165,10 @@ export class RestrictedDshPool {
   stats(): {
     warmSlots: number;
     activeSlots: number;
+    activeTurns: number;
+    queuedTurns: number;
     maxWarmSlots: number;
+    maxConcurrentTurns: number;
     idleTtlMs: number;
   } {
     let activeSlots = 0;
@@ -165,6 +178,7 @@ export class RestrictedDshPool {
     return {
       warmSlots: this.slots.size,
       activeSlots,
+      ...this.limiter.stats(),
       maxWarmSlots: this.options.maxWarmSlots,
       idleTtlMs: this.options.idleTtlMs,
     };
@@ -218,6 +232,18 @@ export class RestrictedDshPool {
     req: RunnerTurnRequest,
     signal?: AbortSignal
   ): Promise<RunnerTurnResponse> {
+    const releaseTurn = await this.limiter.acquire(signal);
+    try {
+      return await this.executeBoundedTurn(req, signal);
+    } finally {
+      releaseTurn();
+    }
+  }
+
+  private async executeBoundedTurn(
+    req: RunnerTurnRequest,
+    signal?: AbortSignal
+  ): Promise<RunnerTurnResponse> {
     const startedAt = Date.now();
     const slotKey = `${req.actorUserId}\0${req.callerAppId}\0${req.sessionKey}`;
     const dirId = deriveSessionDirectoryId(req.actorUserId, req.callerAppId, req.sessionKey);
@@ -258,6 +284,12 @@ export class RestrictedDshPool {
         timeoutMs: Math.min(req.timeoutMs, 120_000),
       },
     });
+
+    if (signal?.aborted) {
+      throw Object.assign(new Error('Turn aborted before launching DSH harness'), {
+        code: 'CLIENT_ABORTED',
+      });
+    }
 
     let slot = this.slots.get(slotKey);
     let warmHit = false;
@@ -344,6 +376,12 @@ export class RestrictedDshPool {
       void activeSlot.harness.close().catch(() => {});
     };
     signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) {
+      onAbort();
+      throw Object.assign(new Error('Turn aborted before session execution'), {
+        code: 'CLIENT_ABORTED',
+      });
+    }
 
     let resumedFromDisk = false;
     try {

@@ -43,6 +43,7 @@ import { readAiModelSettingsSummary } from '../models/settings.js';
 import { getAiTaskContextForOwner } from '../orchestrator/task-context-store.js';
 import {
   createPlatformAiToolBrokerClient,
+  isBrokerAuthOrLockError,
   type AiToolBrokerAdapter,
 } from '../orchestrator/tool-broker-client.js';
 import { listAiAppPolicies } from '../policies/store.js';
@@ -215,6 +216,7 @@ export function registerAiWorkspaceRoutes(
           200: z.object({ items: z.array(AppAiToolDescriptorSchema) }),
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
         },
       },
       preValidation: requireAdmin,
@@ -227,6 +229,15 @@ export function registerAiWorkspaceRoutes(
           ? { platformBusinessSessionId: session.platformBusinessSessionId }
           : undefined,
       });
+      if (isBrokerAuthOrLockError(catalog.brokerError)) {
+        return sendAiError(
+          reply,
+          catalog.brokerError.statusCode,
+          catalog.brokerError.code,
+          catalog.brokerError.message,
+          request.id
+        );
+      }
       return reply.code(200).send({ items: catalog.tools });
     }
   );

@@ -1,4 +1,4 @@
-import { timingSafeEqualString } from '@swhi/service-kit';
+import { timingSafeEqualString, verifyAiMutationPlanToken } from '@swhi/service-kit';
 import {
   AiMutationCommitRequestSchema,
   AiMutationCommitResponseSchema,
@@ -22,6 +22,7 @@ import {
   claimMutationPlanForExecution,
   finalizeMutationPlanExecution,
   getMutationPlanStatus,
+  verifyShortPlanRefToken,
 } from './ai-plan-store.js';
 import {
   callUpstreamAppAiTool,
@@ -204,6 +205,71 @@ export function registerAiMutationPlanRoutes(
         );
       }
       return reply.code(200).send(committed.result);
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/internal/ai-tools/plans/verify',
+    {
+      schema: {
+        hide: true,
+        body: z.object({
+          actorUserId: z.string().uuid(),
+          planToken: z.string().min(16).max(16_384),
+        }),
+        response: { 200: AiMutationPlanStatusResponseSchema },
+      },
+    },
+    async (request, reply) => {
+      if (!hasInternalOrServiceAuth(request, config)) {
+        return sendApiError(
+          reply,
+          401,
+          'UNAUTHORIZED_SERVICE',
+          'Invalid service credentials',
+          request.id
+        );
+      }
+      if (
+        !(await verifyInternalBrokerActorProof({
+          pool,
+          config,
+          request,
+          reply,
+          actorUserId: request.body.actorUserId,
+        }))
+      ) {
+        return;
+      }
+
+      const { actorUserId, planToken } = request.body;
+      let planId: string;
+      const shortRef = verifyShortPlanRefToken(config.csrfSecret, planToken);
+      if (shortRef.ok) {
+        planId = shortRef.planId;
+      } else {
+        const verified = verifyAiMutationPlanToken(config.csrfSecret, planToken, actorUserId);
+        if (!verified.ok) {
+          return sendApiError(
+            reply,
+            verified.code === 'PLAN_ACTOR_MISMATCH' ? 403 : 400,
+            verified.code,
+            verified.message,
+            request.id
+          );
+        }
+        planId = verified.payload.jti;
+      }
+
+      const res = await getMutationPlanStatus({
+        pool,
+        planId,
+        actorUserId,
+      });
+      if (!res.ok) {
+        return sendApiError(reply, res.status, res.code, res.message, request.id);
+      }
+      return reply.code(200).send(res.plan);
     }
   );
 
