@@ -2341,7 +2341,7 @@ export class JobRuntime {
       const patch = path.join(this.artifactDir, 'factory.patch.yml');
       const existingPatch = await readFile(patch, 'utf8');
       if (!existingPatch.includes('- id: tool-subagent\n')) {
-        const disabled = ['tool-subagent', 'tool-subagent-fork', 'tool-subagent-control', 'tool-agent-team', 'tool-workflow'];
+        const disabled = ['tool-subagent', 'tool-subagent-fork', 'tool-subagent-control', 'tool-agent-team', 'tool-plugin-manager', 'tool-cordis'];
         await writeFile(patch, existingPatch + '\n' + disabled.map((id) => '- id: ' + id + '\n  disabled: true\n').join(''));
       }
       await mkdir(path.dirname(this.checkpointPath()), { recursive: true });

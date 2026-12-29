@@ -147,7 +147,8 @@ export async function runVisualReview(
     '    watch: false',
     ...[
       'tool-bash', 'tool-pwsh', 'tool-fs', 'tool-fs-search', 'tool-jobs',
-      'tool-working-directory', 'tool-web', 'tool-workflow', 'tool-agent-team',
+      'tool-document', 'present', 'tool-goal', 'tool-plugin-manager', 'tool-cordis',
+      'tool-web', 'tool-agent-team',
       'tool-subagent', 'tool-subagent-fork', 'tool-subagent-control',
       'schedule', 'tool-schedule', 'tool-ask-user',
     ].flatMap((id) => [`- id: ${id}`, '  disabled: true']),
