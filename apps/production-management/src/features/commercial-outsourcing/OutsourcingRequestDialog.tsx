@@ -12,7 +12,7 @@ import {
   Textarea,
 } from '@swhi/system-ui'
 import { FormField } from '@swhi/system-ui/patterns'
-import type { OutsourcingDraftInput } from '@/services/outsourcing'
+import type { OutsourcingDraftInput } from '@/mocks/services/outsourcing'
 import type { Discipline, Person, Task, TeamAppointment } from '@/types/domain'
 import { formGridClass } from './shared'
 

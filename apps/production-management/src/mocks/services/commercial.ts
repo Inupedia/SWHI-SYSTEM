@@ -1,4 +1,4 @@
-import { assertScopeOpen, mockDatabase, ServiceError } from './production'
+import { assertScopeOpen, mockDatabase, ServiceError } from '@/services/production'
 import type {
   CostOwnershipReview,
   ImprovementAction,
@@ -7,7 +7,7 @@ import type {
   RevenueResult,
   Scenario,
   WorkflowFile,
-} from '../types/domain'
+} from '@/types/domain'
 
 const now = () => new Date().toISOString()
 const makeId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`

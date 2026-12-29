@@ -9,7 +9,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
     "db:migrate": "tsx src/scripts/migrate.ts",
-    "test": "vitest run",
+    "test": "vitest run --exclude '**/engineering/templates/app-template/vendor/**' --exclude '**/dist/**'",
     "clean": "rm -rf dist"
   },
   "dependencies": {

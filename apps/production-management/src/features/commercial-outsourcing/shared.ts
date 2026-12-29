@@ -1,4 +1,4 @@
-import type { OutsourcingDraftInput } from '@/services/outsourcing'
+import type { OutsourcingDraftInput } from '@/mocks/services/outsourcing'
 import { today } from '@/app/utils'
 
 export const currentMonth = () => today().slice(0, 7)

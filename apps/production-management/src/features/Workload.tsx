@@ -58,7 +58,7 @@ import { useDispatch } from '@/stores/dispatch'
 import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import type { WorkloadPersonEvidence, WorkloadReview } from '@/types/domain'
-import type { WorkloadReviewDetail } from '@/services/dispatch'
+import type { WorkloadReviewDetail } from '@/mocks/services/dispatch-workload'
 import { dateText } from '@/app/utils'
 
 const isoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())

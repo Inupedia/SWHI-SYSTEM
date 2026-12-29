@@ -18,6 +18,7 @@ services:
       - no-new-privileges:true
     environment:
       NODE_ENV: development
+      SWHI_STRICT_SECRETS: 'true'
       PRODUCTION_API_HOST: 0.0.0.0
       PRODUCTION_API_PORT: 3002
       DATABASE_URL: postgresql://${POSTGRES_PROD_APP_USER:-swhi_prod_app}:${POSTGRES_PROD_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_PROD_DB:-swhi_production}
@@ -29,7 +30,7 @@ services:
       PROVIDER_TOKEN: ${PRODUCTION_PROVIDER_TOKEN:?required}
       TRUSTED_ORIGINS: ${PRODUCTION_PUBLIC_ORIGIN:?required}
       SESSION_COOKIE_NAME: swhi_production_session
-      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:-}
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
       # Enterprise BFF upstream routing (ADR-023); optional — blank keeps local-only mode.
       ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
       ENTERPRISE_PM_BASE_URL: ${ENTERPRISE_PM_BASE_URL:-}
@@ -41,10 +42,10 @@ services:
       DIAGNOSTICS_ENABLED: ${DIAGNOSTICS_ENABLED:-false}
       # Unified Files Center internal service-to-service bridge (ProjectFileSpace, upload, links & OSS sync).
       FILE_API_INTERNAL_URL: ${FILE_API_INTERNAL_URL:-http://file-api:3003}
-      FILE_API_PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:-}
+      FILES_PRODUCTION_PROVIDER_TOKEN: ${FILES_PRODUCTION_PROVIDER_TOKEN:-}
       # Message Collaboration internal bridge (auto project group & live workflow cards).
       MESSAGE_API_INTERNAL_URL: ${MESSAGE_API_INTERNAL_URL:-http://message-api:3005}
-      MESSAGE_PROVIDER_TOKEN: ${MESSAGE_PROVIDER_TOKEN:-${MESSAGE_SERVICE_SECRET:-}}
+      MESSAGE_PROVIDER_TOKEN: ${MESSAGE_PROVIDER_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy

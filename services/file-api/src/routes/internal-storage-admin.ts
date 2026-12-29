@@ -74,7 +74,7 @@ export function registerInternalStorageAdminRoutes(
     request: Parameters<typeof requireProviderToken>[0],
     reply: FastifyReply
   ) => {
-    if (!requireProviderToken(request, reply, config)) return reply;
+    if (!requireProviderToken(request, reply, config, ['platform'])) return reply;
   };
 
   typedApp.get(

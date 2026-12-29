@@ -1,8 +1,8 @@
 # ADR-029: 协同服务层、Message 即时通讯与外置专业工具接入协议（P1–P4）
 
-- **状态**：已采纳
-- **日期**：2026-12-20
-- **关联文档**：`ADR-002`、`ADR-006`、`ADR-025`、`ADR-027`、`ADR-028`
+- **状态**：部分被 ADR-035、ADR-038 取代
+- **日期**：2026-12-29
+- **关联文档**：`ADR-002`、`ADR-006`、`ADR-025`、`ADR-027`、`ADR-028`、`ADR-035`、`ADR-038`
 
 ## 1. Platform API 逻辑三层与 Collaboration 底座
 
@@ -12,8 +12,7 @@
 2. **Collaboration Foundation**（[`services/platform-api/src/collaboration/`](../../services/platform-api/src/collaboration/routes.ts)）：
    - 统一资源搜索与解析（`POST /api/v1/collaboration/resources/search`、`/resolve`）
    - 有向资源关系图（`collab_resource_relations`：`mentions` / `derived_from` / `attaches` / `tracks` / `references` / `blocks`）
-   - 跨应用协作任务（`collab_tasks`，支持从消息一键转任务并自动建立 `derived_from` 关系）
-   - 事务 Outbox（`collab_event_outbox`，与 `file-api` `fs_event_outbox` 对齐标准 `BusinessEvent` 协议）
+   - 跨应用协作任务（`collab_tasks`，支持从消息一键转任务并自动建立 `derived_from` 关系，实时失效经 `PlatformEventBus` 单流 SSE 下发，早期只写不读的 `collab_event_outbox` 已由迁移 `0027` 移除）
 3. **App Federation**：Widgets、Todos 聚合与 App Factory 发布集成。
 
 ## 2. System SDK 内部模块化解耦

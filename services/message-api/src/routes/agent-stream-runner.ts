@@ -19,6 +19,7 @@ export interface RunStreamingAgentTurnParams {
   agentDisplayName: string;
   actorUserId: string;
   actorLogin: string;
+  platformBusinessSessionId?: string;
   triggerMessageId: string;
   chatMessages: AiChatMessage[];
   activeContext?: AiActiveWorkspaceContext | null;
@@ -142,6 +143,9 @@ export async function runStreamingAgentTurn(
       },
       {
         signal,
+        ...(params.platformBusinessSessionId
+          ? { actorProof: { platformBusinessSessionId: params.platformBusinessSessionId } }
+          : {}),
         onEvent: (ev) => {
           if (ev.type === 'reasoning.delta') {
             handleReasoningDelta(ev.delta);

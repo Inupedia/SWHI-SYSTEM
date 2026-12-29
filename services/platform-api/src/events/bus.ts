@@ -56,10 +56,23 @@ export class PlatformEventBus {
   private readonly listeners = new Set<Listener>();
   private readonly seenEventIds = new Set<string>();
   private listenClient: pg.Client | null = null;
+  private bridgeStarted = false;
+  private droppedPeerNotifications = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private stopped = false;
 
-  constructor(private readonly pool?: Pool) {}
+  constructor(
+    private readonly pool?: Pool,
+    private readonly onWarn?: (message: string, meta: Record<string, unknown>) => void
+  ) {}
+
+  getDiagnostics(): { bridgeStarted: boolean; bridgeConnected: boolean; droppedPeerNotifications: number } {
+    return {
+      bridgeStarted: this.bridgeStarted,
+      bridgeConnected: this.listenClient !== null,
+      droppedPeerNotifications: this.droppedPeerNotifications,
+    };
+  }
 
   private rememberEventId(key: string): boolean {
     if (this.seenEventIds.has(key)) return false;
@@ -124,8 +137,23 @@ export class PlatformEventBus {
     };
   }
 
+  private recordPeerDrop(reason: string, meta: Record<string, unknown> = {}): void {
+    this.droppedPeerNotifications += 1;
+    this.onWarn?.(`PlatformEventBus dropped cross-instance PG notification (${reason})`, {
+      reason,
+      droppedPeerNotifications: this.droppedPeerNotifications,
+      ...meta,
+    });
+  }
+
   private notifyPeersSync(scope: PlatformEventScope, event: SyncInvalidationEvent): void {
-    if (!this.pool || !this.listenClient) return;
+    if (!this.pool) return;
+    if (!this.listenClient) {
+      if (this.bridgeStarted) {
+        this.recordPeerDrop('listen_bridge_disconnected', { topic: event.topic });
+      }
+      return;
+    }
     if (scope.kind === 'users' && scope.userIds.length > USER_BATCH_CHUNK_SIZE) {
       for (let i = 0; i < scope.userIds.length; i += USER_BATCH_CHUNK_SIZE) {
         const chunk = scope.userIds.slice(i, i + USER_BATCH_CHUNK_SIZE);
@@ -151,15 +179,31 @@ export class PlatformEventBus {
   }
 
   private notifyPeerRaw(payload: PgNotifyWirePayload): void {
-    if (!this.pool || !this.listenClient) return;
+    if (!this.pool) return;
+    if (!this.listenClient) {
+      if (this.bridgeStarted) {
+        this.recordPeerDrop('listen_bridge_disconnected', { kind: payload.kind });
+      }
+      return;
+    }
     const raw = JSON.stringify(payload);
-    if (Buffer.byteLength(raw, 'utf8') > 7_500) return;
+    const bytes = Buffer.byteLength(raw, 'utf8');
+    if (bytes > 7_500) {
+      this.recordPeerDrop('payload_too_large', { kind: payload.kind, bytes });
+      return;
+    }
     void this.pool
       .query('SELECT pg_notify($1, $2)', [PG_PLATFORM_EVENTS_CHANNEL, raw])
-      .catch(() => {});
+      .catch((err: unknown) => {
+        this.recordPeerDrop('pg_notify_failed', {
+          kind: payload.kind,
+          error: err instanceof Error ? err.message : 'query_failed',
+        });
+      });
   }
 
   async startPgBridge(databaseUrl: string): Promise<void> {
+    this.bridgeStarted = true;
     if (this.stopped || this.listenClient) return;
     const client = new pg.Client({ connectionString: databaseUrl });
     client.on('notification', (msg) => {

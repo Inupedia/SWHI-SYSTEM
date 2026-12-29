@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, DatePicker, Input, Panel, Textarea, ToneBadge } from '@swhi/system-ui'
 import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
-import type { CostReviewInput } from '@/services/commercial'
+import type { CostReviewInput } from '@/mocks/services/commercial'
 import type { CostOwnershipReview } from '@/types/domain'
 import { currentMonth, formGridClass, money, scrollToWorkspaceForm } from './shared'
 

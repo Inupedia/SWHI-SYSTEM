@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AppPage,
@@ -23,33 +23,92 @@ import {
   listCollabProjects,
   openSystemApp,
 } from '@/integration/collab-workflow-api'
+import { useSystemHostStatus } from '@/integration/host-status'
 import type { ServerProjectItem } from '@/integration/production-api'
+import { useProduction } from '@/stores/production'
 import { CreateCollabProjectDialog } from './HostedCollabDialogs'
 
 export function HostedCollabProjectsIndex() {
   const navigate = useNavigate()
-  const [projects, setProjects] = useState<ServerProjectItem[]>([])
+  const hosted = useSystemHostStatus((s) => s.hosted)
+  const directoryProjects = useProduction((s) => s.data?.projects)
+  const directoryStages = useProduction((s) => s.data?.stages)
+  const directoryPeople = useProduction((s) => s.data?.people)
+  const ensureDirectory = useProduction((s) => s.ensureDirectory)
+  const refreshDirectory = useProduction((s) => s.refreshDirectory)
+
+  const [nativeProjects, setNativeProjects] = useState<ServerProjectItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (forceRefreshDirectory = false) => {
     setLoading(true)
     setError(null)
     try {
-      const items = await listCollabProjects()
-      setProjects(items)
+      const [items] = await Promise.all([
+        listCollabProjects(),
+        hosted
+          ? (forceRefreshDirectory ? refreshDirectory() : ensureDirectory()).catch(() => undefined)
+          : Promise.resolve(),
+      ])
+      setNativeProjects(items)
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载协同项目列表失败')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [ensureDirectory, hosted, refreshDirectory])
 
   useEffect(() => {
-    void loadProjects()
+    void loadProjects(false)
   }, [loadProjects])
+
+  type CollabCatalogItem = Pick<
+    ServerProjectItem,
+    | 'id'
+    | 'code'
+    | 'name'
+    | 'type'
+    | 'status'
+    | 'region'
+    | 'basin'
+    | 'currentStageId'
+    | 'currentStageName'
+    | 'leadName'
+    | 'updatedAt'
+    | 'taskStats'
+  >
+
+  const projects = useMemo<CollabCatalogItem[]>(() => {
+    const byId = new Map<string, CollabCatalogItem>()
+    for (const item of nativeProjects) {
+      byId.set(item.id, item)
+    }
+    if (hosted && directoryProjects) {
+      const stageMap = new Map((directoryStages ?? []).map((st) => [st.id, st.name]))
+      const peopleMap = new Map((directoryPeople ?? []).map((p) => [p.id, p.name]))
+      for (const dirProj of directoryProjects) {
+        if (!dirProj.accessible || byId.has(dirProj.id)) continue
+        byId.set(dirProj.id, {
+          id: dirProj.id,
+          code: dirProj.code,
+          name: dirProj.name,
+          type: dirProj.type,
+          status: dirProj.status,
+          region: dirProj.region,
+          basin: dirProj.basin,
+          currentStageId: dirProj.currentStageId,
+          currentStageName: stageMap.get(dirProj.currentStageId) ?? '当前阶段',
+          leadName: peopleMap.get(dirProj.leadId) ?? '项目设总',
+          updatedAt: dirProj.updatedAt,
+          taskStats: { active: 0, completed: 0, label: '0/0', ratio: 0 },
+        })
+      }
+    }
+    return Array.from(byId.values())
+  }, [directoryPeople, directoryProjects, directoryStages, hosted, nativeProjects])
 
   const handleOpenProjectGroup = async (projectId: string) => {
     setBusyId(projectId)
@@ -73,17 +132,19 @@ export function HostedCollabProjectsIndex() {
       <PageCanvas>
         <PageHeader
           title="协同设计项目工作台"
-          description="连接生产管理、统一文件中心与即时通讯的真实全链路闭环（立项 → 空间与群 → 派工 → 三审校审 → 跨专业提资 → 归档）。"
+          description="连接企业项目目录、统一文件中心与即时通讯的真实全链路闭环（立项目录 → 空间与群 → 派工 → 三审校审 → 跨专业提资 → 归档）。"
           actions={
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => void loadProjects()}>
+              <Button variant="outline" size="sm" onClick={() => void loadProjects(true)}>
                 <RefreshCw size={14} />
                 刷新
               </Button>
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus size={14} />
-                新建协同项目
-              </Button>
+              {!hosted && (
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <Plus size={14} />
+                  新建协同项目
+                </Button>
+              )}
             </div>
           }
         />
@@ -96,7 +157,7 @@ export function HostedCollabProjectsIndex() {
             title="加载协同项目失败"
             detail={error}
             action={
-              <Button size="sm" variant="outline" onClick={() => void loadProjects()}>
+              <Button size="sm" variant="outline" onClick={() => void loadProjects(true)}>
                 重试
               </Button>
             }
@@ -104,13 +165,23 @@ export function HostedCollabProjectsIndex() {
         ) : projects.length === 0 ? (
           <Empty
             variant="empty"
-            title="暂无协同设计项目"
-            detail="点击「新建协同项目」即可一键创建真实项目，并自动初始化文件中心工程目录与即时通讯项目群。"
+            title="暂无可协同项目"
+            detail={
+              hosted
+                ? '请在「全部项目」或「立项申请」中确认企业项目授权后再进入协同设计流程。'
+                : '点击「新建协同项目」即可一键创建真实项目，并自动初始化文件中心工程目录与即时通讯项目群。'
+            }
             action={
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus size={14} />
-                新建第一个协同项目
-              </Button>
+              hosted ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/projects">前往全部项目</Link>
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <Plus size={14} />
+                  新建第一个协同项目
+                </Button>
+              )
             }
           />
         ) : (
@@ -144,7 +215,7 @@ export function HostedCollabProjectsIndex() {
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/70">
+                    <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
                       <Button asChild size="xs">
                         <Link to={`/collab/${encodeURIComponent(project.id)}/${encodeURIComponent(project.currentStageId)}`}>
                           进入 6 步协同流程
@@ -178,13 +249,15 @@ export function HostedCollabProjectsIndex() {
           </ContentSurface>
         )}
 
-        <CreateCollabProjectDialog
-          open={createOpen}
-          onOpenChange={setCreateOpen}
-          onCreated={(created) => {
-            navigate(`/collab/${encodeURIComponent(created.id)}/${encodeURIComponent(created.currentStageId)}`)
-          }}
-        />
+        {!hosted && (
+          <CreateCollabProjectDialog
+            open={createOpen}
+            onOpenChange={setCreateOpen}
+            onCreated={(created) => {
+              navigate(`/collab/${encodeURIComponent(created.id)}/${encodeURIComponent(created.currentStageId)}`)
+            }}
+          />
+        )}
       </PageCanvas>
     </AppPage>
   )

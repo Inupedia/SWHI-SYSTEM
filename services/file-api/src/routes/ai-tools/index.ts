@@ -35,6 +35,8 @@ export function registerFilesAiToolRoutes(
 ): void {
   registerAppAiToolRoutes(app, {
     providerToken: config.providerToken,
+    callers: config.callerCredentials,
+    allowedCallers: ['platform'],
     tools: [
       defineBackendAiTool(FILES_SEARCH_TOOL, (ctx) => handleFilesSearchTool(pool, ctx)),
       defineBackendAiTool(FILES_STATS_TOOL, (ctx) => handleFilesStatsTool(pool, ctx)),

@@ -302,6 +302,7 @@ export function registerAgentCallbackRoute(
         conversationId: request.params.id,
         messageId: request.params.messageId,
         actorUserId: session.userId,
+        platformBusinessSessionId: session.platformBusinessSessionId,
         planToken: request.body.planToken,
         fetchImpl,
       });

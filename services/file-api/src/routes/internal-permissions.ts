@@ -32,6 +32,7 @@ import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { ensureDepartmentFileSpace } from '../storage/department-spaces.js';
 import { withFileTransaction } from '../storage/tree.js';
 import { requireInternalActor } from './internal-bridge-helpers.js';
+import { verifyCallerPrincipalSyncAllowed } from './provider-caller-policy.js';
 import { requireProviderToken } from './providers.js';
 
 const PrincipalUserAttrSyncSchema = z.object({
@@ -125,6 +126,7 @@ export function registerInternalPermissionRoutes(
       preValidation: providerGuard,
     },
     async (request, reply) => {
+      if (!verifyCallerPrincipalSyncAllowed(request, reply, config, request.body)) return;
       const { departments, memberships, users } = request.body;
       const summary = await withFileTransaction(pool, async (db) => {
         const departmentsSynced =
@@ -218,7 +220,9 @@ export function registerInternalPermissionRoutes(
           401: ApiErrorEnvelopeSchema,
         },
       },
-      preValidation: providerGuard,
+      preValidation: async (request, reply) => {
+        if (!requireProviderToken(request, reply, config, ['platform'])) return reply;
+      },
     },
     async (request, reply) => {
       const b = request.body;
@@ -259,7 +263,9 @@ export function registerInternalPermissionRoutes(
           404: ApiErrorEnvelopeSchema,
         },
       },
-      preValidation: providerGuard,
+      preValidation: async (request, reply) => {
+        if (!requireProviderToken(request, reply, config, ['system.message'])) return reply;
+      },
     },
     async (request, reply) => {
       const b = request.body;

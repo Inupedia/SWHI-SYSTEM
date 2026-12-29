@@ -1,15 +1,19 @@
 import {
   deriveCsrfToken,
   generateOpaqueToken,
+  INTERNAL_ACTOR_ASSERTION_HEADER,
+  INTERNAL_BUSINESS_SESSION_HEADER,
   requireBusinessSession,
   sendApiError,
   sha256Hex,
-  timingSafeEqualString,
+  verifyBearerServiceCaller,
   verifyTrustedOrigin,
+  type AiActorProofHeaders,
   type BasePlatformAuthClient,
   type QueryableDb,
   type VerifiedBusinessSession,
 } from '@swhi/service-kit';
+import type { AiCallerId } from '@swhi/system-contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AiApiConfig } from '../config/env.js';
 
@@ -89,21 +93,65 @@ export async function requireAiAdminSession(
   return session;
 }
 
+declare module 'fastify' {
+  interface FastifyRequest {
+    authenticatedAiCaller?: AiCallerId | '*';
+  }
+}
+
+export function extractIncomingAiActorProof(request: FastifyRequest): AiActorProofHeaders | undefined {
+  const rawAssertion = request.headers[INTERNAL_ACTOR_ASSERTION_HEADER];
+  const rawBizSession = request.headers[INTERNAL_BUSINESS_SESSION_HEADER];
+  const actorAssertion =
+    typeof rawAssertion === 'string' && rawAssertion.trim() ? rawAssertion.trim() : undefined;
+  const platformBusinessSessionId =
+    typeof rawBizSession === 'string' && rawBizSession.trim() ? rawBizSession.trim() : undefined;
+  if (!actorAssertion && !platformBusinessSessionId) return undefined;
+  return {
+    ...(actorAssertion ? { actorAssertion } : {}),
+    ...(platformBusinessSessionId ? { platformBusinessSessionId } : {}),
+  };
+}
+
+export function enforceBoundCallerAppId(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  claimedCallerAppId: AiCallerId
+): AiCallerId | null {
+  const bound = request.authenticatedAiCaller;
+  if (!bound) {
+    sendAiError(reply, 401, 'UNAUTHORIZED', 'Missing authenticated AI caller', request.id);
+    return null;
+  }
+  if (bound !== '*' && bound !== claimedCallerAppId) {
+    sendAiError(
+      reply,
+      403,
+      'CALLER_IDENTITY_MISMATCH',
+      `Service credential is bound to "${bound}" and cannot act as "${claimedCallerAppId}"`,
+      request.id
+    );
+    return null;
+  }
+  return bound === '*' ? claimedCallerAppId : bound;
+}
+
 export function requireInternalAiAuth(
   request: FastifyRequest,
   reply: FastifyReply,
   config: AiApiConfig
 ): boolean {
-  if (request.headers.origin) {
-    sendAiError(reply, 403, 'FORBIDDEN_ORIGIN', 'Internal AI endpoints forbid browser Origin requests', request.id);
-    return false;
-  }
-  const authHeader = request.headers.authorization ?? '';
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  const candidate = match?.[1]?.trim() ?? '';
-  if (!candidate || !timingSafeEqualString(candidate, config.internalToken)) {
-    sendAiError(reply, 401, 'UNAUTHORIZED', 'Invalid internal AI token', request.id);
-    return false;
-  }
+  const callers = config.callerCredentials ?? [];
+  const verified = verifyBearerServiceCaller<AiCallerId | '*'>(request, reply, {
+    callers,
+    fallback: config.internalToken
+      ? { callerId: '*', token: config.internalToken }
+      : null,
+    allowFallback: callers.length === 0,
+    errorCode: 'UNAUTHORIZED',
+    forbiddenOriginCode: 'FORBIDDEN_ORIGIN',
+  });
+  if (!verified) return false;
+  request.authenticatedAiCaller = verified.callerId;
   return true;
 }

@@ -120,7 +120,7 @@ it('切换用户时丢弃旧会话请求', async () => {
   expect(await loadProjectDirectory(() => active)).toEqual([])
   expect(pm.project.page).not.toHaveBeenCalled()
 })
-it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目目录', async () => {
+it('企业会话仅开放已接入权威数据源的页面，未接入的演示模块由 DomainGate 统一拦截且切换菜单不重复请求项目目录', async () => {
   const summary = vi.spyOn(nativeApi, 'fetchServerWorkbenchSummary')
   vi.spyOn(pm.map, 'projects').mockResolvedValue({ projects: [] })
   vi.spyOn(pm.workbench, 'calendar').mockResolvedValue([
@@ -130,7 +130,7 @@ it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目�
   await act(async () => root.render(<SystemUIProvider><App /></SystemUIProvider>))
   for (const [path, label] of [
     ['/workbench','暂无待办事项'], ['/workbench?view=handled','暂无已办记录'], ['/projects','工程与项目建档'], ['/applications','项目甲'],
-    ['/hours','新增实际工时'], ['/hours-review','选择工时批次'], ['/resources','跨项目负荷核对'], ['/map','项目清单'],
+    ['/hours','该模块尚未接入企业生产数据源'], ['/hours-review','该模块尚未接入企业生产数据源'], ['/resources','该模块尚未接入企业生产数据源'], ['/map','项目清单'],
   ] as const) {
     await act(async () => {
       window.history.pushState({}, '', path)

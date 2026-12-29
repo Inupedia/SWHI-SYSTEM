@@ -4,21 +4,15 @@ import { isOverlayOpen } from '@swhi/system-ui'
 import {
   createWorkspaceClient,
   type SdkUserSummary,
-  type SpotlightCommandItem,
   type WorkspaceClient,
 } from '@swhi/system-sdk'
 import { bindStandaloneTheme, bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters'
 import { useProduction } from '@/stores/production'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
-import { canAccessProjectStage } from '@/services/production'
-import { stagePath } from '@/app/utils'
 import { setPmWorkspaceClient, useSystemHostStatus } from './host-status'
 import {
-  PROJECT_SECTIONS,
-  ROUTE_TITLES,
-  SECTION_TITLES,
+  buildPmHostSyncPayload,
   usePmWorkspaceSync,
-  WORKSPACE_COMMANDS,
 } from './pm-spotlight-and-sync'
 import {
   checkProductionSession,
@@ -314,220 +308,38 @@ export function SystemSdkBridge() {
     const client = clientRef.current
     if (!connected || !client) return
 
-    const projectId = matchedProjectId
-    const stageId = matchedStageId
-    const subPath = matchedSubPath
+    const { title, context, commands } = buildPmHostSyncPayload({
+      hosted,
+      businessAuthenticated: businessAuth === 'authenticated',
+      pathname: location.pathname,
+      projectId: matchedProjectId,
+      stageId: matchedStageId,
+      subPath: matchedSubPath,
+      data,
+      actorId,
+      recentIds,
+      listSource,
+      serverProjects,
+      enterpriseMode,
+      enterpriseProjects,
+      selectedEnterpriseProject,
+    })
 
-    type ActiveProjectInfo = {
-      id: string
-      code: string
-      name: string
-      status: string
-      stageId: string
-      stageName: string
-    }
-    type SpotlightProjectCandidate = {
-      id: string
-      code: string
-      name: string
-      subtitle: string
-      keywords: string[]
-      route: string
-    }
-
-    let activeProject: ActiveProjectInfo | undefined
-    let spotlightProjects: SpotlightProjectCandidate[] = []
-
-    if (hosted) {
-      // Host mode MUST NEVER read Mock `data?.projects` or `mockDatabase`;
-      // consume only real enterprise / authenticated server projects, or safely fall back to empty.
-      if (businessAuth === 'authenticated') {
-        const realEnterpriseProjects = enterpriseMode === 'enterprise' ? enterpriseProjects : []
-        const realSelectedEnterprise =
-          enterpriseMode === 'enterprise' ? selectedEnterpriseProject : null
-        const realServerProjects = listSource === 'api' && serverProjects ? serverProjects : []
-
-        if (projectId && stageId) {
-          const matchedEnterprise =
-            (realSelectedEnterprise?.id === projectId ? realSelectedEnterprise : undefined) ??
-            realEnterpriseProjects.find((p) => p.id === projectId)
-          if (matchedEnterprise) {
-            activeProject = {
-              id: matchedEnterprise.id,
-              code: matchedEnterprise.projectCode,
-              name: matchedEnterprise.projectName,
-              status: matchedEnterprise.constructionStage || '进行中',
-              stageId,
-              stageName: matchedEnterprise.constructionStage || '当前阶段',
-            }
-          } else {
-            const matchedServer = realServerProjects.find((p) => p.id === projectId)
-            if (matchedServer) {
-              activeProject = {
-                id: matchedServer.id,
-                code: matchedServer.code,
-                name: matchedServer.name,
-                status: matchedServer.status,
-                stageId,
-                stageName: matchedServer.currentStageName || '当前阶段',
-              }
-            }
-          }
-        }
-
-        if (realEnterpriseProjects.length > 0) {
-          spotlightProjects = realEnterpriseProjects.slice(0, 25).map((item) => ({
-            id: item.id,
-            code: item.projectCode,
-            name: item.projectName,
-            subtitle: [item.projectCode, item.engineeringName, item.constructionStage]
-              .filter(Boolean)
-              .join(' · '),
-            keywords: [
-              item.projectName,
-              item.projectCode,
-              item.engineeringName,
-              item.constructionStage,
-              item.chiefUserName,
-            ].filter(Boolean),
-            route: `/projects/${encodeURIComponent(item.id)}/stages/${encodeURIComponent(`${item.id}-stage-current`)}/overview`,
-          }))
-        } else if (realServerProjects.length > 0) {
-          spotlightProjects = realServerProjects.slice(0, 25).map((item) => ({
-            id: item.id,
-            code: item.code,
-            name: item.name,
-            subtitle: [item.code, item.region, item.basin].filter(Boolean).join(' · '),
-            keywords: [item.name, item.code, item.region, item.basin, item.type].filter(Boolean),
-            route: stagePath(item.id, item.currentStageId),
-          }))
-        }
-      }
-    } else {
-      const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
-      const project = stageAccessible && projectId
-        ? data?.projects.find((p) => p.id === projectId && p.accessible)
-        : undefined
-      const stage = project && stageId
-        ? data?.stages.find((st) => st.id === stageId && st.projectId === project.id)
-        : undefined
-      if (project && stage) {
-        activeProject = {
-          id: project.id,
-          code: project.code,
-          name: project.name,
-          status: project.status,
-          stageId: stage.id,
-          stageName: stage.name,
-        }
-      }
-      spotlightProjects = (data?.projects ?? [])
-        .filter((item) => item.accessible && canAccessProjectStage(item.id, item.currentStageId, actorId))
-        .sort((a, b) => {
-          const aRecent = recentIds.indexOf(a.id)
-          const bRecent = recentIds.indexOf(b.id)
-          if (aRecent !== bRecent) {
-            return (aRecent === -1 ? recentIds.length : aRecent) - (bRecent === -1 ? recentIds.length : bRecent)
-          }
-          return b.updatedAt.localeCompare(a.updatedAt)
-        })
-        .slice(0, 25)
-        .map((item) => ({
-          id: item.id,
-          code: item.code,
-          name: item.name,
-          subtitle: `${item.code} · ${item.region} · ${item.basin}`,
-          keywords: [item.name, item.code, item.region, item.basin, item.type].filter(Boolean),
-          route: stagePath(item.id, item.currentStageId),
-        }))
+    if (lastTitleRef.current !== title) {
+      lastTitleRef.current = title
+      void client.window.setTitle(title).catch(() => {})
     }
 
-    let nextTitle = '生产项目管理'
-    if (activeProject) {
-      const sectionLabel = SECTION_TITLES[subPath] ?? '项目空间'
-      nextTitle = `${activeProject.name} · ${sectionLabel}`
-    } else {
-      const base = '/' + (location.pathname.split('/')[1] || 'workbench')
-      const pageLabel = ROUTE_TITLES[base]
-      nextTitle = pageLabel ? `${pageLabel} · 生产项目管理` : '生产项目管理'
-    }
-
-    if (lastTitleRef.current !== nextTitle) {
-      lastTitleRef.current = nextTitle
-      void client.window.setTitle(nextTitle).catch(() => {})
-    }
-
-    const attributes: Record<string, string | number | boolean> = activeProject
-      ? {
-          code: activeProject.code,
-          stage: activeProject.stageName,
-          section: SECTION_TITLES[subPath] ?? subPath,
-          status: activeProject.status,
-        }
-      : {
-          route: location.pathname,
-        }
-
-    const ctx = {
-      type: activeProject ? 'production.project' : 'production.page',
-      id: activeProject ? activeProject.id : location.pathname,
-      label: activeProject ? activeProject.name : nextTitle,
-      attributes,
-    }
-
-    const serializedCtx = JSON.stringify(ctx)
+    const serializedCtx = JSON.stringify(context)
     if (lastContextRef.current !== serializedCtx) {
       lastContextRef.current = serializedCtx
-      void client.context.publish(ctx).catch(() => {})
+      void client.context.publish(context).catch(() => {})
     }
 
-    // Build contextual commands for System Spotlight (max 60 per contract)
-    const commands: SpotlightCommandItem[] = []
-
-    if (activeProject) {
-      for (const sec of PROJECT_SECTIONS) {
-        const route =
-          sec.key === 'overview'
-            ? stagePath(activeProject.id, activeProject.stageId)
-            : `/projects/${encodeURIComponent(activeProject.id)}/stages/${encodeURIComponent(activeProject.stageId)}/${sec.key}`
-        commands.push({
-          id: `sec-${sec.key}`,
-          title: sec.title,
-          subtitle: `${activeProject.name} · ${activeProject.stageName}`,
-          group: '当前项目',
-          keywords: [...sec.keywords, activeProject.name, activeProject.code, activeProject.stageName].filter(Boolean),
-          route,
-        })
-      }
-    }
-
-    for (const ws of WORKSPACE_COMMANDS) {
-      commands.push({
-        id: ws.id,
-        title: ws.title,
-        subtitle: ws.subtitle,
-        group: '工作空间',
-        keywords: ws.keywords,
-        route: ws.route,
-      })
-    }
-
-    for (const item of spotlightProjects) {
-      commands.push({
-        id: `proj-${item.id}`,
-        title: item.name,
-        subtitle: item.subtitle,
-        group: '切换项目',
-        keywords: item.keywords,
-        route: item.route,
-      })
-    }
-
-    const bounded = commands.slice(0, 60)
-    const serializedCmds = JSON.stringify(bounded)
+    const serializedCmds = JSON.stringify(commands)
     if (lastCommandsRef.current !== serializedCmds) {
       lastCommandsRef.current = serializedCmds
-      void client.spotlight.setCommands(bounded).catch(() => {})
+      void client.spotlight.setCommands(commands).catch(() => {})
     }
   }, [
     hosted,

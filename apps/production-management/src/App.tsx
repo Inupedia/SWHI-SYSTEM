@@ -12,45 +12,84 @@ import { Workbench } from './features/Workbench'
 import { useSystemHostStatus } from './integration/host-status'
 import { SystemSdkBridge } from './integration/SystemSdkBridge'
 
-const Projects = lazy(() => import('./features/Projects').then((module) => ({ default: module.Projects })))
-const ProjectOverview = lazy(() => import('./features/ProjectSpace').then((module) => ({ default: module.ProjectOverview })))
-const ApplicationDetail = lazy(() => import('./features/Applications').then((module) => ({ default: module.ApplicationDetail })))
-const Applications = lazy(() => import('./features/Applications').then((module) => ({ default: module.Applications })))
-const ProjectPlanning = lazy(() => import('./features/Planning').then((module) => ({ default: module.ProjectPlanning })))
-const Materials = lazy(() => import('./features/Materials').then((module) => ({ default: module.Materials })))
-const Team = lazy(() => import('./features/Team').then((module) => ({ default: module.Team })))
-const Progress = lazy(() => import('./features/Progress').then((module) => ({ default: module.Progress })))
-const TaskDispatch = lazy(() => import('./features/TaskDispatch').then((module) => ({ default: module.TaskDispatch })))
-const Workload = lazy(() => import('./features/Workload').then((module) => ({ default: module.Workload })))
-const TaskExecution = lazy(() => import('./features/TaskExecution').then((module) => ({ default: module.TaskExecution })))
-const TaskWorkflowDetail = lazy(() => import('./features/TaskExecution').then((module) => ({ default: module.TaskWorkflowDetail })))
-const Collaboration = lazy(() => import('./features/Collaboration').then((module) => ({ default: module.Collaboration })))
-const FieldService = lazy(() => import('./features/FieldService').then((module) => ({ default: module.FieldService })))
-const PersonalHours = lazy(() => import('./features/Hours').then((module) => ({ default: module.PersonalHours })))
-const HoursReview = lazy(() => import('./features/Hours').then((module) => ({ default: module.HoursReview })))
-const Commercial = lazy(() => import('./features/CommercialOutsourcing').then((module) => ({ default: module.Commercial })))
-const Outsourcing = lazy(() => import('./features/CommercialOutsourcing').then((module) => ({ default: module.Outsourcing })))
-const DeliveryCloseout = lazy(() => import('./features/DeliveryCloseout').then((module) => ({ default: module.DeliveryCloseout })))
-const ProjectMapIndex = lazy(() => import('./features/Spatial').then((module) => ({ default: module.ProjectMapIndex })))
-const ProjectMap = lazy(() => import('./features/Spatial').then((module) => ({ default: module.ProjectMap })))
-const SystemAdministration = lazy(() => import('./features/Administration').then((module) => ({ default: module.SystemAdministration })))
-const StandardForms = lazy(() => import('./features/StandardForms').then((module) => ({ default: module.StandardForms })))
-const StandardFormDetail = lazy(() => import('./features/StandardForms').then((module) => ({ default: module.StandardFormDetail })))
-const ComponentShowcase = import.meta.env.DEV
-  ? lazy(() => import('./features/ComponentShowcase').then((module) => ({ default: module.ComponentShowcase })))
+// Authoritative Enterprise BFF + Native production-api modules (included in production bundle)
+const Projects = lazy(() => import('./features/Projects').then((m) => ({ default: m.Projects })))
+const ProjectOverview = lazy(() => import('./features/ProjectSpace').then((m) => ({ default: m.ProjectOverview })))
+const ApplicationDetail = lazy(() => import('./features/Applications').then((m) => ({ default: m.ApplicationDetail })))
+const Applications = lazy(() => import('./features/Applications').then((m) => ({ default: m.Applications })))
+const ProjectPlanning = lazy(() => import('./features/Planning').then((m) => ({ default: m.ProjectPlanning })))
+const Team = lazy(() => import('./features/Team').then((m) => ({ default: m.Team })))
+const ProjectMapIndex = lazy(() => import('./features/Spatial').then((m) => ({ default: m.ProjectMapIndex })))
+const ProjectMap = lazy(() => import('./features/Spatial').then((m) => ({ default: m.ProjectMap })))
+const HostedCollabProjectsIndex = lazy(() =>
+  import('./features/HostedCollabProjectsIndex').then((m) => ({ default: m.HostedCollabProjectsIndex })),
+)
+const HostedCollabWorkflow = lazy(() =>
+  import('./features/HostedCollabWorkflow').then((m) => ({ default: m.HostedCollabWorkflow })),
+)
+
+// Preview-only standalone mock modules (ADR-039: dev/test only; excluded from production bundle & gated in hosted mode)
+const Materials = import.meta.env.DEV
+  ? lazy(() => import('./features/Materials').then((m) => ({ default: m.Materials })))
   : null
-const HostedCollabProjectsIndex = lazy(() => import('./features/HostedCollabProjectsIndex').then((module) => ({ default: module.HostedCollabProjectsIndex })))
-const HostedCollabWorkflow = lazy(() => import('./features/HostedCollabWorkflow').then((module) => ({ default: module.HostedCollabWorkflow })))
+const Progress = import.meta.env.DEV
+  ? lazy(() => import('./features/Progress').then((m) => ({ default: m.Progress })))
+  : null
+const TaskDispatch = import.meta.env.DEV
+  ? lazy(() => import('./features/TaskDispatch').then((m) => ({ default: m.TaskDispatch })))
+  : null
+const Workload = import.meta.env.DEV
+  ? lazy(() => import('./features/Workload').then((m) => ({ default: m.Workload })))
+  : null
+const TaskExecution = import.meta.env.DEV
+  ? lazy(() => import('./features/TaskExecution').then((m) => ({ default: m.TaskExecution })))
+  : null
+const TaskWorkflowDetail = import.meta.env.DEV
+  ? lazy(() => import('./features/TaskExecution').then((m) => ({ default: m.TaskWorkflowDetail })))
+  : null
+const Collaboration = import.meta.env.DEV
+  ? lazy(() => import('./features/Collaboration').then((m) => ({ default: m.Collaboration })))
+  : null
+const FieldService = import.meta.env.DEV
+  ? lazy(() => import('./features/FieldService').then((m) => ({ default: m.FieldService })))
+  : null
+const PersonalHours = import.meta.env.DEV
+  ? lazy(() => import('./features/Hours').then((m) => ({ default: m.PersonalHours })))
+  : null
+const HoursReview = import.meta.env.DEV
+  ? lazy(() => import('./features/Hours').then((m) => ({ default: m.HoursReview })))
+  : null
+const Commercial = import.meta.env.DEV
+  ? lazy(() => import('./features/CommercialOutsourcing').then((m) => ({ default: m.Commercial })))
+  : null
+const Outsourcing = import.meta.env.DEV
+  ? lazy(() => import('./features/CommercialOutsourcing').then((m) => ({ default: m.Outsourcing })))
+  : null
+const DeliveryCloseout = import.meta.env.DEV
+  ? lazy(() => import('./features/DeliveryCloseout').then((m) => ({ default: m.DeliveryCloseout })))
+  : null
+const SystemAdministration = import.meta.env.DEV
+  ? lazy(() => import('./features/Administration').then((m) => ({ default: m.SystemAdministration })))
+  : null
+const StandardForms = import.meta.env.DEV
+  ? lazy(() => import('./features/StandardForms').then((m) => ({ default: m.StandardForms })))
+  : null
+const StandardFormDetail = import.meta.env.DEV
+  ? lazy(() => import('./features/StandardForms').then((m) => ({ default: m.StandardFormDetail })))
+  : null
+const ComponentShowcase = import.meta.env.DEV
+  ? lazy(() => import('./features/ComponentShowcase').then((m) => ({ default: m.ComponentShowcase })))
+  : null
 
 function ProjectScopeGate() {
   const { projectId, stageId } = useParams()
   const actorId = useProduction((state) => state.actorId)
-  const hosted = useSystemHostStatus(s => s.hosted)
-  const ready = useProduction(s => s.directoryReady)
-  const error = useProduction(s => s.directoryError)
-  const ensureDirectory = useProduction(s => s.ensureDirectory)
-  const refreshDirectory = useProduction(s => s.refreshDirectory)
-  const projectKnown = useProduction(s => Boolean(projectId && s.data?.projects.some((item) => item.id === projectId)))
+  const hosted = useSystemHostStatus((s) => s.hosted)
+  const ready = useProduction((s) => s.directoryReady)
+  const error = useProduction((s) => s.directoryError)
+  const ensureDirectory = useProduction((s) => s.ensureDirectory)
+  const refreshDirectory = useProduction((s) => s.refreshDirectory)
+  const projectKnown = useProduction((s) => Boolean(projectId && s.data?.projects.some((item) => item.id === projectId)))
   const refreshedMissingProject = useRef('')
   useEffect(() => {
     if (hosted) void ensureDirectory()
@@ -100,11 +139,13 @@ function ProjectScopeGate() {
   return <Outlet />
 }
 
+const NO_DOMAINS: readonly DomainStoreKey[] = []
 const PLANNING_ONLY: readonly DomainStoreKey[] = ['planning']
 const PLANNING_AND_PROGRESS: readonly DomainStoreKey[] = ['planning', 'progress']
 const PLANNING_AND_DISPATCH: readonly DomainStoreKey[] = ['planning', 'dispatch']
 const WORKFLOW_ONLY: readonly DomainStoreKey[] = ['workflow']
 const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
+const SPATIAL_ONLY: readonly DomainStoreKey[] = ['spatial']
 const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
 function HostedSessionGate({ children }: { children: React.ReactNode }) {
@@ -166,35 +207,61 @@ function App() {
           <Route element={<Shell />}>
             {import.meta.env.DEV && ComponentShowcase && <Route path="_design-system" element={<ComponentShowcase />} />}
             <Route path="workbench" element={<DomainGate domains={PLANNING_ONLY}><Workbench /></DomainGate>} />
-            <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
-            <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
-            <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
-            <Route path="settings" element={hosted ? <HostedSessionGate><HostedSettingsUnavailable /></HostedSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY} previewOnly>{PersonalHours ? <PersonalHours /> : null}</DomainGate>} />
+            <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY} previewOnly>{HoursReview ? <HoursReview /> : null}</DomainGate>} />
+            <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMapIndex /></DomainGate>} />
+            <Route path="settings" element={hosted ? <HostedSessionGate><HostedSettingsUnavailable /></HostedSessionGate> : <DomainGate domains={S8_ONLY} previewOnly>{SystemAdministration ? <SystemAdministration /> : null}</DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
             <Route path="collab" element={hosted ? <HostedSessionGate><HostedCollabProjectsIndex /></HostedSessionGate> : <HostedCollabProjectsIndex />} />
             <Route path="collab/:projectId/:stageId" element={hosted ? <HostedSessionGate><HostedCollabWorkflow /></HostedSessionGate> : <HostedCollabWorkflow />} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />
             <Route path="applications/:applicationId" element={<ApplicationDetail />} />
-            <Route path="resources" element={<DomainGate domains={PLANNING_AND_DISPATCH}><Workload /></DomainGate>} />
+            <Route path="resources" element={<DomainGate domains={PLANNING_AND_DISPATCH} previewOnly>{Workload ? <Workload /> : null}</DomainGate>} />
             <Route path="projects/:projectId/stages/:stageId" element={<ProjectScopeGate />}>
               <Route index element={<Navigate to="overview" replace />} />
-              <Route path="tasks" element={<DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>} />
-              <Route path="execution" element={<DomainGate domains={WORKFLOW_ONLY}><TaskExecution /></DomainGate>} />
-              <Route path="collaboration" element={<DomainGate domains={WORKFLOW_ONLY}><Collaboration /></DomainGate>} />
-              <Route path="field-service" element={<DomainGate domains={WORKFLOW_ONLY}><FieldService /></DomainGate>} />
-              <Route path="commercial" element={<DomainGate domains={OPERATIONS_ONLY}><Commercial /></DomainGate>} />
-              <Route path="outsourcing" element={<DomainGate domains={OPERATIONS_ONLY}><Outsourcing /></DomainGate>} />
-              <Route path="closeout" element={<DomainGate domains={S8_ONLY}><DeliveryCloseout /></DomainGate>} />
-              <Route path="forms" element={<StandardForms />} />
-              <Route path="forms/:formNo" element={<StandardFormDetail />} />
-              <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMap /></DomainGate>} />
+              <Route path="tasks" element={<DomainGate domains={PLANNING_AND_DISPATCH} previewOnly>{TaskDispatch ? <TaskDispatch /> : null}</DomainGate>} />
+              <Route
+                path="execution"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedCollabWorkflow defaultTab="tasks" />
+                    </HostedSessionGate>
+                  ) : (
+                    <DomainGate domains={WORKFLOW_ONLY} previewOnly>
+                      {TaskExecution ? <TaskExecution /> : null}
+                    </DomainGate>
+                  )
+                }
+              />
+              <Route
+                path="collaboration"
+                element={
+                  hosted ? (
+                    <HostedSessionGate>
+                      <HostedCollabWorkflow defaultTab="handoffs" />
+                    </HostedSessionGate>
+                  ) : (
+                    <DomainGate domains={WORKFLOW_ONLY} previewOnly>
+                      {Collaboration ? <Collaboration /> : null}
+                    </DomainGate>
+                  )
+                }
+              />
+              <Route path="field-service" element={<DomainGate domains={WORKFLOW_ONLY} previewOnly>{FieldService ? <FieldService /> : null}</DomainGate>} />
+              <Route path="commercial" element={<DomainGate domains={OPERATIONS_ONLY} previewOnly>{Commercial ? <Commercial /> : null}</DomainGate>} />
+              <Route path="outsourcing" element={<DomainGate domains={OPERATIONS_ONLY} previewOnly>{Outsourcing ? <Outsourcing /> : null}</DomainGate>} />
+              <Route path="closeout" element={<DomainGate domains={S8_ONLY} previewOnly>{DeliveryCloseout ? <DeliveryCloseout /> : null}</DomainGate>} />
+              <Route path="forms" element={<DomainGate domains={NO_DOMAINS} previewOnly>{StandardForms ? <StandardForms /> : null}</DomainGate>} />
+              <Route path="forms/:formNo" element={<DomainGate domains={NO_DOMAINS} previewOnly>{StandardFormDetail ? <StandardFormDetail /> : null}</DomainGate>} />
+              <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMap /></DomainGate>} />
               <Route path="planning" element={<DomainGate domains={PLANNING_ONLY}><ProjectPlanning /></DomainGate>} />
-              <Route path="progress" element={<DomainGate domains={PLANNING_AND_PROGRESS}><Progress /></DomainGate>} />
-              <Route path="materials" element={<Materials />} />
+              <Route path="progress" element={<DomainGate domains={PLANNING_AND_PROGRESS} previewOnly>{Progress ? <Progress /> : null}</DomainGate>} />
+              <Route path="materials" element={<DomainGate domains={NO_DOMAINS} previewOnly>{Materials ? <Materials /> : null}</DomainGate>} />
               <Route path="team" element={<Team />} />
               <Route path="overview" element={<DomainGate domains={PLANNING_AND_PROGRESS}><ProjectOverview /></DomainGate>} />
-              <Route path="tasks/:taskId" element={<DomainGate domains={WORKFLOW_ONLY}><TaskWorkflowDetail /></DomainGate>} />
+              <Route path="tasks/:taskId" element={<DomainGate domains={WORKFLOW_ONLY} previewOnly>{TaskWorkflowDetail ? <TaskWorkflowDetail /> : null}</DomainGate>} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Route>

@@ -1,4 +1,4 @@
-import { assertScopeOpen, mockDatabase, ServiceError, simulate } from './production'
+import { assertScopeOpen, mockDatabase, ServiceError, simulate } from '@/services/production'
 import type {
   CoordinationEntry,
   CoordinationRequest,
@@ -10,7 +10,7 @@ import type {
   HandoffReceipt,
   Scenario,
   WorkflowFile,
-} from '../types/domain'
+} from '@/types/domain'
 import type { NewWorkflowFile } from './task-workflow'
 
 const now = () => new Date().toISOString()

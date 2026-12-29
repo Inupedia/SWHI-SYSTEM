@@ -17,6 +17,7 @@ import { registerAuthRoutes } from './auth/routes.js';
 import { sendError } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus } from './events/bus.js';
+import { MessageGrantSyncWorker } from './events/grant-sync-outbox.js';
 import {
   registerAgentCallbackRoute,
   registerAgentConversationRoutes,
@@ -93,12 +94,17 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   });
 
   const eventBus = new MessageEventBus(pool);
+  const grantSyncWorker = new MessageGrantSyncWorker(pool, config, (err) => {
+    app.log.warn({ err }, 'MessageGrantSyncWorker warning');
+  });
   if (options.enablePgListen) {
     await eventBus.startPgBridge(config.databaseUrl, (err) => {
       app.log.warn({ err }, 'MessageEventBus PG LISTEN bridge warning');
     });
+    grantSyncWorker.start();
   }
   app.addHook('onClose', async () => {
+    grantSyncWorker.stop();
     await eventBus.close();
   });
 

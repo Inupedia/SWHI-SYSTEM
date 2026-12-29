@@ -14,6 +14,10 @@ import {
 } from '@swhi/system-contracts';
 import { hmacSha256Base64Url, timingSafeEqualString } from './crypto.js';
 import { sendApiError } from './http.js';
+import {
+  verifyBearerServiceCaller,
+  type ServiceCallerEntry,
+} from './service-caller.js';
 
 export interface BackendAiToolExecutionContext {
   readonly actor: AiToolActor;
@@ -141,38 +145,28 @@ export function validateAiToolInput(
 
 export interface RegisterAppAiToolRoutesOptions {
   readonly providerToken: string;
+  readonly callers?: readonly ServiceCallerEntry[];
+  readonly allowFallbackToken?: boolean;
+  readonly allowedCallers?: readonly string[];
   readonly tools: readonly RegisteredBackendAiTool[];
   readonly endpointPath?: string;
 }
 
-function verifyBearerToken(
+function verifyAiToolProviderCaller(
   request: FastifyRequest,
   reply: FastifyReply,
-  expectedToken: string
+  options: RegisterAppAiToolRoutesOptions
 ): boolean {
-  const auth = request.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) {
-    sendApiError(
-      reply,
-      401,
-      'UNAUTHORIZED_PROVIDER',
-      'Missing internal AI tool provider token',
-      request.id
-    );
-    return false;
-  }
-  const provided = auth.slice('Bearer '.length);
-  if (!expectedToken || !timingSafeEqualString(provided, expectedToken)) {
-    sendApiError(
-      reply,
-      401,
-      'UNAUTHORIZED_PROVIDER',
-      'Invalid internal AI tool provider token',
-      request.id
-    );
-    return false;
-  }
-  return true;
+  const verified = verifyBearerServiceCaller(request, reply, {
+    callers: options.callers ?? [],
+    fallback: options.providerToken
+      ? { callerId: 'platform', token: options.providerToken }
+      : null,
+    allowFallback: options.allowFallbackToken ?? (options.callers ?? []).length === 0,
+    allowedCallers: options.allowedCallers,
+    errorCode: 'UNAUTHORIZED_PROVIDER',
+  });
+  return verified !== null;
 }
 
 /**
@@ -197,7 +191,7 @@ export function registerAppAiToolRoutes(
     {
       schema: { hide: true } as Record<string, unknown>,
       preValidation: async (request, reply) => {
-        if (!verifyBearerToken(request, reply, options.providerToken)) return reply;
+        if (!verifyAiToolProviderCaller(request, reply, options)) return reply;
       },
     },
     async (request, reply) => {

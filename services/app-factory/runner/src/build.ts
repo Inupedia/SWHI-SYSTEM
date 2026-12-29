@@ -20,10 +20,27 @@ export interface IsolatedCommandOptions {
   readOnlyPaths?: string[];
 }
 
-// Trusted build/test processes have a whitelisted environment (no provider key).
-// Vitest 3 worker teardown reads procfs; without /proc it runs every test but
-// never exits. The agent's DSH Landlock policy intentionally keeps /proc blocked.
-const LANDLOCK_READ_ROOTS = ['/app', '/usr', '/lib', '/bin', '/sbin', '/etc', '/dev', '/sys', '/ms-playwright', '/proc'];
+// Build/test processes have a whitelisted environment (no provider key) and run
+// non-dumpable (`PR_SET_DUMPABLE=0`). Restrict procfs to `/proc/self` (opened via
+// `O_PATH` before `execvp`, binding Landlock strictly to `/proc/<child_pid>`) plus
+// benign kernel info files so Vitest thread workers can tear down without ever
+// seeing `/proc/1/environ` or sibling DSH processes.
+const LANDLOCK_READ_ROOTS = [
+  '/app',
+  '/usr',
+  '/lib',
+  '/bin',
+  '/sbin',
+  '/etc',
+  '/dev',
+  '/sys',
+  '/ms-playwright',
+  '/proc/self',
+  '/proc/cpuinfo',
+  '/proc/meminfo',
+  '/proc/stat',
+  '/proc/version',
+];
 
 export function isolatedCommandEnvironment(
   cwd: string,
@@ -319,7 +336,13 @@ export async function runUnitTests(
   // has no `.bin/vitest` entry; the trusted Runner owns unit-test execution.
   const result = await runCommand(
     process.execPath,
-    ['./node_modules/vitest/vitest.mjs', 'run', '--reporter=json', `--outputFile=${outputFile}`],
+    [
+      './node_modules/vitest/vitest.mjs',
+      'run',
+      '--pool=threads',
+      '--reporter=json',
+      `--outputFile=${outputFile}`,
+    ],
     workspace,
     180_000,
     { signal }

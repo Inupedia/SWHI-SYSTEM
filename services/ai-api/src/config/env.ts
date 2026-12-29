@@ -1,5 +1,9 @@
-import { resolveCsrfSecret } from '@swhi/service-kit';
-import { AI_WORKSPACE_APP_ID, type AiModelProvider } from '@swhi/system-contracts';
+import { resolveCsrfSecret, type ServiceCallerEntry } from '@swhi/service-kit';
+import {
+  AI_WORKSPACE_APP_ID,
+  type AiCallerId,
+  type AiModelProvider,
+} from '@swhi/system-contracts';
 import { parseAllowedModelOrigins } from '../models/url-policy.js';
 
 export interface AiApiConfig {
@@ -18,6 +22,8 @@ export interface AiApiConfig {
   csrfSecret: string;
   statusRevalidateMs: number;
   internalToken: string;
+  brokerToken?: string;
+  callerCredentials?: readonly ServiceCallerEntry<AiCallerId>[];
   modelSettingsSecret: string;
   internalPublicUrl: string;
   allowedModelOrigins: string[];
@@ -51,8 +57,56 @@ export function loadAiApiConfig(env: NodeJS.ProcessEnv = process.env): AiApiConf
     .split(',')
     .map((x) => x.trim().replace(/\/+$/, ''))
     .filter(Boolean);
-  const internalToken = (env.AI_INTERNAL_TOKEN ?? serviceSecret).trim();
-  const modelSettingsSecret = (env.AI_MODEL_SETTINGS_SECRET ?? internalToken).trim();
+  const isStrictSecrets =
+    nodeEnv === 'production' ||
+    env.SWHI_STRICT_SECRETS === 'true' ||
+    env.SWHI_STRICT_SECRETS === '1';
+
+  const callerCredentials: ServiceCallerEntry<AiCallerId>[] = [];
+  const spotlightToken = env.AI_SPOTLIGHT_TOKEN?.trim() ?? '';
+  const messageToken = env.AI_MESSAGE_TOKEN?.trim() ?? '';
+  const factoryToken = env.AI_FACTORY_TOKEN?.trim() ?? '';
+  if (spotlightToken) {
+    callerCredentials.push({ callerId: 'system.spotlight', token: spotlightToken });
+  }
+  if (messageToken) {
+    callerCredentials.push({ callerId: 'system.message', token: messageToken });
+  }
+  if (factoryToken) {
+    callerCredentials.push({ callerId: 'factory.workspace', token: factoryToken });
+  }
+
+  const rawInternalToken = env.AI_INTERNAL_TOKEN?.trim() ?? '';
+  if (!rawInternalToken && callerCredentials.length === 0) {
+    throw new Error(
+      'Missing required environment variable: AI_INTERNAL_TOKEN or per-caller AI_*_TOKEN'
+    );
+  }
+  if (isStrictSecrets && callerCredentials.length === 0) {
+    throw new Error(
+      'Strict secrets startup refused: per-caller AI_SPOTLIGHT_TOKEN / AI_MESSAGE_TOKEN / AI_FACTORY_TOKEN must be configured'
+    );
+  }
+  const internalToken = rawInternalToken || callerCredentials[0]!.token;
+
+  const rawBrokerToken = env.AI_BROKER_TOKEN?.trim() ?? '';
+  if (isStrictSecrets && rawBrokerToken.length < 32) {
+    throw new Error('Strict secrets startup refused: AI_BROKER_TOKEN (>= 32 chars) is required');
+  }
+  const brokerToken = rawBrokerToken || rawInternalToken;
+
+  const modelSettingsSecret = requiredEnv(env, 'AI_MODEL_SETTINGS_SECRET');
+  if (modelSettingsSecret.length < 32) {
+    throw new Error('AI_MODEL_SETTINGS_SECRET must be at least 32 characters');
+  }
+  if (
+    modelSettingsSecret === serviceSecret ||
+    (rawInternalToken && modelSettingsSecret === rawInternalToken)
+  ) {
+    throw new Error(
+      'AI_MODEL_SETTINGS_SECRET must be distinct from SWHI_SERVICE_SECRET and AI_INTERNAL_TOKEN'
+    );
+  }
 
   return {
     nodeEnv,
@@ -72,9 +126,12 @@ export function loadAiApiConfig(env: NodeJS.ProcessEnv = process.env): AiApiConf
       fallbackMaterial: serviceSecret,
       domain: 'swhi-ai-csrf-v1',
       isProduction: nodeEnv === 'production',
+      requireExplicit: isStrictSecrets,
     }),
     statusRevalidateMs: Number.parseInt(env.SESSION_REVALIDATE_MS ?? '15000', 10) || 15_000,
     internalToken,
+    brokerToken,
+    callerCredentials,
     modelSettingsSecret,
     internalPublicUrl: (env.AI_INTERNAL_PUBLIC_URL ?? `http://ai-api:${port}`).replace(/\/+$/, ''),
     allowedModelOrigins: parseAllowedModelOrigins(env.AI_ALLOWED_MODEL_ORIGINS),

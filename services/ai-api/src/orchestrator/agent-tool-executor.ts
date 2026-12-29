@@ -46,6 +46,7 @@ export interface ExecuteAgentToolBatchParams {
   budget: ResolvedRuntimeBudget;
   deadlineAtMs: number;
   toolBroker: AiToolBrokerAdapter;
+  actorProof?: import('@swhi/service-kit').AiActorProofHeaders;
   signal?: AbortSignal;
   onEvent?: (event: AiAgentStreamEvent) => void;
 }
@@ -71,8 +72,7 @@ function computeMaxDeliverableChars(params: {
   currentMessages: readonly AiChatMessage[];
   usage: AiUsageCounters;
 }): number {
-  const remainingBytes = Math.max(0, params.budget.maxEvidenceBytes - params.evidenceBytesUsed);
-  // Conservative UTF-8 allowance (~2.4 bytes/char for mixed Chinese + ASCII)
+    const remainingBytes = Math.max(0, params.budget.maxEvidenceBytes - params.evidenceBytesUsed);
   let charAllowance = Math.max(512, Math.floor(remainingBytes / 2));
 
   if (params.budget.maxTotalTokens > 0) {
@@ -398,6 +398,7 @@ export async function executeAgentToolBatch(
         input: parsedArgs,
         activeContext: params.activeContext,
         audienceScope: params.audienceScope,
+        actorProof: params.actorProof,
       },
       params.signal
     );

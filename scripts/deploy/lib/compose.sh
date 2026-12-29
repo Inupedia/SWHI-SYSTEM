@@ -148,6 +148,17 @@ if [[ "\$WITH_AI" == "1" ]]; then DC+=(-f infra/compose.ai.yml); fi
 if [[ "\$WITH_FACTORY" == "1" ]]; then DC+=(-f infra/compose.factory.yml); fi
 if [[ "\$WITH_SDK" == "1" ]]; then DC+=(-f infra/compose.sdk-demo.yml); fi
 
+if [[ "\$WITH_FACTORY" == "1" ]]; then
+  _runner_net_internal="\$(docker network inspect -f '{{.Internal}}' swhi-system_factory-runner-net 2>/dev/null || true)"
+  if [[ "\$_runner_net_internal" == "false" ]]; then
+    echo "    Upgrading swhi-system_factory-runner-net to internal:true ..."
+    for _ctr in swhi-system-factory-runner-1 swhi-system-factory-api-1 swhi-system-ai-api-1; do
+      docker rm -f "\$_ctr" >/dev/null 2>&1 || true
+    done
+    docker network rm swhi-system_factory-runner-net >/dev/null 2>&1 || true
+  fi
+fi
+
 ${migrate_helpers}
 
 sync_factory_asset() {

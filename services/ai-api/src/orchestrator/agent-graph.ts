@@ -82,6 +82,7 @@ export interface RunLangGraphAgentOptions {
   role: AiRole;
   actorUserId: string;
   actorLogin?: string;
+  actorProof?: import('@swhi/service-kit').AiActorProofHeaders;
   baseSystemPrompt?: string | null;
   toolPolicy?: AiAgentToolPolicy;
   allowedToolIds?: readonly string[];
@@ -139,7 +140,9 @@ export async function runLangGraphAgent(
 
   const graph = new StateGraph(AgentGraphAnnotation)
     .addNode('discover_context', async () => {
-      const catalog = await options.toolBroker.fetchCatalog(options.actorUserId, options.signal);
+      const catalog = await options.toolBroker.fetchCatalog(options.actorUserId, options.signal, {
+        actorProof: options.actorProof,
+      });
       // 1. Filter by Agent allowlist BEFORE any Tool Router selection
       const agentAllowedTools = filterToolsByAgentPolicy(
         catalog.tools,
@@ -353,6 +356,7 @@ export async function runLangGraphAgent(
         toolLookup: state.toolLookup,
         availableActions,
         actorUserId: options.actorUserId,
+        actorProof: options.actorProof,
         activeContext,
         audienceScope,
         usage: state.usage,

@@ -12,7 +12,10 @@ import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus, MessageStreamEnvelope } from '../events/bus.js';
 import { insertOutboxStreamEvent, markMemberReadAndSyncCounters } from '../events/outbox.js';
-import { syncConversationMembersToFileApi } from './message-grants.js';
+import {
+  enqueueMemberGrantSync,
+  syncOrFlushMemberGrantsPostCommit,
+} from '../events/grant-sync-outbox.js';
 import {
   buildDirectPairKey,
   mapConversationRow,
@@ -131,14 +134,19 @@ export function registerConversationRoutes(
       }
 
       const memberIds = [session.userId, ...peers];
-      const { conv, created, memberEvents } = await runInTransaction(pool, async (db) => {
+      const { conv, created, memberEvents, enqueuedInTx } = await runInTransaction(pool, async (db) => {
         if (directPairKey) {
           const existing = await db.query<ConversationRow>(
             `SELECT * FROM msg_conversations WHERE direct_pair_key = $1`,
             [directPairKey]
           );
           if (existing.rows[0]) {
-            return { conv: existing.rows[0], created: false, memberEvents: [] as MessageStreamEnvelope[] };
+            return {
+              conv: existing.rows[0],
+              created: false,
+              memberEvents: [] as MessageStreamEnvelope[],
+              enqueuedInTx: false,
+            };
           }
         }
 
@@ -175,15 +183,24 @@ export function registerConversationRoutes(
           envelopes.push({ event: ev, outboxSeq: seq });
         }
 
-        return { conv: inserted, created: true, memberEvents: envelopes };
+        const enqueuedInTx = await enqueueMemberGrantSync(
+          db,
+          inserted.id,
+          memberIds.map((userId) => ({ userId, visibleFromSeq: 0, active: true }))
+        );
+
+        return { conv: inserted, created: true, memberEvents: envelopes, enqueuedInTx };
       });
 
       if (created) {
-        await syncConversationMembersToFileApi(
+        await syncOrFlushMemberGrantsPostCommit({
+          pool,
           config,
-          conv.id,
-          memberIds.map((userId) => ({ userId, visibleFromSeq: 0, active: true }))
-        );
+          enqueuedInTx,
+          conversationId: conv.id,
+          records: memberIds.map((userId) => ({ userId, visibleFromSeq: 0, active: true })),
+          onWarn: (err) => request.log.warn({ err }, 'conversation create grant sync deferred to retry worker'),
+        });
         for (const env of memberEvents) {
           eventBus.publish(env.event, env.outboxSeq);
         }

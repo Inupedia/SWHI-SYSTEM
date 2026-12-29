@@ -1,6 +1,7 @@
 import {
   AiInternalClientError,
   createAiInternalClient,
+  signInternalActorAssertion,
   timingSafeEqualString,
 } from '@swhi/service-kit';
 import {
@@ -21,6 +22,7 @@ import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import type { TodoAggregatorService } from '../todos/todo-routes.js';
+import { verifyInternalBrokerActorProof } from './actor-proof.js';
 import { registerAiMutationPlanRoutes } from './ai-plan-routes.js';
 import { persistMutationPlanSnapshot } from './ai-plan-store.js';
 import {
@@ -38,14 +40,19 @@ function requireAiInternalBearer(
   reply: FastifyReply,
   config: PlatformApiConfig
 ): boolean {
+  if (request.headers.origin !== undefined) {
+    sendApiError(reply, 403, 'FORBIDDEN_ORIGIN', 'Browser origin forbidden on internal broker', request.id);
+    return false;
+  }
+  const expectedToken = config.aiBrokerToken ?? config.aiInternalToken;
   const auth = request.headers.authorization;
-  if (!config.aiInternalToken || !auth || !auth.startsWith('Bearer ')) {
-    sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Missing internal AI token', request.id);
+  if (!expectedToken || !auth || !auth.startsWith('Bearer ')) {
+    sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Missing internal AI broker token', request.id);
     return false;
   }
   const token = auth.slice('Bearer '.length);
-  if (!timingSafeEqualString(token, config.aiInternalToken)) {
-    sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal AI token', request.id);
+  if (!timingSafeEqualString(token, expectedToken)) {
+    sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal AI broker token', request.id);
     return false;
   }
   return true;
@@ -78,6 +85,17 @@ export function registerAiToolBrokerRoutes(
       },
     },
     async (request, reply) => {
+      if (
+        !(await verifyInternalBrokerActorProof({
+          pool,
+          config,
+          request,
+          reply,
+          actorUserId: request.body.actorUserId,
+        }))
+      ) {
+        return;
+      }
       const resolved = await resolveActorAndGrants(pool, request.body.actorUserId);
       if (!resolved) {
         return sendApiError(reply, 404, 'USER_NOT_FOUND', '未找到有效用户', request.id);
@@ -114,6 +132,17 @@ export function registerAiToolBrokerRoutes(
           '写操作必须经用户确认接口提交 planToken 执行',
           request.id
         );
+      }
+      if (
+        !(await verifyInternalBrokerActorProof({
+          pool,
+          config,
+          request,
+          reply,
+          actorUserId,
+        }))
+      ) {
+        return;
       }
 
       const resolved = await resolveActorAndGrants(pool, actorUserId);
@@ -235,12 +264,13 @@ export function registerAiToolBrokerRoutes(
     },
     async (request, reply) => {
       const session = request.activeSession!;
-      if (!config.aiApiInternalUrl || !config.aiInternalToken) {
+      const spotlightToken = config.aiSpotlightToken ?? config.aiInternalToken;
+      if (!config.aiApiInternalUrl || !spotlightToken) {
         return sendApiError(reply, 503, 'AI_NOT_CONFIGURED', 'AI 中心服务尚未接入平台网关', request.id);
       }
       const aiClient = createAiInternalClient({
         aiApiInternalUrl: config.aiApiInternalUrl,
-        internalToken: config.aiInternalToken,
+        internalToken: spotlightToken,
         callerAppId: 'system.spotlight',
         fetchImpl,
       });
@@ -280,17 +310,24 @@ export function registerAiToolBrokerRoutes(
           })),
           { role: 'user' as const, content: request.body.query },
         ];
-        const result = await aiClient.runAgent({
+        const actorAssertion = signInternalActorAssertion(config.csrfSecret, {
           actorUserId: session.userId,
-          actorLogin: session.user.login,
-          role: 'chat',
-          messages,
-          activeContext: safeContext,
-          availableActions: filteredActions,
-          maxSteps: 5,
-          persistTaskContext: true,
-          correlationId: `spotlight:${request.id}`,
+          sessionId: session.sessionId,
         });
+        const result = await aiClient.runAgent(
+          {
+            actorUserId: session.userId,
+            actorLogin: session.user.login,
+            role: 'chat',
+            messages,
+            activeContext: safeContext,
+            availableActions: filteredActions,
+            maxSteps: 5,
+            persistTaskContext: true,
+            correlationId: `spotlight:${request.id}`,
+          },
+          { actorProof: { actorAssertion } }
+        );
         return reply.code(200).send(result);
       } catch (error) {
         if (error instanceof AiInternalClientError) {

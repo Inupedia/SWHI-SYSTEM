@@ -1,5 +1,5 @@
-import { mockDatabase, ServiceError } from './production'
-import type { CloseoutCheck, CloseoutRecord, CustomerVisit, EvaluationReport, Scenario } from '../types/domain'
+import { mockDatabase, ServiceError } from '@/services/production'
+import type { CloseoutCheck, CloseoutRecord, CustomerVisit, EvaluationReport, Scenario } from '@/types/domain'
 
 const now = () => new Date().toISOString()
 const makeId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`

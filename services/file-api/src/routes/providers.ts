@@ -1,14 +1,14 @@
+import { verifyBearerServiceCaller } from '@swhi/service-kit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import type { FileApiConfig } from '../config/env.js';
+import type { FileApiConfig, FileInternalCallerId } from '../config/env.js';
 import {
   favoriteActorMatchSql,
   membershipActorMatchSql,
   personalOwnerMatchSql,
   type FileActor,
 } from '../auth/scope.js';
-import { sendError, timingSafeEqualString } from '../auth/session.js';
 import {
   ApiErrorEnvelopeSchema,
   ProviderWidgetSummaryBodySchema,
@@ -26,19 +26,20 @@ export function isUuid(value: string | null | undefined): value is string {
 export function requireProviderToken(
   request: FastifyRequest,
   reply: FastifyReply,
-  config: FileApiConfig
+  config: FileApiConfig,
+  allowedCallers?: readonly FileInternalCallerId[]
 ): boolean {
-  const auth = request.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) {
-    sendError(reply, 401, 'UNAUTHORIZED_PROVIDER', 'Missing Bearer provider token', request.id);
-    return false;
-  }
-  const token = auth.slice('Bearer '.length);
-  if (!timingSafeEqualString(token, config.providerToken)) {
-    sendError(reply, 401, 'UNAUTHORIZED_PROVIDER', 'Invalid Bearer provider token', request.id);
-    return false;
-  }
-  return true;
+  const callers = config.callerCredentials ?? [];
+  const verified = verifyBearerServiceCaller<FileInternalCallerId>(request, reply, {
+    callers,
+    fallback: config.providerToken
+      ? { callerId: 'platform', token: config.providerToken }
+      : null,
+    allowFallback: callers.length === 0,
+    allowedCallers,
+    errorCode: 'UNAUTHORIZED_PROVIDER',
+  });
+  return verified !== null;
 }
 
 export interface ProviderActorInput {
@@ -214,7 +215,7 @@ export function registerProviderRoutes(
         },
       },
       preValidation: async (request, reply) => {
-        if (!requireProviderToken(request, reply, config)) return reply;
+        if (!requireProviderToken(request, reply, config, ['platform'])) return reply;
       },
     },
     async (request, reply) => {
@@ -292,7 +293,7 @@ export function registerProviderRoutes(
         },
       },
       preValidation: async (request, reply) => {
-        if (!requireProviderToken(request, reply, config)) return reply;
+        if (!requireProviderToken(request, reply, config, ['platform'])) return reply;
       },
     },
     async (request, reply) => {

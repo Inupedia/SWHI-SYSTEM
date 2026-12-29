@@ -46,7 +46,6 @@ function makeConfig(): PlatformApiConfig {
 function makeMockPool() {
   const relations: Array<Record<string, unknown>> = [];
   const tasks: Array<Record<string, unknown>> = [];
-  const outbox: Array<Record<string, unknown>> = [];
 
   const pool = {
     query: vi.fn(async (sql: string, params: unknown[] = []) => {
@@ -171,15 +170,11 @@ function makeMockPool() {
       if (sql.includes('FROM collab_resource_relations')) {
         return { rows: relations };
       }
-      if (sql.includes('INSERT INTO collab_event_outbox')) {
-        outbox.push({ event_type: params[0], actor_id: params[1], project_id: params[2] });
-        return { rows: [] };
-      }
       return { rows: [] };
     }),
   } as unknown as Pool;
 
-  return { pool, relations, tasks, outbox };
+  return { pool, relations, tasks };
 }
 
 describe('@swhi/platform-api Collaboration layer', () => {
@@ -202,8 +197,8 @@ describe('@swhi/platform-api Collaboration layer', () => {
     }
   });
 
-  it('creates a task from a source message, auto-links derived_from relation, and emits outbox events', async () => {
-    const { pool, relations, outbox } = makeMockPool();
+  it('creates a task from a source message, auto-links derived_from relation, and transitions task status', async () => {
+    const { pool, relations } = makeMockPool();
     const { app, close } = buildPlatformApiApp({ config: makeConfig(), pool, logger: false });
     try {
       const createRes = await app.inject({
@@ -233,8 +228,6 @@ describe('@swhi/platform-api Collaboration layer', () => {
       expect(created.item.status).toBe('open');
       expect(relations).toHaveLength(1);
       expect(relations[0]?.relation_type).toBe('derived_from');
-      expect(outbox).toHaveLength(1);
-      expect(outbox[0]?.event_type).toBe('task.created');
 
       const doneRes = await app.inject({
         method: 'PATCH',
@@ -247,8 +240,7 @@ describe('@swhi/platform-api Collaboration layer', () => {
         payload: { status: 'done' },
       });
       expect(doneRes.statusCode).toBe(200);
-      expect(outbox).toHaveLength(2);
-      expect(outbox[1]?.event_type).toBe('task.completed');
+      expect((doneRes.json() as { item: { status: string } }).item.status).toBe('done');
     } finally {
       await close();
     }

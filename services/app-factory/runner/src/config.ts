@@ -33,6 +33,7 @@ export interface RunnerConfig {
   phaseTimeoutMs?: number;
   headless: boolean;
   expectedCallbackBaseUrl: string | null;
+  enforceNetworkIsolation: boolean;
 }
 
 function required(name: string): string {
@@ -63,6 +64,12 @@ export function loadRunnerConfig(): RunnerConfig {
   const softTokens = Number(process.env.FACTORY_DSH_SOFT_TOKENS || 0);
   if (!Number.isSafeInteger(softTokens) || softTokens < 0) throw new Error('Invalid FACTORY_DSH_SOFT_TOKENS');
   const benchmarkMode = process.env.FACTORY_BENCHMARK_MODE === 'true';
+  const runnerToken = required('FACTORY_RUNNER_TOKEN');
+  const apiKey = process.env.DEEPSEEK_API_KEY?.trim() ?? '';
+  if (process.env.NODE_ENV !== 'test') {
+    delete process.env.FACTORY_RUNNER_TOKEN;
+    delete process.env.DEEPSEEK_API_KEY;
+  }
   return {
     reasoningModel: process.env.FACTORY_DSH_REASONING_MODEL?.trim() || undefined,
     coordinatorEnabled: process.env.FACTORY_DSH_COORDINATOR_ENABLED === 'true',
@@ -72,8 +79,8 @@ export function loadRunnerConfig(): RunnerConfig {
     softTokens,
     port: Number(process.env.FACTORY_RUNNER_PORT ?? 3010),
     host: process.env.FACTORY_RUNNER_HOST ?? '0.0.0.0',
-    runnerToken: required('FACTORY_RUNNER_TOKEN'),
-    apiKey: process.env.DEEPSEEK_API_KEY?.trim() ?? '',
+    runnerToken,
+    apiKey,
     modelProvider: process.env.FACTORY_MODEL_PROVIDER?.trim() || 'deepseek-official',
     model: process.env.FACTORY_MODEL?.trim() || 'deepseek-chat',
     visualModel: process.env.FACTORY_VISUAL_MODEL?.trim() || 'deepseek-chat',
@@ -103,5 +110,6 @@ export function loadRunnerConfig(): RunnerConfig {
     phaseTimeoutMs,
     headless: process.env.FACTORY_RUNNER_HEADLESS !== 'false',
     expectedCallbackBaseUrl: process.env.FACTORY_CALLBACK_BASE_URL?.trim().replace(/\/+$/, '') || null,
+    enforceNetworkIsolation: process.env.FACTORY_ENFORCE_NETWORK_ISOLATION === 'true',
   };
 }

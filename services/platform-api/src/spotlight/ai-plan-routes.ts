@@ -17,6 +17,7 @@ import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
+import { verifyInternalBrokerActorProof } from './actor-proof.js';
 import {
   claimMutationPlanForExecution,
   finalizeMutationPlanExecution,
@@ -29,14 +30,16 @@ import {
 } from './ai-tool-catalog.js';
 
 function hasInternalOrServiceAuth(request: FastifyRequest, config: PlatformApiConfig): boolean {
+  if (request.headers.origin !== undefined) return false;
   const svc = authenticateService(request, config.serviceCredentials);
   if (svc) return true;
+  const expectedBrokerToken = config.aiBrokerToken ?? config.aiInternalToken;
   return Boolean(
-    config.aiInternalToken &&
+    expectedBrokerToken &&
       request.headers.authorization?.startsWith('Bearer ') &&
       timingSafeEqualString(
         request.headers.authorization.slice('Bearer '.length),
-        config.aiInternalToken
+        expectedBrokerToken
       )
   );
 }
@@ -174,6 +177,17 @@ export function registerAiMutationPlanRoutes(
       if (!hasInternalOrServiceAuth(request, config)) {
         return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
       }
+      if (
+        !(await verifyInternalBrokerActorProof({
+          pool,
+          config,
+          request,
+          reply,
+          actorUserId: request.body.actorUserId,
+        }))
+      ) {
+        return;
+      }
 
       const committed = await commitVerifiedPlan(
         request.body.actorUserId,
@@ -206,6 +220,17 @@ export function registerAiMutationPlanRoutes(
     async (request, reply) => {
       if (!hasInternalOrServiceAuth(request, config)) {
         return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid service credentials', request.id);
+      }
+      if (
+        !(await verifyInternalBrokerActorProof({
+          pool,
+          config,
+          request,
+          reply,
+          actorUserId: request.query.actorUserId,
+        }))
+      ) {
+        return;
       }
       const res = await getMutationPlanStatus({
         pool,

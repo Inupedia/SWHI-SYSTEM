@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resolveTrustedHostOrigins } from './transport/host-origin.js';
 import {
   connectIframePortTransport,
   createMessagePortTransport,
@@ -254,6 +255,12 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
     await expect(connectIframePortTransport()).rejects.toMatchObject({
       code: 'NOT_SUPPORTED',
     });
+
+    // resolveTrustedHostOrigins never returns '*' and rejects wildcard literals
+    expect(resolveTrustedHostOrigins(['*', 'not-a-url'])).toEqual([]);
+    expect(resolveTrustedHostOrigins(['http://10.0.0.8:3080/desktop', '*'])).toEqual([
+      'http://10.0.0.8:3080',
+    ]);
 
     // autoReady: false skips automatic app.ready call
     const ch2 = new MessageChannel();

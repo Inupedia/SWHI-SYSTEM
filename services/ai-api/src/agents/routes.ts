@@ -32,6 +32,7 @@ import {
 } from '../audit/audit.js';
 import { queryAiTaskObservability } from '../audit/task-runs.js';
 import {
+  enforceBoundCallerAppId,
   requireAiAdminSession,
   requireAiSession,
   requireInternalAiAuth,
@@ -70,7 +71,7 @@ export function registerAiWorkspaceRoutes(
     deps.toolBroker ??
     createPlatformAiToolBrokerClient({
       platformApiInternalUrl: config.platformApiInternalUrl,
-      internalToken: config.internalToken,
+      internalToken: config.brokerToken ?? config.internalToken,
       fetchImpl,
     });
 
@@ -150,7 +151,14 @@ export function registerAiWorkspaceRoutes(
       },
     },
     async (request, reply) => {
-      const { callerAppId } = request.query;
+      let callerAppId = request.query.callerAppId;
+      if (callerAppId) {
+        const bound = enforceBoundCallerAppId(request, reply, callerAppId);
+        if (!bound) return;
+        callerAppId = bound;
+      } else if (request.authenticatedAiCaller && request.authenticatedAiCaller !== '*') {
+        callerAppId = request.authenticatedAiCaller;
+      }
       const agents = await listAiAgents(db, { includeDisabled: false });
       const filtered = callerAppId
         ? agents.filter(
@@ -202,6 +210,9 @@ export function registerAiWorkspaceRoutes(
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
       const catalog = await toolBroker.fetchCatalog(session.user.id, undefined, {
         includeAllDeclared: true,
+        actorProof: session.platformBusinessSessionId
+          ? { platformBusinessSessionId: session.platformBusinessSessionId }
+          : undefined,
       });
       return reply.code(200).send({ items: catalog.tools });
     }

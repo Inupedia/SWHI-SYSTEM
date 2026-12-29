@@ -1,4 +1,7 @@
-import { createServiceAuthHeaders } from '@swhi/service-kit';
+import {
+  createServiceAuthHeaders,
+  INTERNAL_BUSINESS_SESSION_HEADER,
+} from '@swhi/service-kit';
 import {
   AI_WORKSPACE_APP_ID,
   AiMutationCommitResponseSchema,
@@ -320,12 +323,19 @@ export async function commitPlanViaPlatformBroker(params: {
   config: MessageApiConfig;
   actorUserId: string;
   planToken: string;
+  platformBusinessSessionId?: string;
   fetchImpl?: typeof fetch;
 }): Promise<
   | { ok: true; data: AiMutationCommitResponse }
   | { ok: false; statusCode: number; code: string; message: string }
 > {
-  const { config, actorUserId, planToken, fetchImpl = globalThis.fetch } = params;
+  const {
+    config,
+    actorUserId,
+    planToken,
+    platformBusinessSessionId,
+    fetchImpl = globalThis.fetch,
+  } = params;
   const baseUrl = config.platformApiInternalUrl.replace(/\/+$/, '');
 
   let res: Response;
@@ -335,6 +345,9 @@ export async function commitPlanViaPlatformBroker(params: {
       headers: {
         'Content-Type': 'application/json',
         ...createServiceAuthHeaders(config.serviceId, config.serviceSecret),
+        ...(platformBusinessSessionId
+          ? { [INTERNAL_BUSINESS_SESSION_HEADER]: platformBusinessSessionId }
+          : {}),
       },
       body: JSON.stringify({ actorUserId, planToken }),
       signal: AbortSignal.timeout(30_000),

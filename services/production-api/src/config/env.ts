@@ -201,9 +201,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
   const rawDiag = env.DIAGNOSTICS_ENABLED?.trim().toLowerCase();
   const diagnosticsEnabled = rawDiag === 'true' || rawDiag === '1';
 
+  const rawStrict = env.SWHI_STRICT_SECRETS?.trim().toLowerCase();
+  const isStrictSecrets = isProd || rawStrict === 'true' || rawStrict === '1';
+
   const fileApiToken = (
-    env.FILE_API_PROVIDER_TOKEN?.trim() ||
-    env.FILES_PROVIDER_TOKEN?.trim() ||
+    env.FILES_PRODUCTION_PROVIDER_TOKEN?.trim() ||
+    (!isStrictSecrets ? env.FILE_API_PROVIDER_TOKEN?.trim() || env.FILES_PROVIDER_TOKEN?.trim() : '') ||
     ''
   );
   const fileApiInternalUrl = (
@@ -238,6 +241,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     fallbackMaterial: `${serviceSecret}:${databaseUrl}`,
     domain: 'swhi-production-csrf-v1',
     isProduction: isProd,
+    requireExplicit: isStrictSecrets,
   });
 
   return {

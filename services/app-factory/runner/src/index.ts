@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import Fastify from 'fastify';
 import { RunnerStartRequestSchema, type RunnerCompletion, type RunnerEvent, type UsageSummary } from './types.js';
@@ -30,6 +31,48 @@ function assertInside(root: string, candidate: string, label: string): void {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const FORBIDDEN_RUNNER_TARGETS: ReadonlyArray<{ label: string; host: string; port: number }> = [
+  { label: 'postgres', host: 'postgres', port: 5432 },
+  { label: 'platform-api', host: 'platform-api', port: 3001 },
+  { label: 'public-egress', host: '1.1.1.1', port: 443 },
+];
+
+function probeTcpReachable(host: string, port: number, timeoutMs = 700): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    let settled = false;
+    const finish = (reachable: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(reachable);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+  });
+}
+
+async function verifySandboxNetworkIsolation(
+  enforce: boolean
+): Promise<{ isolated: boolean; reachableViolations: string[] }> {
+  if (!enforce) {
+    return { isolated: true, reachableViolations: [] };
+  }
+  const checks = await Promise.all(
+    FORBIDDEN_RUNNER_TARGETS.map(async (target) => ({
+      label: target.label,
+      reachable: await probeTcpReachable(target.host, target.port),
+    }))
+  );
+  const reachableViolations = checks.filter((c) => c.reachable).map((c) => c.label);
+  return {
+    isolated: reachableViolations.length === 0,
+    reachableViolations,
+  };
 }
 
 class JobRegistry {
@@ -194,6 +237,23 @@ async function main(): Promise<void> {
   const registry = new JobRegistry(config);
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 1024 * 1024 });
   const runnerToken = config.runnerToken;
+  let cachedIsolation = await verifySandboxNetworkIsolation(config.enforceNetworkIsolation);
+  let lastIsolationCheckAt = Date.now();
+  if (!cachedIsolation.isolated) {
+    app.log.error(
+      { reachableViolations: cachedIsolation.reachableViolations },
+      'Runner sandbox network isolation check failed: forbidden internal/external targets are reachable'
+    );
+  }
+
+  const getIsolationStatus = async () => {
+    if (!config.enforceNetworkIsolation) return cachedIsolation;
+    if (Date.now() - lastIsolationCheckAt >= 30_000) {
+      cachedIsolation = await verifySandboxNetworkIsolation(true);
+      lastIsolationCheckAt = Date.now();
+    }
+    return cachedIsolation;
+  };
 
   const authorized = (token: unknown): boolean => typeof token === 'string' && token === runnerToken;
 
@@ -212,6 +272,21 @@ async function main(): Promise<void> {
 
   app.get('/health/ready', async (_request, reply) => {
     try {
+      const isolation = await getIsolationStatus();
+      if (!isolation.isolated) {
+        return reply.code(503).send({
+          status: 'degraded',
+          service: '@swhi/app-factory-runner',
+          node: process.version,
+          dsh: null,
+          sdk: null,
+          activeJobs: registry.activeCount(),
+          sandboxReachable: false,
+          networkIsolated: false,
+          violations: isolation.reachableViolations,
+          timestamp: new Date().toISOString(),
+        });
+      }
       await mkdir(path.join(config.workspaceRoot, '.health'), { recursive: true });
       const probe = path.join(config.workspaceRoot, '.health', 'probe.txt');
       await writeFile(probe, 'ok');
@@ -223,6 +298,7 @@ async function main(): Promise<void> {
         sdk: await packageVersion('@deepseek-ai/dsh-sdk-client'),
         activeJobs: registry.activeCount(),
         sandboxReachable: true,
+        networkIsolated: true,
         timestamp: new Date().toISOString(),
       };
     } catch {
@@ -240,6 +316,10 @@ async function main(): Promise<void> {
   });
 
   app.post('/internal/runner/jobs', async (request, reply) => {
+    const isolation = await getIsolationStatus();
+    if (!isolation.isolated) {
+      return reply.code(503).send({ error: { code: 'SANDBOX_ISOLATION_FAILED' } });
+    }
     const parsed = RunnerStartRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: { code: 'VALIDATION_ERROR' } });

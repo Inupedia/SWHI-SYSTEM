@@ -91,7 +91,7 @@ import {
   UserRound,
   Workflow,
 } from '@swhi/system-ui/icons'
-import { getTaskPhaseSchedules } from '@/services/v12-workflows'
+import { getTaskPhaseSchedules } from '@/mocks/services/v12-deliverables'
 import {
   PhaseScheduleDialog,
   TimeAdjustmentDialog,

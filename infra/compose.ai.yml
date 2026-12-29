@@ -20,6 +20,7 @@ services:
       - no-new-privileges:true
     environment:
       NODE_ENV: development
+      SWHI_STRICT_SECRETS: 'true'
       AI_API_HOST: 0.0.0.0
       AI_API_PORT: 3006
       DATABASE_URL: postgresql://${POSTGRES_AI_APP_USER:-swhi_ai_app}:${POSTGRES_AI_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_AI_DB:-swhi_ai}
@@ -31,7 +32,10 @@ services:
       TRUSTED_ORIGINS: ${AI_PUBLIC_ORIGIN:?required}
       SESSION_COOKIE_NAME: swhi_ai_session
       SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
-      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?required}
+      AI_SPOTLIGHT_TOKEN: ${AI_SPOTLIGHT_TOKEN:?required}
+      AI_MESSAGE_TOKEN: ${AI_MESSAGE_TOKEN:?required}
+      AI_FACTORY_TOKEN: ${AI_FACTORY_TOKEN:?required}
+      AI_BROKER_TOKEN: ${AI_BROKER_TOKEN:?required}
       AI_MODEL_SETTINGS_SECRET: ${AI_MODEL_SETTINGS_SECRET:?required}
       AI_INTERNAL_PUBLIC_URL: http://ai-api:3006
       AI_ALLOWED_MODEL_ORIGINS: ${AI_ALLOWED_MODEL_ORIGINS:-${FACTORY_ALLOWED_MODEL_ORIGINS:-}}
@@ -47,6 +51,7 @@ services:
     networks:
       - internal
       - ai-egress-net
+      - factory-runner-net
     healthcheck:
       test:
         [
@@ -62,3 +67,6 @@ services:
 networks:
   ai-egress-net:
     driver: bridge
+  factory-runner-net:
+    driver: bridge
+    internal: true

@@ -191,6 +191,9 @@ export function registerAiPlaygroundStreamRoutes(
           role: resolvedRole,
           actorUserId: session.user.id,
           actorLogin: session.user.login,
+          actorProof: session.platformBusinessSessionId
+            ? { platformBusinessSessionId: session.platformBusinessSessionId }
+            : undefined,
           baseSystemPrompt: agent?.systemPrompt ?? null,
           toolPolicy: agent?.toolPolicy ?? 'all_authorized',
           allowedToolIds: agent?.allowedToolIds ?? [],

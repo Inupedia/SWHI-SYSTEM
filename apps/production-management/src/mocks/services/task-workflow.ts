@@ -1,4 +1,4 @@
-import { assertScopeOpen, mockDatabase, ServiceError, simulate } from './production'
+import { assertScopeOpen, mockDatabase, ServiceError, simulate } from '@/services/production'
 import type {
   Role,
   Scenario,
@@ -8,7 +8,7 @@ import type {
   TaskSubmission,
   TaskWorkflowEvent,
   WorkflowFile,
-} from '../types/domain'
+} from '@/types/domain'
 
 const requiredRoles: Role[] = ['设计主办', '校核主办', '审查主办']
 const now = () => new Date().toISOString()

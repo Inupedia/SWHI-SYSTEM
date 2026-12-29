@@ -425,7 +425,8 @@ export function registerMessageRoutes(
       }).catch(() => {});
       void maybeTriggerConversationAgent({
         pool, config, eventBus, aiClient, conversationId: request.params.id,
-        actorUserId: session.userId, actorLogin: session.login, triggerMessage: outcome.message, activeContext: body.activeContext ?? null,
+        actorUserId: session.userId, actorLogin: session.login, platformBusinessSessionId: session.platformBusinessSessionId,
+        triggerMessage: outcome.message, activeContext: body.activeContext ?? null,
       }).catch((err) => {
         request.log.error(
           { err, conversationId: request.params.id, triggerMessageId: outcome.message.id },

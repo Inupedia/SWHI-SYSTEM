@@ -23,6 +23,8 @@ const EnvSchema = z.object({
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(1000).default(10),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
   SESSION_CSRF_SECRET: z.string().min(32).optional(),
+  SWHI_STRICT_SECRETS: emptyToUndefined(z.string()),
+  INTERNAL_REQUIRE_ACTOR_PROOF: emptyToUndefined(z.string()),
   INTERNAL_SERVICE_CREDENTIALS: z.string().default('[]'),
   APP_PROVIDER_ENDPOINTS: z.string().default('[]'),
   APP_FACTORY_PUBLISHER_SERVICE_ID: z
@@ -37,12 +39,15 @@ const EnvSchema = z.object({
   PRODUCTION_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
   PRODUCTION_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
   FILE_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
+  FILES_PLATFORM_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
   FILE_API_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
   FILES_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
   MESSAGE_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
   MESSAGE_PROVIDER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
   AI_API_INTERNAL_URL: emptyToUndefined(z.string().max(512)),
   AI_INTERNAL_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  AI_SPOTLIGHT_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
+  AI_BROKER_TOKEN: emptyToUndefined(z.string().min(16).max(256)),
 });
 
 export interface CollaborationRemoteServiceConfig {
@@ -90,8 +95,14 @@ export interface PlatformApiConfig {
   fileApiProviderToken?: string | null;
   /** Private `ai-api` internal base URL for Spotlight AI intent and SDK availability queries. */
   aiApiInternalUrl?: string | null;
-  /** Bearer internal token sent to `ai-api` internal routes. */
+  /** Bearer token accepted/used on AI internal routes (test-only shared fallback). */
   aiInternalToken?: string | null;
+  /** Dedicated outbound token bound strictly to `system.spotlight` when calling `ai-api`. */
+  aiSpotlightToken?: string | null;
+  /** Dedicated inbound token authenticating `ai-api` calls to `/api/v1/internal/ai-tools/*`. */
+  aiBrokerToken?: string | null;
+  /** When true, `/api/v1/internal/ai-tools/*` requires signed actor assertion or active business session proof. */
+  requireInternalActorProof?: boolean;
   /** Validated remote endpoints for collaboration resource providers (replaces ad-hoc process.env reads). */
   collaborationServices?: Record<string, CollaborationRemoteServiceConfig>;
 }
@@ -140,6 +151,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
   const allowedAppOrigins = parseOrigins(parsed.ALLOWED_APP_ORIGINS);
 
   const isProd = parsed.NODE_ENV === 'production';
+  const isStrictSecrets = isProd || parseBooleanFlag(parsed.SWHI_STRICT_SECRETS);
+  if (isStrictSecrets && !parsed.SESSION_CSRF_SECRET) {
+    throw new Error(
+      'Startup refused: SESSION_CSRF_SECRET (>= 32 chars) is required without fallback'
+    );
+  }
   const diagnosticsEnabled = parseBooleanFlag(parsed.DIAGNOSTICS_ENABLED);
   const diagnosticsOrigin =
     parseOptionalOrigin(parsed.DIAGNOSTICS_PUBLIC_ORIGIN, 'DIAGNOSTICS_PUBLIC_ORIGIN') ??
@@ -197,7 +214,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     parseInternalUrl(parsed.FILE_API_INTERNAL_URL, 'FILE_API_INTERNAL_URL') ??
     (filesProvider ? new URL(filesProvider.endpoint).origin : null);
   const fileApiProviderToken =
-    parsed.FILE_API_PROVIDER_TOKEN ?? parsed.FILES_PROVIDER_TOKEN ?? filesProvider?.token ?? null;
+    parsed.FILES_PLATFORM_PROVIDER_TOKEN ??
+    parsed.FILE_API_PROVIDER_TOKEN ??
+    parsed.FILES_PROVIDER_TOKEN ??
+    filesProvider?.token ??
+    null;
 
   const messageProvider = remoteProviders.find((entry) => entry.appId === 'system.message');
   const messageApiInternalUrl =
@@ -271,8 +292,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     fileApiInternalUrl,
     fileApiProviderToken,
     aiApiInternalUrl: parseInternalUrl(parsed.AI_API_INTERNAL_URL, 'AI_API_INTERNAL_URL'),
-    aiInternalToken:
-      parsed.AI_INTERNAL_TOKEN?.trim() || parsed.APP_FACTORY_INTERNAL_TOKEN?.trim() || null,
+    aiInternalToken: parsed.AI_INTERNAL_TOKEN?.trim() || null,
+    aiSpotlightToken:
+      parsed.AI_SPOTLIGHT_TOKEN?.trim() ||
+      (!isStrictSecrets ? parsed.AI_INTERNAL_TOKEN?.trim() : undefined) ||
+      null,
+    aiBrokerToken:
+      parsed.AI_BROKER_TOKEN?.trim() ||
+      (!isStrictSecrets ? parsed.AI_INTERNAL_TOKEN?.trim() : undefined) ||
+      null,
+    requireInternalActorProof:
+      parsed.INTERNAL_REQUIRE_ACTOR_PROOF !== undefined
+        ? parseBooleanFlag(parsed.INTERNAL_REQUIRE_ACTOR_PROOF)
+        : isStrictSecrets,
     collaborationServices,
   };
 }

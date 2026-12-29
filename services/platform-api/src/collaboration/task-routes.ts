@@ -64,32 +64,6 @@ function mapTaskRow(row: TaskRow): CollaborationTask {
   };
 }
 
-async function enqueueCollabEvent(
-  pool: Pool,
-  input: {
-    eventType: string;
-    actorId: string;
-    projectId?: string | null;
-    resource: BusinessResourceRef;
-    payload?: Record<string, unknown>;
-    correlationId?: string;
-  }
-): Promise<void> {
-  await pool.query(
-    `INSERT INTO collab_event_outbox
-       (event_type, source, actor_id, project_id, resource, payload, correlation_id)
-     VALUES ($1, 'system.collaboration', $2, $3, $4::jsonb, $5::jsonb, $6)`,
-    [
-      input.eventType,
-      input.actorId,
-      input.projectId ?? null,
-      JSON.stringify(input.resource),
-      JSON.stringify(input.payload ?? {}),
-      input.correlationId ?? null,
-    ]
-  );
-}
-
 async function runInTaskTx<T>(
   pool: Pool,
   fn: (db: Pick<Pool, 'query'>) => Promise<T>
@@ -117,7 +91,7 @@ export async function createCollaborationTaskIdempotent(params: {
   body: CreateCollaborationTaskInput & { operationId?: string; participantUserIds?: string[] };
   correlationId: string;
 }): Promise<{ task: CollaborationTask; created: boolean }> {
-  const { pool, actorUserId, body, correlationId } = params;
+  const { pool, actorUserId, body } = params;
   const participantIds = Array.from(
     new Set(
       [
@@ -172,14 +146,6 @@ export async function createCollaborationTaskIdempotent(params: {
     }
 
     const task = mapTaskRow(rows[0]!);
-    const taskRef: BusinessResourceRef = {
-      v: 1,
-      type: 'task',
-      id: task.id,
-      provider: 'system.collaboration',
-      ...(task.projectId ? { projectId: task.projectId } : {}),
-      label: task.title,
-    };
 
     if (body.sourceRef) {
       await db.query(
@@ -201,20 +167,6 @@ export async function createCollaborationTaskIdempotent(params: {
         ]
       );
     }
-
-    await enqueueCollabEvent(db as Pool, {
-      eventType: 'task.created',
-      actorId: actorUserId,
-      projectId: task.projectId,
-      resource: taskRef,
-      payload: {
-        title: task.title,
-        priority: task.priority,
-        assigneeUserId: task.assigneeUserId,
-        sourceRef: task.sourceRef,
-      },
-      correlationId,
-    });
 
     return { task, created: true };
   });
@@ -266,7 +218,7 @@ export async function updateCollaborationTaskAuthorized(params: {
   previousStatus: CollaborationTask['status'];
   creatorDisplayName: string | null;
 } | null> {
-  const { pool, taskId, actorUserId, isAdmin, authorizedTaskIds, body, correlationId } = params;
+  const { pool, taskId, actorUserId, isAdmin, authorizedTaskIds, body } = params;
   const existing = await getCollaborationTaskAuthorized({
     pool,
     taskId,
@@ -323,32 +275,6 @@ export async function updateCollaborationTaskAuthorized(params: {
     isAdmin: true,
   });
   const task = refreshed?.task ?? mapTaskRow(rows[0]!);
-  if (body.status !== undefined || body.assigneeUserId !== undefined) {
-    await enqueueCollabEvent(pool, {
-      eventType:
-        body.status === 'done'
-          ? 'task.completed'
-          : body.status !== undefined
-            ? 'task.status_changed'
-            : 'task.assigned',
-      actorId: actorUserId,
-      projectId: task.projectId,
-      resource: {
-        v: 1,
-        type: 'task',
-        id: task.id,
-        provider: 'system.collaboration',
-        ...(task.projectId ? { projectId: task.projectId } : {}),
-        label: task.title,
-      },
-      payload: {
-        previousStatus: existing.task.status,
-        status: task.status,
-        assigneeUserId: task.assigneeUserId,
-      },
-      correlationId,
-    });
-  }
   return {
     task,
     previousStatus: existing.task.status,

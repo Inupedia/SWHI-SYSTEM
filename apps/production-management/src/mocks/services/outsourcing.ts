@@ -1,5 +1,5 @@
-import { assertScopeOpen, mockDatabase, ServiceError } from './production'
-import type { OutsourcingRecord, OutsourcingSubmission, Scenario, WorkflowFile } from '../types/domain'
+import { assertScopeOpen, mockDatabase, ServiceError } from '@/services/production'
+import type { OutsourcingRecord, OutsourcingSubmission, Scenario, WorkflowFile } from '@/types/domain'
 
 const now = () => new Date().toISOString()
 const makeId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`

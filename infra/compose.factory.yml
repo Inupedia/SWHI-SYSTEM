@@ -22,6 +22,7 @@ services:
       - no-new-privileges:true
     environment:
       NODE_ENV: development
+      SWHI_STRICT_SECRETS: 'true'
       APP_FACTORY_HOST: 0.0.0.0
       APP_FACTORY_PORT: ${FACTORY_API_PORT:-3004}
       DATABASE_URL: postgresql://${POSTGRES_FACTORY_APP_USER:-swhi_factory_app}:${POSTGRES_FACTORY_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_FACTORY_DB:-swhi_factory}
@@ -54,8 +55,9 @@ services:
       FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
       FACTORY_CALLBACK_BASE_URL: http://factory-api:${FACTORY_API_PORT:-3004}
       FACTORY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:?required}
+      FACTORY_GATEWAY_INTERNAL_TOKEN: ${FACTORY_GATEWAY_INTERNAL_TOKEN:?required}
       AI_API_INTERNAL_URL: ${AI_API_INTERNAL_URL:-http://ai-api:3006}
-      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-${FACTORY_INTERNAL_TOKEN:?required}}
+      AI_FACTORY_TOKEN: ${AI_FACTORY_TOKEN:?required}
       FACTORY_PUBLISHER_SERVICE_ID: factory.publisher
       FACTORY_PUBLISHER_SECRET: ${FACTORY_PUBLISHER_SECRET:?required}
       SESSION_COOKIE_NAME: swhi_factory_session
@@ -80,6 +82,7 @@ services:
         condition: service_healthy
     networks:
       - internal
+      - factory-runner-net
     healthcheck:
       test:
         [
@@ -93,8 +96,10 @@ services:
       retries: 18
       start_period: 30s
 
-  # Isolated Node 24 + DSH SDK Runner. No published ports. Joins the internal
-  # network for BFF callbacks and a normal bridge for model/NPM egress.
+  # Isolated Node 24 + DSH SDK Runner. No published ports. Joined exclusively to
+  # `factory-runner-net` (`internal: true`): zero access to `postgres`, `platform-api`,
+  # `file-api`, `message-api`, `production-api`, `factory-gateway`, or external Internet;
+  # model inference goes solely through `ai-api` scoped lease proxy.
   factory-runner:
     image: swhi-system-factory-runner:${SWHI_IMAGE_TAG:-latest}
     build:
@@ -130,8 +135,7 @@ services:
       FACTORY_RUNNER_HOST: 0.0.0.0
       FACTORY_RUNNER_PORT: ${FACTORY_RUNNER_PORT:-3010}
       FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
-      # Fallback for installations which configure DeepSeek through the environment.
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      FACTORY_ENFORCE_NETWORK_ISOLATION: 'true'
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
       FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-chat}
       FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-chat}
@@ -170,7 +174,6 @@ services:
       factory-api:
         condition: service_healthy
     networks:
-      - internal
       - factory-runner-net
     healthcheck:
       test:
@@ -221,7 +224,7 @@ services:
       GATEWAY_SYSTEM_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
       GATEWAY_FACTORY_API_URL: http://factory-api:${FACTORY_API_PORT:-3004}
       GATEWAY_TICKET_SECRET: ${FACTORY_GATEWAY_TICKET_SECRET:?required}
-      GATEWAY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:?required}
+      GATEWAY_INTERNAL_TOKEN: ${FACTORY_GATEWAY_INTERNAL_TOKEN:?required}
       GATEWAY_ARTIFACT_ROOT: /data/app-factory/artifacts
       # Internal-only control listener (never published). Artifact ports bind
       # lazily from the registry, so readiness uses the control port.
@@ -251,11 +254,12 @@ services:
       start_period: 15s
 
 networks:
-  # Egress network for the isolated DSH runner only. Docker marks user-defined
-  # bridges non-internal by default, so it can reach api.deepseek.com / npm while
-  # no ports are published. Do NOT attach the BFF or gateway here.
+  # Air-gapped internal bridge (`internal: true`) connecting ONLY `factory-runner`,
+  # `factory-api` (callbacks/dispatch), and `ai-api` (scoped lease proxy).
+  # Blocks runner access to `postgres`, `platform-api`, `file-api`, and external egress.
   factory-runner-net:
     driver: bridge
+    internal: true
 
 volumes:
   # Dedicated App Factory job/artifact volume (outside Git and outside images).

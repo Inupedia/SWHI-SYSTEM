@@ -2,7 +2,8 @@
   "compilerOptions": {
     "paths": {
       "@/*": ["./src/*"],
-      "@pm-preview-db": ["./src/services/empty-database.ts"]
+      "@pm-preview-db": ["./src/services/empty-database.ts"],
+      "@pm-preview-stores": ["./src/services/empty-preview-stores.ts"]
     }
   },
   "files": [],

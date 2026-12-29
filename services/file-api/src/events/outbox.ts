@@ -284,6 +284,7 @@ export class PostgresOutboxEventBus implements FileEventBus {
   private initializedHighWater = false;
   private polling = false;
   private timer: NodeJS.Timeout | null = null;
+  private pruneTimer: NodeJS.Timeout | null = null;
   private readonly seenSeqs = new Set<number>();
 
   constructor(
@@ -381,6 +382,24 @@ export class PostgresOutboxEventBus implements FileEventBus {
     }
   }
 
+  async pruneDispatchedOnce(retentionDays = 7, batchLimit = 2_000): Promise<number> {
+    const days = Math.max(1, Math.floor(retentionDays));
+    const res = await this.pool.query(
+      `DELETE FROM fs_event_outbox
+       WHERE seq IN (
+         SELECT o.seq
+         FROM fs_event_outbox o
+         WHERE o.dispatched_at IS NOT NULL
+           AND o.created_at < now() - ($1::text || ' days')::interval
+           AND o.seq <= COALESCE((SELECT MIN(last_seq) FROM fs_event_consumer_cursors), o.seq)
+         ORDER BY o.seq ASC
+         LIMIT $2
+       )`,
+      [String(days), batchLimit]
+    );
+    return res.rowCount ?? 0;
+  }
+
   startRelay(app?: FastifyInstance): void {
     if (this.timer) return;
     const intervalMs = this.options.pollIntervalMs ?? 1_500;
@@ -389,6 +408,12 @@ export class PostgresOutboxEventBus implements FileEventBus {
         app?.log.warn({ err }, 'Outbox relay poll failed');
       });
     }, intervalMs).unref();
+    this.pruneTimer = setInterval(() => {
+      void this.pruneDispatchedOnce().catch((err: unknown) => {
+        app?.log.warn({ err }, 'Outbox retention prune failed');
+      });
+    }, 15 * 60_000);
+    this.pruneTimer.unref();
     app?.addHook('onClose', async () => {
       this.stopRelay();
     });
@@ -398,6 +423,10 @@ export class PostgresOutboxEventBus implements FileEventBus {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.pruneTimer) {
+      clearInterval(this.pruneTimer);
+      this.pruneTimer = null;
     }
   }
 

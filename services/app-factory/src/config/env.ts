@@ -38,8 +38,11 @@ const EnvSchema = z.object({
   FACTORY_RUNNER_TOKEN: z.string().min(32),
   FACTORY_CALLBACK_BASE_URL: z.string().url(),
   FACTORY_INTERNAL_TOKEN: z.string().min(32),
+  FACTORY_GATEWAY_INTERNAL_TOKEN: z.union([z.literal(''), z.string().min(32)]).optional(),
   AI_API_INTERNAL_URL: z.string().url().default('http://127.0.0.1:3006'),
+  AI_FACTORY_TOKEN: z.union([z.literal(''), z.string().min(32)]).optional(),
   AI_INTERNAL_TOKEN: z.union([z.literal(''), z.string().min(32)]).optional(),
+  SWHI_STRICT_SECRETS: z.string().optional(),
   FACTORY_PUBLISHER_SERVICE_ID: z.string().min(3),
   FACTORY_PUBLISHER_SECRET: z.string().min(32),
   FACTORY_MAX_CONCURRENT_JOBS: z.coerce.number().int().min(1).max(8).default(2),
@@ -91,6 +94,7 @@ export interface AppFactoryConfig {
   runnerToken: string;
   callbackBaseUrl: string;
   internalToken: string;
+  gatewayInternalToken?: string;
   aiApiInternalUrl: string;
   aiInternalToken: string;
   publisherServiceId: string;
@@ -113,6 +117,27 @@ function normalizeOrigin(value: string): string {
 export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppFactoryConfig {
   const parsed = EnvSchema.parse(env);
   const isProd = parsed.NODE_ENV === 'production';
+  const isStrictSecrets =
+    isProd ||
+    parsed.SWHI_STRICT_SECRETS === 'true' ||
+    parsed.SWHI_STRICT_SECRETS === '1';
+
+  const gatewayToken = parsed.FACTORY_GATEWAY_INTERNAL_TOKEN?.trim() || '';
+  if (isStrictSecrets && (!gatewayToken || gatewayToken === parsed.FACTORY_INTERNAL_TOKEN)) {
+    throw new Error(
+      'Startup refused: FACTORY_GATEWAY_INTERNAL_TOKEN (>= 32 chars, distinct from FACTORY_INTERNAL_TOKEN) is required'
+    );
+  }
+  const aiToken =
+    parsed.AI_FACTORY_TOKEN?.trim() ||
+    (!isStrictSecrets ? parsed.AI_INTERNAL_TOKEN?.trim() : '') ||
+    '';
+  if (!aiToken) {
+    throw new Error('Startup refused: AI_FACTORY_TOKEN (or AI_INTERNAL_TOKEN in dev/test) is required');
+  }
+  if (isStrictSecrets && aiToken === parsed.FACTORY_INTERNAL_TOKEN) {
+    throw new Error('Startup refused: AI_FACTORY_TOKEN must be distinct from FACTORY_INTERNAL_TOKEN');
+  }
 
   if (isProd && parsed.SESSION_COOKIE_NAME.startsWith('__Host-')) {
     // Host-only secure cookie is required by __Host- prefix; documented for the HTTPS rollout.
@@ -150,6 +175,7 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
       fallbackMaterial: `${parsed.SWHI_SERVICE_SECRET}:${parsed.DATABASE_URL}`,
       domain: 'swhi-app-factory-csrf-v1',
       isProduction: isProd,
+      requireExplicit: isStrictSecrets,
     }),
     enabled: parsed.FACTORY_ENABLED === 'true',
     publicOrigin: normalizeOrigin(parsed.FACTORY_PUBLIC_ORIGIN),
@@ -174,10 +200,9 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
     runnerToken: parsed.FACTORY_RUNNER_TOKEN,
     callbackBaseUrl: parsed.FACTORY_CALLBACK_BASE_URL.replace(/\/+$/, ''),
     internalToken: parsed.FACTORY_INTERNAL_TOKEN,
+    gatewayInternalToken: gatewayToken || parsed.FACTORY_INTERNAL_TOKEN,
     aiApiInternalUrl: parsed.AI_API_INTERNAL_URL.replace(/\/+$/, ''),
-    aiInternalToken:
-      (parsed.AI_INTERNAL_TOKEN && parsed.AI_INTERNAL_TOKEN.trim()) ||
-      parsed.FACTORY_INTERNAL_TOKEN,
+    aiInternalToken: aiToken,
     publisherServiceId: parsed.FACTORY_PUBLISHER_SERVICE_ID,
     publisherSecret: parsed.FACTORY_PUBLISHER_SECRET,
     maxConcurrentJobs: parsed.FACTORY_MAX_CONCURRENT_JOBS,

@@ -15,7 +15,11 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { queryDailyTokensUsed, recordAiUsage } from '../audit/audit.js';
-import { requireInternalAiAuth, sendAiError } from '../auth/session.js';
+import {
+  enforceBoundCallerAppId,
+  requireInternalAiAuth,
+  sendAiError,
+} from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { getAiAgentBySlug } from '../agents/store.js';
 import {
@@ -118,7 +122,8 @@ export function registerAiInternalInferenceRoutes(
       },
     },
     async (request, reply) => {
-      const { callerAppId } = request.query;
+      const callerAppId = enforceBoundCallerAppId(request, reply, request.query.callerAppId);
+      if (!callerAppId) return;
       const [summary, policy, dailyTokensUsed] = await Promise.all([
         readAiModelSettingsSummary(db, config),
         getAiAppPolicy(db, callerAppId),
@@ -169,6 +174,7 @@ export function registerAiInternalInferenceRoutes(
     async (request, reply) => {
       const startedAt = Date.now();
       const data = request.body;
+      if (!enforceBoundCallerAppId(request, reply, data.callerAppId)) return;
       let resolvedRole: AiRole = data.role;
       let agentSystemPrompt: string | null = null;
       if (data.agentSlug) {
@@ -271,6 +277,7 @@ export function registerAiInternalInferenceRoutes(
     async (request, reply) => {
       const startedAt = Date.now();
       const data = request.body;
+      if (!enforceBoundCallerAppId(request, reply, data.callerAppId)) return;
       let resolvedRole: AiRole = data.role;
       let agentSystemPrompt: string | null = null;
       if (data.agentSlug) {
@@ -435,6 +442,7 @@ export function registerAiInternalInferenceRoutes(
     },
     async (request, reply) => {
       const startedAt = Date.now();
+      if (!enforceBoundCallerAppId(request, reply, request.body.callerAppId)) return;
       const gate = await checkCallerPolicyAndSettings(
         db,
         config,

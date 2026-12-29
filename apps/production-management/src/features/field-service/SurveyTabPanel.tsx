@@ -32,7 +32,7 @@ import {
   listSurveyAssignments,
   saveSurveyRecord,
   triggerOneClickSurvey,
-} from '@/services/v12-workflows'
+} from '@/mocks/services/v12-workflows'
 import type { Discipline, Person, WorkflowFile } from '@/types/domain'
 
 const PRESET_SURVEY_ATTACHMENTS: Array<{ filename: string; size: number; changeNote: string }> = [

@@ -7,19 +7,21 @@ import { createMaterialFolder, listAggregatedMaterials, listMaterialFolders, sav
 import { findTimeControlConflicts, isWorkPackageLeaf, parentDateRange, wbsContext } from '../features/planning/wbs'
 import {
   configureSurveyMembers,
-  createTimeAdjustmentSuggestion,
-  decideTimeAdjustmentSuggestion,
   dispatchPublishedPlanWorkPackages,
-  getTaskPhaseSchedules,
-  listDeliverableWorkPackages,
   listSurveyAssignments,
   listWorkPackageExecutions,
-  operateDeliverableWorkPackage,
   saveSurveyRecord,
+  triggerOneClickSurvey,
+} from '@/mocks/services/v12-workflows'
+import {
+  createTimeAdjustmentSuggestion,
+  decideTimeAdjustmentSuggestion,
+  getTaskPhaseSchedules,
+  listDeliverableWorkPackages,
+  operateDeliverableWorkPackage,
   saveTaskPhaseSchedules,
   submitDeliverableWorkPackage,
-  triggerOneClickSurvey,
-} from '../services/v12-workflows'
+} from '@/mocks/services/v12-deliverables'
 import {
   buildWorkbenchCalendarEvents,
   cancelWorkbenchMeeting,

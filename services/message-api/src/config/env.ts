@@ -31,21 +31,37 @@ export interface MessageApiConfig {
 
 export function loadMessageApiConfig(): MessageApiConfig {
   const nodeEnv = process.env.NODE_ENV ?? 'development';
+  const isStrictSecrets =
+    nodeEnv === 'production' ||
+    process.env.SWHI_STRICT_SECRETS === 'true' ||
+    process.env.SWHI_STRICT_SECRETS === '1';
   const trustedOrigins = (process.env.TRUSTED_ORIGINS ?? 'http://127.0.0.1:5179')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const serviceSecret = process.env.SWHI_SERVICE_SECRET ?? 'dev-message-service-secret';
-  const providerToken =
+  const rawServiceSecret = process.env.SWHI_SERVICE_SECRET?.trim() ?? '';
+  if (isStrictSecrets && rawServiceSecret.length < 16) {
+    throw new Error('Startup refused: SWHI_SERVICE_SECRET (>= 16 chars) is required');
+  }
+  const serviceSecret = rawServiceSecret || 'dev-message-service-secret';
+  const rawProviderToken =
     process.env.MESSAGE_PROVIDER_TOKEN?.trim() ||
     process.env.PROVIDER_TOKEN?.trim() ||
-    serviceSecret;
+    '';
+  if (isStrictSecrets && (rawProviderToken.length < 16 || rawProviderToken === serviceSecret)) {
+    throw new Error(
+      'Startup refused: MESSAGE_PROVIDER_TOKEN (>= 16 chars, distinct from SWHI_SERVICE_SECRET) is required'
+    );
+  }
+  const providerToken = rawProviderToken || serviceSecret;
   const audienceOrigin = process.env.SWHI_AUDIENCE_ORIGIN ?? trustedOrigins[0] ?? 'http://127.0.0.1:5179';
 
   const fileApiToken =
-    process.env.FILE_API_PROVIDER_TOKEN?.trim() ||
-    process.env.FILES_PROVIDER_TOKEN?.trim() ||
+    process.env.FILES_MESSAGE_PROVIDER_TOKEN?.trim() ||
+    (!isStrictSecrets
+      ? process.env.FILE_API_PROVIDER_TOKEN?.trim() || process.env.FILES_PROVIDER_TOKEN?.trim()
+      : '') ||
     '';
   const fileApiInternalUrl = (
     process.env.FILE_API_INTERNAL_URL?.trim() || 'http://file-api:3003'
@@ -56,8 +72,8 @@ export function loadMessageApiConfig(): MessageApiConfig {
       : null;
 
   const aiInternalToken =
-    process.env.AI_INTERNAL_TOKEN?.trim() ||
-    process.env.FACTORY_INTERNAL_TOKEN?.trim() ||
+    process.env.AI_MESSAGE_TOKEN?.trim() ||
+    (!isStrictSecrets ? process.env.AI_INTERNAL_TOKEN?.trim() : '') ||
     '';
   const aiApiInternalUrl = (
     process.env.AI_API_INTERNAL_URL?.trim() || 'http://127.0.0.1:3006'
@@ -68,15 +84,12 @@ export function loadMessageApiConfig(): MessageApiConfig {
       : null;
 
   if (nodeEnv === 'production') {
-    if (!process.env.SWHI_SERVICE_SECRET || serviceSecret.length < 16) {
-      throw new Error('SWHI_SERVICE_SECRET (>= 16 chars) is required in production');
-    }
     if (!process.env.SWHI_AUDIENCE_ORIGIN || !process.env.TRUSTED_ORIGINS) {
       throw new Error('SWHI_AUDIENCE_ORIGIN and TRUSTED_ORIGINS are required in production');
     }
     if (!fileApi) {
       throw new Error(
-        'FILE_API_PROVIDER_TOKEN (or FILES_PROVIDER_TOKEN, >= 16 chars) is required in production'
+        'FILES_MESSAGE_PROVIDER_TOKEN (>= 16 chars) is required in production'
       );
     }
   }
@@ -89,6 +102,7 @@ export function loadMessageApiConfig(): MessageApiConfig {
     fallbackMaterial: `${serviceSecret}:${databaseUrl}`,
     domain: 'swhi-message-csrf-v1',
     isProduction: nodeEnv === 'production',
+    requireExplicit: isStrictSecrets,
   });
 
   return {

@@ -1,49 +1,21 @@
 import { useState } from 'react'
-import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Trash2 } from '@swhi/system-ui/icons'
+import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldCheck, Trash2 } from '@swhi/system-ui/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import {
-  AppPage,
-  Avatar,
-  AvatarFallback,
-  Button,
-  Checkbox,
-  IconButton,
-  Input,
-  PageHeader,
-  PageToolbar,
-  Panel,
-  ScrollableTabsContent,
-  SearchInput,
-  SelectControl,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  ToneBadge,
-  messageOf,
-  notify,
+  AppPage, Avatar, AvatarFallback, Button, Checkbox, IconButton, Input,
+  PageHeader, PageToolbar, Panel, ScrollableTabsContent, SearchInput,
+  SelectControl, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Tabs, TabsList, TabsTrigger, ToneBadge, messageOf, notify,
 } from '@swhi/system-ui'
 import {
-  Empty,
-  FormField,
-  KeyValue,
-  SectionHeading,
-  Status,
-  TableViewport,
-  useConfirm,
+  Empty, FormField, KeyValue, SectionHeading, Status, TableViewport, useConfirm,
 } from '@swhi/system-ui/patterns'
 import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
 import { useSystemHostStatus } from '@/integration/host-status'
 import type { ApprovalRouteConfig, DictionaryConfig, MockBackupManifestKey } from '@/types/domain'
-import type { MockPermissionProbeResult } from '@/services/security-demo'
 import { AuditLogDetailTrigger } from './AuditLogModal'
 
 const processes: ApprovalRouteConfig['process'][] = ['项目关闭', '项目重开', '后评价审议', '产品质量核对', '计划审批']
@@ -62,7 +34,6 @@ const adminTabs = [
   ['dictionaries', '字典与模板'],
   ['interfaces', '接口任务'],
   ['audit', '审计日志'],
-  ['security', '权限拒绝 Mock'],
   ['backup', '备份恢复 Mock'],
 ] as const
 
@@ -85,7 +56,6 @@ export function SystemAdministration() {
     publishConfig: state.publishConfig, retryInterfaceJob: state.retryInterfaceJob, importPeople: state.importPeople,
     createMockBackup: state.createMockBackup, restoreMockBackup: state.restoreMockBackup,
     simulateDuplicateNotificationSubmission: state.simulateDuplicateNotificationSubmission,
-    runAuthorizationDenialDemo: state.runAuthorizationDenialDemo,
   })))
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState(() => {
@@ -120,7 +90,6 @@ export function SystemAdministration() {
     else next.delete('scope')
     return next
   }, { replace: true })
-  const [permissionProbeResults, setPermissionProbeResults] = useState<MockPermissionProbeResult[]>([])
   const releases = data?.releases ?? []
   const published = releases.filter((item) => item.status === '已发布').sort((a, b) => b.version - a.version)[0]
   const activeVersion = releases.find((item) => item.id === versionId) ?? releases.filter((item) => item.status === '草稿').sort((a, b) => b.version - a.version)[0] ?? published
@@ -142,14 +111,6 @@ export function SystemAdministration() {
       notify.success(success)
     } catch (cause) {
       notify.error(messageOf(cause, '配置操作失败。'))
-    }
-  }
-  const runPermissionDenialDemo = () => {
-    try {
-      setPermissionProbeResults(actions.runAuthorizationDenialDemo(actorId))
-      notify.success('权限演示已完成', { description: '请核对拒绝结果和脱敏审计记录。' })
-    } catch (cause) {
-      notify.error(messageOf(cause, '权限拒绝演示失败。'))
     }
   }
   const openDraft = () => run(() => { const draft = actions.openConfigDraft(actorId); setVersionId(draft.id) }, '已创建当前配置的下一版本草稿。')
@@ -861,65 +822,6 @@ export function SystemAdministration() {
                   <div className="p-4">
                     <Empty fill title="没有匹配审计记录" detail="调整模块或对象过滤条件。" />
                   </div>
-                )}
-              </Panel>
-            </ScrollableTabsContent>
-
-            <ScrollableTabsContent value="security" aria-label="权限拒绝 Mock" className="m-0 min-h-0 flex-1" contentClassName="p-4">
-              <Panel className="space-y-4 p-4">
-                <SectionHeading
-                  title="TC039 权限拒绝演示"
-                  actions={<ToneBadge tone="brand">前端 Mock</ToneBadge>}
-                />
-                <div role="note" className="flex items-start gap-2 rounded-xl border border-border bg-muted/30 p-3">
-                  <ShieldAlert size={17} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <strong className="block text-control font-semibold text-foreground">演示边界</strong>
-                    <p className="mt-0.5 text-supporting leading-relaxed text-muted-foreground">
-                      本页使用演示身份和内存数据；不能证明生产 API 鉴权、直链防护或管理员隔离。审计只保留对象、动作和拒绝结果，不记录文件名或正文。
-                    </p>
-                  </div>
-                </div>
-                {isAdmin ? (
-                  <div className="rounded-xl border border-border bg-muted/30 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <strong className="block text-control font-semibold text-foreground">运行权限拒绝样例</strong>
-                        <small className="mt-0.5 block text-supporting leading-relaxed text-muted-foreground">
-                          普通用户尝试审批他人工时、下载无权材料；技术管理员尝试代替任命人员签署。
-                        </small>
-                      </div>
-                      <Button type="button" className="gap-1.5" onClick={runPermissionDenialDemo}>
-                        <ShieldCheck size={14} />
-                        运行 TC039 Mock 演示
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-                {permissionProbeResults.length > 0 ? (
-                  <div className="space-y-2" aria-label="TC039 拒绝结果">
-                    {permissionProbeResults.map((result) => (
-                      <article
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
-                        key={`${result.operation}:${result.actorId}`}
-                      >
-                        <span className="min-w-0">
-                          <strong className="block text-control font-medium text-foreground">{result.operation}</strong>
-                          <small className="block text-supporting text-muted-foreground">
-                            {result.actorName} · {result.detail}
-                          </small>
-                        </span>
-                        <ToneBadge tone={result.result === '拒绝（Mock）' && result.unchanged ? 'success' : 'warning'}>
-                          {result.result} · {result.unchanged ? '状态未变' : '状态需核对'}
-                        </ToneBadge>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <Empty
-                    title="还没有拒绝演示记录"
-                    detail={isAdmin ? '运行样例后，这里会显示 Service 返回结果；脱敏审计可在“审计日志”查看。' : '只有技术管理员可以启动 Mock 拒绝演示。'}
-                  />
                 )}
               </Panel>
             </ScrollableTabsContent>

@@ -1,7 +1,7 @@
-import { mockDatabase, ServiceError } from './production'
+import { mockDatabase, ServiceError } from '@/services/production'
 import type {
   ApprovalRouteConfig, DictionaryConfig, MockBackupManifest, MockBackupManifestKey, Scenario, SystemConfigRelease,
-} from '../types/domain'
+} from '@/types/domain'
 
 const now = () => new Date().toISOString()
 const makeId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`

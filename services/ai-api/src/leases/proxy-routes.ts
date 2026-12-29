@@ -208,12 +208,27 @@ export function registerAiLeaseProxyRoutes(
         return sendOpenAiError(reply, 503, 'model_not_configured', 'AI 中心尚未配置可用模型连接');
       }
 
+      const effectiveSettings: DecryptedAiModelSettings =
+        lease.connectionSnapshot &&
+        settings.connectionId === lease.connectionSnapshot.connectionId
+          ? {
+              ...settings,
+              model: lease.connectionSnapshot.model || settings.model,
+              visualModel: lease.connectionSnapshot.visualModel || settings.visualModel,
+              reasoningModel:
+                lease.connectionSnapshot.reasoningModel !== undefined
+                  ? lease.connectionSnapshot.reasoningModel
+                  : settings.reasoningModel,
+              supportsVision: lease.connectionSnapshot.supportsVision,
+            }
+          : settings;
+
       const rawBody =
         request.body && typeof request.body === 'object'
           ? ({ ...(request.body as Record<string, unknown>) } as Record<string, unknown>)
           : {};
       const requestedModel = typeof rawBody.model === 'string' ? rawBody.model.trim() : undefined;
-      const target = pickProxyTarget(settings, requestedModel, rawBody.messages);
+      const target = pickProxyTarget(effectiveSettings, requestedModel, rawBody.messages);
       if (!target) {
         return sendOpenAiError(
           reply,

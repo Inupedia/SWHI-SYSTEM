@@ -12,6 +12,7 @@ import {
   type RpcMethod,
 } from '@swhi/system-contracts';
 import { WorkspaceSdkError } from '../errors.js';
+import { resolveTrustedHostOrigins } from './host-origin.js';
 
 export interface RpcTransport {
   request<TResult = unknown>(method: RpcMethod, payload?: unknown, timeoutMs?: number): Promise<TResult>;
@@ -278,8 +279,8 @@ export interface IframeHandshakeOptions extends PortTransportOptions {
 
 /**
  * Browser iframe adapter: waits for Host's MessageChannel handshake:init from window.parent,
- * verifies origin & protocol version, sends handshake:ack over the dedicated MessagePort,
- * and returns a live RpcTransport.
+ * enforces default-deny exact Host origin & protocol version, sends handshake:ack over the
+ * dedicated MessagePort, and returns a live RpcTransport. Never uses wildcard `'*'` targetOrigin.
  */
 export function connectIframePortTransport(
   options: IframeHandshakeOptions = {}
@@ -295,6 +296,16 @@ export function connectIframePortTransport(
 
   if (options.signal?.aborted) {
     return Promise.reject(new WorkspaceSdkError('DISCONNECTED', 'Handshake aborted'));
+  }
+
+  const trustedHostOrigins = resolveTrustedHostOrigins(options.allowedHostOrigins);
+  if (trustedHostOrigins.length === 0) {
+    return Promise.reject(
+      new WorkspaceSdkError(
+        'UNAUTHORIZED',
+        'Refusing iframe handshake: no valid trusted SWHI Host origin could be verified'
+      )
+    );
   }
 
   const handshakeTimeoutMs = options.handshakeTimeoutMs ?? options.timeoutMs ?? RPC_DEFAULT_TIMEOUT_MS;
@@ -333,12 +344,7 @@ export function connectIframePortTransport(
     const onWindowMessage = (event: MessageEvent) => {
       if (settled) return;
       if (event.source !== window.parent) return;
-
-      if (
-        options.allowedHostOrigins &&
-        options.allowedHostOrigins.length > 0 &&
-        !options.allowedHostOrigins.includes(event.origin)
-      ) {
+      if (!trustedHostOrigins.includes(event.origin)) {
         return;
       }
 
@@ -388,36 +394,32 @@ export function connectIframePortTransport(
 
     window.addEventListener('message', onWindowMessage);
 
-    // Notify parent Host that the SDK listener is mounted and ready for handshake:init.
-    // Contains zero secrets/tokens; Host replies with exact targetOrigin + nonce + MessagePort.
-    let parentOrigin = '*';
-    if (options.allowedHostOrigins && options.allowedHostOrigins.length === 1) {
-      parentOrigin = options.allowedHostOrigins[0]!;
-    } else if (typeof document !== 'undefined' && document.referrer) {
+    // Notify parent Host using exact trusted targetOrigin(s) only (never '*').
+    // Prefer a verified referrer match first; otherwise notify each candidate trusted Shell origin.
+    let readyTargets = trustedHostOrigins;
+    if (typeof document !== 'undefined' && document.referrer) {
       try {
         const refOrigin = new URL(document.referrer).origin;
-        // In Chromium, iframe window.location.reload() sets document.referrer to the iframe's own
-        // URL/origin rather than window.parent's origin; never target self-origin for window.parent.
-        if (refOrigin !== window.location.origin) {
-          parentOrigin = refOrigin;
+        if (refOrigin !== window.location?.origin && trustedHostOrigins.includes(refOrigin)) {
+          readyTargets = [refOrigin];
         }
       } catch {
-        parentOrigin = '*';
+        // Keep full trustedHostOrigins candidate set
       }
     }
     // Defer handshake:ready by one microtask so synchronous mount->abort->remount cycles
     // (e.g., React 18 StrictMode with AbortSignal) never emit a stale handshake:ready.
     queueMicrotask(() => {
       if (settled || options.signal?.aborted) return;
-      window.parent.postMessage(
-        {
-          protocol: RPC_PROTOCOL,
-          version: RPC_VERSION,
-          kind: 'handshake:ready',
-          clientConnectionId,
-        },
-        parentOrigin
-      );
+      const readyEnvelope = {
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'handshake:ready',
+        clientConnectionId,
+      };
+      for (const targetOrigin of readyTargets) {
+        window.parent.postMessage(readyEnvelope, targetOrigin);
+      }
     });
   });
 }

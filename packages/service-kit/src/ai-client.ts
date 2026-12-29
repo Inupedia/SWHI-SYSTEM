@@ -30,6 +30,16 @@ import {
   type SpotlightAiIntentResponse,
 } from '@swhi/system-contracts';
 
+import {
+  INTERNAL_ACTOR_ASSERTION_HEADER,
+  INTERNAL_BUSINESS_SESSION_HEADER,
+} from './service-caller.js';
+
+export interface AiActorProofHeaders {
+  readonly actorAssertion?: string;
+  readonly platformBusinessSessionId?: string;
+}
+
 export class AiInternalClientError extends Error {
   readonly statusCode: number;
   readonly code: string;
@@ -83,11 +93,15 @@ export interface AiInternalClient {
   ): Promise<SpotlightAiIntentResponse>;
   runAgent(
     input: Omit<AiInternalAgentRunRequest, 'callerAppId'>,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; actorProof?: AiActorProofHeaders }
   ): Promise<AiAgentRunResponse>;
   streamAgent(
     input: Omit<AiInternalAgentRunRequest, 'callerAppId'>,
-    options: { onEvent: (event: AiAgentStreamEvent) => void; signal?: AbortSignal }
+    options: {
+      onEvent: (event: AiAgentStreamEvent) => void;
+      signal?: AbortSignal;
+      actorProof?: AiActorProofHeaders;
+    }
   ): Promise<AiAgentRunResponse>;
 }
 
@@ -116,12 +130,21 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
   const fetchFn = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const defaultTimeoutMs = config.timeoutMs ?? 45_000;
 
-  function buildHeaders(accept = 'application/json'): Record<string, string> {
+  function buildHeaders(
+    accept = 'application/json',
+    actorProof?: AiActorProofHeaders
+  ): Record<string, string> {
     return {
       Accept: accept,
       'Content-Type': 'application/json',
       Authorization: `Bearer ${config.internalToken}`,
       'x-swhi-caller-app': config.callerAppId,
+      ...(actorProof?.actorAssertion
+        ? { [INTERNAL_ACTOR_ASSERTION_HEADER]: actorProof.actorAssertion }
+        : {}),
+      ...(actorProof?.platformBusinessSessionId
+        ? { [INTERNAL_BUSINESS_SESSION_HEADER]: actorProof.platformBusinessSessionId }
+        : {}),
     };
   }
 
@@ -153,7 +176,13 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
 
   async function requestJson<T>(
     path: string,
-    init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
+    init: {
+      method: 'GET' | 'POST';
+      body?: unknown;
+      signal?: AbortSignal;
+      timeoutMs?: number;
+      actorProof?: AiActorProofHeaders;
+    },
     parser?: { parse(data: unknown): T }
   ): Promise<T> {
     const timeoutSig = AbortSignal.timeout(init.timeoutMs ?? defaultTimeoutMs);
@@ -162,7 +191,7 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
     try {
       res = await fetchFn(`${baseUrl}${path}`, {
         method: init.method,
-        headers: buildHeaders(),
+        headers: buildHeaders('application/json', init.actorProof),
         redirect: 'manual',
         ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
         signal,
@@ -190,6 +219,7 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
     body: unknown;
     timeoutMs: number;
     signal?: AbortSignal;
+    actorProof?: AiActorProofHeaders;
     parseEvent: (raw: unknown) => TEvent | null;
     onEvent: (event: TEvent) => void;
     extractFinal: (event: TEvent) => TFinal | null;
@@ -203,7 +233,7 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
     try {
       res = await fetchFn(`${baseUrl}${params.path}`, {
         method: 'POST',
-        headers: buildHeaders('text/event-stream'),
+        headers: buildHeaders('text/event-stream', params.actorProof),
         redirect: 'manual',
         body: JSON.stringify(params.body),
         signal: effectiveSignal,
@@ -432,7 +462,13 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
       });
       return requestJson(
         '/api/v1/internal/ai/agent/run',
-        { method: 'POST', body: payload, signal: options?.signal, timeoutMs: 90_000 },
+        {
+          method: 'POST',
+          body: payload,
+          signal: options?.signal,
+          timeoutMs: 90_000,
+          actorProof: options?.actorProof,
+        },
         AiAgentRunResponseSchema
       );
     },
@@ -447,6 +483,7 @@ export function createAiInternalClient(config: AiInternalClientConfig): AiIntern
         body: payload,
         timeoutMs: 150_000,
         signal: options.signal,
+        actorProof: options.actorProof,
         parseEvent: (raw) => {
           const parsed = AiAgentStreamEventSchema.safeParse(raw);
           return parsed.success ? parsed.data : null;

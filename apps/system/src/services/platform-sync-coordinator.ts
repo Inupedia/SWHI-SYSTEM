@@ -1,4 +1,5 @@
 import {
+  SYNC_TOPICS,
   SyncInvalidationEventSchema,
   type AppId,
   type SyncInvalidateRequest,
@@ -69,6 +70,7 @@ export class PlatformSyncCoordinator {
 
   private activeSource: EventSourceLike | null = null;
   private activeEpoch = -1;
+  private connectedEpoch = -1;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private unsubCrossTab: (() => void) | null = null;
@@ -119,11 +121,15 @@ export class PlatformSyncCoordinator {
     if (this.disposed) return;
     const { epoch, authenticated, online } = this.deps.getSessionState();
     if (!authenticated || !online) {
+      this.connectedEpoch = -1;
       this.closeStream();
       return;
     }
     if (this.activeSource && this.activeEpoch === epoch) {
       return;
+    }
+    if (this.activeEpoch !== epoch) {
+      this.connectedEpoch = -1;
     }
     this.closeStream();
     this.openStream(epoch);
@@ -239,7 +245,27 @@ export class PlatformSyncCoordinator {
     this.activeEpoch = epoch;
 
     es.addEventListener('connected', () => {
+      if (this.disposed || this.activeSource !== es) return;
       this.reconnectAttempt = 0;
+      const isReconnect = this.connectedEpoch === epoch;
+      this.connectedEpoch = epoch;
+      if (isReconnect) {
+        // Compensate for any invalidations missed while SSE was disconnected (no server replay buffer).
+        // `session.profile.changed` in SYNC_TOPICS triggers `onRefreshSession()` once via `dispatchHostReactions`.
+        this.recentTopicAt.clear();
+        this.deps.onRefreshPreferences();
+        const occurredAt = new Date().toISOString();
+        for (const topic of SYNC_TOPICS) {
+          this.ingestInvalidation(
+            {
+              eventId: makeEventId(),
+              topic,
+              occurredAt,
+            },
+            { origin: 'sse' }
+          );
+        }
+      }
     });
 
     es.addEventListener('sync.invalidated', (ev: MessageEvent) => {

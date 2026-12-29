@@ -91,6 +91,7 @@ export async function maybeTriggerConversationAgent(params: {
   conversationId: string;
   actorUserId: string;
   actorLogin: string;
+  platformBusinessSessionId?: string;
   triggerMessage: MessageItem;
   activeContext?: AiActiveWorkspaceContext | null;
 }): Promise<void> {
@@ -233,6 +234,7 @@ export async function maybeTriggerConversationAgent(params: {
       agentDisplayName,
       actorUserId,
       actorLogin,
+      platformBusinessSessionId: params.platformBusinessSessionId,
       triggerMessageId: triggerMessage.id,
       chatMessages: execCtx.chatMessages,
       activeContext: execCtx.activeContext,
@@ -362,6 +364,7 @@ export async function executeMessageAgentCallback(params: {
   conversationId: string;
   messageId: string;
   actorUserId: string;
+  platformBusinessSessionId?: string;
   planToken: string;
   fetchImpl?: typeof fetch;
 }): Promise<
@@ -448,7 +451,13 @@ export async function executeMessageAgentCallback(params: {
       return updated.message;
     };
 
-    const brokerRes = await commitPlanViaPlatformBroker({ config, actorUserId, planToken, fetchImpl });
+    const brokerRes = await commitPlanViaPlatformBroker({
+      config,
+      actorUserId,
+      planToken,
+      platformBusinessSessionId: params.platformBusinessSessionId,
+      fetchImpl,
+    });
     if (!brokerRes.ok) {
       if (brokerRes.code !== 'PLAN_ALREADY_COMMITTED' && brokerRes.code !== 'PLAN_COMMIT_IN_PROGRESS') {
         const failStatus = brokerRes.statusCode >= 500 ? 'unverified' : 'failed';

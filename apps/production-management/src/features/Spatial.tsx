@@ -53,7 +53,7 @@ import { DrawingMap } from './spatial/DrawingMap'
 import { useBasemap } from './spatial/useBasemap'
 import { maskApiToken } from './spatial/basemap'
 import { BasemapConfigDialog } from './spatial/BasemapConfigDialog'
-import { useS8 } from '@/stores/s8'
+import { useSpatial } from '@/stores/spatial'
 import { useProduction } from '@/stores/production'
 import { GEOJSON_MAX_FILE_BYTES } from '@/services/spatial'
 
@@ -118,7 +118,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   const directoryError = useProduction((state) => state.directoryError)
   const reloadProduction = useProduction((state) => state.load)
   const actorId = useProduction((state) => state.actorId)
-  const spatial = useS8((state) => state.data)
+  const spatial = useSpatial((state) => state.data)
   const enterprise = useSystemHostStatus(s => s.hosted && s.businessAuth === 'authenticated')
   const [points, setPoints] = useState<Awaited<ReturnType<typeof loadMapProjects>>>()
   const [mapError, setMapError] = useState<ServiceError | null>(null)
@@ -155,8 +155,8 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
     }
   }, [catalog, enterprise, onlyProjectId, mapRev])
   const data = enterprise && spatial && points ? { ...spatial, ...points } : spatial
-  const importGeoJson = useS8((state) => state.importGeoJson)
-  const saveLayerPreference = useS8((state) => state.saveLayerPreference)
+  const importGeoJson = useSpatial((state) => state.importGeoJson)
+  const saveLayerPreference = useSpatial((state) => state.saveLayerPreference)
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const region = params.get('region') ?? ''
@@ -219,7 +219,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
       return next
     }, { replace: true })
   }
-  const isMaintainer = data?.releases.filter((item) => item.status === '已发布').sort((a, b) => b.version - a.version)[0]?.spatialMaintainerIds.includes(actorId) ?? false
+  const isMaintainer = (production?.systemConfigReleases ?? []).filter((item) => item.status === '已发布').sort((a, b) => b.version - a.version)[0]?.spatialMaintainerIds.includes(actorId) ?? false
   const projects = (data?.projects ?? []).filter((project) => !onlyProjectId || project.id === onlyProjectId)
   const stageName = (projectId: string) => production?.stages.find((stage) => stage.id === (production.projects.find((project) => project.id === projectId)?.currentStageId))?.name ?? '阶段待配置'
   const filteredProjects = projects.filter((project) => {

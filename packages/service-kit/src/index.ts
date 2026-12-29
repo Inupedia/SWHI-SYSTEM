@@ -42,9 +42,21 @@ export {
 export {
   AiInternalClientError,
   createAiInternalClient,
+  type AiActorProofHeaders,
   type AiInternalClient,
   type AiInternalClientConfig,
 } from './ai-client.js';
+export {
+  INTERNAL_ACTOR_ASSERTION_HEADER,
+  INTERNAL_BUSINESS_SESSION_HEADER,
+  signInternalActorAssertion,
+  verifyBearerServiceCaller,
+  verifyInternalActorAssertion,
+  type InternalActorAssertionPayload,
+  type ServiceCallerEntry,
+  type VerifiedServiceCaller,
+  type VerifyBearerServiceCallerOptions,
+} from './service-caller.js';
 export {
   defineBackendAiTool,
   registerAppAiToolRoutes,

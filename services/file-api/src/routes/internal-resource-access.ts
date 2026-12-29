@@ -24,6 +24,7 @@ import {
   parseInternalActorRolesHeader,
   requireInternalActor,
 } from './internal-bridge-helpers.js';
+import { verifyCallerGrantSourceAllowed } from './provider-caller-policy.js';
 import { requireProviderToken } from './providers.js';
 
 const ResourceIdParamsSchema = z.object({
@@ -432,6 +433,10 @@ export function registerInternalResourceAccessRoutes(
     },
     async (request, reply) => {
       const { actorUserId, sourceType, sourceId } = request.body;
+      if (!verifyCallerGrantSourceAllowed(request, reply, config, sourceType)) {
+        return;
+      }
+      const callerService = request.internalCallerId ?? 'unknown';
       const revokedCount = await withFileTransaction(pool, async (db) => {
         const res = await db.query<{ resource_id: string }>(
           `UPDATE fs_grants
@@ -453,7 +458,7 @@ export function registerInternalResourceAccessRoutes(
               sourceType,
               sourceId,
               request.id,
-              JSON.stringify({ revokedCount: res.rowCount }),
+              JSON.stringify({ revokedCount: res.rowCount, callerService }),
             ]
           );
         }

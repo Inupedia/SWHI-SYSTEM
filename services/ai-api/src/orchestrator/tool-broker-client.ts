@@ -1,4 +1,9 @@
 import {
+  INTERNAL_ACTOR_ASSERTION_HEADER,
+  INTERNAL_BUSINESS_SESSION_HEADER,
+  type AiActorProofHeaders,
+} from '@swhi/service-kit';
+import {
   AiMutationCommitResponseSchema,
   AiToolCatalogResponseSchema,
   AiToolExecutionResultSchema,
@@ -14,7 +19,7 @@ export interface AiToolBrokerAdapter {
   fetchCatalog(
     actorUserId: string,
     signal?: AbortSignal,
-    options?: { includeAllDeclared?: boolean }
+    options?: { includeAllDeclared?: boolean; actorProof?: AiActorProofHeaders }
   ): Promise<AiToolCatalogResponse>;
   executeTool(
     input: {
@@ -24,11 +29,12 @@ export interface AiToolBrokerAdapter {
       input: Record<string, unknown>;
       activeContext: AiActiveWorkspaceContext | null;
       audienceScope?: AiAudienceScope | null;
+      actorProof?: AiActorProofHeaders;
     },
     signal?: AbortSignal
   ): Promise<AiToolExecutionResult>;
   commitPlan?(
-    input: { actorUserId: string; planToken: string },
+    input: { actorUserId: string; planToken: string; actorProof?: AiActorProofHeaders },
     signal?: AbortSignal
   ): Promise<
     | { ok: true; data: AiMutationCommitResponse }
@@ -49,11 +55,17 @@ export function createPlatformAiToolBrokerClient(options: {
   const baseUrl = options.platformApiInternalUrl.replace(/\/+$/, '');
   const fetchFn = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
 
-  const headers = {
+  const buildHeaders = (actorProof?: AiActorProofHeaders): Record<string, string> => ({
     Authorization: `Bearer ${options.internalToken}`,
     'Content-Type': 'application/json',
     Accept: 'application/json',
-  };
+    ...(actorProof?.actorAssertion
+      ? { [INTERNAL_ACTOR_ASSERTION_HEADER]: actorProof.actorAssertion }
+      : {}),
+    ...(actorProof?.platformBusinessSessionId
+      ? { [INTERNAL_BUSINESS_SESSION_HEADER]: actorProof.platformBusinessSessionId }
+      : {}),
+  });
 
   return {
     async fetchCatalog(actorUserId, signal, fetchOpts) {
@@ -64,7 +76,7 @@ export function createPlatformAiToolBrokerClient(options: {
       try {
         const res = await fetchFn(`${baseUrl}/api/v1/internal/ai-tools/catalog`, {
           method: 'POST',
-          headers,
+          headers: buildHeaders(fetchOpts?.actorProof),
           body: JSON.stringify(
             fetchOpts?.includeAllDeclared
               ? { actorUserId, includeAllDeclared: true }
@@ -95,7 +107,7 @@ export function createPlatformAiToolBrokerClient(options: {
       try {
         res = await fetchFn(`${baseUrl}/api/v1/internal/ai-tools/execute`, {
           method: 'POST',
-          headers,
+          headers: buildHeaders(input.actorProof),
           body: JSON.stringify(payload),
           redirect: 'manual',
           signal: combineTimeoutSignal(signal, 45_000),
@@ -132,8 +144,8 @@ export function createPlatformAiToolBrokerClient(options: {
       try {
         res = await fetchFn(`${baseUrl}/api/v1/internal/ai-tools/commit`, {
           method: 'POST',
-          headers,
-          body: JSON.stringify(input),
+          headers: buildHeaders(input.actorProof),
+          body: JSON.stringify({ actorUserId: input.actorUserId, planToken: input.planToken }),
           redirect: 'manual',
           signal: combineTimeoutSignal(signal, 30_000),
         });

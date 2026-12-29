@@ -1,8 +1,7 @@
 import { create } from 'zustand'
-import { administrationService } from '../services/administration'
-import { closeoutService } from '../services/closeout'
-import { deliveryService } from '../services/delivery'
-import { securityDemoService } from '../services/security-demo'
+import { administrationService } from '@/mocks/services/administration'
+import { closeoutService } from '@/mocks/services/closeout'
+import { deliveryService } from '@/mocks/services/delivery'
 import { spatialService } from '../services/spatial'
 import { mockDatabase, ServiceError } from '../services/production'
 import type { Scenario } from '../types/domain'
@@ -99,7 +98,6 @@ interface State {
   createMockBackup: typeof administrationService.createMockBackup
   restoreMockBackup: typeof administrationService.restoreMockBackup
   simulateDuplicateNotificationSubmission: typeof administrationService.simulateDuplicateNotificationSubmission
-  runAuthorizationDenialDemo: typeof securityDemoService.runAuthorizationDenialDemo
   queryAudit: typeof administrationService.queryAudit
 }
 
@@ -186,7 +184,6 @@ export const useS8 = create<State>((set) => {
     createMockBackup: (...args) => run(() => administrationService.createMockBackup(...args)),
     restoreMockBackup: (...args) => run(() => administrationService.restoreMockBackup(...args)),
     simulateDuplicateNotificationSubmission: (...args) => run(() => administrationService.simulateDuplicateNotificationSubmission(...args)),
-    runAuthorizationDenialDemo: (...args) => run(() => securityDemoService.runAuthorizationDenialDemo(...args)),
     queryAudit: (...args) => administrationService.queryAudit(...args),
   }
 })

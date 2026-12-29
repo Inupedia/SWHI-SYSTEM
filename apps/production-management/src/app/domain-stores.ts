@@ -1,18 +1,25 @@
 import { useCallback, useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import {
+  readPreviewDomainState,
+  triggerPreviewDomainLoad,
+  usePreviewDomainSnapshots,
+} from '@pm-preview-stores'
+import {
+  IDLE_DOMAIN_SLICE,
+  type PreviewDomainSliceSnapshot,
+} from '../services/empty-preview-stores'
 import type { ServiceError } from '../services/production'
 import type { Scenario } from '../types/domain'
-import { useProduction } from '../stores/production'
 import { usePlanning } from '../stores/planning'
+import { useProduction } from '../stores/production'
 import { useProgress } from '../stores/progress'
-import { useDispatch } from '../stores/dispatch'
-import { useWorkflow } from '../stores/workflow'
-import { useOperations } from '../stores/operations'
-import { useS8 } from '../stores/s8'
+import { useSpatial } from '../stores/spatial'
 
 export type DomainStoreKey =
   | 'planning'
   | 'progress'
+  | 'spatial'
   | 'dispatch'
   | 'workflow'
   | 'operations'
@@ -21,23 +28,14 @@ export type DomainStoreKey =
 export const DOMAIN_LABELS: Record<DomainStoreKey, string> = {
   planning: '策划计划数据',
   progress: '进度与变更数据',
+  spatial: '空间地图数据',
   dispatch: '任务与负荷数据',
   workflow: '任务办理与协同数据',
   operations: '工时、经营与外协数据',
   s8: '交付、空间与系统配置数据',
 }
 
-interface DomainSliceSnapshot {
-  ready: boolean
-  loading: boolean
-  error: ServiceError | null
-}
-
-const IDLE_SLICE: DomainSliceSnapshot = {
-  ready: true,
-  loading: false,
-  error: null,
-}
+type DomainSliceSnapshot = PreviewDomainSliceSnapshot
 
 const domainRequestKeys = new Map<DomainStoreKey, string>()
 
@@ -46,7 +44,9 @@ export function resetDomainLoadTracker() {
 }
 
 function getExpectedKey(domain: DomainStoreKey, scenario: Scenario, actorId: string, snapshotVersion: number) {
-  return domain === 's8' ? `${snapshotVersion}:${actorId}:${scenario}` : `${snapshotVersion}:${scenario}`
+  return domain === 's8' || domain === 'spatial'
+    ? `${snapshotVersion}:${actorId}:${scenario}`
+    : `${snapshotVersion}:${scenario}`
 }
 
 function readDomainState(domain: DomainStoreKey): DomainSliceSnapshot {
@@ -59,22 +59,15 @@ function readDomainState(domain: DomainStoreKey): DomainSliceSnapshot {
       const s = useProgress.getState()
       return { ready: Boolean(s.data), loading: s.loading, error: s.error }
     }
-    case 'dispatch': {
-      const s = useDispatch.getState()
+    case 'spatial': {
+      const s = useSpatial.getState()
       return { ready: Boolean(s.data), loading: s.loading, error: s.error }
     }
-    case 'workflow': {
-      const s = useWorkflow.getState()
-      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
-    }
-    case 'operations': {
-      const s = useOperations.getState()
-      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
-    }
-    case 's8': {
-      const s = useS8.getState()
-      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
-    }
+    case 'dispatch':
+    case 'workflow':
+    case 'operations':
+    case 's8':
+      return readPreviewDomainState(domain)
   }
 }
 
@@ -86,14 +79,13 @@ function triggerDomainLoad(domain: DomainStoreKey, scenario: Scenario, actorId: 
       return usePlanning.getState().load(scenario)
     case 'progress':
       return useProgress.getState().load(scenario)
+    case 'spatial':
+      return useSpatial.getState().load(actorId, scenario)
     case 'dispatch':
-      return useDispatch.getState().load(scenario)
     case 'workflow':
-      return useWorkflow.getState().load(scenario)
     case 'operations':
-      return useOperations.getState().load(scenario)
     case 's8':
-      return useS8.getState().load(actorId, scenario)
+      return triggerPreviewDomainLoad(domain, scenario, actorId)
   }
 }
 
@@ -105,11 +97,6 @@ export interface DomainStoresStatus {
   retry: () => void
 }
 
-/**
- * Route-scoped secondary store loader.
- * Loads only the requested domain store(s) on demand and isolates loading/errors
- * to the active route without affecting unrelated healthy routes.
- */
 export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStoresStatus {
   const { scenario, actorId, snapshotVersion } = useProduction(
     useShallow((state) => ({
@@ -121,41 +108,29 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
 
   const needPlanning = domains.includes('planning')
   const needProgress = domains.includes('progress')
-  const needDispatch = domains.includes('dispatch')
-  const needWorkflow = domains.includes('workflow')
-  const needOperations = domains.includes('operations')
-  const needS8 = domains.includes('s8')
+  const needSpatial = domains.includes('spatial')
 
   const planning = usePlanning(
     useShallow((state): DomainSliceSnapshot =>
-      needPlanning ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+      needPlanning ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_DOMAIN_SLICE,
     ),
   )
   const progress = useProgress(
     useShallow((state): DomainSliceSnapshot =>
-      needProgress ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+      needProgress ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_DOMAIN_SLICE,
     ),
   )
-  const dispatch = useDispatch(
+  const spatial = useSpatial(
     useShallow((state): DomainSliceSnapshot =>
-      needDispatch ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+      needSpatial ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_DOMAIN_SLICE,
     ),
   )
-  const workflow = useWorkflow(
-    useShallow((state): DomainSliceSnapshot =>
-      needWorkflow ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
-    ),
-  )
-  const operations = useOperations(
-    useShallow((state): DomainSliceSnapshot =>
-      needOperations ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
-    ),
-  )
-  const s8 = useS8(
-    useShallow((state): DomainSliceSnapshot =>
-      needS8 ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
-    ),
-  )
+  const previewSnapshots = usePreviewDomainSnapshots({
+    dispatch: domains.includes('dispatch'),
+    workflow: domains.includes('workflow'),
+    operations: domains.includes('operations'),
+    s8: domains.includes('s8'),
+  })
 
   const domainsKey = domains.join(',')
 
@@ -183,10 +158,8 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
   const snapshots: Record<DomainStoreKey, DomainSliceSnapshot> = {
     planning,
     progress,
-    dispatch,
-    workflow,
-    operations,
-    s8,
+    spatial,
+    ...previewSnapshots,
   }
 
   let firstError: ServiceError | null = null

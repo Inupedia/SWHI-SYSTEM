@@ -268,6 +268,9 @@ export function registerAiPlaygroundRoutes(
           role: resolvedRole,
           actorUserId: session.user.id,
           actorLogin: session.user.login,
+          actorProof: session.platformBusinessSessionId
+            ? { platformBusinessSessionId: session.platformBusinessSessionId }
+            : undefined,
           baseSystemPrompt: agent?.systemPrompt ?? null,
           toolPolicy: agent?.toolPolicy ?? 'all_authorized',
           allowedToolIds: agent?.allowedToolIds ?? [],
@@ -411,6 +414,9 @@ export function registerAiPlaygroundRoutes(
       const committed = await toolBroker.commitPlan({
         actorUserId: session.user.id,
         planToken,
+        actorProof: session.platformBusinessSessionId
+          ? { platformBusinessSessionId: session.platformBusinessSessionId }
+          : undefined,
       });
       if (!committed.ok) {
         if (committed.code !== 'PLAN_ALREADY_COMMITTED' && committed.code !== 'PLAN_COMMIT_IN_PROGRESS') {

@@ -19,6 +19,14 @@ export default defineConfig(({ mode }) => ({
           import.meta.url,
         ),
       ),
+      '@pm-preview-stores': fileURLToPath(
+        new URL(
+          mode === 'production'
+            ? './src/services/empty-preview-stores.ts'
+            : './src/mocks/preview-stores.ts',
+          import.meta.url,
+        ),
+      ),
     },
   },
   server: {

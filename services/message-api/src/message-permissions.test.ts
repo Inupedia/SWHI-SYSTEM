@@ -139,11 +139,59 @@ function makeStatefulMessagePool() {
   ]);
 
   const messages: Array<Record<string, unknown>> = [];
+  const grantSyncOutbox: Array<{
+    id: number;
+    task_kind: 'principal_sync' | 'revoke_message_grants';
+    dedupe_key: string;
+    payload: Record<string, unknown>;
+    attempt_count: number;
+    dispatched_at: Date | null;
+  }> = [];
+  let outboxIdSeq = 0;
   let seqCounter = 0;
 
-  const pool = {
+  const pool: { query: ReturnType<typeof vi.fn>; connect?: ReturnType<typeof vi.fn> } = {
     query: vi.fn(async (rawSql: string, params: unknown[] = []) => {
       const sql = rawSql.replace(/\s+/g, ' ').trim();
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.startsWith('INSERT INTO msg_file_grant_outbox')) {
+        const taskKind: 'principal_sync' | 'revoke_message_grants' = sql.includes("'principal_sync'")
+          ? 'principal_sync'
+          : 'revoke_message_grants';
+        const dedupeKey = String(params[0]);
+        const payload = JSON.parse(String(params[1])) as Record<string, unknown>;
+        const existing = grantSyncOutbox.find(
+          (row) => row.task_kind === taskKind && row.dedupe_key === dedupeKey && row.dispatched_at === null
+        );
+        if (existing) {
+          existing.payload = payload;
+          return { rows: [{ id: String(existing.id) }], rowCount: 1 };
+        }
+        const id = ++outboxIdSeq;
+        grantSyncOutbox.push({
+          id,
+          task_kind: taskKind,
+          dedupe_key: dedupeKey,
+          payload,
+          attempt_count: 0,
+          dispatched_at: null,
+        });
+        return { rows: [{ id: String(id) }], rowCount: 1 };
+      }
+      if (sql.includes('FROM msg_file_grant_outbox') && sql.includes('WHERE dispatched_at IS NULL')) {
+        const pending = grantSyncOutbox
+          .filter((row) => row.dispatched_at === null)
+          .slice(0, Number(params[0] ?? 40))
+          .map((row) => ({ ...row, id: String(row.id) }));
+        return { rows: pending, rowCount: pending.length };
+      }
+      if (sql.startsWith('UPDATE msg_file_grant_outbox SET dispatched_at = now()')) {
+        const found = grantSyncOutbox.find((row) => String(row.id) === String(params[0]));
+        if (found) found.dispatched_at = new Date();
+        return { rows: [], rowCount: found ? 1 : 0 };
+      }
 
       if (sql.includes('FROM msg_business_sessions')) {
         const s = sessions.get(String(params[0]));
@@ -256,8 +304,10 @@ function makeStatefulMessagePool() {
         return { rows: [{ user_id: userId }] };
       }
       if (sql.startsWith('DELETE FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2')) {
-        members.delete(`${params[0]}:${params[1]}`);
-        return { rows: [] };
+        const key = `${params[0]}:${params[1]}`;
+        const prev = members.get(key);
+        members.delete(key);
+        return { rows: prev ? [{ role: prev.role }] : [] };
       }
 
       // Sequence allocation for attachment messages
@@ -392,9 +442,13 @@ function makeStatefulMessagePool() {
 
       return { rows: [], rowCount: 0 };
     }),
-  } as unknown as Pool;
+  };
+  pool.connect = vi.fn(async () => ({
+    query: pool.query,
+    release: vi.fn(),
+  }));
 
-  return { pool, members, messages };
+  return { pool: pool as unknown as Pool, members, messages };
 }
 
 function authHeaders(token: string) {

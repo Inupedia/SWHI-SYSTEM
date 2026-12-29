@@ -59,7 +59,7 @@ export function registerInternalBridgeRoutes(
   registerInternalResourceAccessRoutes(app, pool, config);
   registerInternalFileStreamRoutes(app, pool, config, adapters);
   const providerGuard = async (request: Parameters<typeof requireProviderToken>[0], reply: FastifyReply) => {
-    if (!requireProviderToken(request, reply, config)) return reply;
+    if (!requireProviderToken(request, reply, config, ['production.management', 'platform'])) return reply;
   };
 
   typedApp.post(

@@ -57,8 +57,8 @@ import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import { isLeafTask } from '@/app/utils'
 import type { HandoffBatch } from '@/types/domain'
-import type { NewWorkflowFile } from '@/services/task-workflow'
-import type { HandoffDraftInput } from '@/services/collaboration'
+import type { NewWorkflowFile } from '@/mocks/services/task-workflow'
+import type { HandoffDraftInput } from '@/mocks/services/collaboration'
 
 const bytes = (size: number) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`
 

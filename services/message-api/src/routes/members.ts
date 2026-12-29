@@ -8,6 +8,10 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
+import {
+  enqueueMemberGrantSync,
+  syncOrFlushMemberGrantsPostCommit,
+} from '../events/grant-sync-outbox.js';
 import { insertOutboxStreamEvent } from '../events/outbox.js';
 import {
   deriveAgentUserId,
@@ -16,7 +20,6 @@ import {
 import {
   resolveCurrentMaxSeq,
   resolveNextJoinVisibleSeq,
-  syncConversationMembersToFileApi,
 } from './message-grants.js';
 
 export function registerMemberRoutes(
@@ -226,38 +229,68 @@ export function registerMemberRoutes(
 
       const joinVisibleSeq = await resolveNextJoinVisibleSeq(pool, request.params.id);
       const added: string[] = [];
-      for (const uid of new Set(request.body.userIds)) {
-        const ins = await pool.query(
-          `INSERT INTO msg_conversation_members (conversation_id, user_id, role, last_read_seq, visible_from_seq)
-           VALUES ($1, $2, 'member', GREATEST($3 - 1, 0), $3)
-           ON CONFLICT (conversation_id, user_id) DO NOTHING
-           RETURNING user_id`,
-          [request.params.id, uid, joinVisibleSeq]
-        );
-        if (ins.rows.length > 0) {
-          added.push(uid);
-          const streamEvent = {
-            type: 'member.added' as const,
-            conversationId: request.params.id,
-            userId: uid,
-          };
-          const outboxSeq = await insertOutboxStreamEvent(pool, {
-            eventType: 'member.added',
-            conversationId: request.params.id,
-            actorId: session.userId,
-            resource: { v: 1, type: 'conversation', id: request.params.id, provider: 'system.message' },
-            payload: { userId: uid },
-            streamEvent,
-          }).catch(() => undefined);
-          eventBus.publish(streamEvent, outboxSeq);
+      const pendingEvents: Array<{
+        streamEvent: { type: 'member.added'; conversationId: string; userId: string };
+        outboxSeq?: number;
+      }> = [];
+      let enqueuedInTx = false;
+
+      const addClient = await pool.connect();
+      try {
+        await addClient.query('BEGIN');
+        for (const uid of new Set(request.body.userIds)) {
+          const ins = await addClient.query(
+            `INSERT INTO msg_conversation_members (conversation_id, user_id, role, last_read_seq, visible_from_seq)
+             VALUES ($1, $2, 'member', GREATEST($3 - 1, 0), $3)
+             ON CONFLICT (conversation_id, user_id) DO NOTHING
+             RETURNING user_id`,
+            [request.params.id, uid, joinVisibleSeq]
+          );
+          if (ins.rows.length > 0) {
+            added.push(uid);
+            const streamEvent = {
+              type: 'member.added' as const,
+              conversationId: request.params.id,
+              userId: uid,
+            };
+            const outboxSeq = await insertOutboxStreamEvent(addClient, {
+              eventType: 'member.added',
+              conversationId: request.params.id,
+              actorId: session.userId,
+              resource: { v: 1, type: 'conversation', id: request.params.id, provider: 'system.message' },
+              payload: { userId: uid },
+              streamEvent,
+            });
+            pendingEvents.push({ streamEvent, outboxSeq });
+          }
         }
+        if (added.length > 0) {
+          enqueuedInTx = await enqueueMemberGrantSync(
+            addClient,
+            request.params.id,
+            added.map((userId) => ({ userId, visibleFromSeq: joinVisibleSeq, active: true }))
+          );
+        }
+        await addClient.query('COMMIT');
+      } catch (err) {
+        await addClient.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        addClient.release();
+      }
+
+      for (const item of pendingEvents) {
+        eventBus.publish(item.streamEvent, item.outboxSeq);
       }
       if (added.length > 0) {
-        await syncConversationMembersToFileApi(
+        await syncOrFlushMemberGrantsPostCommit({
+          pool,
           config,
-          request.params.id,
-          added.map((userId) => ({ userId, visibleFromSeq: joinVisibleSeq, active: true }))
-        );
+          enqueuedInTx,
+          conversationId: request.params.id,
+          records: added.map((userId) => ({ userId, visibleFromSeq: joinVisibleSeq, active: true })),
+          onWarn: (err) => request.log.warn({ err }, 'member add grant sync deferred to retry worker'),
+        });
       }
       return reply.code(200).send({ addedUserIds: added, visibleFromSeq: joinVisibleSeq });
     }
@@ -288,55 +321,90 @@ export function registerMemberRoutes(
         return sendError(reply, 403, 'FORBIDDEN', 'Only conversation owner can remove other members', request.id);
       }
 
-      const targetRow = await pool.query<{ visible_from_seq?: string | number | null }>(
-        `SELECT visible_from_seq FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
-        [request.params.id, request.params.userId]
-      );
-      const leavingVisibleFromSeq = Number(targetRow.rows[0]?.visible_from_seq ?? 0);
-      const leaveMaxSeq = await resolveCurrentMaxSeq(pool, request.params.id);
-
-      await pool.query(
-        `DELETE FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
-        [request.params.id, request.params.userId]
-      );
-
-      // Transfer ownership if owner left and another member remains
-      if (isSelf && actor.role === 'owner') {
-        await pool.query(
-          `UPDATE msg_conversation_members
-           SET role = 'owner'
-           WHERE conversation_id = $1
-             AND user_id = (
-               SELECT user_id FROM msg_conversation_members
-               WHERE conversation_id = $1
-               ORDER BY joined_at ASC LIMIT 1
-             )`,
-          [request.params.id]
-        );
-      }
-
-      await syncConversationMembersToFileApi(config, request.params.id, [
-        {
-          userId: request.params.userId,
-          visibleFromSeq: leavingVisibleFromSeq,
-          visibleUntilSeq: leaveMaxSeq,
-          active: false,
-        },
-      ]);
-
       const streamEvent = {
         type: 'member.removed' as const,
         conversationId: request.params.id,
         userId: request.params.userId,
       };
-      const outboxSeq = await insertOutboxStreamEvent(pool, {
-        eventType: 'member.removed',
+      let leavingVisibleFromSeq = 0;
+      let leaveMaxSeq = 0;
+      let enqueuedInTx = false;
+      let outboxSeq: number | undefined;
+
+      const rmClient = await pool.connect();
+      try {
+        await rmClient.query('BEGIN');
+        const targetRow = await rmClient.query<{ visible_from_seq?: string | number | null }>(
+          `SELECT visible_from_seq
+           FROM msg_conversation_members
+           WHERE conversation_id = $1 AND user_id = $2
+           FOR UPDATE`,
+          [request.params.id, request.params.userId]
+        );
+        leavingVisibleFromSeq = Number(targetRow.rows[0]?.visible_from_seq ?? 0);
+        leaveMaxSeq = await resolveCurrentMaxSeq(rmClient, request.params.id);
+
+        await rmClient.query(
+          `DELETE FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+          [request.params.id, request.params.userId]
+        );
+
+        // Atomically transfer ownership in the SAME transaction if owner left and another member remains
+        if (isSelf && actor.role === 'owner') {
+          await rmClient.query(
+            `UPDATE msg_conversation_members
+             SET role = 'owner'
+             WHERE conversation_id = $1
+               AND user_id = (
+                 SELECT user_id FROM msg_conversation_members
+                 WHERE conversation_id = $1
+                 ORDER BY joined_at ASC LIMIT 1
+               )`,
+            [request.params.id]
+          );
+        }
+
+        enqueuedInTx = await enqueueMemberGrantSync(rmClient, request.params.id, [
+          {
+            userId: request.params.userId,
+            visibleFromSeq: leavingVisibleFromSeq,
+            visibleUntilSeq: leaveMaxSeq,
+            active: false,
+          },
+        ]);
+
+        outboxSeq = await insertOutboxStreamEvent(rmClient, {
+          eventType: 'member.removed',
+          conversationId: request.params.id,
+          actorId: session.userId,
+          resource: { v: 1, type: 'conversation', id: request.params.id, provider: 'system.message' },
+          payload: { userId: request.params.userId },
+          streamEvent,
+        });
+        await rmClient.query('COMMIT');
+      } catch (err) {
+        await rmClient.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        rmClient.release();
+      }
+
+      await syncOrFlushMemberGrantsPostCommit({
+        pool,
+        config,
+        enqueuedInTx,
         conversationId: request.params.id,
-        actorId: session.userId,
-        resource: { v: 1, type: 'conversation', id: request.params.id, provider: 'system.message' },
-        payload: { userId: request.params.userId },
-        streamEvent,
-      }).catch(() => undefined);
+        records: [
+          {
+            userId: request.params.userId,
+            visibleFromSeq: leavingVisibleFromSeq,
+            visibleUntilSeq: leaveMaxSeq,
+            active: false,
+          },
+        ],
+        onWarn: (err) => request.log.warn({ err }, 'member removal grant sync deferred to retry worker'),
+      });
+
       eventBus.publish(streamEvent, outboxSeq);
       return reply.code(200).send({ ok: true });
     }

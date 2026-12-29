@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { dispatchService, type TaskDraftInput, type WorkloadReviewDetail } from '../services/dispatch'
+import { dispatchService, type TaskDraftInput } from '@/mocks/services/dispatch'
+import type { WorkloadReviewDetail } from '@/mocks/services/dispatch-workload'
 import { mockDatabase, ServiceError } from '../services/production'
 import type { Assignment, Scenario, Task, WorkloadPersonEvidence, WorkloadReview } from '../types/domain'
 import { useProduction } from './production'

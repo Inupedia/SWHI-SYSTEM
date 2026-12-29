@@ -24,25 +24,31 @@ export interface ResolveCsrfSecretOptions {
   fallbackMaterial: string;
   domain: string;
   isProduction: boolean;
+  /** Enforces explicit secret requirement even on LAN HTTP (`NODE_ENV=development`). */
+  requireExplicit?: boolean;
   envName?: string;
+}
+
+function isStrictSecretsEnvEnabled(): boolean {
+  const raw = process.env.SWHI_STRICT_SECRETS?.trim().toLowerCase();
+  return raw === 'true' || raw === '1';
 }
 
 /**
  * Resolves a server-side HMAC key for CSRF token derivation.
- * - Production fails closed unless an explicit >= 32-char secret is configured.
- * - Non-production (LAN HTTP / dev / test) derives a deterministic per-service key
- *   from runtime secret material (serviceSecret / databaseUrl) rather than a
- *   hardcoded source literal.
+ * - Production or `SWHI_STRICT_SECRETS=true` fails closed unless an explicit >= 32-char secret is configured.
+ * - Local dev/test without strict mode derives a deterministic per-service key
+ *   from runtime secret material rather than a hardcoded source literal.
  */
 export function resolveCsrfSecret(options: ResolveCsrfSecretOptions): string {
   const explicit = options.explicitSecret?.trim() ?? '';
   if (explicit.length >= 32) {
     return explicit;
   }
-  if (options.isProduction) {
+  if (options.isProduction || options.requireExplicit || isStrictSecretsEnvEnabled()) {
     const envName = options.envName ?? 'SESSION_CSRF_SECRET';
     throw new Error(
-      `Production startup refused: ${envName} (>= 32 chars) is required in production`
+      `Startup refused: ${envName} (>= 32 chars) must be explicitly configured without fallback`
     );
   }
   const fallback = options.fallbackMaterial.trim();

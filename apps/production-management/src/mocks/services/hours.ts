@@ -1,7 +1,7 @@
-import { assertScopeOpen, mockDatabase, ServiceError, simulate } from './production'
-import { recordPermissionDenial } from './audit'
-import { isLeafTask } from '../app/utils'
-import type { ActualHourBatch, ActualHourEntry, HourBatchRevision, Scenario, WorkCategory } from '../types/domain'
+import { assertScopeOpen, mockDatabase, ServiceError, simulate } from '@/services/production'
+import { recordPermissionDenial } from '@/services/audit'
+import { isLeafTask } from '@/app/utils'
+import type { ActualHourBatch, ActualHourEntry, HourBatchRevision, Scenario, WorkCategory } from '@/types/domain'
 
 const APPROVER_ID = 'person-lin'
 const now = () => new Date().toISOString()

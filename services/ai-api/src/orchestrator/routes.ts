@@ -3,41 +3,32 @@ import type { QueryableDb } from '@swhi/service-kit';
 import {
   AiAgentRunResponseSchema,
   AiInternalAgentRunRequestSchema,
-  type AiActiveWorkspaceContext,
-  type AiAgentRunResponse,
   type AiAgentStreamEvent,
   type AiAgentToolPolicy,
   type AiRole,
-  type AiTaskRunStatus,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { validateAiAgentForCaller } from '../agents/store.js';
-import { recordAiUsage } from '../audit/audit.js';
-import { recordAiTaskRun } from '../audit/task-runs.js';
-import { requireInternalAiAuth, sendAiError } from '../auth/session.js';
+import {
+  enforceBoundCallerAppId,
+  extractIncomingAiActorProof,
+  requireInternalAiAuth,
+  sendAiError,
+} from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { checkCallerPolicyAndSettings } from '../inference/routes.js';
 import { UpstreamInferenceError } from '../inference/upstream.js';
 import { runLangGraphAgent } from './agent-graph.js';
 import {
-  getAiTaskContextForOwner,
-  saveAiTaskContext,
-} from './task-context-store.js';
-import {
   createPlatformAiToolBrokerClient,
   type AiToolBrokerAdapter,
 } from './tool-broker-client.js';
-
-function classifyCompletedRunStatus(res: AiAgentRunResponse): AiTaskRunStatus {
-  if (res.steps.some((s) => s.status === 'awaiting_confirmation')) {
-    return 'awaiting_confirmation';
-  }
-  if (res.budgetTruncated) {
-    return 'budget_truncated';
-  }
-  return 'succeeded';
-}
+import {
+  hydrateActiveContextFromTask,
+  persistCompletedTurnArtifacts,
+  recordFailedTurnArtifacts,
+} from './turn-artifacts.js';
 
 export function registerAiOrchestratorRoutes(
   app: FastifyInstance,
@@ -54,7 +45,7 @@ export function registerAiOrchestratorRoutes(
     deps.toolBroker ??
     createPlatformAiToolBrokerClient({
       platformApiInternalUrl: config.platformApiInternalUrl,
-      internalToken: config.internalToken,
+      internalToken: config.brokerToken ?? config.internalToken,
       fetchImpl,
     });
 
@@ -97,144 +88,6 @@ export function registerAiOrchestratorRoutes(
     };
   }
 
-  async function hydrateActiveContextFromTask(
-    taskId: string | undefined,
-    actorUserId: string,
-    providedContext: AiActiveWorkspaceContext | null | undefined
-  ): Promise<AiActiveWorkspaceContext | null> {
-    if (!taskId) return providedContext ?? null;
-    const loaded = await getAiTaskContextForOwner(db, taskId, actorUserId).catch(() => null);
-    if (!loaded || !loaded.ok) return providedContext ?? null;
-    if (!providedContext) {
-      if (loaded.context.activeContext) {
-        return {
-          ...loaded.context.activeContext,
-          referencedObjects: [
-            ...(loaded.context.activeContext.referencedObjects ?? []),
-            ...loaded.context.referencedObjects,
-          ].slice(0, 64),
-        };
-      }
-      return null;
-    }
-    return {
-      ...providedContext,
-      referencedObjects: [
-        ...(providedContext.referencedObjects ?? []),
-        ...loaded.context.referencedObjects,
-      ].slice(0, 64),
-    };
-  }
-
-  async function persistCompletedTurnArtifacts(params: {
-    data: ReturnType<typeof AiInternalAgentRunRequestSchema.parse>;
-    resolvedRole: AiRole;
-    effectiveActiveContext: AiActiveWorkspaceContext | null;
-    effectiveTaskId?: string;
-    result: AiAgentRunResponse;
-    startedAt: number;
-  }): Promise<void> {
-    const { data, resolvedRole, effectiveActiveContext, effectiveTaskId, result, startedAt } =
-      params;
-    const latestQuery =
-      [...data.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-    if (effectiveTaskId) {
-      await saveAiTaskContext(db, {
-        taskId: effectiveTaskId,
-        ownerUserId: data.actorUserId,
-        ownerLogin: data.actorLogin ?? 'user',
-        sourceAppId: data.callerAppId,
-        conversationId: data.correlationId ?? null,
-        agentSlug: data.agentSlug ?? null,
-        audienceMode: data.audienceScope?.mode === 'shared' ? 'shared' : 'private',
-        query: latestQuery,
-        assistantSummary: result.content,
-        activeContext: effectiveActiveContext,
-        outputs: result.outputs,
-        evidenceRefs: result.evidence ?? [],
-      }).catch(() => {});
-    }
-    const mutationPlans = result.outputs.filter((o) => o.renderer === 'mutation-plan').length;
-    await Promise.all([
-      recordAiUsage(db, {
-        callerAppId: data.callerAppId,
-        actorUserId: data.actorUserId,
-        actorLogin: data.actorLogin ?? null,
-        correlationId: data.correlationId ?? result.runId,
-        model: result.model,
-        role: resolvedRole,
-        ...result.usage,
-        durationMs: Date.now() - startedAt,
-        outcome: 'success',
-      }),
-      recordAiTaskRun(db, {
-        runId: result.runId,
-        taskId: effectiveTaskId ?? null,
-        callerAppId: data.callerAppId,
-        agentSlug: data.agentSlug ?? null,
-        actorUserId: data.actorUserId,
-        actorLogin: data.actorLogin ?? null,
-        correlationId: data.correlationId ?? null,
-        model: result.model,
-        role: resolvedRole,
-        status: classifyCompletedRunStatus(result),
-        modelCalls: result.usage.modelCalls,
-        steps: result.steps,
-        evidenceCount: result.evidence?.length ?? 0,
-        mutationPlanCount: mutationPlans,
-        totalTokens: result.usage.totalTokens,
-        durationMs: Date.now() - startedAt,
-      }).catch(() => {}),
-    ]);
-  }
-
-  async function recordFailedTurnArtifacts(params: {
-    data: ReturnType<typeof AiInternalAgentRunRequestSchema.parse>;
-    resolvedRole: AiRole;
-    runId: string;
-    effectiveTaskId?: string;
-    model: string;
-    status: 'failed' | 'aborted';
-    usage: { modelCalls: number; inputTokens: number; outputTokens: number; totalTokens: number };
-    errorCode: string;
-    startedAt: number;
-  }): Promise<void> {
-    const durationMs = Date.now() - params.startedAt;
-    await Promise.all([
-      recordAiUsage(db, {
-        callerAppId: params.data.callerAppId,
-        actorUserId: params.data.actorUserId,
-        actorLogin: params.data.actorLogin ?? null,
-        correlationId: params.data.correlationId ?? params.runId,
-        model: params.model,
-        role: params.resolvedRole,
-        ...params.usage,
-        durationMs,
-        outcome: 'error',
-        errorCode: params.errorCode,
-      }).catch(() => {}),
-      recordAiTaskRun(db, {
-        runId: params.runId,
-        taskId: params.effectiveTaskId ?? null,
-        callerAppId: params.data.callerAppId,
-        agentSlug: params.data.agentSlug ?? null,
-        actorUserId: params.data.actorUserId,
-        actorLogin: params.data.actorLogin ?? null,
-        correlationId: params.data.correlationId ?? null,
-        model: params.model,
-        role: params.resolvedRole,
-        status: params.status,
-        modelCalls: params.usage.modelCalls,
-        steps: [],
-        evidenceCount: 0,
-        mutationPlanCount: 0,
-        totalTokens: params.usage.totalTokens,
-        durationMs,
-        errorCode: params.errorCode,
-      }).catch(() => {}),
-    ]);
-  }
-
   typedApp.post(
     '/api/v1/internal/ai/agent/run',
     {
@@ -250,9 +103,13 @@ export function registerAiOrchestratorRoutes(
     async (request, reply) => {
       const startedAt = Date.now();
       const data = request.body;
+      const boundCaller = enforceBoundCallerAppId(request, reply, data.callerAppId);
+      if (!boundCaller) return;
+      const actorProof = extractIncomingAiActorProof(request);
+
       const agentCheck = await resolveAgentPromptAndRole({
         agentSlug: data.agentSlug,
-        callerAppId: data.callerAppId,
+        callerAppId: boundCaller,
         requestedRole: data.role,
       });
       if (!agentCheck.ok) {
@@ -262,7 +119,7 @@ export function registerAiOrchestratorRoutes(
       const gate = await checkCallerPolicyAndSettings(
         db,
         config,
-        data.callerAppId,
+        boundCaller,
         agentCheck.role,
         reply,
         request.id
@@ -276,6 +133,7 @@ export function registerAiOrchestratorRoutes(
       const effectiveTaskId =
         data.taskId ?? (data.persistTaskContext ? randomUUID() : undefined);
       const effectiveActiveContext = await hydrateActiveContextFromTask(
+        db,
         data.taskId,
         data.actorUserId,
         data.activeContext
@@ -290,6 +148,7 @@ export function registerAiOrchestratorRoutes(
           role: agentCheck.role,
           actorUserId: data.actorUserId,
           actorLogin: data.actorLogin,
+          actorProof,
           baseSystemPrompt: agentCheck.systemPrompt,
           toolPolicy: agentCheck.toolPolicy,
           allowedToolIds: agentCheck.allowedToolIds,
@@ -310,8 +169,8 @@ export function registerAiOrchestratorRoutes(
             partialUsage = u;
           },
         });
-        await persistCompletedTurnArtifacts({
-          data,
+        await persistCompletedTurnArtifacts(db, {
+          data: { ...data, callerAppId: boundCaller },
           resolvedRole: agentCheck.role,
           effectiveActiveContext,
           effectiveTaskId,
@@ -324,8 +183,8 @@ export function registerAiOrchestratorRoutes(
           error instanceof UpstreamInferenceError
             ? error
             : new UpstreamInferenceError(502, 'AI_UPSTREAM_UNAVAILABLE', '跨应用智能体编排执行失败');
-        await recordFailedTurnArtifacts({
-          data,
+        await recordFailedTurnArtifacts(db, {
+          data: { ...data, callerAppId: boundCaller },
           resolvedRole: agentCheck.role,
           runId,
           effectiveTaskId,
@@ -354,9 +213,13 @@ export function registerAiOrchestratorRoutes(
     async (request, reply) => {
       const startedAt = Date.now();
       const data = request.body;
+      const boundCaller = enforceBoundCallerAppId(request, reply, data.callerAppId);
+      if (!boundCaller) return;
+      const actorProof = extractIncomingAiActorProof(request);
+
       const agentCheck = await resolveAgentPromptAndRole({
         agentSlug: data.agentSlug,
-        callerAppId: data.callerAppId,
+        callerAppId: boundCaller,
         requestedRole: data.role,
       });
       if (!agentCheck.ok) {
@@ -366,7 +229,7 @@ export function registerAiOrchestratorRoutes(
       const gate = await checkCallerPolicyAndSettings(
         db,
         config,
-        data.callerAppId,
+        boundCaller,
         agentCheck.role,
         reply,
         request.id
@@ -407,6 +270,7 @@ export function registerAiOrchestratorRoutes(
       const effectiveTaskId =
         data.taskId ?? (data.persistTaskContext ? randomUUID() : undefined);
       const effectiveActiveContext = await hydrateActiveContextFromTask(
+        db,
         data.taskId,
         data.actorUserId,
         data.activeContext
@@ -421,6 +285,7 @@ export function registerAiOrchestratorRoutes(
           role: agentCheck.role,
           actorUserId: data.actorUserId,
           actorLogin: data.actorLogin,
+          actorProof,
           baseSystemPrompt: agentCheck.systemPrompt,
           toolPolicy: agentCheck.toolPolicy,
           allowedToolIds: agentCheck.allowedToolIds,
@@ -443,8 +308,8 @@ export function registerAiOrchestratorRoutes(
             partialUsage = u;
           },
         });
-        await persistCompletedTurnArtifacts({
-          data,
+        await persistCompletedTurnArtifacts(db, {
+          data: { ...data, callerAppId: boundCaller },
           resolvedRole: agentCheck.role,
           effectiveActiveContext,
           effectiveTaskId,
@@ -454,8 +319,8 @@ export function registerAiOrchestratorRoutes(
       } catch (error) {
         if (abortController.signal.aborted) {
           const estOut = Math.max(partialUsage.outputTokens, Math.ceil(partialChars / 3));
-          await recordFailedTurnArtifacts({
-            data,
+          await recordFailedTurnArtifacts(db, {
+            data: { ...data, callerAppId: boundCaller },
             resolvedRole: agentCheck.role,
             runId,
             effectiveTaskId,
@@ -476,8 +341,8 @@ export function registerAiOrchestratorRoutes(
               ? error
               : new UpstreamInferenceError(502, 'AI_UPSTREAM_UNAVAILABLE', '跨应用智能体流式执行失败');
           writeEvent({ type: 'error', code: err.code, message: err.message });
-          await recordFailedTurnArtifacts({
-            data,
+          await recordFailedTurnArtifacts(db, {
+            data: { ...data, callerAppId: boundCaller },
             resolvedRole: agentCheck.role,
             runId,
             effectiveTaskId,

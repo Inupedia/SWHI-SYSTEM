@@ -82,24 +82,15 @@ EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random Core secrets."
 else
-  if ! grep -q '^SYSTEM_PUBLIC_ORIGIN=' "$ENV_FILE"; then
-    echo "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" >> "$ENV_FILE"
-  fi
-  if ! grep -q '^PRODUCTION_HTTP_PORT=' "$ENV_FILE"; then
-    echo "PRODUCTION_HTTP_PORT=${PRODUCTION_PORT}" >> "$ENV_FILE"
-  fi
-  if ! grep -q '^FILES_HTTP_PORT=' "$ENV_FILE"; then
-    echo "FILES_HTTP_PORT=${FILES_PORT}" >> "$ENV_FILE"
-  fi
-  if ! grep -q '^DIAGNOSTICS_HTTP_PORT=' "$ENV_FILE"; then
-    echo "DIAGNOSTICS_HTTP_PORT=${DIAGNOSTICS_PORT}" >> "$ENV_FILE"
-  fi
-  if ! grep -q '^DIAGNOSTICS_ENABLED=' "$ENV_FILE"; then
-    echo "DIAGNOSTICS_ENABLED=false" >> "$ENV_FILE"
-  fi
-  if ! grep -q '^DIAGNOSTICS_PUBLIC_ORIGIN=' "$ENV_FILE"; then
-    echo "DIAGNOSTICS_PUBLIC_ORIGIN=${DIAGNOSTICS_ORIGIN}" >> "$ENV_FILE"
-  fi
+  for _def_pair in \
+    "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" \
+    "PRODUCTION_HTTP_PORT=${PRODUCTION_PORT}" \
+    "FILES_HTTP_PORT=${FILES_PORT}" \
+    "DIAGNOSTICS_HTTP_PORT=${DIAGNOSTICS_PORT}" \
+    "DIAGNOSTICS_ENABLED=false" \
+    "DIAGNOSTICS_PUBLIC_ORIGIN=${DIAGNOSTICS_ORIGIN}"; do
+    grep -q "^${_def_pair%%=*}=" "$ENV_FILE" || echo "$_def_pair" >> "$ENV_FILE"
+  done
   echo "    Reusing existing ${ENV_FILE} (existing DB & module secrets preserved)."
 fi
 
@@ -172,6 +163,9 @@ if [[ "$WITH_FILES" == "1" ]] || [[ -n "$(get_env_var FILES_SERVICE_SECRET)" ]];
   ensure_env_var "POSTGRES_FILES_APP_PASSWORD" "$(openssl rand -hex 20)"
   ensure_env_var "FILES_SERVICE_SECRET" "$(openssl rand -hex 24)"
   ensure_env_var "FILES_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+  ensure_env_var "FILES_PLATFORM_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+  ensure_env_var "FILES_MESSAGE_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+  ensure_env_var "FILES_PRODUCTION_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
   ensure_env_var "NAS_CREDENTIALS_SECRET" "$(openssl rand -hex 32)"
   set_env_var "FILES_PUBLIC_ORIGIN" "${FILES_ORIGIN}"
 fi
@@ -186,6 +180,9 @@ if [[ "$WITH_MESSAGE" == "1" ]] || [[ -n "$(get_env_var MESSAGE_SERVICE_SECRET)"
   ensure_env_var "MESSAGE_HTTP_PORT" "${MESSAGE_PORT}"
   ensure_env_var "MESSAGE_SERVICE_SECRET" "$(openssl rand -hex 24)"
   ensure_env_var "MESSAGE_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+  if [[ "$(get_env_var MESSAGE_PROVIDER_TOKEN)" == "$(get_env_var MESSAGE_SERVICE_SECRET)" ]]; then
+    set_env_var "MESSAGE_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+  fi
   set_env_var "MESSAGE_PUBLIC_ORIGIN" "${MESSAGE_ORIGIN}"
 fi
 
@@ -198,8 +195,10 @@ if [[ "$WITH_AI" == "1" || "$WITH_FACTORY" == "1" ]] || [[ -n "$(get_env_var AI_
   ensure_env_var "POSTGRES_AI_APP_PASSWORD" "$(openssl rand -hex 20)"
   ensure_env_var "AI_HTTP_PORT" "${AI_PORT}"
   ensure_env_var "AI_SERVICE_SECRET" "$(openssl rand -hex 32)"
-  EXISTING_FACTORY_INTERNAL="$(get_env_var FACTORY_INTERNAL_TOKEN)"
-  ensure_env_var "AI_INTERNAL_TOKEN" "${EXISTING_FACTORY_INTERNAL:-$(openssl rand -hex 32)}"
+  ensure_env_var "AI_SPOTLIGHT_TOKEN" "$(openssl rand -hex 32)"
+  ensure_env_var "AI_MESSAGE_TOKEN" "$(openssl rand -hex 32)"
+  ensure_env_var "AI_FACTORY_TOKEN" "$(openssl rand -hex 32)"
+  ensure_env_var "AI_BROKER_TOKEN" "$(openssl rand -hex 32)"
   ensure_env_var "AI_MODEL_SETTINGS_SECRET" "$(openssl rand -hex 32)"
   set_env_var "AI_PUBLIC_ORIGIN" "${AI_ORIGIN}"
 fi
@@ -223,6 +222,10 @@ if [[ "$WITH_FACTORY" == "1" ]]; then
   ensure_env_var "FACTORY_PUBLISHER_SECRET" "$(openssl rand -hex 32)"
   ensure_env_var "FACTORY_RUNNER_TOKEN" "$(openssl rand -hex 32)"
   ensure_env_var "FACTORY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+  ensure_env_var "FACTORY_GATEWAY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+  if [[ "$(get_env_var FACTORY_GATEWAY_INTERNAL_TOKEN)" == "$(get_env_var FACTORY_INTERNAL_TOKEN)" ]]; then
+    set_env_var "FACTORY_GATEWAY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+  fi
   ensure_env_var "FACTORY_MODEL_SETTINGS_SECRET" "$(openssl rand -hex 32)"
   ensure_env_var "FACTORY_GATEWAY_TICKET_SECRET" "$(openssl rand -hex 32)"
   ensure_env_var "FACTORY_ENABLED" "true"
@@ -253,6 +256,10 @@ if [[ "$WITH_FACTORY" == "1" ]]; then
   fi
 elif [[ -n "$(get_env_var FACTORY_SERVICE_SECRET)" && -n "$(get_env_var FACTORY_PUBLISHER_SECRET)" ]]; then
   HAS_FACTORY=1
+  ensure_env_var "FACTORY_GATEWAY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+  if [[ "$(get_env_var FACTORY_GATEWAY_INTERNAL_TOKEN)" == "$(get_env_var FACTORY_INTERNAL_TOKEN)" ]]; then
+    set_env_var "FACTORY_GATEWAY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+  fi
 fi
 
 # Normalize legacy FACTORY_API_UPSTREAM (strip leading http(s):// and trailing /)
@@ -322,12 +329,8 @@ add_allowed_origin() {
   fi
 }
 
-if [[ "$HAS_PRODUCTION" == "1" ]]; then
-  add_allowed_origin "${PRODUCTION_ORIGIN}"
-fi
-if [[ "$HAS_FILES" == "1" ]]; then
-  add_allowed_origin "${FILES_ORIGIN}"
-fi
+if [[ "$HAS_PRODUCTION" == "1" ]]; then add_allowed_origin "${PRODUCTION_ORIGIN}"; fi
+if [[ "$HAS_FILES" == "1" ]]; then add_allowed_origin "${FILES_ORIGIN}"; fi
 if [[ "$HAS_MESSAGE" == "1" ]]; then add_allowed_origin "${MESSAGE_ORIGIN}"; fi
 if [[ "$HAS_AI" == "1" ]]; then add_allowed_origin "${AI_ORIGIN}"; fi
 if [[ "$HAS_FACTORY" == "1" ]]; then
@@ -387,7 +390,8 @@ fi
 
 if [[ "$HAS_FILES" == "1" ]]; then
   FILES_SECRET_VAL="$(get_env_var FILES_SERVICE_SECRET)"
-  FILES_TOKEN_VAL="$(get_env_var FILES_PROVIDER_TOKEN)"
+  FILES_TOKEN_VAL="$(get_env_var FILES_PLATFORM_PROVIDER_TOKEN)"
+  FILES_TOKEN_VAL="${FILES_TOKEN_VAL:-$(get_env_var FILES_PROVIDER_TOKEN)}"
   FILES_SECRET_HASH="$(printf '%s' "$FILES_SECRET_VAL" | sha256sum | awk '{print $1}')"
   CREDS_ITEMS+=("{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true}")
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}")
@@ -440,34 +444,23 @@ managed_raw = (lines[1] if len(lines) > 1 else "[]").strip()
 managed = json.loads(managed_raw)
 try:
     existing = json.loads(existing_raw) if existing_raw else []
-    if not isinstance(existing, list):
-        existing = []
+    if not isinstance(existing, list): existing = []
 except Exception:
     existing = []
-existing_by_id = {}
-ordered_ids = []
-for item in existing:
-    if isinstance(item, dict) and isinstance(item.get("id"), str):
-        existing_by_id[item["id"]] = item
-        ordered_ids.append(item["id"])
+existing_by_id = {item["id"]: item for item in existing if isinstance(item, dict) and isinstance(item.get("id"), str)}
+ordered_ids = [item["id"] for item in existing if isinstance(item, dict) and isinstance(item.get("id"), str)]
 upgraded_pm = False
-result = []
-seen = set()
+result, seen = [], set()
 for item in managed:
-    sid = item["id"]
-    prev = existing_by_id.get(sid)
-    entry = dict(item)
+    sid, prev, entry = item["id"], existing_by_id.get(item["id"]), dict(item)
     if sid in ("production.management", "files.workspace"):
-        if not (isinstance(prev, dict) and prev.get("allowEnterpriseUpstreamToken") is True):
-            upgraded_pm = True
+        if not (isinstance(prev, dict) and prev.get("allowEnterpriseUpstreamToken") is True): upgraded_pm = True
         entry["allowEnterpriseUpstreamToken"] = True
     else:
         entry.pop("allowEnterpriseUpstreamToken", None)
-    result.append(entry)
-    seen.add(sid)
+    result.append(entry); seen.add(sid)
 for sid in ordered_ids:
-    if sid not in seen and sid != "s01.production":
-        result.append(existing_by_id[sid])
+    if sid not in seen and sid != "s01.production": result.append(existing_by_id[sid])
 if upgraded_pm:
     sys.stderr.write("    Upgraded INTERNAL_SERVICE_CREDENTIALS: enabled allowEnterpriseUpstreamToken for production.management & files.workspace (secrets preserved).\n")
 sys.stdout.write(json.dumps(result, separators=(",", ":")))

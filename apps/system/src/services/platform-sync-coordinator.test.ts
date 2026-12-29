@@ -137,4 +137,58 @@ describe('PlatformSyncCoordinator', () => {
       vi.useRealTimers();
     }
   });
+
+  it('synthesizes full-topic invalidation and refreshes session/preferences on SSE reconnect within the same epoch', () => {
+    const { runtime, broadcasted } = createFakeRuntime();
+    let esInstance: FakeEventSource | null = null;
+    let refreshSessionCalls = 0;
+    let refreshPreferencesCalls = 0;
+    let refreshCatalogCalls = 0;
+    let refreshNotificationsCalls = 0;
+
+    const coord = new PlatformSyncCoordinator({
+      apiBaseUrl: '/api/v1',
+      runtime,
+      getSessionState: () => ({ epoch: 5, authenticated: true, online: true }),
+      onRefreshSession: () => {
+        refreshSessionCalls += 1;
+      },
+      onRefreshPreferences: () => {
+        refreshPreferencesCalls += 1;
+      },
+      onRefreshCatalog: () => {
+        refreshCatalogCalls += 1;
+      },
+      onRefreshNotifications: () => {
+        refreshNotificationsCalls += 1;
+      },
+      createEventSource: () => {
+        esInstance = new FakeEventSource();
+        return esInstance;
+      },
+    });
+    coord.syncConnectionState();
+    const seenTopics: string[] = [];
+    coord.subscribe((ev) => seenTopics.push(ev.topic));
+
+    // Initial connect: must NOT trigger synthetic full-topic invalidation storm
+    esInstance!.emit('connected', { status: 'connected' });
+    expect(seenTopics).toHaveLength(0);
+    expect(refreshSessionCalls).toBe(0);
+
+    // Subsequent `connected` event (EventSource auto-reconnect after network blip):
+    // triggers full-topic invalidation across all domains without BroadcastChannel spam
+    esInstance!.emit('connected', { status: 'connected' });
+    expect(seenTopics).toContain('todos.changed');
+    expect(seenTopics).toContain('files.node.changed');
+    expect(seenTopics).toContain('message.unread.changed');
+    expect(seenTopics).toContain('catalog.apps.changed');
+    expect(refreshSessionCalls).toBe(1);
+    expect(refreshPreferencesCalls).toBe(1);
+    expect(refreshCatalogCalls).toBeGreaterThanOrEqual(1);
+    expect(refreshNotificationsCalls).toBe(1);
+    expect(broadcasted).toHaveLength(0);
+
+    coord.dispose();
+  });
 });

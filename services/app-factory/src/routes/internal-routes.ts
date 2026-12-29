@@ -31,6 +31,20 @@ import {
   RunnerPrototypePreviewRequestSchema,
 } from '../schemas.js';
 
+function requireGatewayToken(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  config: AppFactoryConfig
+): boolean {
+  const expected = config.gatewayInternalToken ?? config.internalToken;
+  const provided = request.headers['x-factory-internal-token'];
+  if (typeof provided !== 'string' || !timingSafeEqualString(provided, expected)) {
+    sendError(reply, 401, 'UNAUTHORIZED_GATEWAY', 'Invalid gateway credential', request.id);
+    return false;
+  }
+  return true;
+}
+
 function requireInternalToken(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -72,6 +86,10 @@ export function registerInternalRoutes(
 
   const requireInternalPreValidation = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!requireInternalToken(request, reply, config)) return reply;
+  };
+
+  const requireGatewayPreValidation = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!requireGatewayToken(request, reply, config)) return reply;
   };
 
   typedApp.post(
@@ -251,7 +269,7 @@ export function registerInternalRoutes(
           401: ApiErrorEnvelopeSchema,
         },
       },
-      preValidation: requireInternalPreValidation,
+      preValidation: requireGatewayPreValidation,
     },
     async (request, reply) => {
       const payload = await redeemGatewayTicket(pool, config, request.body.ticket, {

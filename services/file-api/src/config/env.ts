@@ -1,7 +1,9 @@
 import path from 'node:path';
-import { resolveCsrfSecret } from '@swhi/service-kit';
+import { resolveCsrfSecret, type ServiceCallerEntry } from '@swhi/service-kit';
 import { z } from 'zod';
 import type { S3StorageConfig } from '../storage/s3-adapter.js';
+
+export type FileInternalCallerId = 'platform' | 'system.message' | 'production.management';
 
 const MountsSchema = z.record(
   z.string().min(1).max(80),
@@ -58,6 +60,7 @@ export interface FileApiConfig {
   appId: string;
   audienceOrigin: string;
   providerToken: string;
+  callerCredentials?: readonly ServiceCallerEntry<FileInternalCallerId>[];
   sessionCookieName: string;
   csrfSecret?: string;
   trustedOrigins: string[];
@@ -198,6 +201,10 @@ export function loadFileApiConfig(): FileApiConfig {
     0
   );
 
+  const isStrictSecrets =
+    nodeEnv === 'production' ||
+    process.env.SWHI_STRICT_SECRETS === 'true' ||
+    process.env.SWHI_STRICT_SECRETS === '1';
   const databaseUrl = requiredEnv('DATABASE_URL');
   const serviceSecret = requiredEnv('SWHI_SERVICE_SECRET');
   const csrfSecret = resolveCsrfSecret({
@@ -205,7 +212,35 @@ export function loadFileApiConfig(): FileApiConfig {
     fallbackMaterial: `${serviceSecret}:${databaseUrl}`,
     domain: 'swhi-files-csrf-v1',
     isProduction: nodeEnv === 'production',
+    requireExplicit: isStrictSecrets,
   });
+
+  const callerCredentials: ServiceCallerEntry<FileInternalCallerId>[] = [];
+  const platformProviderToken = process.env.FILES_PLATFORM_PROVIDER_TOKEN?.trim() || '';
+  const messageProviderToken = process.env.FILES_MESSAGE_PROVIDER_TOKEN?.trim() || '';
+  const productionProviderToken = process.env.FILES_PRODUCTION_PROVIDER_TOKEN?.trim() || '';
+  if (platformProviderToken) {
+    callerCredentials.push({ callerId: 'platform', token: platformProviderToken });
+  }
+  if (messageProviderToken) {
+    callerCredentials.push({ callerId: 'system.message', token: messageProviderToken });
+  }
+  if (productionProviderToken) {
+    callerCredentials.push({
+      callerId: 'production.management',
+      token: productionProviderToken,
+    });
+  }
+  if (isStrictSecrets && callerCredentials.length === 0) {
+    throw new Error(
+      'Startup refused: per-caller FILES_PLATFORM_PROVIDER_TOKEN / FILES_MESSAGE_PROVIDER_TOKEN / FILES_PRODUCTION_PROVIDER_TOKEN are required'
+    );
+  }
+  const legacyProviderToken =
+    process.env.PROVIDER_TOKEN?.trim() || callerCredentials[0]?.token || '';
+  if (!legacyProviderToken) {
+    throw new Error('Missing required environment variable: PROVIDER_TOKEN');
+  }
 
   return {
     nodeEnv,
@@ -218,7 +253,8 @@ export function loadFileApiConfig(): FileApiConfig {
     nasCredentialsSecret: process.env.NAS_CREDENTIALS_SECRET?.trim() || undefined,
     appId: process.env.SWHI_APP_ID?.trim() || 'files.workspace',
     audienceOrigin,
-    providerToken: requiredEnv('PROVIDER_TOKEN'),
+    providerToken: legacyProviderToken,
+    callerCredentials,
     sessionCookieName: process.env.SESSION_COOKIE_NAME?.trim() || 'swhi_files_session',
     csrfSecret,
     trustedOrigins,

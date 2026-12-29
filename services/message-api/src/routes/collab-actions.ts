@@ -14,7 +14,10 @@ import {
   mapMessageRow,
   type MessageRow,
 } from './message-helpers.js';
-import { revokeMessageAttachmentGrants } from './message-grants.js';
+import {
+  enqueueMessageGrantRevocation,
+  revokeOrFlushMessageGrantsPostCommit,
+} from '../events/grant-sync-outbox.js';
 
 export async function registerCollabActionRoutes(
   app: FastifyInstance,
@@ -88,58 +91,99 @@ export async function registerCollabActionRoutes(
       const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
       if (!session) return;
 
-      const upd = await pool.query<MessageRow>(
-        `UPDATE msg_messages
-         SET recalled_at = COALESCE(recalled_at, now())
-         WHERE id = $1 AND sender_user_id = $2
-         RETURNING *`,
-        [request.params.id, session.userId]
-      );
-      const row = upd.rows[0];
-      if (!row) return sendError(reply, 404, 'NOT_FOUND', 'Message not found or not sender', request.id);
+      const recallClient = await pool.connect();
+      let recalledOutcome: {
+        mapped: ReturnType<typeof mapMessageRow>;
+        streamEvent: {
+          type: 'message.updated';
+          conversationId: string;
+          message: ReturnType<typeof mapMessageRow>;
+          summary?: {
+            lastMessagePreview: string;
+            lastMessageSeq: number;
+            lastMessageAt: string;
+            updatedAt: string;
+            senderUserId: string;
+          };
+        };
+        outboxSeq?: number;
+        enqueuedInTx: boolean;
+      } | null = null;
 
-      await revokeMessageAttachmentGrants(config, session.userId, row.id);
-      const convUpd = await pool.query<{ last_message_seq?: string | number }>(
-        `UPDATE msg_conversations
-         SET last_message_preview = CASE WHEN last_message_seq = $2 THEN '此消息已撤回' ELSE last_message_preview END,
-             updated_at = now()
-         WHERE id = $1
-         RETURNING last_message_seq`,
-        [row.conversation_id, row.seq]
-      );
-      await syncUnreadCountersAfterRecall(pool, {
-        conversationId: row.conversation_id,
-        recalledSeq: Number(row.seq),
+      try {
+        await recallClient.query('BEGIN');
+        const upd = await recallClient.query<MessageRow>(
+          `UPDATE msg_messages
+           SET recalled_at = COALESCE(recalled_at, now())
+           WHERE id = $1 AND sender_user_id = $2
+           RETURNING *`,
+          [request.params.id, session.userId]
+        );
+        const row = upd.rows[0];
+        if (!row) {
+          await recallClient.query('ROLLBACK');
+          return sendError(reply, 404, 'NOT_FOUND', 'Message not found or not sender', request.id);
+        }
+
+        const enqueuedInTx = await enqueueMessageGrantRevocation(recallClient, session.userId, row.id);
+        const convUpd = await recallClient.query<{ last_message_seq?: string | number }>(
+          `UPDATE msg_conversations
+           SET last_message_preview = CASE WHEN last_message_seq = $2 THEN '此消息已撤回' ELSE last_message_preview END,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING last_message_seq`,
+          [row.conversation_id, row.seq]
+        );
+        await syncUnreadCountersAfterRecall(recallClient, {
+          conversationId: row.conversation_id,
+          recalledSeq: Number(row.seq),
+        });
+
+        const mapped = mapMessageRow(row);
+        const wasLatest = Number(convUpd.rows[0]?.last_message_seq ?? 0) === mapped.seq;
+        const streamEvent = {
+          type: 'message.updated' as const,
+          conversationId: row.conversation_id,
+          message: mapped,
+          ...(wasLatest
+            ? {
+                summary: {
+                  lastMessagePreview: '此消息已撤回',
+                  lastMessageSeq: mapped.seq,
+                  lastMessageAt: mapped.createdAt,
+                  updatedAt: mapped.recalledAt ?? mapped.createdAt,
+                  senderUserId: mapped.senderUserId,
+                },
+              }
+            : {}),
+        };
+        const outboxSeq = await insertOutboxStreamEvent(recallClient, {
+          eventType: 'message.recalled',
+          conversationId: row.conversation_id,
+          actorId: session.userId,
+          resource: { v: 1, type: 'message', id: row.id, provider: 'system.message' },
+          payload: { messageId: row.id },
+          streamEvent,
+        });
+        await recallClient.query('COMMIT');
+        recalledOutcome = { mapped, streamEvent, outboxSeq, enqueuedInTx };
+      } catch (err) {
+        await recallClient.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        recallClient.release();
+      }
+
+      await revokeOrFlushMessageGrantsPostCommit({
+        pool,
+        config,
+        enqueuedInTx: recalledOutcome.enqueuedInTx,
+        actorUserId: session.userId,
+        messageId: recalledOutcome.mapped.id,
+        onWarn: (err) => request.log.warn({ err }, 'message recall grant revocation deferred to retry worker'),
       });
-
-      const mapped = mapMessageRow(row);
-      const wasLatest = Number(convUpd.rows[0]?.last_message_seq ?? 0) === mapped.seq;
-      const streamEvent = {
-        type: 'message.updated' as const,
-        conversationId: row.conversation_id,
-        message: mapped,
-        ...(wasLatest
-          ? {
-              summary: {
-                lastMessagePreview: '此消息已撤回',
-                lastMessageSeq: mapped.seq,
-                lastMessageAt: mapped.createdAt,
-                updatedAt: mapped.recalledAt ?? mapped.createdAt,
-                senderUserId: mapped.senderUserId,
-              },
-            }
-          : {}),
-      };
-      const outboxSeq = await insertOutboxStreamEvent(pool, {
-        eventType: 'message.recalled',
-        conversationId: row.conversation_id,
-        actorId: session.userId,
-        resource: { v: 1, type: 'message', id: row.id, provider: 'system.message' },
-        payload: { messageId: row.id },
-        streamEvent,
-      }).catch(() => undefined);
-      eventBus.publish(streamEvent, outboxSeq);
-      return reply.code(200).send({ message: mapped });
+      eventBus.publish(recalledOutcome.streamEvent, recalledOutcome.outboxSeq);
+      return reply.code(200).send({ message: recalledOutcome.mapped });
     }
   );
 

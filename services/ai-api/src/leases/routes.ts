@@ -10,7 +10,11 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { recordAiAudit } from '../audit/audit.js';
-import { requireInternalAiAuth, sendAiError } from '../auth/session.js';
+import {
+  enforceBoundCallerAppId,
+  requireInternalAiAuth,
+  sendAiError,
+} from '../auth/session.js';
 import type { AiApiConfig } from '../config/env.js';
 import { ModelKeyDecryptionError, readDecryptedAiModelSettings } from '../models/settings.js';
 import { completeAiLease, createAiLease, topupAiLease } from './store.js';
@@ -40,6 +44,7 @@ export function registerAiInternalLeaseRoutes(
       },
     },
     async (request, reply) => {
+      if (!enforceBoundCallerAppId(request, reply, request.body.callerAppId)) return;
       let settings;
       try {
         settings = await readDecryptedAiModelSettings(db, config);
@@ -105,6 +110,19 @@ export function registerAiInternalLeaseRoutes(
       },
     },
     async (request, reply) => {
+      if (
+        request.authenticatedAiCaller &&
+        request.authenticatedAiCaller !== '*' &&
+        request.authenticatedAiCaller !== 'factory.workspace'
+      ) {
+        return sendAiError(
+          reply,
+          403,
+          'CALLER_IDENTITY_MISMATCH',
+          'Caller not authorized for lease topup',
+          request.id
+        );
+      }
       let settings;
       try {
         settings = await readDecryptedAiModelSettings(db, config);
@@ -166,6 +184,19 @@ export function registerAiInternalLeaseRoutes(
       },
     },
     async (request, reply) => {
+      if (
+        request.authenticatedAiCaller &&
+        request.authenticatedAiCaller !== '*' &&
+        request.authenticatedAiCaller !== 'factory.workspace'
+      ) {
+        return sendAiError(
+          reply,
+          403,
+          'CALLER_IDENTITY_MISMATCH',
+          'Caller not authorized for lease completion',
+          request.id
+        );
+      }
       await completeAiLease(db, request.params.leaseId, request.body.status);
       return reply.code(200).send({ ok: true });
     }

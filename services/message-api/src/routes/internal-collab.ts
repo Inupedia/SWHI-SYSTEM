@@ -17,13 +17,16 @@ import {
   incrementMemberUnreadCounters,
   insertOutboxStreamEvent,
 } from '../events/outbox.js';
+import {
+  enqueueMemberGrantSync,
+  syncOrFlushMemberGrantsPostCommit,
+} from '../events/grant-sync-outbox.js';
 import { registerInternalCollabSearchRoutes } from './internal-collab-search.js';
 import {
   bindMessageFileRefs,
   hasMessageFileRefs,
   resolveNextJoinVisibleSeq,
   revokeMessageAttachmentGrants,
-  syncConversationMembersToFileApi,
 } from './message-grants.js';
 import {
   mapMessageRow,
@@ -129,19 +132,34 @@ export function registerInternalCollabRoutes(
           );
           if (ins.rows.length > 0) addedUsers.push(uid);
         }
-        return { conversationId: conv.id, created, addedUsers, joinVisibleSeq };
+        const enqueuedInTx =
+          addedUsers.length > 0
+            ? await enqueueMemberGrantSync(
+                db,
+                conv.id,
+                addedUsers.map((userId) => ({
+                  userId,
+                  visibleFromSeq: joinVisibleSeq,
+                  active: true,
+                }))
+              )
+            : false;
+        return { conversationId: conv.id, created, addedUsers, joinVisibleSeq, enqueuedInTx };
       });
 
       if (result.addedUsers.length > 0) {
-        await syncConversationMembersToFileApi(
+        await syncOrFlushMemberGrantsPostCommit({
+          pool,
           config,
-          result.conversationId,
-          result.addedUsers.map((userId) => ({
+          enqueuedInTx: result.enqueuedInTx,
+          conversationId: result.conversationId,
+          records: result.addedUsers.map((userId) => ({
             userId,
             visibleFromSeq: result.joinVisibleSeq,
             active: true,
-          }))
-        );
+          })),
+          onWarn: (err) => request.log.warn({ err }, 'internal collab member grant sync deferred'),
+        });
       }
 
       for (const uid of result.addedUsers) {
