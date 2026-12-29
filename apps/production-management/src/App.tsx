@@ -8,6 +8,7 @@ import type { DomainStoreKey } from './app/domain-stores'
 import { useProduction } from './stores/production'
 import { canAccessProjectStage } from './services/production'
 import { FormValidationGuard } from './app/FormValidationGuard'
+import { EnterpriseSessionGate } from './adapters/EnterpriseSessionGate'
 import { Workbench } from './features/Workbench'
 import { useSystemHostStatus } from './integration/host-status'
 import { SystemSdkBridge } from './integration/SystemSdkBridge'
@@ -45,8 +46,6 @@ const HostedCollabProjectsIndex = lazy(() =>
 const HostedCollabWorkflow = lazy(() =>
   import('./features/HostedCollabWorkflow').then((m) => ({ default: m.HostedCollabWorkflow })),
 )
-const HostedMaterials = lazy(() => import('./features/materials/HostedMaterials').then((m) => ({ default: m.HostedMaterials })))
-const HostedProgress = lazy(() => import('./features/progress/HostedProgress').then((m) => ({ default: m.HostedProgress })))
 const HostedDispatch = lazy(() => import('./features/tasks/HostedDispatch').then((m) => ({ default: m.HostedDispatch })))
 const HostedSurvey = lazy(() => import('./features/field-service/HostedSurvey').then((m) => ({ default: m.HostedSurvey })))
 const HostedCloseout = lazy(() => import('./features/delivery/HostedCloseout').then((m) => ({ default: m.HostedCloseout })))
@@ -117,30 +116,6 @@ const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const SPATIAL_ONLY: readonly DomainStoreKey[] = ['spatial']
 const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
-function HostedSessionGate({ children }: { children: React.ReactNode }) {
-  const status = useSystemHostStatus((s) => s.businessAuth)
-  if (status === 'idle') return <p role="status" className="p-6 text-supporting text-muted-foreground">正在建立企业会话…</p>
-  if (status !== 'authenticated') {
-    return (
-      <AppPage layout="viewport">
-        <Empty
-          fill
-          variant="locked"
-          title="企业业务会话不可用"
-          detail="请重新打开生产管理或刷新当前窗口。"
-          action={<Button size="sm" variant="outline" onClick={() => window.location.reload()}>重新加载</Button>}
-        />
-        <Failure
-          testId="hosted-session-error"
-          error={{ code: 'FORBIDDEN', message: '企业业务会话不可用，请重新打开生产管理。' }}
-          retry={() => window.location.reload()}
-        />
-      </AppPage>
-    )
-  }
-  return children
-}
-
 function HostedSettingsUnavailable() {
   return (
     <AppPage layout="viewport">
@@ -179,10 +154,10 @@ function App() {
             <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
             <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
             <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMapIndex /></DomainGate>} />
-            <Route path="settings" element={hosted ? <HostedSessionGate><HostedSettingsUnavailable /></HostedSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="settings" element={hosted ? <EnterpriseSessionGate><HostedSettingsUnavailable /></EnterpriseSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
-            <Route path="collab" element={hosted ? <HostedSessionGate><HostedCollabProjectsIndex /></HostedSessionGate> : <HostedCollabProjectsIndex />} />
-            <Route path="collab/:projectId/:stageId" element={hosted ? <HostedSessionGate><HostedCollabWorkflow /></HostedSessionGate> : <HostedCollabWorkflow />} />
+            <Route path="collab" element={hosted ? <EnterpriseSessionGate><HostedCollabProjectsIndex /></EnterpriseSessionGate> : <HostedCollabProjectsIndex />} />
+            <Route path="collab/:projectId/:stageId" element={hosted ? <EnterpriseSessionGate><HostedCollabWorkflow /></EnterpriseSessionGate> : <HostedCollabWorkflow />} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />
             <Route path="applications/:applicationId" element={<ApplicationDetail />} />
@@ -193,9 +168,9 @@ function App() {
                 path="tasks"
                 element={
                   hosted ? (
-                    <HostedSessionGate>
+                    <EnterpriseSessionGate>
                       <HostedDispatch />
-                    </HostedSessionGate>
+                    </EnterpriseSessionGate>
                   ) : (
                     <DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>
                   )
@@ -207,9 +182,9 @@ function App() {
                 path="field-service"
                 element={
                   hosted ? (
-                    <HostedSessionGate>
+                    <EnterpriseSessionGate>
                       <HostedSurvey />
-                    </HostedSessionGate>
+                    </EnterpriseSessionGate>
                   ) : (
                     <DomainGate domains={WORKFLOW_ONLY}><FieldService /></DomainGate>
                   )
@@ -221,9 +196,9 @@ function App() {
                 path="closeout"
                 element={
                   hosted ? (
-                    <HostedSessionGate>
+                    <EnterpriseSessionGate>
                       <HostedCloseout />
-                    </HostedSessionGate>
+                    </EnterpriseSessionGate>
                   ) : (
                     <DomainGate domains={S8_ONLY}><DeliveryCloseout /></DomainGate>
                   )
@@ -233,30 +208,8 @@ function App() {
               <Route path="forms/:formNo" element={<StandardFormDetail />} />
               <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMap /></DomainGate>} />
               <Route path="planning" element={<DomainGate domains={PLANNING_ONLY}><ProjectPlanning /></DomainGate>} />
-              <Route
-                path="progress"
-                element={
-                  hosted ? (
-                    <HostedSessionGate>
-                      <HostedProgress />
-                    </HostedSessionGate>
-                  ) : (
-                    <DomainGate domains={PLANNING_AND_PROGRESS}><Progress /></DomainGate>
-                  )
-                }
-              />
-              <Route
-                path="materials"
-                element={
-                  hosted ? (
-                    <HostedSessionGate>
-                      <HostedMaterials />
-                    </HostedSessionGate>
-                  ) : (
-                    <Materials />
-                  )
-                }
-              />
+              <Route path="progress" element={<Progress />} />
+              <Route path="materials" element={<Materials />} />
               <Route path="team" element={<Team />} />
               <Route path="overview" element={<DomainGate domains={PLANNING_AND_PROGRESS}><ProjectOverview /></DomainGate>} />
               <Route path="tasks/:taskId" element={<DomainGate domains={WORKFLOW_ONLY}><TaskWorkflowDetail /></DomainGate>} />

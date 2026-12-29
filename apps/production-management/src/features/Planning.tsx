@@ -1,9 +1,16 @@
-import { useSystemHostStatus } from '@/integration/host-status'
-import { HostedPlanning } from './planning/HostedPlanning'
-import { ProjectPlanning as DemoProjectPlanning } from './planning/ProjectPlanningView'
+import { EnterpriseSessionGate } from '@/adapters/EnterpriseSessionGate'
+import { usePmDataMode } from '@/adapters/data-mode'
+import { EnterprisePlanningWorkspace } from './planning/EnterprisePlanningWorkspace'
+import { ProjectPlanningWorkspace } from './planning/ProjectPlanningWorkspace'
 
 export function ProjectPlanning() {
-  const hostedReady = useSystemHostStatus((state) => state.hosted && state.businessAuth === 'authenticated')
-  if (hostedReady) return <HostedPlanning />
-  return <DemoProjectPlanning />
+  const { isEnterpriseHost } = usePmDataMode()
+  if (isEnterpriseHost) {
+    return (
+      <EnterpriseSessionGate>
+        <EnterprisePlanningWorkspace />
+      </EnterpriseSessionGate>
+    )
+  }
+  return <ProjectPlanningWorkspace />
 }

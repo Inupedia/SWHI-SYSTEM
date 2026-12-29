@@ -2,26 +2,23 @@ import * as m from '@swhi/system-ui/motion/m'
 import {
   Button,
   Checkbox,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  IconButton, Input, MiddleTruncate, Progress, ScrollArea, ToneBadge, cn, motionTransitions, useEffectiveReduceMotion,
+  IconButton,
+  Input,
+  MiddleTruncate,
+  Progress,
+  ScrollArea,
+  ToneBadge,
+  cn,
+  motionTransitions,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui'
 import { Empty, onTableViewportKeyDown } from '@swhi/system-ui/patterns'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
-  Copy,
   FolderTree,
   GripVertical,
-  IndentDecrease,
-  IndentIncrease,
-  MoreHorizontal,
-  Pencil,
   Plus,
-  Trash2,
 } from '@swhi/system-ui/icons'
 import {
   dragAndDropFeature,
@@ -33,8 +30,9 @@ import {
 } from '@swhi/system-ui/headless-tree/core'
 import { useTree } from '@swhi/system-ui/headless-tree/react'
 import { Tree, TreeDragLine, TreeItem } from '@swhi/system-ui/reui/tree'
-import type { PlanNode } from '@/types/domain'
 import { dateText } from '@/app/utils'
+import type { PlanNode } from '@/types/domain'
+import { WbsTreeNodeAction } from './WbsTreeNodeAction'
 import { aggregateProgress, wbsContext } from './wbs'
 
 const ROOT_ID = '__wbs_root__'
@@ -66,63 +64,7 @@ interface Props {
   disciplineName: (id: string | null) => string
   personName: (id: string | null) => string
   search: string
-}
-
-function TreeNodeAction({
-  node,
-  onAdd,
-  onIndent,
-  onOutdent,
-  onDuplicate,
-  onDelete,
-  onRename,
-}: {
-  node: PlanNode
-  onAdd: () => void
-  onIndent: () => void
-  onOutdent: () => void
-  onDuplicate: () => void
-  onDelete: () => void
-  onRename: () => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100"
-          aria-label={`${node.name} 目录操作`}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <MoreHorizontal size={14} aria-hidden="true" />
-        </IconButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-        <DropdownMenuItem onSelect={onRename}>
-          <Pencil size={13} aria-hidden="true" />重命名
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onAdd}>
-          <Plus size={13} aria-hidden="true" />新增子目录
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onIndent} disabled={node.isMilestone}>
-          <IndentIncrease size={13} aria-hidden="true" />缩进一级
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onOutdent}>
-          <IndentDecrease size={13} aria-hidden="true" />提升一级
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onDuplicate}>
-          <Copy size={13} aria-hidden="true" />复制目录及子树
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onDelete}>
-          <Trash2 size={13} aria-hidden="true" />删除目录及子树
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  structureActions?: ReactNode
 }
 
 export function WbsTree({
@@ -147,8 +89,8 @@ export function WbsTree({
   disciplineName,
   personName,
   search,
+  structureActions,
 }: Props) {
-
   const [renamingId, setRenamingId] = useState('')
   const [renamingValue, setRenamingValue] = useState('')
   const ctx = useMemo(() => wbsContext(nodes), [nodes])
@@ -157,7 +99,9 @@ export function WbsTree({
     () =>
       expandedInitialized
         ? [...expandedIds]
-        : nodes.filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0).map((node) => node.id),
+        : nodes
+            .filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0)
+            .map((node) => node.id),
     [ctx.children, expandedIds, expandedInitialized, nodes],
   )
 
@@ -169,12 +113,14 @@ export function WbsTree({
       return (ctx.children.get(item.getId())?.length ?? 0) > 0
     },
     dataLoader: {
-      getItem: (id): WbsTreeItem => id === ROOT_ID
-        ? { id: ROOT_ID, node: null }
-        : { id, node: nodes.find((node) => node.id === id) ?? null },
-      getChildren: (id) => id === ROOT_ID
-        ? (ctx.children.get(null) ?? []).map((node) => node.id)
-        : (ctx.children.get(id) ?? []).map((node) => node.id),
+      getItem: (id): WbsTreeItem =>
+        id === ROOT_ID
+          ? { id: ROOT_ID, node: null }
+          : { id, node: nodes.find((node) => node.id === id) ?? null },
+      getChildren: (id) =>
+        id === ROOT_ID
+          ? (ctx.children.get(null) ?? []).map((node) => node.id)
+          : (ctx.children.get(id) ?? []).map((node) => node.id),
     },
     state: {
       expandedItems: effectiveExpanded,
@@ -191,10 +137,12 @@ export function WbsTree({
       dragAndDropFeature,
       keyboardDragAndDropFeature,
     ],
-    canDrag: (items) => editable && items.every((item) => {
-      const node = ctx.byId.get(item.getId())
-      return Boolean(node && nodeEditable(node))
-    }),
+    canDrag: (items) =>
+      editable &&
+      items.every((item) => {
+        const node = ctx.byId.get(item.getId())
+        return Boolean(node && nodeEditable(node))
+      }),
     canReorder: true,
     canDrop: (items, target) => {
       if (!editable) return false
@@ -225,8 +173,6 @@ export function WbsTree({
     openOnDropDelay: 500,
   })
 
-
-
   const structureKey = useMemo(
     () => nodes.map((node) => `${node.id}:${node.parentId}:${node.order}`).sort().join('|'),
     [nodes],
@@ -239,9 +185,19 @@ export function WbsTree({
   }, [structureKey, tree])
 
   const query = search.trim().toLowerCase()
-  const matchIds = useMemo(() => new Set(nodes.filter((node) =>
-    !query || `${node.name} ${node.scope} ${node.outputRequirement}`.toLowerCase().includes(query),
-  ).map((node) => node.id)), [nodes, query])
+  const matchIds = useMemo(
+    () =>
+      new Set(
+        nodes
+          .filter(
+            (node) =>
+              !query ||
+              `${node.name} ${node.scope} ${node.outputRequirement}`.toLowerCase().includes(query),
+          )
+          .map((node) => node.id),
+      ),
+    [nodes, query],
+  )
 
   const startRename = (node: PlanNode) => {
     if (!nodeEditable(node)) return
@@ -264,13 +220,15 @@ export function WbsTree({
   const draggedItems = tree.getState().dnd?.draggedItems
   const arrangeRows = !reduceMotion && rows.length <= 48
   const layoutKey = `${structureKey}:${rows.length}`
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-structure-key={structureKey}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-2 text-supporting text-muted-foreground">
           <FolderTree size={14} aria-hidden="true" />
           <span className="truncate">WBS 目录 · {nodes.length} 项</span>
           {query ? <ToneBadge tone="info">{matchIds.size} 匹配</ToneBadge> : null}
+          {structureActions}
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -281,7 +239,8 @@ export function WbsTree({
             onClick={() => onAdd(null)}
             disabled={!(canAddRoot ?? editable)}
           >
-            <Plus size={13} aria-hidden="true" />一级目录
+            <Plus size={13} aria-hidden="true" />
+            一级目录
           </Button>
           <IconButton
             type="button"
@@ -290,7 +249,15 @@ export function WbsTree({
             className="text-muted-foreground"
             aria-label="展开全部"
             tooltip="展开全部"
-            onClick={() => onExpandedChange(new Set(nodes.filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0).map((node) => node.id)))}
+            onClick={() =>
+              onExpandedChange(
+                new Set(
+                  nodes
+                    .filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0)
+                    .map((node) => node.id),
+                ),
+              )
+            }
           >
             <ChevronRight size={14} className="rotate-90" aria-hidden="true" />
           </IconButton>
@@ -314,11 +281,14 @@ export function WbsTree({
             title="目录为空"
             detail="从一级目录开始搭建 WBS；新增后可在列表或甘特图中拖动调整层级。"
             className="min-h-[260px]"
-            action={editable ? (
-              <Button type="button" onClick={() => onAdd(null)}>
-                <Plus size={14} aria-hidden="true" />新增一级目录
-              </Button>
-            ) : undefined}
+            action={
+              editable ? (
+                <Button type="button" onClick={() => onAdd(null)}>
+                  <Plus size={14} aria-hidden="true" />
+                  新增一级目录
+                </Button>
+              ) : undefined
+            }
           />
         </div>
       ) : (
@@ -335,8 +305,6 @@ export function WbsTree({
         >
           <Tree tree={tree} indent={18} className="relative w-full" aria-label="WBS 计划目录">
             {rows.map((item) => {
-              // Read through the live node map: Headless Tree caches item
-              // payloads, but inline edits must paint immediately.
               const node = ctx.byId.get(item.getId())
               if (!node) return null
               const depth = ctx.depth.get(node.id) ?? 1
@@ -361,7 +329,9 @@ export function WbsTree({
                       'relative mb-1 flex min-h-10 items-center gap-1.5 rounded-lg border border-transparent py-1.5 ps-[calc(var(--tree-padding)+6px)] pr-2 transition-[background-color,border-color,opacity] duration-(--motion-feedback) last:mb-0 max-sm:gap-1 max-sm:pr-1',
                       'hover:bg-accent/55 focus-within:bg-accent/55',
                       selected && 'border-primary/30 bg-accent text-accent-foreground',
-                      (!matched || draggedItems?.some((entry) => entry.getId() === node.id)) && 'opacity-50',
+                      (!matched ||
+                        draggedItems?.some((entry) => entry.getId() === node.id)) &&
+                        'opacity-50',
                       item.isDragTarget() && 'border-primary/35 bg-primary/[0.06]',
                     )}
                     data-depth={depth}
@@ -371,20 +341,24 @@ export function WbsTree({
                       item.select()
                     }}
                   >
-                    {editable ? <Checkbox
-                      aria-label={`选择 ${node.name}`}
-                      checked={checkedIds.has(node.id)}
-                      disabled={!rowEditable}
-                      className="size-3.5 shrink-0"
-                      onClick={(event) => event.stopPropagation()}
-                      onCheckedChange={(checked) => onToggleChecked(node.id, checked === true)}
-                    /> : null}
+                    {editable ? (
+                      <Checkbox
+                        aria-label={`选择 ${node.name}`}
+                        checked={checkedIds.has(node.id)}
+                        disabled={!rowEditable}
+                        className="size-3.5 shrink-0"
+                        onClick={(event) => event.stopPropagation()}
+                        onCheckedChange={(checked) => onToggleChecked(node.id, checked === true)}
+                      />
+                    ) : null}
 
                     <button
                       type="button"
                       data-ui-surface="custom-trigger"
                       className="grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/50 hover:bg-muted hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-35"
-                      aria-label={rowEditable ? `拖动 ${node.name}（调整层级或顺序）` : `无权调整 ${node.name}`}
+                      aria-label={
+                        rowEditable ? `拖动 ${node.name}（调整层级或顺序）` : `无权调整 ${node.name}`
+                      }
                       disabled={!rowEditable}
                       {...item.getDragHandleProps()}
                       onClick={(event) => event.stopPropagation()}
@@ -433,8 +407,14 @@ export function WbsTree({
                             onBlur={() => commitRename(node)}
                             onClick={(event) => event.stopPropagation()}
                             onKeyDown={(event) => {
-                              if (event.key === 'Enter') { event.preventDefault(); commitRename(node) }
-                              if (event.key === 'Escape') { event.preventDefault(); setRenamingId('') }
+                              if (event.key === 'Enter') {
+                                event.preventDefault()
+                                commitRename(node)
+                              }
+                              if (event.key === 'Escape') {
+                                event.preventDefault()
+                                setRenamingId('')
+                              }
                             }}
                           />
                         ) : (
@@ -442,8 +422,15 @@ export function WbsTree({
                             type="button"
                             data-ui-surface="custom-trigger"
                             className="min-w-0 text-left text-control font-medium text-foreground hover:text-primary"
-                            onClick={(event) => { event.stopPropagation(); onSelect(node.id); item.select() }}
-                            onDoubleClick={(event) => { event.stopPropagation(); startRename(node) }}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              onSelect(node.id)
+                              item.select()
+                            }}
+                            onDoubleClick={(event) => {
+                              event.stopPropagation()
+                              startRename(node)
+                            }}
                           >
                             <MiddleTruncate text={node.name} />
                           </button>
@@ -454,17 +441,22 @@ export function WbsTree({
                           </span>
                         ) : null}
                         {node.predecessorIds.length ? (
-                          <span className="shrink-0 text-supporting text-muted-foreground" title={`${node.predecessorIds.length} 项前置`}>
+                          <span className="shrink-0 text-supporting text-muted-foreground">
                             ⇢{node.predecessorIds.length}
                           </span>
                         ) : null}
                       </div>
                       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-supporting text-muted-foreground">
-                        <span className="truncate">{disciplineName(node.disciplineId) || '项目节点'}</span>
-                        {node.ownerId ? <span className="truncate">· {personName(node.ownerId)}</span> : null}
+                        <span className="truncate">
+                          {disciplineName(node.disciplineId) || '项目节点'}
+                        </span>
+                        {node.ownerId ? (
+                          <span className="truncate">· {personName(node.ownerId)}</span>
+                        ) : null}
                         {node.startDate || node.endDate ? (
                           <span className="tabular">
-                            · {node.startDate ? dateText(node.startDate) : '—'} – {node.endDate ? dateText(node.endDate) : '—'}
+                            · {node.startDate ? dateText(node.startDate) : '—'} –{' '}
+                            {node.endDate ? dateText(node.endDate) : '—'}
                           </span>
                         ) : null}
                         {children ? <span>· {children} 子项</span> : null}
@@ -478,11 +470,13 @@ export function WbsTree({
                         className="h-1 flex-1 bg-info-soft"
                         indicatorClassName={progress >= 100 ? 'bg-success' : 'bg-info'}
                       />
-                      <span className="w-7 text-right text-supporting tabular text-muted-foreground">{progress}%</span>
+                      <span className="w-7 text-right text-supporting tabular text-muted-foreground">
+                        {progress}%
+                      </span>
                     </div>
 
                     {rowEditable ? (
-                      <TreeNodeAction
+                      <WbsTreeNodeAction
                         node={node}
                         onAdd={() => onAdd(node.id)}
                         onIndent={() => onIndent(node.id)}
