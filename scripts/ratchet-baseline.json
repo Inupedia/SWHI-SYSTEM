@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "largeSourceFilesOver500": 86,
-  "megaSourceFilesOver1000": 18,
+  "largeSourceFilesOver500": 85,
+  "megaSourceFilesOver1000": 17,
   "nonAdrMarkdownCount": 27,
   "gateExemptionCount": 9,
   "deprecatedTagCount": 17,
@@ -92,7 +92,6 @@
     "packages/system-ui/src/reui/gantt/gantt-view.tsx": 4566,
     "packages/system-ui/src/reui/gantt/gantt.tsx": 1841,
     "scripts/dev-web.mjs": 1111,
-    "scripts/sync-legacy-openapi.mjs": 1833,
     "services/app-factory/runner/src/job.ts": 2386
   }
 }

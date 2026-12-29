@@ -329,8 +329,10 @@ export function HostedMaterials() {
             </FormField>
             <FormField label="目录分类">
               <SelectControl
+                label="目录分类"
+                width="full"
                 value={folderCategory}
-                onValueChange={setFolderCategory}
+                onChange={setFolderCategory}
                 options={[
                   { value: '设计', label: '设计' },
                   { value: '商务', label: '商务' },
@@ -369,8 +371,10 @@ export function HostedMaterials() {
           >
             <FormField label="移动到">
               <SelectControl
+                label="移动到"
+                width="full"
                 value={moveParentId}
-                onValueChange={setMoveParentId}
+                onChange={setMoveParentId}
                 options={[
                   { value: '', label: '顶级目录' },
                   ...folders.flatMap((folder) => {
@@ -453,7 +457,7 @@ export function HostedMaterials() {
               projectId={projectId}
               projectName={project?.name}
               projectCode={project?.code}
-              category="reference"
+              category="basic_data"
               purpose="reference"
               businessType="pm.source.material"
               businessId={detail?.id || projectId}
@@ -479,7 +483,7 @@ export function HostedMaterials() {
               projectId={projectId}
               projectName={project?.name}
               projectCode={project?.code}
-              category="reference"
+              category="basic_data"
               purpose="reference"
               businessType="pm.source.material"
               businessId={projectId}

@@ -157,8 +157,10 @@ export function HostedSurvey() {
             <Panel className="space-y-3 p-4">
               <FormField label="踏勘人员">
                 <SelectControl
+                  label="踏勘人员"
+                  width="full"
                   value={userId}
-                  onValueChange={setUserId}
+                  onChange={setUserId}
                   options={[{ value: '', label: '请选择人员' }, ...users.map((user) => ({ value: user.userId, label: user.nickName || user.userName || user.userId }))]}
                 />
               </FormField>
@@ -216,7 +218,7 @@ export function HostedSurvey() {
                   projectId={projectId}
                   projectName={project?.name}
                   projectCode={project?.code}
-                  category="reference"
+                  category="basic_data"
                   purpose="reference"
                   businessType="pm.survey.record"
                   businessId={selected?.id}

@@ -350,8 +350,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** archive */
-        post: operations["archive"];
+        /**
+         * 分页查询项目成果交付归档列表
+         * @description 分页查询项目成果交付归档列表
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmDeliverableVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -555,8 +580,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** print */
-        post: operations["print"];
+        /**
+         * 只读打印指定成果版本
+         * @description 只读打印指定成果版本
+         *     只读指定版本文件编号，不改变版本号
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmDeliverableBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmDeliverableVersionVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -872,8 +923,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** version_1 */
-        post: operations["version_1"];
+        /**
+         * 专业负责人上传或修订成果新版本
+         * @description 专业负责人上传或修订成果新版本
+         *     提交后进入待处理列表，不覆盖历史版本，也不改变历史交付/归档锁定版本
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmDeliverableBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmDeliverableVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -889,8 +966,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** versions */
-        post: operations["versions"];
+        /**
+         * 查看成果全部历史版本（新版本在前）
+         * @description 查看成果全部历史版本（新版本在前）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmDeliverableBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmDeliverableVersionVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1719,9 +1821,28 @@ export interface paths {
         };
         /**
          * 探活并回显当前登录用户
-         * @description 无 Query、无 Body。成功示例：{"code":200,"msg":"操作成功","data":"hello qc"}
+         * @description 探活并回显当前登录用户
+         *     无 Query、无 Body。成功示例：{"code":200,"msg":"操作成功","data":"hello sw-pm"}
          */
-        get: operations["index"];
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RString"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2935,8 +3056,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** savePackage */
-        post: operations["savePackage"];
+        /**
+         * 保存专业工作包
+         * @description 保存专业工作包
+         *     保存后按类型自动进入对应业务线流转，负责人自动从团队抄录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmPlanNodePackageBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmPlanNode"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2952,8 +3099,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** saveTask */
-        post: operations["saveTask"];
+        /**
+         * 保存设计子任务
+         * @description 保存设计子任务
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmPlanNodeTaskBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmPlanNode"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2969,8 +3141,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** assignees */
-        post: operations["assignees"];
+        /**
+         * 指定设计人、校核人、审查人
+         * @description 指定设计人、校核人、审查人
+         *     同一人不能兼任两角，保存后状态变为设计中并发送站内通知
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTaskAssigneeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTaskHandleVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3029,8 +3227,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** handle */
-        post: operations["handle"];
+        /**
+         * 设计任务办理（提交或退回）
+         * @description 设计任务办理（提交或退回）
+         *     退回时写入校审记录并通知设计人
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTaskHandleBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTaskHandleVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3089,8 +3313,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** tree */
-        post: operations["tree"];
+        /**
+         * 查看项目整棵策划树
+         * @description 查看项目整棵策划树
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmPlanNodeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmPlanNodeVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3107,10 +3356,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用新增数据
-         * @description 通用新增数据
+         * 新增分组/时间控制节点/里程碑
+         * @description 新增分组/时间控制节点/里程碑
          */
-        post: operations["add_7"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmPlanNodeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmPlanNode"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3127,10 +3398,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用根据ID删除数据
-         * @description 通用根据ID删除数据
+         * 删除空分组
+         * @description 删除空分组
          */
-        post: operations["delete_7"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3147,10 +3440,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用根据ID查询详情
-         * @description 通用根据ID查询详情
+         * 查看策划节点详情
+         * @description 查看策划节点详情
          */
-        post: operations["details_7"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmPlanNodeVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3267,10 +3582,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用分页查询接口
-         * @description 通用分页查询接口
+         * 分页查询策划节点
+         * @description 分页查询策划节点
          */
-        post: operations["page_7"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmPlanNodeVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3307,10 +3644,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用修改数据
-         * @description 通用修改数据
+         * 修改分组/时间控制节点/里程碑
+         * @description 修改分组/时间控制节点/里程碑
          */
-        post: operations["update_7"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmPlanNodeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmPlanNode"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4332,8 +4691,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** current */
-        post: operations["current"];
+        /**
+         * 查看当前在用项目团队
+         * @description 查看当前在用项目团队
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectSpecialtySaveBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmProjectTeamVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4411,8 +4795,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** save_1 */
-        post: operations["save_1"];
+        /**
+         * 保存项目参与专业及唯一有效负责人
+         * @description 保存项目参与专业及唯一有效负责人
+         *     仅设总可操作，更换负责人保留历史离任记录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectSpecialtySaveBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmProjectTeamVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5381,8 +5791,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** register */
-        post: operations["register"];
+        /**
+         * 登记来源材料
+         * @description 登记来源材料
+         *     选择目录继承商务/设计分类，拆分目录归类、业务用途、文件形式，至少上传一个文件
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceMaterialRegisterBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSourceMaterialVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5419,10 +5855,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用根据ID删除数据
-         * @description 通用根据ID删除数据
+         * 删除来源材料
+         * @description 删除来源材料
          */
-        post: operations["delete_3"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5439,10 +5897,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用根据ID查询详情
-         * @description 通用根据ID查询详情
+         * 查看来源材料详情及全部文件版本
+         * @description 查看来源材料详情及全部文件版本
          */
-        post: operations["details_3"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSourceMaterialVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5559,10 +6039,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用分页查询接口
-         * @description 通用分页查询接口
+         * 分页查询来源材料列表
+         * @description 分页查询来源材料列表
          */
-        post: operations["page_3"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmSourceMaterialVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5698,8 +6200,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** version */
-        post: operations["version"];
+        /**
+         * 来源文件换版
+         * @description 来源文件换版
+         *     版本号递增，保留历史版本
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceFileVersionBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSourceFileVersionVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5713,8 +6241,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** list_11 */
-        get: operations["list_11"];
+        /**
+         * 查询可选专业字典（pm_specialty）
+         * @description 查询可选专业字典（pm_specialty）
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmSpecialtyVo"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -5752,8 +6301,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** notifyAgain */
-        post: operations["notifyAgain"];
+        /**
+         * 设总一键踏勘再通知（第 2 次通知留痕，不重复建工作包）
+         * @description 设总一键踏勘再通知（第 2 次通知留痕，不重复建工作包）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSurveyAssigneeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSurveyNotifyLogVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5811,8 +6385,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** save */
-        post: operations["save"];
+        /**
+         * 专业负责人选择踏勘人员并发送第 1 次通知
+         * @description 专业负责人选择踏勘人员并发送第 1 次通知
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSurveyAssigneeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListLong"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6149,10 +6748,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用新增数据
-         * @description 通用新增数据
+         * 踏勘人员填写独立踏勘记录（支持经纬度与附件）
+         * @description 踏勘人员填写独立踏勘记录（支持经纬度与附件）
          */
-        post: operations["add_1"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSurveyRecordBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSurveyRecord"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6309,10 +6930,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用分页查询接口
-         * @description 通用分页查询接口
+         * 分页查看踏勘记录列表
+         * @description 分页查看踏勘记录列表
          */
-        post: operations["page_1"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmSurveyRecordVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6468,8 +7111,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** reply */
-        post: operations["reply"];
+        /**
+         * 设计人填写校审整改回复
+         * @description 设计人填写校审整改回复
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTaskReplyBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTaskReviewVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6526,10 +7194,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用根据ID查询详情
-         * @description 通用根据ID查询详情
+         * 查看单条校审记录详情
+         * @description 查看单条校审记录详情
          */
-        post: operations["details"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTaskReviewVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6646,10 +7336,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 通用分页查询接口
-         * @description 通用分页查询接口
+         * 分页查看子任务各轮校审意见与整改回复
+         * @description 分页查看子任务各轮校审意见与整改回复
          */
-        post: operations["page"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmTaskReviewVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -10317,6 +11029,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RPmSurveyNotifyLogVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmSurveyNotifyLogVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RPmSurveyRecord: {
             /** @description 消息状态码 */
@@ -11177,30 +11897,6 @@ export interface operations {
             };
         };
     };
-    archive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PageQueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageDataVoPmDeliverableVo"];
-                };
-            };
-        };
-    };
     list_9: {
         parameters: {
             query?: never;
@@ -11221,30 +11917,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RListPmDeliverableVo"];
-                };
-            };
-        };
-    };
-    print: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmDeliverableBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmDeliverableVersionVo"];
                 };
             };
         };
@@ -11639,54 +12311,6 @@ export interface operations {
             };
         };
     };
-    version_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmDeliverableBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmDeliverableVo"];
-                };
-            };
-        };
-    };
-    versions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmDeliverableBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RListPmDeliverableVersionVo"];
-                };
-            };
-        };
-    };
     list_8: {
         parameters: {
             query?: never;
@@ -11981,26 +12605,6 @@ export interface operations {
             };
         };
     };
-    index: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RString"];
-                };
-            };
-        };
-    };
     list_7: {
         parameters: {
             query?: never;
@@ -12021,198 +12625,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RListPmPlanNodeVo"];
-                };
-            };
-        };
-    };
-    savePackage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmPlanNodePackageBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmPlanNode"];
-                };
-            };
-        };
-    };
-    saveTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmPlanNodeTaskBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmPlanNode"];
-                };
-            };
-        };
-    };
-    assignees: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmTaskAssigneeBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmTaskHandleVo"];
-                };
-            };
-        };
-    };
-    handle: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmTaskHandleBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmTaskHandleVo"];
-                };
-            };
-        };
-    };
-    tree: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmPlanNodeBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RListPmPlanNodeVo"];
-                };
-            };
-        };
-    };
-    add_7: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmPlanNodeBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmPlanNode"];
-                };
-            };
-        };
-    };
-    delete_7: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RVoid"];
-                };
-            };
-        };
-    };
-    details_7: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmPlanNodeVo"];
                 };
             };
         };
@@ -12369,30 +12781,6 @@ export interface operations {
             };
         };
     };
-    page_7: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PageQueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageDataVoPmPlanNodeVo"];
-                };
-            };
-        };
-    };
     downloadPdf_7: {
         parameters: {
             query: {
@@ -12412,30 +12800,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
-                };
-            };
-        };
-    };
-    update_7: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmPlanNodeBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmPlanNode"];
                 };
             };
         };
@@ -12757,30 +13121,6 @@ export interface operations {
             };
         };
     };
-    current: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmProjectSpecialtySaveBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmProjectTeamVo"];
-                };
-            };
-        };
-    };
     list_5: {
         parameters: {
             query?: never;
@@ -12801,30 +13141,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RListPmProjectSpecialtyVo"];
-                };
-            };
-        };
-    };
-    save_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmProjectSpecialtySaveBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmProjectTeamVo"];
                 };
             };
         };
@@ -13681,30 +13997,6 @@ export interface operations {
             };
         };
     };
-    register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmSourceMaterialRegisterBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmSourceMaterialVo"];
-                };
-            };
-        };
-    };
     add_3: {
         parameters: {
             query?: never;
@@ -13725,54 +14017,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RPmSourceMaterial"];
-                };
-            };
-        };
-    };
-    delete_3: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RVoid"];
-                };
-            };
-        };
-    };
-    details_3: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmSourceMaterialVo"];
                 };
             };
         };
@@ -13929,30 +14173,6 @@ export interface operations {
             };
         };
     };
-    page_3: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PageQueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageDataVoPmSourceMaterialVo"];
-                };
-            };
-        };
-    };
     downloadPdf_3: {
         parameters: {
             query: {
@@ -14095,50 +14315,6 @@ export interface operations {
             };
         };
     };
-    version: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmSourceFileVersionBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmSourceFileVersionVo"];
-                };
-            };
-        };
-    };
-    list_11: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RListPmSpecialtyVo"];
-                };
-            };
-        };
-    };
     list_2: {
         parameters: {
             query?: never;
@@ -14159,54 +14335,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RListPmSurveyAssigneeVo"];
-                };
-            };
-        };
-    };
-    notifyAgain: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmSurveyAssigneeBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RVoid"];
-                };
-            };
-        };
-    };
-    save: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmSurveyAssigneeBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RListLong"];
                 };
             };
         };
@@ -14625,30 +14753,6 @@ export interface operations {
             };
         };
     };
-    add_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmSurveyRecordBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmSurveyRecord"];
-                };
-            };
-        };
-    };
     delete_1: {
         parameters: {
             query?: never;
@@ -14849,30 +14953,6 @@ export interface operations {
             };
         };
     };
-    page_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PageQueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageDataVoPmSurveyRecordVo"];
-                };
-            };
-        };
-    };
     downloadPdf_1: {
         parameters: {
             query: {
@@ -15039,30 +15119,6 @@ export interface operations {
             };
         };
     };
-    reply: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PmTaskReplyBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmTaskReviewVo"];
-                };
-            };
-        };
-    };
     add: {
         parameters: {
             query?: never;
@@ -15107,30 +15163,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RVoid"];
-                };
-            };
-        };
-    };
-    details: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RPmTaskReviewVo"];
                 };
             };
         };
@@ -15284,30 +15316,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    page: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PageQueryBo"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageDataVoPmTaskReviewVo"];
-                };
             };
         };
     };

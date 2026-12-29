@@ -6,13 +6,15 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { parseArgs } from './lib/legacy-openapi-cli.mjs';
 import {
-  buildSplitSpecs,
-  buildSplitSpecsFromModules,
   exportOpenApiFromApifox,
   exportOpenApiModulesFromApifox,
   fetchOpenApiFromSwaggerUrls,
-  parseArgs,
+} from './lib/legacy-openapi-sources.mjs';
+import {
+  buildSplitSpecs,
+  buildSplitSpecsFromModules,
   runSync,
 } from './sync-legacy-openapi.mjs';
 
@@ -670,14 +672,28 @@ describe('Apifox legacy OpenAPI strict whitelist split and path rewrite', () => 
     const doc = createFixture();
     const operation = { post: { responses: { 200: { description: 'OK' } } } };
     doc.paths = Object.fromEntries(
-      ['/meeting/page', '/sourceFolder/tree', '/exchange/details', '/meeting/unrelated'].map(
-        (path) => [path, structuredClone(operation)]
-      )
+      [
+        '/meeting/page',
+        '/sourceFolder/tree',
+        '/sourceFolder/move',
+        '/projectStage/list',
+        '/map/layer/tree',
+        '/map/object/list',
+        '/map/link/catalog',
+        '/exchange/details',
+        '/meeting/unrelated',
+        '/sw-se/hazard/page',
+      ].map((routePath) => [routePath, structuredClone(operation)])
     );
     const { pm } = splitMap(doc);
     expect(Object.keys(JSON.parse(pm.serialized).paths).sort()).toEqual([
       '/api/v1/ext/pm/exchange/details',
+      '/api/v1/ext/pm/map/layer/tree',
+      '/api/v1/ext/pm/map/link/catalog',
+      '/api/v1/ext/pm/map/object/list',
       '/api/v1/ext/pm/meeting/page',
+      '/api/v1/ext/pm/projectStage/list',
+      '/api/v1/ext/pm/sourceFolder/move',
       '/api/v1/ext/pm/sourceFolder/tree',
     ]);
   });

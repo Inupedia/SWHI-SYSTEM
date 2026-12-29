@@ -126,13 +126,13 @@ export function HostedDispatch() {
           </DialogHeader>
           <form id="dispatch-form" className="space-y-3" onSubmit={(event) => void submit(event)}>
             <FormField label="设计人">
-              <SelectControl value={designUserId} onValueChange={setDesignUserId} options={userOptions} />
+              <SelectControl label="设计人" width="full" value={designUserId} onChange={setDesignUserId} options={userOptions} />
             </FormField>
             <FormField label="校核人">
-              <SelectControl value={checkUserId} onValueChange={setCheckUserId} options={userOptions} />
+              <SelectControl label="校核人" width="full" value={checkUserId} onChange={setCheckUserId} options={userOptions} />
             </FormField>
             <FormField label="审查人">
-              <SelectControl value={reviewUserId} onValueChange={setReviewUserId} options={userOptions} />
+              <SelectControl label="审查人" width="full" value={reviewUserId} onChange={setReviewUserId} options={userOptions} />
             </FormField>
           </form>
         </DialogContent>

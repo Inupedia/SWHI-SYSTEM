@@ -31,7 +31,7 @@ describe('来源材料企业接口', () => {
 
   it('按项目编号拉取目录树和材料分页', async () => {
     const tree = vi.spyOn(enterpriseApi.pm.sourceFolder, 'tree').mockResolvedValue([])
-    const page = vi.spyOn(enterpriseApi.pm.sourceMaterial, 'page').mockResolvedValue({ rows: [], total: 0 })
+    const page = vi.spyOn(enterpriseApi.pm.sourceMaterial, 'page').mockResolvedValue({ rows: [], total: 0, current: 1, size: 50 })
     await expect(loadSourceFolderTree(projectId)).resolves.toEqual([])
     await expect(loadSourceMaterials(projectId)).resolves.toEqual({ rows: [], total: 0 })
     expect(tree).toHaveBeenCalledWith({ pmProjectId: projectId })
@@ -57,7 +57,7 @@ describe('来源材料企业接口', () => {
   it('新增目录和文件换版走对应企业接口', async () => {
     const add = vi.spyOn(enterpriseApi.pm.sourceFolder, 'add').mockResolvedValue({} as never)
     const version = vi.spyOn(enterpriseApi.pm.sourceMaterial, 'version').mockResolvedValue({} as never)
-    const overview = vi.spyOn(enterpriseApi.pm.documentOverview, 'page').mockResolvedValue({ rows: [], total: 0 })
+    const overview = vi.spyOn(enterpriseApi.pm.documentOverview, 'page').mockResolvedValue({ rows: [], total: 0, current: 1, size: 50 })
     await addSourceFolder({ pmProjectId: projectId, folderName: '设计资料', folderCategory: '设计' })
     await versionSourceMaterial({ fileId: '1890123456789012354', ossId: '1890123456789012355', changeNote: '替换扫描件' })
     await loadDocumentOverview(projectId)

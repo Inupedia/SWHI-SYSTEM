@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe('成果交付企业接口', () => {
   it('按项目编号拉取待处理成果', async () => {
-    const pending = vi.spyOn(enterpriseApi.pm.deliverable, 'pending').mockResolvedValue({ rows: [], total: 0 })
+    const pending = vi.spyOn(enterpriseApi.pm.deliverable, 'pending').mockResolvedValue({ rows: [], total: 0, current: 1, size: 15 })
     await expect(loadPendingDeliverables(projectId)).resolves.toEqual({ rows: [], total: 0 })
     expect(pending).toHaveBeenCalled()
   })

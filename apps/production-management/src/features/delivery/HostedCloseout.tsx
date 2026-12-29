@@ -154,7 +154,7 @@ export function HostedCloseout() {
               projectId={projectId}
               projectName={project?.name}
               projectCode={project?.code}
-              category="deliverable"
+              category="delivery"
               purpose="submission"
               businessType="pm.deliverable"
               businessId={projectId}

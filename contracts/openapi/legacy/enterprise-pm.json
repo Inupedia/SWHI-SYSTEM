@@ -8579,6 +8579,23 @@
         },
         "type": "object"
       },
+      "RPmSurveyNotifyLogVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmSurveyNotifyLogVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RPmSurveyRecord": {
         "description": "响应信息主体",
         "properties": {
@@ -10260,36 +10277,34 @@
     "/api/v1/ext/pm/deliverable/archive": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "archive",
+        "description": "分页查询项目成果交付归档列表",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageQueryBo"
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PageDataVoPmDeliverableVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "archive",
+        "summary": "分页查询项目成果交付归档列表",
         "tags": [
-          "成果。上传版本、归档、版本列表和打印单独开。"
+          "8. 成果交付与归档"
         ],
         "x-swhi-upstream-path": "/sw-pm/deliverable/archive"
       },
@@ -10480,36 +10495,34 @@
     "/api/v1/ext/pm/deliverable/print": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "print",
+        "description": "只读打印指定成果版本\n只读指定版本文件编号，不改变版本号",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmDeliverableBo"
+                "$ref": "#/components/schemas/PmDeliverableBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmDeliverableVersionVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "print",
+        "summary": "只读打印指定成果版本",
         "tags": [
-          "成果。上传版本、归档、版本列表和打印单独开。"
+          "8. 成果交付与归档"
         ],
         "x-swhi-upstream-path": "/sw-pm/deliverable/print"
       },
@@ -11128,36 +11141,34 @@
     "/api/v1/ext/pm/deliverable/version": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "version_1",
+        "description": "专业负责人上传或修订成果新版本\n提交后进入待处理列表，不覆盖历史版本，也不改变历史交付/归档锁定版本",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmDeliverableBo"
+                "$ref": "#/components/schemas/PmDeliverableBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmDeliverableVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "version_1",
+        "summary": "专业负责人上传或修订成果新版本",
         "tags": [
-          "成果。上传版本、归档、版本列表和打印单独开。"
+          "8. 成果交付与归档"
         ],
         "x-swhi-upstream-path": "/sw-pm/deliverable/version"
       },
@@ -11166,36 +11177,34 @@
     "/api/v1/ext/pm/deliverable/versions": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "versions",
+        "description": "查看成果全部历史版本（新版本在前）",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmDeliverableBo"
+                "$ref": "#/components/schemas/PmDeliverableBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RListPmDeliverableVersionVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "versions",
+        "summary": "查看成果全部历史版本（新版本在前）",
         "tags": [
-          "成果。上传版本、归档、版本列表和打印单独开。"
+          "8. 成果交付与归档"
         ],
         "x-swhi-upstream-path": "/sw-pm/deliverable/versions"
       },
@@ -12166,20 +12175,18 @@
     "/api/v1/ext/pm/hello/": {
       "get": {
         "deprecated": false,
-        "description": "无 Query、无 Body。成功示例：{\"code\":200,\"msg\":\"操作成功\",\"data\":\"hello qc\"}",
-        "operationId": "index",
+        "description": "探活并回显当前登录用户\n无 Query、无 Body。成功示例：{\"code\":200,\"msg\":\"操作成功\",\"data\":\"hello sw-pm\"}",
         "parameters": [],
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RString"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
@@ -13220,36 +13227,34 @@
     "/api/v1/ext/pm/planNode/package": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "savePackage",
+        "description": "保存专业工作包\n保存后按类型自动进入对应业务线流转，负责人自动从团队抄录",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmPlanNodePackageBo"
+                "$ref": "#/components/schemas/PmPlanNodePackageBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmPlanNode"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "savePackage",
+        "summary": "保存专业工作包",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/package"
       },
@@ -13258,36 +13263,34 @@
     "/api/v1/ext/pm/planNode/task": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "saveTask",
+        "description": "保存设计子任务",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmPlanNodeTaskBo"
+                "$ref": "#/components/schemas/PmPlanNodeTaskBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmPlanNode"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "saveTask",
+        "summary": "保存设计子任务",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/task"
       },
@@ -13296,36 +13299,34 @@
     "/api/v1/ext/pm/planNode/task/assignees": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "assignees",
+        "description": "指定设计人、校核人、审查人\n同一人不能兼任两角，保存后状态变为设计中并发送站内通知",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmTaskAssigneeBo"
+                "$ref": "#/components/schemas/PmTaskAssigneeBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmTaskHandleVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "assignees",
+        "summary": "指定设计人、校核人、审查人",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/task/assignees"
       },
@@ -13370,36 +13371,34 @@
     "/api/v1/ext/pm/planNode/task/handle": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "handle",
+        "description": "设计任务办理（提交或退回）\n退回时写入校审记录并通知设计人",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmTaskHandleBo"
+                "$ref": "#/components/schemas/PmTaskHandleBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmTaskHandleVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "handle",
+        "summary": "设计任务办理（提交或退回）",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/task/handle"
       },
@@ -13444,36 +13443,34 @@
     "/api/v1/ext/pm/planNode/tree": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "tree",
+        "description": "查看项目整棵策划树",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmPlanNodeBo"
+                "$ref": "#/components/schemas/PmPlanNodeBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RListPmPlanNodeVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "tree",
+        "summary": "查看项目整棵策划树",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/tree"
       },
@@ -13482,36 +13479,34 @@
     "/api/v1/ext/pm/planNode/v1/add": {
       "post": {
         "deprecated": false,
-        "description": "通用新增数据",
-        "operationId": "add_7",
+        "description": "新增分组/时间控制节点/里程碑",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmPlanNodeBo"
+                "$ref": "#/components/schemas/PmPlanNodeBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmPlanNode"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用新增数据",
+        "summary": "新增分组/时间控制节点/里程碑",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/v1/add"
       },
@@ -13520,36 +13515,34 @@
     "/api/v1/ext/pm/planNode/v1/delete": {
       "post": {
         "deprecated": false,
-        "description": "通用根据ID删除数据",
-        "operationId": "delete_7",
+        "description": "删除空分组",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QueryBo"
+                "$ref": "#/components/schemas/QueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RVoid"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用根据ID删除数据",
+        "summary": "删除空分组",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/v1/delete"
       },
@@ -13558,36 +13551,34 @@
     "/api/v1/ext/pm/planNode/v1/details": {
       "post": {
         "deprecated": false,
-        "description": "通用根据ID查询详情",
-        "operationId": "details_7",
+        "description": "查看策划节点详情",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QueryBo"
+                "$ref": "#/components/schemas/QueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmPlanNodeVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用根据ID查询详情",
+        "summary": "查看策划节点详情",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/v1/details"
       },
@@ -13820,36 +13811,34 @@
     "/api/v1/ext/pm/planNode/v1/page": {
       "post": {
         "deprecated": false,
-        "description": "通用分页查询接口",
-        "operationId": "page_7",
+        "description": "分页查询策划节点",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageQueryBo"
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PageDataVoPmPlanNodeVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用分页查询接口",
+        "summary": "分页查询策划节点",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/v1/page"
       },
@@ -13899,36 +13888,34 @@
     "/api/v1/ext/pm/planNode/v1/update": {
       "post": {
         "deprecated": false,
-        "description": "通用修改数据",
-        "operationId": "update_7",
+        "description": "修改分组/时间控制节点/里程碑",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmPlanNodeBo"
+                "$ref": "#/components/schemas/PmPlanNodeBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmPlanNode"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用修改数据",
+        "summary": "修改分组/时间控制节点/里程碑",
         "tags": [
-          "策划树。分组走父类新增、修改和删除。工作包、子任务和办理单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/planNode/v1/update"
       },
@@ -15084,36 +15071,34 @@
     "/api/v1/ext/pm/projectSpecialty/current": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "current",
+        "description": "查看当前在用项目团队",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmProjectSpecialtySaveBo"
+                "$ref": "#/components/schemas/PmProjectSpecialtySaveBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmProjectTeamVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "current",
+        "summary": "查看当前在用项目团队",
         "tags": [
-          "项目团队。保存和查看当前名单单独开。"
+          "3. 项目团队与专业配置"
         ],
         "x-swhi-upstream-path": "/sw-pm/projectSpecialty/current"
       },
@@ -15196,36 +15181,34 @@
     "/api/v1/ext/pm/projectSpecialty/save": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "save_1",
+        "description": "保存项目参与专业及唯一有效负责人\n仅设总可操作，更换负责人保留历史离任记录",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmProjectSpecialtySaveBo"
+                "$ref": "#/components/schemas/PmProjectSpecialtySaveBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmProjectTeamVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "save_1",
+        "summary": "保存项目参与专业及唯一有效负责人",
         "tags": [
-          "项目团队。保存和查看当前名单单独开。"
+          "3. 项目团队与专业配置"
         ],
         "x-swhi-upstream-path": "/sw-pm/projectSpecialty/save"
       },
@@ -16820,36 +16803,34 @@
     "/api/v1/ext/pm/sourceMaterial/register": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "register",
+        "description": "登记来源材料\n选择目录继承商务/设计分类，拆分目录归类、业务用途、文件形式，至少上传一个文件",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmSourceMaterialRegisterBo"
+                "$ref": "#/components/schemas/PmSourceMaterialRegisterBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmSourceMaterialVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "register",
+        "summary": "登记来源材料",
         "tags": [
-          "来源材料。列表、详情、删除走父类地址。登记和换版单独开。"
+          "4. 来源材料与资料总览"
         ],
         "x-swhi-upstream-path": "/sw-pm/sourceMaterial/register"
       },
@@ -16896,36 +16877,34 @@
     "/api/v1/ext/pm/sourceMaterial/v1/delete": {
       "post": {
         "deprecated": false,
-        "description": "通用根据ID删除数据",
-        "operationId": "delete_3",
+        "description": "删除来源材料",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QueryBo"
+                "$ref": "#/components/schemas/QueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RVoid"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用根据ID删除数据",
+        "summary": "删除来源材料",
         "tags": [
-          "来源材料。列表、详情、删除走父类地址。登记和换版单独开。"
+          "4. 来源材料与资料总览"
         ],
         "x-swhi-upstream-path": "/sw-pm/sourceMaterial/v1/delete"
       },
@@ -16934,36 +16913,34 @@
     "/api/v1/ext/pm/sourceMaterial/v1/details": {
       "post": {
         "deprecated": false,
-        "description": "通用根据ID查询详情",
-        "operationId": "details_3",
+        "description": "查看来源材料详情及全部文件版本",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QueryBo"
+                "$ref": "#/components/schemas/QueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmSourceMaterialVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用根据ID查询详情",
+        "summary": "查看来源材料详情及全部文件版本",
         "tags": [
-          "来源材料。列表、详情、删除走父类地址。登记和换版单独开。"
+          "4. 来源材料与资料总览"
         ],
         "x-swhi-upstream-path": "/sw-pm/sourceMaterial/v1/details"
       },
@@ -17196,36 +17173,34 @@
     "/api/v1/ext/pm/sourceMaterial/v1/page": {
       "post": {
         "deprecated": false,
-        "description": "通用分页查询接口",
-        "operationId": "page_3",
+        "description": "分页查询来源材料列表",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageQueryBo"
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PageDataVoPmSourceMaterialVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用分页查询接口",
+        "summary": "分页查询来源材料列表",
         "tags": [
-          "来源材料。列表、详情、删除走父类地址。登记和换版单独开。"
+          "4. 来源材料与资料总览"
         ],
         "x-swhi-upstream-path": "/sw-pm/sourceMaterial/v1/page"
       },
@@ -17468,36 +17443,34 @@
     "/api/v1/ext/pm/sourceMaterial/version": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "version",
+        "description": "来源文件换版\n版本号递增，保留历史版本",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmSourceFileVersionBo"
+                "$ref": "#/components/schemas/PmSourceFileVersionBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmSourceFileVersionVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "version",
+        "summary": "来源文件换版",
         "tags": [
-          "来源材料。列表、详情、删除走父类地址。登记和换版单独开。"
+          "4. 来源材料与资料总览"
         ],
         "x-swhi-upstream-path": "/sw-pm/sourceMaterial/version"
       },
@@ -17506,26 +17479,24 @@
     "/api/v1/ext/pm/specialty/list": {
       "get": {
         "deprecated": false,
-        "description": "",
-        "operationId": "list_11",
+        "description": "查询可选专业字典（pm_specialty）",
         "parameters": [],
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RListPmSpecialtyVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "list_11",
+        "summary": "查询可选专业字典（pm_specialty）",
         "tags": [
-          "专业名单。只读，数据在系统字典。"
+          "3. 项目团队与专业配置"
         ],
         "x-swhi-upstream-path": "/sw-pm/specialty/list"
       },
@@ -17572,36 +17543,34 @@
     "/api/v1/ext/pm/surveyAssignee/notify": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "notifyAgain",
+        "description": "设总一键踏勘再通知（第 2 次通知留痕，不重复建工作包）",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmSurveyAssigneeBo"
+                "$ref": "#/components/schemas/PmSurveyAssigneeBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RVoid"
+                  "$ref": "#/components/schemas/RPmSurveyNotifyLogVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "notifyAgain",
+        "summary": "设总一键踏勘再通知（第 2 次通知留痕，不重复建工作包）",
         "tags": [
-          "踏勘人员。"
+          "6. 踏勘管理"
         ],
         "x-swhi-upstream-path": "/sw-pm/surveyAssignee/notify"
       },
@@ -17646,36 +17615,34 @@
     "/api/v1/ext/pm/surveyAssignee/save": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "save",
+        "description": "专业负责人选择踏勘人员并发送第 1 次通知",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmSurveyAssigneeBo"
+                "$ref": "#/components/schemas/PmSurveyAssigneeBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RListLong"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "save",
+        "summary": "专业负责人选择踏勘人员并发送第 1 次通知",
         "tags": [
-          "踏勘人员。"
+          "6. 踏勘管理"
         ],
         "x-swhi-upstream-path": "/sw-pm/surveyAssignee/save"
       },
@@ -18332,36 +18299,34 @@
     "/api/v1/ext/pm/surveyRecord/v1/add": {
       "post": {
         "deprecated": false,
-        "description": "通用新增数据",
-        "operationId": "add_1",
+        "description": "踏勘人员填写独立踏勘记录（支持经纬度与附件）",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmSurveyRecordBo"
+                "$ref": "#/components/schemas/PmSurveyRecordBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmSurveyRecord"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用新增数据",
+        "summary": "踏勘人员填写独立踏勘记录（支持经纬度与附件）",
         "tags": [
-          "踏勘记录。新增和列表走父类地址。"
+          "6. 踏勘管理"
         ],
         "x-swhi-upstream-path": "/sw-pm/surveyRecord/v1/add"
       },
@@ -18670,36 +18635,34 @@
     "/api/v1/ext/pm/surveyRecord/v1/page": {
       "post": {
         "deprecated": false,
-        "description": "通用分页查询接口",
-        "operationId": "page_1",
+        "description": "分页查看踏勘记录列表",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageQueryBo"
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PageDataVoPmSurveyRecordVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用分页查询接口",
+        "summary": "分页查看踏勘记录列表",
         "tags": [
-          "踏勘记录。新增和列表走父类地址。"
+          "6. 踏勘管理"
         ],
         "x-swhi-upstream-path": "/sw-pm/surveyRecord/v1/page"
       },
@@ -18980,36 +18943,34 @@
     "/api/v1/ext/pm/taskReview/reply": {
       "post": {
         "deprecated": false,
-        "description": "",
-        "operationId": "reply",
+        "description": "设计人填写校审整改回复",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PmTaskReplyBo"
+                "$ref": "#/components/schemas/PmTaskReplyBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmTaskReviewVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "reply",
+        "summary": "设计人填写校审整改回复",
         "tags": [
-          "校审意见。列表走父类地址，回复单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/taskReview/reply"
       },
@@ -19094,36 +19055,34 @@
     "/api/v1/ext/pm/taskReview/v1/details": {
       "post": {
         "deprecated": false,
-        "description": "通用根据ID查询详情",
-        "operationId": "details",
+        "description": "查看单条校审记录详情",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QueryBo"
+                "$ref": "#/components/schemas/QueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RPmTaskReviewVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用根据ID查询详情",
+        "summary": "查看单条校审记录详情",
         "tags": [
-          "校审意见。列表走父类地址，回复单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/taskReview/v1/details"
       },
@@ -19356,36 +19315,34 @@
     "/api/v1/ext/pm/taskReview/v1/page": {
       "post": {
         "deprecated": false,
-        "description": "通用分页查询接口",
-        "operationId": "page",
+        "description": "分页查看子任务各轮校审意见与整改回复",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageQueryBo"
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PageDataVoPmTaskReviewVo"
                 }
               }
             },
-            "description": "OK",
-            "headers": {}
+            "description": ""
           }
         },
         "security": [],
-        "summary": "通用分页查询接口",
+        "summary": "分页查看子任务各轮校审意见与整改回复",
         "tags": [
-          "校审意见。列表走父类地址，回复单独开。"
+          "5. 项目策划与设计办理"
         ],
         "x-swhi-upstream-path": "/sw-pm/taskReview/v1/page"
       },

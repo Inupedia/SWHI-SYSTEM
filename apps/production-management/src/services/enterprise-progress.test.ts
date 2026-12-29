@@ -17,7 +17,7 @@ afterEach(() => {
 describe('进度与变更企业接口', () => {
   it('进度页读取策划甘特和时间调整分页', async () => {
     const gantt = vi.spyOn(enterpriseApi.pm.planNode, 'taskGantt').mockResolvedValue([])
-    const page = vi.spyOn(enterpriseApi.pm.timeAdjustment, 'page').mockResolvedValue({ rows: [], total: 0 })
+    const page = vi.spyOn(enterpriseApi.pm.timeAdjustment, 'page').mockResolvedValue({ rows: [], total: 0, current: 1, size: 15 })
     await expect(loadProgressGantt(projectId)).resolves.toEqual([])
     await expect(loadTimeAdjustments(projectId)).resolves.toEqual({ rows: [], total: 0 })
     expect(gantt).toHaveBeenCalledWith({ pmProjectId: projectId })
