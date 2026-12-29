@@ -464,7 +464,7 @@ docker run --rm --init \
       printf "%s\n" "$MANIFEST_DIGEST" > "$STAMP_FILE"
     fi
     if [[ "$PW_NEEDS_INSTALL" == "1" ]]; then
-      PW_VER="$(node -p "require('./node_modules/@playwright/test/package.json').version" 2>/dev/null || echo "")"
+      PW_VER="$(node -p "require(\"./node_modules/@playwright/test/package.json\").version" 2>/dev/null || echo "")"
       if [[ -z "$PW_VER" || "$(cat /ms-playwright/.swhi-pw-version 2>/dev/null || true)" != "$PW_VER" ]]; then
         echo "==> [remote-verify] Installing Playwright browsers (v${PW_VER}) into persistent cache ..."
         pnpm exec playwright install chromium webkit
