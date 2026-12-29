@@ -40,15 +40,12 @@ const StandardFormDetail = lazy(() => import('./features/StandardForms').then((m
 const ComponentShowcase = import.meta.env.DEV
   ? lazy(() => import('./features/ComponentShowcase').then((m) => ({ default: m.ComponentShowcase })))
   : null
-const HostedCollabProjectsIndex = lazy(() =>
-  import('./features/HostedCollabProjectsIndex').then((m) => ({ default: m.HostedCollabProjectsIndex })),
+const CollabProjectsIndex = lazy(() =>
+  import('./features/collaboration/CollabProjectsIndex').then((m) => ({ default: m.CollabProjectsIndex })),
 )
-const HostedCollabWorkflow = lazy(() =>
-  import('./features/HostedCollabWorkflow').then((m) => ({ default: m.HostedCollabWorkflow })),
+const CollabStageWorkflow = lazy(() =>
+  import('./features/collaboration/CollabStageWorkflow').then((m) => ({ default: m.CollabStageWorkflow })),
 )
-const HostedDispatch = lazy(() => import('./features/tasks/HostedDispatch').then((m) => ({ default: m.HostedDispatch })))
-const HostedSurvey = lazy(() => import('./features/field-service/HostedSurvey').then((m) => ({ default: m.HostedSurvey })))
-const HostedCloseout = lazy(() => import('./features/delivery/HostedCloseout').then((m) => ({ default: m.HostedCloseout })))
 
 function ProjectScopeGate() {
   const { projectId, stageId } = useParams()
@@ -87,7 +84,7 @@ function ProjectScopeGate() {
   }
   if (!projectId || !stageId || !canAccessProjectStage(projectId, stageId, actorId)) {
     if (hosted && projectId && stageId) {
-      return <HostedCollabWorkflow />
+      return <CollabStageWorkflow />
     }
     return (
       <AppPage layout="viewport">
@@ -95,7 +92,7 @@ function ProjectScopeGate() {
           fill
           variant="locked"
           title="没有该项目阶段的访问权限"
-          detail="当前演示身份没有项目成员、任务任命或有效委派范围。"
+          detail="当前账号没有项目成员、任务任命或有效委派范围。"
           action={
             <Button asChild variant="outline">
               <Link to="/projects">返回授权项目</Link>
@@ -116,14 +113,14 @@ const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const SPATIAL_ONLY: readonly DomainStoreKey[] = ['spatial']
 const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
-function HostedSettingsUnavailable() {
+function EnterpriseSettingsUnavailable() {
   return (
     <AppPage layout="viewport">
       <Empty
         fill
         variant="locked"
         title="系统配置由平台统一管理"
-        detail="宿主模式下不开放本地演示配置与演练页，请在桌面系统设置或企业管理后台进行配置与审计。"
+        detail="宿主模式下不开放本地配置与演练页，请在桌面系统设置或企业管理后台进行配置与审计。"
         action={
           <Button asChild variant="outline">
             <Link to="/workbench">返回工作台</Link>
@@ -154,56 +151,23 @@ function App() {
             <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
             <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
             <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMapIndex /></DomainGate>} />
-            <Route path="settings" element={hosted ? <EnterpriseSessionGate><HostedSettingsUnavailable /></EnterpriseSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="settings" element={hosted ? <EnterpriseSessionGate><EnterpriseSettingsUnavailable /></EnterpriseSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
-            <Route path="collab" element={hosted ? <EnterpriseSessionGate><HostedCollabProjectsIndex /></EnterpriseSessionGate> : <HostedCollabProjectsIndex />} />
-            <Route path="collab/:projectId/:stageId" element={hosted ? <EnterpriseSessionGate><HostedCollabWorkflow /></EnterpriseSessionGate> : <HostedCollabWorkflow />} />
+            <Route path="collab" element={hosted ? <EnterpriseSessionGate><CollabProjectsIndex /></EnterpriseSessionGate> : <CollabProjectsIndex />} />
+            <Route path="collab/:projectId/:stageId" element={hosted ? <EnterpriseSessionGate><CollabStageWorkflow /></EnterpriseSessionGate> : <CollabStageWorkflow />} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />
             <Route path="applications/:applicationId" element={<ApplicationDetail />} />
             <Route path="resources" element={<DomainGate domains={PLANNING_AND_DISPATCH}><Workload /></DomainGate>} />
             <Route path="projects/:projectId/stages/:stageId" element={<ProjectScopeGate />}>
               <Route index element={<Navigate to="overview" replace />} />
-              <Route
-                path="tasks"
-                element={
-                  hosted ? (
-                    <EnterpriseSessionGate>
-                      <HostedDispatch />
-                    </EnterpriseSessionGate>
-                  ) : (
-                    <DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>
-                  )
-                }
-              />
+              <Route path="tasks" element={<TaskDispatch />} />
               <Route path="execution" element={<DomainGate domains={WORKFLOW_ONLY}><TaskExecution /></DomainGate>} />
               <Route path="collaboration" element={<DomainGate domains={WORKFLOW_ONLY}><Collaboration /></DomainGate>} />
-              <Route
-                path="field-service"
-                element={
-                  hosted ? (
-                    <EnterpriseSessionGate>
-                      <HostedSurvey />
-                    </EnterpriseSessionGate>
-                  ) : (
-                    <DomainGate domains={WORKFLOW_ONLY}><FieldService /></DomainGate>
-                  )
-                }
-              />
+              <Route path="field-service" element={<FieldService />} />
               <Route path="commercial" element={<DomainGate domains={OPERATIONS_ONLY}><Commercial /></DomainGate>} />
               <Route path="outsourcing" element={<DomainGate domains={OPERATIONS_ONLY}><Outsourcing /></DomainGate>} />
-              <Route
-                path="closeout"
-                element={
-                  hosted ? (
-                    <EnterpriseSessionGate>
-                      <HostedCloseout />
-                    </EnterpriseSessionGate>
-                  ) : (
-                    <DomainGate domains={S8_ONLY}><DeliveryCloseout /></DomainGate>
-                  )
-                }
-              />
+              <Route path="closeout" element={<DeliveryCloseout />} />
               <Route path="forms" element={<StandardForms />} />
               <Route path="forms/:formNo" element={<StandardFormDetail />} />
               <Route path="map" element={<DomainGate domains={SPATIAL_ONLY}><ProjectMap /></DomainGate>} />

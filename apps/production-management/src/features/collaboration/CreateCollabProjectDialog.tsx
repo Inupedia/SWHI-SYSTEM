@@ -25,7 +25,9 @@ export function CreateCollabProjectDialog({
   onOpenChange,
   onCreated,
 }: CreateCollabProjectDialogProps) {
-  const [code, setCode] = useState(() => `SY-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`)
+  const [code, setCode] = useState(
+    () => `SY-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`,
+  )
   const [name, setName] = useState('')
   const [type, setType] = useState('水库工程')
   const [region, setRegion] = useState('四川')
@@ -50,12 +52,13 @@ export function CreateCollabProjectDialog({
         description: description.trim(),
       })
       notify.success('协同项目已创建', {
-        description: [
-          res.project.fileSpaceRootId ? '文件中心项目目录已初始化' : null,
-          res.project.conversationId ? '即时通讯项目协同群已建立' : null,
-        ]
-          .filter(Boolean)
-          .join('；') || '已落盘至生产管理数据库',
+        description:
+          [
+            res.project.fileSpaceRootId ? '文件中心项目目录已初始化' : null,
+            res.project.conversationId ? '即时通讯项目协同群已建立' : null,
+          ]
+            .filter(Boolean)
+            .join('；') || '已落盘至生产管理数据库',
       })
       onOpenChange(false)
       onCreated({
@@ -72,7 +75,19 @@ export function CreateCollabProjectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent
+        className="max-w-lg"
+        footer={
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button disabled={!code.trim() || !name.trim() || saving} onClick={() => void handleSubmit()}>
+              {saving ? '正在创建并联动空间…' : '创建并进入协同流程'}
+            </Button>
+          </DialogFooter>
+        }
+      >
         <DialogHeader>
           <DialogTitle>新建协同设计项目</DialogTitle>
           <DialogDescription>
@@ -88,11 +103,7 @@ export function CreateCollabProjectDialog({
           </FormField>
           <div className="sm:col-span-2">
             <FormField label="项目名称" required>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="如：清源水库除险加固工程"
-              />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="如：清源水库除险加固工程" />
             </FormField>
           </div>
           <FormField label="设计阶段">
@@ -118,18 +129,6 @@ export function CreateCollabProjectDialog({
             </FormField>
           </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button
-            size="sm"
-            disabled={!code.trim() || !name.trim() || saving}
-            onClick={() => void handleSubmit()}
-          >
-            {saving ? '正在创建并联动空间…' : '创建并进入协同流程'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

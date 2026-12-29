@@ -5,23 +5,24 @@ import { addTeamAppointments, getParticipatingDisciplineIds, updateParticipating
 import { confirmApplicationArchive, decideApplication, saveApplicationDraft, submitApplication } from '../services/applications'
 import { createMaterialFolder, listAggregatedMaterials, listMaterialFolders, saveMaterialDraft } from '../services/materials'
 import { findTimeControlConflicts, isWorkPackageLeaf, parentDateRange, wbsContext } from '../features/planning/wbs'
+import { dispatchPublishedPlanWorkPackages, listWorkPackageExecutions } from '../services/work-package-routing'
 import {
   configureSurveyMembers,
-  dispatchPublishedPlanWorkPackages,
   listSurveyAssignments,
-  listWorkPackageExecutions,
   saveSurveyRecord,
   triggerOneClickSurvey,
-} from '../services/v12-workflows'
+} from '../services/survey-workflows'
 import {
   createTimeAdjustmentSuggestion,
   decideTimeAdjustmentSuggestion,
   getTaskPhaseSchedules,
+  saveTaskPhaseSchedules,
+} from '../services/task-phase-schedules'
+import {
   listDeliverableWorkPackages,
   operateDeliverableWorkPackage,
-  saveTaskPhaseSchedules,
   submitDeliverableWorkPackage,
-} from '../services/v12-deliverables'
+} from '../services/deliverable-packages'
 import {
   buildWorkbenchCalendarEvents,
   cancelWorkbenchMeeting,
@@ -39,7 +40,7 @@ beforeEach(() => {
   Object.assign(mockDatabase, createDatabase())
 })
 
-describe('V1.2 Batch 1–4 acceptance tests', () => {
+describe('Deliverable, survey, and phased schedule workflows', () => {
   it('allows optional responsibility on team appointments and enforces single active discipline lead handover (§4.2, §4.3)', async () => {
     const added = await addTeamAppointments(
       [
@@ -57,7 +58,6 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
     expect(added).toHaveLength(1)
     expect(added[0]!.responsibility).toBe('')
 
-    // Appointing a new 专业负责人 automatically hands over and ends prior active lead
     await addTeamAppointments(
       [
         {
@@ -118,7 +118,7 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
     for (const step of submitted.approvalSteps) {
       await decideApplication(saved.id, step.approverId, '同意', '同意立项。')
     }
-    const archived = await confirmApplicationArchive(saved.id, submitted.archiveActorId!, 'V12-MULTI-001')
+    const archived = await confirmApplicationArchive(saved.id, submitted.archiveActorId!, 'MULTI-001')
 
     const project = mockDatabase.projects.find((p) => p.id === archived.projectId)!
     expect(project.type).toBe('多类型组合')
@@ -138,7 +138,7 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
       {
         projectId,
         stageId,
-        materialNo: 'ZL-V12-001',
+        materialNo: 'ZL-DIR-001',
         name: '流域水文年鉴摘编',
         type: '基础资料',
         directoryCategory: '设计',
@@ -164,7 +164,7 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
     expect(saved.fileFormat).toBe('表格数据')
 
     const overview = listAggregatedMaterials(projectId, stageId, 'person-chen')
-    expect(overview.some((item) => item.sourceModule === '来源材料' && item.name.includes('ZL-V12-001'))).toBe(true)
+    expect(overview.some((item) => item.sourceModule === '来源材料' && item.name.includes('ZL-DIR-001'))).toBe(true)
     expect(overview.every((item) => Boolean(item.routeTo))).toBe(true)
   })
 
@@ -203,7 +203,7 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
 
   it('idempotently routes published work packages across 5 modules and runs survey dual-notification & deliverable flows (§7.1–7.2, §8.1, §10)', () => {
     const plan: PlanVersion = {
-      id: 'plan-v12-pub',
+      id: 'plan-pub-routing',
       projectId,
       stageId,
       versionNo: 'V9.0',
@@ -245,11 +245,10 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
 
     const first = dispatchPublishedPlanWorkPackages(plan, nodes, 'person-chen')
     const second = dispatchPublishedPlanWorkPackages(plan, nodes, 'person-chen')
-    expect(first.length).toBe(4) // 1 survey + 2 handoff disciplines + 1 deliverable
-    expect(second.length).toBe(0) // Idempotent!
+    expect(first.length).toBe(4)
+    expect(second.length).toBe(0)
     expect(listWorkPackageExecutions(projectId, stageId).length).toBe(4)
 
-    // Survey dual notifications
     const survey = listSurveyAssignments(projectId, stageId).find((s) => s.sourceWorkPackageId === 'wp-survey')!
     const afterFirst = configureSurveyMembers(survey.id, ['person-wang', 'person-zhao'], '准备进场', 'person-wang')
     expect(afterFirst.notifications).toHaveLength(1)
@@ -273,7 +272,6 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
     )
     expect(afterRecord.status).toBe('已提交记录')
 
-    // Deliverable submit -> separate deliver -> separate archive -> revision does not auto-mark delivered
     const deliv = listDeliverableWorkPackages(projectId, stageId).find((d) => d.sourceWorkPackageId === 'wp-deliverable')!
     const submitted = submitDeliverableWorkPackage(
       projectId,
@@ -301,7 +299,6 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
       { phase: '校核', plannedStart: '2026-11-10', plannedEnd: '2026-11-16', status: '未开始' },
       { phase: '审查', plannedStart: '2026-11-17', plannedEnd: '2026-11-20', status: '未开始' },
     ])
-    // Justified parallel overlap emits a soft warning rather than blocking
     expect(saved.overlapWarning).toContain('并行重叠')
 
     const suggestion = createTimeAdjustmentSuggestion(
@@ -317,7 +314,6 @@ describe('V1.2 Batch 1–4 acceptance tests', () => {
       'person-li',
     )
     expect(suggestion.status).toBe('待处理')
-    // Approved task end date is untouched before adoption
     expect(mockDatabase.tasks.find((t) => t.id === task.id)!.plannedEnd).toBe('2026-11-20')
 
     const decided = decideTimeAdjustmentSuggestion(suggestion.id, '采纳', '同意顺延 4 天', 'person-chen')

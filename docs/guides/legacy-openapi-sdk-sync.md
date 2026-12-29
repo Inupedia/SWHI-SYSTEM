@@ -155,7 +155,7 @@ pnpm typecheck
 | `delivery.ts` | 成果交付批次、签署、归档移交 | 后续切片 `/api/v1/ext/pm/delivery/**`；附件走 OSS |
 | `closeout.ts` | 项目关闭检查、顾客回访、后评价报告 | 后续切片 `/api/v1/ext/pm/closeout/**` |
 | `standard-forms.ts` | 标准表单草稿、字段来源填充与导出记录 | 后续切片 `/api/v1/ext/pm/forms/**` |
-| `v12-workflows.ts` / `v12-deliverables.ts` | 发布后工作包执行、踏勘任务/记录、进度调整、交付包流转 | 后续切片 `/api/v1/ext/pm/workflow/**` |
+| `work-package-routing.ts` / `survey-workflows.ts` / `task-phase-schedules.ts` / `deliverable-packages.ts` | 发布后工作包执行、踏勘任务/记录、进度调整、交付包流转 | 后续切片 `/api/v1/ext/pm/workflow/**` |
 | `workbench-calendar.ts` | 工作台会议与日程事件聚合 | 后续切片 `/api/v1/ext/pm/calendar/**` |
 | `spatial.ts` | 空间图层/对象与 GeoJSON 上传解析 | 自研空间能力/现代 API，不在 legacy 白名单内 |
 | `audit.ts` | 权限拒绝审计事件记录 | 平台/现代 API 审计能力，不映射 legacy |

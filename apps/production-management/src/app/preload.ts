@@ -2,7 +2,7 @@ type Loader = () => Promise<unknown>
 
 const featureLoaders: Record<string, Loader> = {
   projects: () => import('../features/Projects'),
-  collab: () => import('../features/HostedCollabProjectsIndex'),
+  collab: () => import('../features/collaboration/CollabProjectsIndex'),
   applications: () => import('../features/Applications'),
   hours: () => import('../features/Hours'),
   'hours-review': () => import('../features/Hours'),

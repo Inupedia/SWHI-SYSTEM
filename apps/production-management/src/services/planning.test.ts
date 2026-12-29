@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import './v12-workflows'
+import './work-package-routing'
 import { movePlanNodeAfterSibling } from '../app/planning-utils'
 import { createDatabase } from '../mocks/database'
 import { mockDatabase } from './production'

@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { ServiceError } from '../services/production'
-import '../services/v12-workflows'
+import '../services/work-package-routing'
 import type { Scenario } from '../types/domain'
 import { useDispatch } from '../stores/dispatch'
 import { useOperations } from '../stores/operations'

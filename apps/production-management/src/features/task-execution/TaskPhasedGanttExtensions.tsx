@@ -24,7 +24,7 @@ import {
   getTaskPhaseSchedules,
   listTimeAdjustmentSuggestions,
   saveTaskPhaseSchedules,
-} from '@/services/v12-deliverables'
+} from '@/services/task-phase-schedules'
 import type { Assignment, Person, Task, TaskPhaseSchedule } from '@/types/domain'
 
 export function PhaseScheduleDialog({
