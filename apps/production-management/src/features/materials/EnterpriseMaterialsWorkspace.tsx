@@ -216,7 +216,14 @@ export function EnterpriseMaterialsWorkspace() {
             />
             {tab === 'materials' ? (
               <>
-                <Button type="button" variant="outline" onClick={() => setFolderOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setFolderName('')
+                    setFolderOpen(true)
+                  }}
+                >
                   <FolderPlus size={14} />
                   新增目录
                 </Button>
@@ -356,9 +363,12 @@ export function EnterpriseMaterialsWorkspace() {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() =>
-                              row.id && void loadSourceMaterialDetail(row.id).then(setDetail)
-                            }
+                            onClick={() => {
+                              if (!row.id) return
+                              void loadSourceMaterialDetail(row.id)
+                                .then(setDetail)
+                                .catch((cause) => notify.error(messageOf(cause, '加载材料详情失败')))
+                            }}
                           >
                             详情
                           </Button>

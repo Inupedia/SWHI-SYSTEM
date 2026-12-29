@@ -314,6 +314,7 @@ function PreviewDeliveryCloseoutWorkspace() {
             actorId={actorId}
             disciplines={production.disciplines}
             people={people}
+            onMutated={() => void useCloseoutAdmin.getState().load()}
           />
 
           <DeliveryBatchesWorkspace

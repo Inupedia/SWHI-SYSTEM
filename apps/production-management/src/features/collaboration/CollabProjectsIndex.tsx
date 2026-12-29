@@ -18,19 +18,19 @@ import {
   Plus,
   RefreshCw,
 } from '@swhi/system-ui/icons'
+import { usePmDataMode } from '@/adapters/data-mode'
 import {
   ensureProjectWorkspace,
   listCollabProjects,
   openSystemApp,
 } from '@/integration/collab-workflow-api'
-import { useSystemHostStatus } from '@/integration/host-status'
 import type { ServerProjectItem } from '@/integration/production-api'
 import { useProduction } from '@/stores/production'
 import { CreateCollabProjectDialog } from './CreateCollabProjectDialog'
 
 export function CollabProjectsIndex() {
   const navigate = useNavigate()
-  const hosted = useSystemHostStatus((s) => s.hosted)
+  const { isEnterpriseHost: hosted } = usePmDataMode()
   const directoryProjects = useProduction((s) => s.data?.projects)
   const directoryStages = useProduction((s) => s.data?.stages)
   const directoryPeople = useProduction((s) => s.data?.people)
@@ -190,12 +190,18 @@ export function CollabProjectsIndex() {
           fill
           variant="empty"
           title="暂无可协同项目"
-          detail="点击「新建协同项目」即可一键创建项目，并自动初始化文件中心工程目录与即时通讯项目群。"
+          detail={
+            hosted
+              ? '点击「新建协同项目」即可一键创建项目，并自动初始化文件中心工程目录与即时通讯项目群。'
+              : '当前场景下没有可访问的协同项目。'
+          }
           action={
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus size={14} />
-              新建第一个协同项目
-            </Button>
+            hosted ? (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus size={14} />
+                新建第一个协同项目
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -283,13 +289,15 @@ export function CollabProjectsIndex() {
         </ScrollArea>
       )}
 
-      <CreateCollabProjectDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={(created) => {
-          navigate(`/collab/${encodeURIComponent(created.id)}/${encodeURIComponent(created.currentStageId)}`)
-        }}
-      />
+      {hosted ? (
+        <CreateCollabProjectDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          onCreated={(created) => {
+            navigate(`/collab/${encodeURIComponent(created.id)}/${encodeURIComponent(created.currentStageId)}`)
+          }}
+        />
+      ) : null}
     </AppPage>
   )
 }

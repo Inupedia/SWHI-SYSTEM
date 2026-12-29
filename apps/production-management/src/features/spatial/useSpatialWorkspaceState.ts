@@ -3,8 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { messageOf, notify } from '@swhi/system-ui'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
+import { usePmDataMode } from '@/adapters/data-mode'
 import { classifyEnterpriseApiError } from '@/integration/enterprise-api'
-import { useSystemHostStatus } from '@/integration/host-status'
 import { loadMapProjects } from '@/services/enterprise-map'
 import { mockDatabase, ServiceError } from '@/services/production'
 import { GEOJSON_MAX_FILE_BYTES } from '@/services/spatial'
@@ -19,7 +19,8 @@ export function useSpatialWorkspaceState(onlyProjectId?: string) {
   const reloadProduction = useProduction((state) => state.load)
   const actorId = useProduction((state) => state.actorId)
   const spatial = useSpatial((state) => state.data)
-  const enterprise = useSystemHostStatus((s) => s.hosted && s.businessAuth === 'authenticated')
+  const { mode } = usePmDataMode()
+  const enterprise = mode === 'enterprise'
   const [points, setPoints] = useState<Awaited<ReturnType<typeof loadMapProjects>>>()
   const [mapError, setMapError] = useState<ServiceError | null>(null)
   const [mapRev, setMapRev] = useState(0)

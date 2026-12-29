@@ -18,6 +18,7 @@ import {
   PageToolbar,
   SearchInput,
   SegmentedControl,
+  SelectControl,
   Table,
   TableBody,
   TableCell,
@@ -119,6 +120,8 @@ export function EnterpriseProgressWorkspace() {
   }
 
   async function runAction(id: string, action: string) {
+    if (busy) return
+    setBusy(true)
     try {
       if (action === '确认') await confirmTimeAdjustment(id)
       else await handleTimeAdjustment(id, action)
@@ -126,6 +129,8 @@ export function EnterpriseProgressWorkspace() {
       await reload()
     } catch (cause) {
       notify.error(messageOf(cause, '处理时间调整失败'))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -251,12 +256,13 @@ export function EnterpriseProgressWorkspace() {
                     <TableCell className="tabular">{row.proposedEndDate || '—'}</TableCell>
                     <TableCell>{row.status || '—'}</TableCell>
                     <TableCell className="space-x-1 pr-4 text-right">
-                      {row.id ? (
+                      {row.id && row.status !== '已生效' && row.status !== '已退回' ? (
                         <>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={busy}
                             onClick={() => void runAction(row.id!, '采纳')}
                           >
                             采纳
@@ -265,6 +271,7 @@ export function EnterpriseProgressWorkspace() {
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={busy}
                             onClick={() => void runAction(row.id!, '退回')}
                           >
                             退回
@@ -273,6 +280,7 @@ export function EnterpriseProgressWorkspace() {
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={busy}
                             onClick={() => void runAction(row.id!, '转计划变更')}
                           >
                             转计划变更
@@ -281,6 +289,7 @@ export function EnterpriseProgressWorkspace() {
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={busy}
                             onClick={() => void runAction(row.id!, '生效')}
                           >
                             生效
@@ -289,6 +298,7 @@ export function EnterpriseProgressWorkspace() {
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={busy}
                             onClick={() => void runAction(row.id!, '确认')}
                           >
                             确认
@@ -326,13 +336,27 @@ export function EnterpriseProgressWorkspace() {
             </DialogDescription>
           </DialogHeader>
           <form id="time-adjust-form" className="space-y-3" onSubmit={(event) => void submit(event)}>
-            <FormField label="策划节点编号" htmlFor="time-adjust-node" required>
-              <Input
-                id="time-adjust-node"
-                required
-                value={planNodeId}
-                onChange={(event) => setPlanNodeId(event.target.value)}
-              />
+            <FormField label="策划节点" htmlFor="time-adjust-node" required>
+              {gantt.some((item) => item.id) ? (
+                <SelectControl
+                  label="策划节点"
+                  value={planNodeId}
+                  onChange={setPlanNodeId}
+                  options={gantt
+                    .filter((item) => Boolean(item.id))
+                    .map((item) => ({
+                      value: item.id!,
+                      label: item.nodeName ? `${item.nodeName} (${item.id})` : item.id!,
+                    }))}
+                />
+              ) : (
+                <Input
+                  id="time-adjust-node"
+                  required
+                  value={planNodeId}
+                  onChange={(event) => setPlanNodeId(event.target.value)}
+                />
+              )}
             </FormField>
             <FormField label="调整原因" htmlFor="time-adjust-reason" required>
               <Input

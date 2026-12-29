@@ -364,11 +364,13 @@ RUN pnpm --package=@playwright/test@1.52.0 dlx playwright install-deps chromium 
 DOCKERFILE_E2E
   fi
   RUNNER_IMAGE="$E2E_IMAGE"
-  if [[ -d "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright" ]] && compgen -G "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright/chromium-*" >/dev/null; then
+  if [[ -d "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright" ]] && compgen -G "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright/chromium_headless_shell-*" >/dev/null && compgen -G "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright/webkit-*" >/dev/null; then
     PW_MOUNT_ARGS=(-v "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright:/ms-playwright:ro" -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright)
   else
     PW_MOUNT_ARGS=(-v "${REMOTE_CI_DIR}/ms-playwright:/ms-playwright" -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright)
-    compgen -G "${REMOTE_CI_DIR}/ms-playwright/chromium-*" >/dev/null || PW_NEEDS_INSTALL=1
+    if ! compgen -G "${REMOTE_CI_DIR}/ms-playwright/chromium_headless_shell-*" >/dev/null || ! compgen -G "${REMOTE_CI_DIR}/ms-playwright/webkit-*" >/dev/null; then
+      PW_NEEDS_INSTALL=1
+    fi
   fi
 fi
 

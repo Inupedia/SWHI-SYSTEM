@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
   AppPage,
@@ -42,9 +42,20 @@ export function CollabStageWorkflow({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(searchParams.get('task'))
+  const initialTaskParam = searchParams.get('task')
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(initialTaskParam)
+  const autoSelectedKeyRef = useRef<string | null>(initialTaskParam ? `${projectId}:${stageId}` : null)
   const [submitFiles, setSubmitFiles] = useState<CollabWorkflowAttachment[]>([])
   const [handoffFiles, setHandoffFiles] = useState<CollabWorkflowAttachment[]>([])
+
+  const handleSelectTask = useCallback(
+    (nextTaskId: string | null) => {
+      autoSelectedKeyRef.current = `${projectId}:${stageId}`
+      setActiveTaskId(nextTaskId)
+      setSubmitFiles([])
+    },
+    [projectId, stageId],
+  )
 
   const fileCtrl = usePmFileAttachmentController({
     businessType: 'pm.collab.workflow',
@@ -59,13 +70,19 @@ export function CollabStageWorkflow({
     try {
       const data = await fetchStageWorkflow(projectId, stageId)
       setSnapshot(data)
-      if (!activeTaskId && data.tasks[0]) setActiveTaskId(data.tasks[0].id)
+      const scopeKey = `${projectId}:${stageId}`
+      if (autoSelectedKeyRef.current !== scopeKey) {
+        autoSelectedKeyRef.current = scopeKey
+        if (data.tasks[0]) {
+          setActiveTaskId((current) => current ?? data.tasks[0]!.id)
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载项目协同流程失败')
     } finally {
       setLoading(false)
     }
-  }, [activeTaskId, projectId, stageId])
+  }, [projectId, stageId])
 
   useEffect(() => {
     void loadWorkflow()
@@ -225,7 +242,7 @@ export function CollabStageWorkflow({
             busy={busy}
             setBusy={setBusy}
             activeTaskId={activeTaskId}
-            setActiveTaskId={setActiveTaskId}
+            setActiveTaskId={handleSelectTask}
             submitFiles={submitFiles}
             setSubmitFiles={setSubmitFiles}
             onPickOrUploadTaskFile={(mode, file) => pickOrUploadFile('task', mode, file)}

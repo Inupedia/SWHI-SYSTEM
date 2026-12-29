@@ -17,7 +17,6 @@ import {
   notify,
 } from '@swhi/system-ui'
 import { Empty, useConfirm } from '@swhi/system-ui/patterns'
-import { useSystemHostStatus } from '@/integration/host-status'
 import { useCloseoutAdmin } from '@/stores/closeout-admin'
 import { useProduction } from '@/stores/production'
 import type { ApprovalRouteConfig, DictionaryConfig } from '@/types/domain'
@@ -43,10 +42,6 @@ const ADMIN_TABS = [
 
 export function SystemAdministration() {
   const actorId = useProduction((state) => state.actorId)
-  const hostHosted = useSystemHostStatus((state) => state.hosted)
-  const visibleAdminTabs = hostHosted
-    ? ADMIN_TABS.filter(([id]) => id === 'dictionaries' || id === 'interfaces' || id === 'audit')
-    : ADMIN_TABS
   const confirm = useConfirm()
   const production = useProduction((state) => state.data)
   const data = useCloseoutAdmin((state) => state.data)
@@ -70,7 +65,7 @@ export function SystemAdministration() {
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState(() => {
     const requested = params.get('tab')
-    return visibleAdminTabs.some(([id]) => id === requested) ? requested! : visibleAdminTabs[0][0]
+    return ADMIN_TABS.some(([id]) => id === requested) ? requested! : ADMIN_TABS[0][0]
   })
   const [versionId, setVersionId] = useState('')
   const [peopleFile, setPeopleFile] = useState('')
@@ -206,13 +201,13 @@ export function SystemAdministration() {
   return (
     <AppPage layout="viewport">
       <PageHeader
-        title={hostHosted ? '业务字典与审计' : '系统配置与审计'}
+        title="系统配置与审计"
         description={isAdmin || canAudit ? versionDescription : undefined}
         meta={
           <>
             <ToneBadge tone="brand">
               <Settings2 size={11} aria-hidden="true" />
-              {hostHosted ? '系统统一托管' : '技术管理工作区'}
+              技术管理工作区
             </ToneBadge>
             {(isAdmin || canAudit) && activeVersion ? (
               <ToneBadge tone={activeVersion.status === '已发布' ? 'success' : 'warning'}>
@@ -270,7 +265,7 @@ export function SystemAdministration() {
             variant="standalone"
             start={
               <TabsList aria-label="系统设置模块">
-                {visibleAdminTabs.map(([id, label]) => (
+                {ADMIN_TABS.map(([id, label]) => (
                   <TabsTrigger key={id} value={id} className="shrink-0 px-3">
                     {label}
                   </TabsTrigger>

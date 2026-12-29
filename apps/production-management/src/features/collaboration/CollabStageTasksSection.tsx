@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { Button, Input, Panel, ToneBadge, notify } from '@swhi/system-ui'
 import { FormField, PanelBody } from '@swhi/system-ui/patterns'
@@ -59,6 +59,11 @@ export function CollabStageTasksSection({
   const [taskAssignee, setTaskAssignee] = useState('')
   const [submitComment, setSubmitComment] = useState('')
   const [reviewComment, setReviewComment] = useState('')
+
+  useEffect(() => {
+    setSubmitComment('')
+    setReviewComment('')
+  }, [activeTaskId])
 
   const handleCreateTask = async () => {
     if (!taskTitle.trim()) return
