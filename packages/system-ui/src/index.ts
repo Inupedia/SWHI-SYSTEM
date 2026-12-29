@@ -279,6 +279,11 @@ export {
 } from './ui/pagination';
 export { HoverCard, HoverCardTrigger, HoverCardContent, HoverCardPortal } from './ui/hover-card';
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from './ui/popover';
+export {
+  MultiSelect,
+  type MultiSelectOption,
+  type MultiSelectProps,
+} from './ui/multi-select';
 export { Progress, type ProgressProps } from './ui/progress';
 export { RecordDrawer } from './ui/record-drawer';
 export { ScrollArea, ScrollBar } from './ui/scroll-area';

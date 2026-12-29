@@ -128,13 +128,16 @@ const ComboboxContent = React.forwardRef<HTMLDivElement, ComboboxContentProps>(
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="z-[var(--z-popover)] outline-none"
+        className="pointer-events-auto z-[var(--z-popover)] outline-none"
       >
         <ComboboxPrimitive.Popup
           ref={ref}
           data-slot="combobox-content"
+          onWheel={(e) => {
+            e.stopPropagation();
+          }}
           className={cn(
-            'macos-popover-glass relative flex max-h-72 w-[var(--anchor-width)] min-w-[12rem] flex-col overflow-hidden rounded-xl border border-border/80 text-popover-foreground shadow-float outline-none',
+            'macos-popover-glass pointer-events-auto relative flex max-h-72 w-[var(--anchor-width)] min-w-[12rem] flex-col overflow-hidden rounded-xl border border-border/80 text-popover-foreground shadow-float outline-none',
             className
           )}
           {...props}
@@ -154,7 +157,12 @@ export interface ComboboxListProps
 
 function ComboboxList({ className, ...props }: ComboboxListProps) {
   return (
-    <ScrollArea className="max-h-64 flex-1">
+    <ScrollArea
+      showProgress={false}
+      viewportProps={{
+        className: 'max-h-60 overscroll-contain',
+      }}
+    >
       <ComboboxPrimitive.List
         data-slot="combobox-list"
         className={cn('space-y-0.5 p-1 outline-none', className)}

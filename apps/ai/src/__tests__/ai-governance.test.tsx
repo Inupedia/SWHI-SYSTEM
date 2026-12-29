@@ -260,6 +260,16 @@ describe('@swhi/ai governance & responsive surfaces', () => {
       '文件资源中心 · 读取工程文档正文'
     );
     expect(screen.getByText('核查选中报告')).toBeInTheDocument();
+
+    // Open "允许调用的应用入口" dropdown inside Sheet and toggle multi-selection
+    fireEvent.click(screen.getByTestId('agent-caller-apps-selector'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('agent-caller-apps-selector-option-system.spotlight')
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('agent-caller-apps-selector-option-system.spotlight'));
+    expect(screen.getByTestId('agent-caller-apps-selector')).toHaveTextContent('全局搜索');
   });
 
   it('renders ModelConnectionsPanel with Combobox selectors instead of native datalist', async () => {

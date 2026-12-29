@@ -31,7 +31,7 @@
 | `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
 | `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
 | `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | 外盒精确 `32/36/40px`（`SegmentedControl` 内部选项恒 `h-full`，无 `min-h-` 溢出）；全部自动继承 `ControlSizeContext` |
-| `Combobox` / `PeoplePicker` | `@swhi/system-ui` | 基于 `@base-ui/react/combobox` 的标准异步检索组合框（含多选芯片 `ComboboxChips` 与毛玻璃弹层）；`PeoplePicker` 为跨应用统一选人组件（芯片输入 + 骨架加载 + 错误重试 + 降级提示 + 键盘导航） |
+| `MultiSelect` / `Combobox` / `PeoplePicker` | `@swhi/system-ui` | `MultiSelect` 基于 Radix `Popover (modal)` 提供与 `Dialog` / `Sheet` 同栈兼容的 shadcn 标准分组搜索多选框（内置复选标记、全选/清空、可移除芯片与独立滚轮隔离）；`Combobox` 提供异步检索组合框；`PeoplePicker` 为跨应用统一选人组件（芯片输入 + 骨架加载 + 错误重试 + 降级提示 + 键盘导航） |
 | `AiConversation` / `AiMessage` / `AiReasoning` / `AiMarkdownResponse` / `AiTool` / `AiToolOutputCard` / `AiActiveContextPill` / `AiSuggestions` / `AiPromptInput` | `@swhi/system-ui` | 适配自 Vercel shadcn AI Elements 的统一智能体流式对话与跨应用工具结果组件集：自动贴底滚动、推理链计时与自动折叠、无 `dangerouslySetInnerHTML` 的流式 GFM Markdown 与代码块、`AiToolOutputCard` 五类标准 SDK 工具卡片（`file-list` Quick Look 预览列表、`stats` 指标分解、`mutation-plan` 两阶段确认执行卡、`resource-list` 业务资源深链、`markdown`）、支持暂停/一键恢复与点击直达源业务窗口的 `AiActiveContextPill` 上下文胶囊、提示词芯片及发送/停止双态输入框 |
 
 ## 领域组件
