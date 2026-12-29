@@ -43,6 +43,7 @@ interface State {
   loading: boolean
   error: ServiceError | null
   load: (scenario?: Scenario) => Promise<void>
+  syncSnapshot: () => void
   confirmAssignment: (taskId: string, actorId: string) => Assignment
   startDesign: (taskId: string, actorId: string) => Task
   addDraft: (taskId: string, actorId: string, file: NewWorkflowFile) => TaskDraftArtifact
@@ -128,6 +129,11 @@ export const useWorkflow = create<State>((set, get) => {
     data: null,
     loading: false,
     error: null,
+    syncSnapshot() {
+      const data = snapshot()
+      set({ data, error: null })
+      syncProduction(data)
+    },
     async load(scenario = useProduction.getState().scenario) {
       const version = ++loadVersion
       set({ loading: true, error: null })

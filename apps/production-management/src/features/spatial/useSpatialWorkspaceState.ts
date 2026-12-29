@@ -19,8 +19,7 @@ export function useSpatialWorkspaceState(onlyProjectId?: string) {
   const reloadProduction = useProduction((state) => state.load)
   const actorId = useProduction((state) => state.actorId)
   const spatial = useSpatial((state) => state.data)
-  const { mode } = usePmDataMode()
-  const enterprise = mode === 'enterprise'
+  const { enterpriseSessionReady: enterprise } = usePmDataMode()
   const [points, setPoints] = useState<Awaited<ReturnType<typeof loadMapProjects>>>()
   const [mapError, setMapError] = useState<ServiceError | null>(null)
   const [mapRev, setMapRev] = useState(0)

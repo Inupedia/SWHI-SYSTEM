@@ -29,7 +29,6 @@ import {
 } from '@swhi/system-ui'
 import { BackLink, Empty, Status, TaskProgress } from '@swhi/system-ui/patterns'
 import { dateText, isOverdue, overdueText } from '@/app/utils'
-import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import type { Role } from '@/types/domain'
 import { nextAction, primaryFor, roleTitle, roles, useExecutionContext, workflowStates } from './execution-helpers'
@@ -429,8 +428,7 @@ function TaskWorkflowDetailInner() {
             taskIdFilter={task.id}
             onChanged={() => {
               setAdjustRev((v) => v + 1)
-              void useWorkflow.getState().load()
-              void useProduction.getState().load()
+              useWorkflow.getState().syncSnapshot()
             }}
           />
           <TimeAdjustmentDialog
@@ -442,8 +440,7 @@ function TaskWorkflowDetailInner() {
             actorId={actorId}
             onSubmitted={() => {
               setAdjustRev((v) => v + 1)
-              void useWorkflow.getState().load()
-              void useProduction.getState().load()
+              useWorkflow.getState().syncSnapshot()
             }}
           />
         </div>

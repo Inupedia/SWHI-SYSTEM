@@ -364,14 +364,8 @@ RUN pnpm --package=@playwright/test@1.52.0 dlx playwright install-deps chromium 
 DOCKERFILE_E2E
   fi
   RUNNER_IMAGE="$E2E_IMAGE"
-  if [[ -d "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright" ]] && compgen -G "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright/chromium_headless_shell-*" >/dev/null && compgen -G "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright/webkit-*" >/dev/null; then
-    PW_MOUNT_ARGS=(-v "${LIVE_REMOTE_DIR}/infra/app-factory/ms-playwright:/ms-playwright:ro" -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright)
-  else
-    PW_MOUNT_ARGS=(-v "${REMOTE_CI_DIR}/ms-playwright:/ms-playwright" -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright)
-    if ! compgen -G "${REMOTE_CI_DIR}/ms-playwright/chromium_headless_shell-*" >/dev/null || ! compgen -G "${REMOTE_CI_DIR}/ms-playwright/webkit-*" >/dev/null; then
-      PW_NEEDS_INSTALL=1
-    fi
-  fi
+  PW_MOUNT_ARGS=(-v "${REMOTE_CI_DIR}/ms-playwright:/ms-playwright" -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright)
+  PW_NEEDS_INSTALL=1
 fi
 
 if [[ "$CLEAN_ALL" == "1" ]]; then
@@ -470,8 +464,12 @@ docker run --rm --init \
       printf "%s\n" "$MANIFEST_DIGEST" > "$STAMP_FILE"
     fi
     if [[ "$PW_NEEDS_INSTALL" == "1" ]]; then
-      echo "==> [remote-verify] Installing Playwright browsers into persistent cache ..."
-      pnpm exec playwright install chromium webkit
+      PW_VER="$(node -p "require('./node_modules/@playwright/test/package.json').version" 2>/dev/null || echo "")"
+      if [[ -z "$PW_VER" || "$(cat /ms-playwright/.swhi-pw-version 2>/dev/null || true)" != "$PW_VER" ]]; then
+        echo "==> [remote-verify] Installing Playwright browsers (v${PW_VER}) into persistent cache ..."
+        pnpm exec playwright install chromium webkit
+        printf "%s\n" "$PW_VER" > /ms-playwright/.swhi-pw-version
+      fi
     fi
     if [[ "$NEEDS_PG" == "1" ]]; then
       pnpm exec turbo run build --filter=@swhi/system-contracts --filter=@swhi/service-kit >/dev/null

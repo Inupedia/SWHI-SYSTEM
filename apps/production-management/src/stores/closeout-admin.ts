@@ -85,6 +85,7 @@ interface CloseoutAdminState {
   loading: boolean
   error: ServiceError | null
   load: (actorId: string, scenario?: Scenario) => Promise<void>
+  syncSnapshot: () => void
   createDeliveryDraft: typeof deliveryService.createDraft
   setDeliveryRecipient: typeof deliveryService.setRecipient
   recordProductQuality: typeof deliveryService.recordQuality
@@ -154,6 +155,12 @@ export const useCloseoutAdmin = create<CloseoutAdminState>((set) => {
     data: null,
     loading: false,
     error: null,
+    syncSnapshot() {
+      const actorId = useProduction.getState().actorId
+      const data = collect(actorId)
+      set({ data, error: null })
+      syncProduction(data)
+    },
     async load(actorId, scenario = useProduction.getState().scenario) {
       const version = ++loadVersion
       set({ loading: true, error: null })
