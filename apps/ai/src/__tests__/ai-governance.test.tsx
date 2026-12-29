@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SystemUIProvider } from '@swhi/system-ui';
+import { ConfirmProvider, SystemUIProvider } from '@swhi/system-ui';
 import * as api from '../api';
 import { AdminAgentsPanel } from '../features/agents/AdminAgentsPanel';
 import { ModelConnectionsPanel } from '../features/models/ModelConnectionsPanel';
 import { AppPoliciesPanel } from '../features/policies/AppPoliciesPanel';
+import { SkillsPanel } from '../features/skills/SkillsPanel';
 import { UsageAuditPanel } from '../features/usage/UsageAuditPanel';
 
 beforeAll(() => {
@@ -242,7 +243,9 @@ describe('@swhi/ai governance & responsive surfaces', () => {
 
     render(
       <SystemUIProvider>
-        <AdminAgentsPanel />
+        <ConfirmProvider>
+          <AdminAgentsPanel />
+        </ConfirmProvider>
       </SystemUIProvider>
     );
 
@@ -305,5 +308,206 @@ describe('@swhi/ai governance & responsive surfaces', () => {
     // Ensure native <datalist> is completely eliminated
     expect(container.querySelector('datalist')).toBeNull();
     expect(screen.getByLabelText('主对话与开发模型 ID')).toHaveValue('deepseek-chat');
+  });
+
+  it('renders SkillsPanel with SKILL.md import dialog and read-only built-in clone flow', async () => {
+    vi.spyOn(api, 'fetchAiSkillsApi').mockResolvedValue([
+      {
+        id: '20000000-0000-4000-8000-000000000001',
+        slug: 'hydro-technical-review',
+        name: '水利技术报告校审规程',
+        description: '按 SL319 标准逐章校审水利工程报告',
+        scope: 'org',
+        ownerUserId: null,
+        ownerLogin: null,
+        publishStatus: 'published',
+        declaredTools: ['files.workspace.read_document'],
+        referencePaths: ['sl319-review-checklist.md'],
+        currentVersion: 1,
+        contentSha256: 'abcdef1234567890',
+        enabled: true,
+        builtIn: true,
+        updatedAt: '2026-12-29T00:00:00.000Z',
+      },
+    ]);
+    vi.spyOn(api, 'fetchMyAuthorizedToolsApi').mockResolvedValue([]);
+    vi.spyOn(api, 'fetchAiSkillDetailApi').mockResolvedValue({
+      id: '20000000-0000-4000-8000-000000000001',
+      slug: 'hydro-technical-review',
+      name: '水利技术报告校审规程',
+      description: '按 SL319 标准逐章校审水利工程报告',
+      scope: 'org',
+      ownerUserId: null,
+      ownerLogin: null,
+      publishStatus: 'published',
+      declaredTools: ['files.workspace.read_document'],
+      instructionsMarkdown: '# 水利校审步骤\n1. 核对特征水位',
+      references: [{ path: 'sl319-review-checklist.md', content: '清单正文' }],
+      currentVersion: 1,
+      contentSha256: 'abcdef1234567890',
+      enabled: true,
+      builtIn: true,
+      updatedAt: '2026-12-29T00:00:00.000Z',
+    });
+    vi.spyOn(api, 'fetchAiSkillVersionsApi').mockResolvedValue([
+      {
+        version: 1,
+        contentSha256: 'abcdef1234567890',
+        summary: '仓库内置只读预设 v1',
+        createdByLogin: 'system',
+        createdAt: '2026-12-29T00:00:00.000Z',
+      },
+    ]);
+    const importSpy = vi.spyOn(api, 'importMyPersonalSkillMarkdownApi').mockResolvedValue({
+      id: '20000000-0000-4000-8000-000000000002',
+      slug: 'my-seepage-check',
+      name: '个人渗流复核',
+      description: '渗流坡降复核规程',
+      scope: 'personal',
+      ownerUserId: 'u-alice',
+      ownerLogin: 'alice',
+      publishStatus: 'draft',
+      declaredTools: [],
+      instructionsMarkdown: '# 渗流复核',
+      references: [],
+      currentVersion: 1,
+      contentSha256: '1234567890abcdef',
+      enabled: true,
+      builtIn: false,
+      updatedAt: '2026-12-29T01:00:00.000Z',
+    });
+
+    render(
+      <SystemUIProvider>
+        <ConfirmProvider>
+          <SkillsPanel mode="personal" currentUserId="u-alice" />
+        </ConfirmProvider>
+      </SystemUIProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('skill-row-hydro-technical-review')).toBeInTheDocument();
+    });
+
+    // Built-in skill opens read-only and supports one-click cloning into an editable personal copy
+    fireEvent.click(screen.getByRole('button', { name: /查看 \/ 复制/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-skill-editor-sheet')).toBeInTheDocument();
+      expect(screen.getByTestId('ai-clone-skill-btn')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('ai-clone-skill-btn'));
+    expect(screen.getByDisplayValue('hydro-technical-review-my')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    // Import native SKILL.md dialog
+    fireEvent.click(screen.getByTestId('ai-open-import-skill-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-skill-import-dialog')).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByTestId('ai-skill-import-textarea'), {
+      target: {
+        value: '---\nname: "my-seepage-check"\ndescription: "渗流坡降复核规程"\n---\n# 渗流复核',
+      },
+    });
+    fireEvent.click(screen.getByTestId('ai-skill-import-confirm-btn'));
+    await waitFor(() => {
+      expect(importSpy).toHaveBeenCalled();
+    });
+  });
+
+  it('displays blocked Skill tools inside AgentPermissionPreviewCard when Skill declares tools outside Agent ceiling', async () => {
+    vi.spyOn(api, 'fetchAdminAgentsApi').mockResolvedValue([
+      {
+        id: '10000000-0000-4000-8000-000000000002',
+        slug: 'readonly-auditor',
+        name: '只读档案校审员',
+        description: '仅允许读取报告，禁止归档写入',
+        category: 'engineering',
+        role: 'chat',
+        scope: 'org',
+        publishStatus: 'published',
+        systemPrompt: '只读核查报告',
+        allowedAppIds: ['ai.workspace', 'system.message'],
+        toolPolicy: 'allowlist',
+        allowedToolIds: ['files.workspace.read_document'],
+        skillSlugs: ['workspace-archive-planner'],
+        deliverables: [],
+        starters: [],
+        enabled: true,
+        builtIn: false,
+        updatedAt: '2026-12-29T00:00:00.000Z',
+      },
+    ]);
+    vi.spyOn(api, 'fetchAdminToolCatalogApi').mockResolvedValue([
+      {
+        appId: 'files.workspace',
+        appName: '文件资源中心',
+        tool: {
+          id: 'files.workspace.read_document',
+          title: '读取工程文档正文',
+          description: '读取文档章节内容',
+          kind: 'query',
+          executionTarget: 'backend',
+          resultRenderer: 'markdown',
+          inputSchema: { properties: {}, required: [] },
+        },
+      },
+      {
+        appId: 'files.workspace',
+        appName: '文件资源中心',
+        tool: {
+          id: 'files.workspace.organize',
+          title: '目录归档整理方案',
+          description: '生成目录归档确认单',
+          kind: 'mutation',
+          executionTarget: 'backend',
+          resultRenderer: 'mutation-plan',
+          inputSchema: { properties: {}, required: [] },
+        },
+      },
+    ]);
+    vi.spyOn(api, 'fetchAiSkillsApi').mockResolvedValue([]);
+    vi.spyOn(api, 'fetchAiAgentVersionsApi').mockResolvedValue([]);
+    vi.spyOn(api, 'previewAgentEffectivePermissionsApi').mockResolvedValue({
+      effectiveAppIds: ['ai.workspace', 'system.message'],
+      disabledRequestedAppIds: [],
+      authorizationCeilingToolIds: ['files.workspace.read_document'],
+      baseActiveToolIds: ['files.workspace.read_document'],
+      skillActivatedToolIds: [],
+      blockedSkillTools: [
+        {
+          toolId: 'files.workspace.organize',
+          declaredBySkills: ['workspace-archive-planner'],
+          reason: '未列入该智能体的工具白名单（Skill 不能突破智能体授权上限）',
+        },
+      ],
+      personalSkillSlugs: [],
+      groupChatEligible: true,
+      groupChatIneligibleReason: null,
+    });
+
+    render(
+      <SystemUIProvider>
+        <ConfirmProvider>
+          <AdminAgentsPanel />
+        </ConfirmProvider>
+      </SystemUIProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-agent-row-readonly-auditor')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '编排' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('agent-permission-preview-card')).toBeInTheDocument();
+      expect(screen.getByTestId('agent-blocked-skill-tools')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('agent-blocked-skill-tools')).toHaveTextContent(
+      '文件资源中心 · 目录归档整理方案'
+    );
+    expect(screen.getByTestId('agent-blocked-skill-tools')).toHaveTextContent(
+      'Skill 不能突破智能体授权上限'
+    );
   });
 });

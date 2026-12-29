@@ -17,7 +17,15 @@ import {
   type AiAuthenticatedSession,
 } from './api';
 
-export type AiView = 'playground' | 'agents' | 'admin-agents' | 'models' | 'policies' | 'usage';
+export type AiView =
+  | 'playground'
+  | 'agents'
+  | 'my-skills'
+  | 'admin-agents'
+  | 'admin-skills'
+  | 'models'
+  | 'policies'
+  | 'usage';
 
 export const AI_VIEW_META: Record<
   AiView,
@@ -29,11 +37,20 @@ export const AI_VIEW_META: Record<
   },
   agents: {
     title: '智能体目录',
-    description: '按专业任务与交付物选择智能体，一键在工作台执行或在即时通讯协同',
+    description: '按专业任务与交付物选择智能体，支持复制为个人智能体或在工作台与即时通讯使用',
+  },
+  'my-skills': {
+    title: '我的 Skills',
+    description: '编写、导入与回滚可复用的 SKILL.md 专业操作规程，支持申请升级为组织标准技能',
   },
   'admin-agents': {
     title: '智能体编排管理',
-    description: '配置企业智能体的工具白名单、工作流提示词、交付物与推荐任务',
+    description: '配置企业智能体的挂载技能、工具授权上限、生效权限预览、协作委派与发布审批',
+    adminOnly: true,
+  },
+  'admin-skills': {
+    title: 'Skills 管理',
+    description: '治理组织级标准 SKILL.md 操作规程、参考资料、不可变版本回滚与个人技能升级审批',
     adminOnly: true,
   },
   models: {
@@ -123,8 +140,10 @@ export function parseRouteToAiView(rawRoute: string, isAdmin: boolean): AiView {
   const withoutHash = rawRoute.replace(/^#/, '');
   const pathOnly = (withoutHash.split('?')[0] ?? '').replace(/^\/+/, '').toLowerCase();
   if (pathOnly.startsWith('agents')) return 'agents';
+  if (pathOnly.startsWith('skills') || pathOnly.startsWith('my-skills')) return 'my-skills';
   if (pathOnly.startsWith('workbench') || pathOnly.startsWith('playground')) return 'playground';
   if (pathOnly.startsWith('admin/agents') && isAdmin) return 'admin-agents';
+  if (pathOnly.startsWith('admin/skills') && isAdmin) return 'admin-skills';
   if (pathOnly.startsWith('admin/models') && isAdmin) return 'models';
   if (pathOnly.startsWith('admin/policies') && isAdmin) return 'policies';
   if (pathOnly.startsWith('admin/usage') && isAdmin) return 'usage';

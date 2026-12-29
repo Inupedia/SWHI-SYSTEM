@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AiAgentDefinition,
+  AiPublishStatus,
+  AiSkillSummary,
+  AiVersionSnapshotItem,
   AppAiToolDescriptor,
 } from '@swhi/system-contracts';
 import {
@@ -28,15 +31,20 @@ import {
 } from '@swhi/system-ui';
 import { Pencil, Plus, Trash2 } from '@swhi/system-ui/icons';
 import {
+  decideAdminAgentPromotionApi,
   deleteAdminAgentApi,
   describeAiError,
   fetchAdminAgentsApi,
   fetchAdminToolCatalogApi,
+  fetchAiAgentVersionsApi,
+  fetchAiSkillsApi,
+  rollbackAdminAgentApi,
   upsertAdminAgentApi,
 } from '../../api';
 import {
   AGENT_CATEGORY_LABELS,
   AI_ROLE_LABELS,
+  PUBLISH_STATUS_META,
   TOOL_POLICY_LABELS,
   formatCallerShortLabel,
 } from '../shared/ai-labels';
@@ -47,18 +55,27 @@ import {
   type AgentDraftForm,
 } from './AgentEditorSheet';
 
-type StatusFilter = 'all' | 'enabled' | 'disabled';
+type StatusFilter = 'all' | 'enabled' | 'disabled' | 'pending';
 
 const STATUS_FILTER_OPTIONS: ReadonlyArray<{ value: StatusFilter; label: string }> = [
   { value: 'all', label: '全部' },
   { value: 'enabled', label: '已启用' },
   { value: 'disabled', label: '已停用' },
+  { value: 'pending', label: '待审批升级' },
 ];
 
-export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
+export function AdminAgentsPanel({
+  onSaved,
+  onTryInWorkbench,
+}: {
+  onSaved?: () => void;
+  onTryInWorkbench?: (slug: string) => void;
+}) {
   const confirm = useConfirm();
   const [agents, setAgents] = useState<AiAgentDefinition[]>([]);
   const [catalogTools, setCatalogTools] = useState<AppAiToolDescriptor[]>([]);
+  const [skills, setSkills] = useState<AiSkillSummary[]>([]);
+  const [versions, setVersions] = useState<AiVersionSnapshotItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [togglingSlug, setTogglingSlug] = useState<string | null>(null);
@@ -70,12 +87,14 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [items, liveTools] = await Promise.all([
+      const [items, liveTools, skillItems] = await Promise.all([
         fetchAdminAgentsApi(),
         fetchAdminToolCatalogApi().catch(() => [] as AppAiToolDescriptor[]),
+        fetchAiSkillsApi().catch(() => [] as AiSkillSummary[]),
       ]);
       setAgents(items);
       setCatalogTools(liveTools);
+      setSkills(skillItems);
     } catch (err) {
       notify.error(describeAiError(err));
     } finally {
@@ -92,6 +111,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
     return agents.filter((a) => {
       if (statusFilter === 'enabled' && !a.enabled) return false;
       if (statusFilter === 'disabled' && a.enabled) return false;
+      if (statusFilter === 'pending' && a.publishStatus !== 'pending_review') return false;
       if (!q) return true;
       return [a.name, a.slug, a.description, AGENT_CATEGORY_LABELS[a.category]]
         .join(' ')
@@ -101,13 +121,18 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
   }, [agents, query, statusFilter]);
 
   const handleOpenCreate = () => {
-    setDraft(createEmptyAgentDraft(catalogTools.map((d) => d.tool.id)));
+    setVersions([]);
+    setDraft(createEmptyAgentDraft(catalogTools.map((d) => d.tool.id), 'org'));
     setSheetOpen(true);
   };
 
   const handleOpenEdit = (agent: AiAgentDefinition) => {
+    setVersions([]);
     setDraft(toAgentDraftForm(agent));
     setSheetOpen(true);
+    void fetchAiAgentVersionsApi(agent.slug)
+      .then((list) => setVersions(list))
+      .catch(() => setVersions([]));
   };
 
   const handleQuickToggle = async (agent: AiAgentDefinition, enabled: boolean) => {
@@ -123,6 +148,9 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
         allowedAppIds: agent.allowedAppIds,
         toolPolicy: agent.toolPolicy,
         allowedToolIds: agent.allowedToolIds,
+        skillSlugs: agent.skillSlugs ?? [],
+        allowedChildAgentSlugs: agent.allowedChildAgentSlugs ?? [],
+        maxDelegationDepth: agent.maxDelegationDepth ?? 0,
         deliverables: agent.deliverables,
         starters: agent.starters,
         enabled,
@@ -137,7 +165,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (overrideStatus?: AiPublishStatus) => {
     if (!draft) return;
     if (!draft.slug.trim() || !draft.name.trim() || !draft.systemPrompt.trim()) {
       notify.error('请完整填写显示名称、唯一标识与系统提示词');
@@ -159,11 +187,50 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
         allowedAppIds: draft.allowedAppIds,
         toolPolicy: draft.toolPolicy,
         allowedToolIds: draft.allowedToolIds,
+        skillSlugs: draft.skillSlugs,
+        allowedChildAgentSlugs: draft.allowedChildAgentSlugs,
+        maxDelegationDepth: draft.maxDelegationDepth,
         deliverables: draft.deliverables.slice(0, 6),
         starters: draft.starters.slice(0, 4),
+        ...(overrideStatus ? { publishStatus: overrideStatus } : {}),
         enabled: draft.enabled,
       });
-      notify.success(`已保存智能体「${saved.name}」`);
+      notify.success(`已保存智能体「${saved.name}」（v${saved.currentVersion ?? 1}）`);
+      setSheetOpen(false);
+      await loadAll();
+      onSaved?.();
+    } catch (err) {
+      notify.error(describeAiError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRollback = async (targetVersion: number) => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      const saved = await rollbackAdminAgentApi(draft.slug, targetVersion);
+      setVersions(await fetchAiAgentVersionsApi(saved.slug).catch(() => []));
+      setDraft(toAgentDraftForm(saved));
+      notify.success(`已回滚至 v${targetVersion}，生成新快照 v${saved.currentVersion ?? 1}`);
+      await loadAll();
+      onSaved?.();
+    } catch (err) {
+      notify.error(describeAiError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDecidePromotion = async (decision: 'approve' | 'reject') => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      const saved = await decideAdminAgentPromotionApi(draft.slug, decision);
+      notify.success(
+        decision === 'approve' ? `已批准「${saved.name}」发布为组织级` : `已驳回「${saved.name}」升级申请`
+      );
       setSheetOpen(false);
       await loadAll();
       onSaved?.();
@@ -199,7 +266,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
     <AppPage layout="scroll" width="contained">
       <PageHeader
         title="智能体编排管理"
-        description="集中治理企业智能体的开放入口、平台工具隔离白名单、交付物与工作流规范。"
+        description="集中治理企业智能体的开放入口、授权上限、按需加载 Skills、版本快照与个人智能体升级审批。"
         actions={
           <Button data-testid="ai-create-agent-btn" onClick={handleOpenCreate}>
             <Plus className="size-4" aria-hidden="true" />
@@ -240,7 +307,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
           }
           end={
             <span className="tabular text-caption text-muted-foreground">
-              已连接平台工具 {catalogTools.length} 项
+              已连接平台工具 {catalogTools.length} 项 · 标准技能 {skills.length} 项
             </span>
           }
         />
@@ -268,7 +335,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
                 <TableHead>智能体</TableHead>
                 <TableHead>分类 / 模型角色</TableHead>
                 <TableHead>开放入口</TableHead>
-                <TableHead>工具权限</TableHead>
+                <TableHead>授权与 Skills</TableHead>
                 <TableHead>启用</TableHead>
                 <TableHead className="text-right">操作</TableHead>
               </TableRow>
@@ -277,12 +344,24 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
               {filteredAgents.map((agent) => {
                 const visibleApps = agent.allowedAppIds.slice(0, 2);
                 const hiddenAppCount = Math.max(0, agent.allowedAppIds.length - visibleApps.length);
+                const skillCount = (agent.skillSlugs ?? []).length;
+                const statusMeta =
+                  agent.publishStatus && agent.publishStatus !== 'published'
+                    ? PUBLISH_STATUS_META[agent.publishStatus]
+                    : null;
+
                 return (
                   <TableRow key={agent.slug} data-testid={`admin-agent-row-${agent.slug}`}>
                     <TableCell className="min-w-52 max-w-80">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-medium text-foreground">{agent.name}</span>
                         {agent.builtIn ? <ToneBadge tone="info">内置</ToneBadge> : null}
+                        {agent.scope === 'personal' ? (
+                          <ToneBadge tone="warning">个人级</ToneBadge>
+                        ) : null}
+                        {statusMeta ? (
+                          <ToneBadge tone={statusMeta.tone}>{statusMeta.label}</ToneBadge>
+                        ) : null}
                       </div>
                       <div className="line-clamp-1 text-caption text-muted-foreground">
                         {agent.description}
@@ -291,9 +370,7 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
 
                     <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <ToneBadge tone="neutral">
-                          {AGENT_CATEGORY_LABELS[agent.category]}
-                        </ToneBadge>
+                        <ToneBadge tone="neutral">{AGENT_CATEGORY_LABELS[agent.category]}</ToneBadge>
                         <span className="text-supporting text-muted-foreground">
                           {AI_ROLE_LABELS[agent.role]}
                         </span>
@@ -314,15 +391,20 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
                     </TableCell>
 
                     <TableCell className="whitespace-nowrap">
-                      {agent.toolPolicy === 'allowlist' ? (
-                        <ToneBadge tone="brand">
-                          {TOOL_POLICY_LABELS.allowlist} · {agent.allowedToolIds.length} 项
-                        </ToneBadge>
-                      ) : (
-                        <ToneBadge tone="neutral">
-                          {TOOL_POLICY_LABELS[agent.toolPolicy]}
-                        </ToneBadge>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {agent.toolPolicy === 'allowlist' ? (
+                          <ToneBadge tone="brand">
+                            {TOOL_POLICY_LABELS.allowlist} · {agent.allowedToolIds.length} 项
+                          </ToneBadge>
+                        ) : (
+                          <ToneBadge tone="neutral">
+                            {TOOL_POLICY_LABELS[agent.toolPolicy]}
+                          </ToneBadge>
+                        )}
+                        {skillCount > 0 ? (
+                          <ToneBadge tone="info">Skills · {skillCount}</ToneBadge>
+                        ) : null}
+                      </div>
                     </TableCell>
 
                     <TableCell className="whitespace-nowrap">
@@ -377,10 +459,31 @@ export function AdminAgentsPanel({ onSaved }: { onSaved?: () => void }) {
         open={sheetOpen}
         draft={draft}
         catalogTools={catalogTools}
+        availableSkills={skills}
+        availableChildAgents={agents}
+        versions={versions}
+        isAdminMode={true}
         saving={saving}
         onOpenChange={setSheetOpen}
         onChange={setDraft}
-        onSave={() => void handleSave()}
+        onSave={(status) => void handleSave(status)}
+        onCloneAsCustom={() => {
+          if (!draft) return;
+          setVersions([]);
+          setDraft({
+            ...draft,
+            slug: `${draft.slug}-custom`.slice(0, 60),
+            name: `${draft.name}（副本）`,
+            scope: 'org',
+            publishStatus: 'published',
+            currentVersion: 1,
+            builtIn: false,
+            isNew: true,
+          });
+        }}
+        onRollbackVersion={(ver) => void handleRollback(ver)}
+        onDecidePromotion={(decision) => void handleDecidePromotion(decision)}
+        onTryInWorkbench={onTryInWorkbench}
         onDelete={() => {
           if (draft && !draft.isNew && !draft.builtIn) {
             void handleDeleteAgent({

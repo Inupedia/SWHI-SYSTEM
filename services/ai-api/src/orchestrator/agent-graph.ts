@@ -15,6 +15,7 @@ import {
   type AiEvidenceReceipt,
   type AiRole,
   type AiRuntimeBudget,
+  type AiSkillDefinition,
   type AiToolCall,
   type AiToolDefinition,
   type AiToolRichOutput,
@@ -39,6 +40,10 @@ import {
   filterToolsByAgentPolicy,
 } from './agent-prompt.js';
 import { executeAgentToolBatch } from './agent-tool-executor.js';
+import {
+  buildMountedSkillToolDefs,
+  partitionAndExecuteSkillToolCalls,
+} from './skill-tools.js';
 import type { AiToolBrokerAdapter } from './tool-broker-client.js';
 import { selectRoutedToolsForTurn } from './tool-router.js';
 
@@ -48,6 +53,10 @@ const AgentGraphAnnotation = Annotation.Root({
   toolLookup: Annotation<Map<string, AppAiToolDescriptor>>({
     reducer: (_p, n) => n,
     default: () => new Map(),
+  }),
+  agentAllowedTools: Annotation<AppAiToolDescriptor[]>({
+    reducer: (_p, n) => n,
+    default: () => [],
   }),
   pendingToolCalls: Annotation<AiToolCall[]>({ reducer: (_p, n) => n, default: () => [] }),
   steps: Annotation<AiAgentToolStep[]>({ reducer: (_p, n) => n, default: () => [] }),
@@ -86,6 +95,7 @@ export interface RunLangGraphAgentOptions {
   baseSystemPrompt?: string | null;
   toolPolicy?: AiAgentToolPolicy;
   allowedToolIds?: readonly string[];
+  mountedSkills?: readonly AiSkillDefinition[];
   messages: readonly AiChatMessage[];
   activeContext?: AiActiveWorkspaceContext | null;
   audienceScope?: AiAudienceScope | null;
@@ -176,6 +186,9 @@ export async function runLangGraphAgent(
       if (spotlightTool) {
         openAiTools.push(spotlightTool);
       }
+      for (const skillTool of buildMountedSkillToolDefs(options.mountedSkills ?? [])) {
+        openAiTools.push(skillTool);
+      }
 
       const systemPrompt = buildOrchestratorSystemPrompt({
         baseSystemPrompt: options.baseSystemPrompt,
@@ -185,6 +198,7 @@ export async function runLangGraphAgent(
         audienceScope,
         tools: routed.selectedTools,
         availableActions: options.toolPolicy === 'none' ? [] : availableActions,
+        mountedSkills: options.mountedSkills,
       });
 
       const nonSystemMessages = options.messages.filter((m) => m.role !== 'system');
@@ -192,6 +206,7 @@ export async function runLangGraphAgent(
         messages: [{ role: 'system' as const, content: systemPrompt }, ...nonSystemMessages],
         openAiTools,
         toolLookup: lookup,
+        agentAllowedTools,
         model: options.settings.model,
       };
     })
@@ -342,10 +357,29 @@ export async function runLangGraphAgent(
       };
     })
     .addNode('execute_tools', async (state) => {
-      const batch = await executeAgentToolBatch({
+      const pre = partitionAndExecuteSkillToolCalls({
         pendingToolCalls: state.pendingToolCalls,
         messages: state.messages,
         steps: state.steps,
+        openAiTools: state.openAiTools,
+        mountedSkills: options.mountedSkills ?? [],
+        agentAllowedTools: state.agentAllowedTools,
+        maxEvidenceBytes: budget.maxEvidenceBytes,
+        onEvent: options.onEvent,
+      });
+      if (pre.remainingCalls.length === 0) {
+        return {
+          openAiTools: pre.openAiTools,
+          messages: pre.messages,
+          pendingToolCalls: [],
+          steps: pre.steps,
+        };
+      }
+
+      const batch = await executeAgentToolBatch({
+        pendingToolCalls: pre.remainingCalls,
+        messages: pre.messages,
+        steps: pre.steps,
         outputs: state.outputs,
         clientActions: state.clientActions,
         evidenceReceipts: state.evidenceReceipts,
@@ -368,6 +402,7 @@ export async function runLangGraphAgent(
       });
 
       return {
+        openAiTools: pre.openAiTools,
         messages: batch.messages,
         pendingToolCalls: [],
         steps: batch.steps,

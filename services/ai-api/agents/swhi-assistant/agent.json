@@ -1,0 +1,34 @@
+{
+  "id": "10000000-0000-4000-8000-000000000001",
+  "slug": "swhi-assistant",
+  "name": "SWHI 智能助手",
+  "description": "面向日常工程协同、跨应用资料检索、目录智能归档与无网格式转换的全能工作助手",
+  "category": "general",
+  "role": "chat",
+  "allowedAppIds": ["system.message", "system.spotlight", "ai.workspace"],
+  "toolPolicy": "all_authorized",
+  "allowedToolIds": [],
+  "skillSlugs": ["workspace-archive-planner"],
+  "allowedChildAgentSlugs": ["hydro-review-specialist", "project-pmo-copilot"],
+  "maxDelegationDepth": 1,
+  "deliverables": [
+    "跨应用文件与项目精准定位及一键预览",
+    "目录分类归档与无网格式转换二阶段确认单",
+    "个人跨应用待办汇总与页面快捷跳转"
+  ],
+  "starters": [
+    {
+      "title": "检索近期图纸并预览",
+      "prompt": "帮我找出最近 7 天更新的 CAD 图纸文件，列出空间路径并支持直接预览"
+    },
+    {
+      "title": "智能归档当前目录",
+      "prompt": "按文件类别（图纸/文档/表格）为当前打开目录生成整理归档预览方案"
+    },
+    {
+      "title": "汇总我的跨应用待办",
+      "prompt": "汇总我当前未完成的待办事项与逾期提醒"
+    }
+  ],
+  "updatedAt": "2026-12-29T00:00:00.000Z"
+}

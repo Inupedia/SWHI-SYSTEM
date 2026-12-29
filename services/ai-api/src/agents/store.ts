@@ -1,243 +1,50 @@
 import { randomUUID } from 'node:crypto';
 import type { QueryableDb } from '@swhi/service-kit';
-import {
-  AiAgentStarterSchema,
-  AppAiToolIdSchema,
-  type AiAgentDefinition,
-  type AiAgentStarter,
-  type AiAgentSummary,
-  type AiAgentToolPolicy,
-  type AiCallerId,
-  type AiRole,
-  type AiUpsertAgent,
-  type AppAiToolId,
+import type {
+  AiAgentDefinition,
+  AiAgentSummary,
+  AiCallerId,
+  AiGovernanceScope,
+  AiPublishStatus,
+  AiUpsertAgent,
 } from '@swhi/system-contracts';
-
-interface AgentRow {
-  id: string;
-  slug: string;
-  name: string;
-  description: string;
-  category: 'general' | 'engineering' | 'project' | 'document';
-  role: AiRole;
-  system_prompt: string;
-  allowed_app_ids: unknown;
-  tool_policy?: unknown;
-  allowed_tool_ids?: unknown;
-  deliverables?: unknown;
-  starters?: unknown;
-  enabled: boolean;
-  built_in: boolean;
-  updated_at: Date | string;
-}
-
-export const BUILTIN_AI_AGENTS: readonly AiAgentDefinition[] = [
-  {
-    id: '10000000-0000-4000-8000-000000000001',
-    slug: 'swhi-assistant',
-    name: 'SWHI 智能助手',
-    description: '面向日常工程协同、跨应用资料检索、目录智能归档与无网格式转换的全能工作助手',
-    category: 'general',
-    role: 'chat',
-    systemPrompt:
-      '你是 SWHI System（InupediaOS）企业级工程协同智能助手。回答应克制、准确、专业；涉及跨应用业务写操作时，仅生成预填草稿或待确认审批提议，绝不虚构已执行状态。',
-    allowedAppIds: ['system.message', 'system.spotlight', 'ai.workspace'],
-    toolPolicy: 'all_authorized',
-    allowedToolIds: [],
-    deliverables: [
-      '跨应用文件与项目精准定位及一键预览',
-      '目录分类归档与无网格式转换二阶段确认单',
-      '个人跨应用待办汇总与页面快捷跳转',
-    ],
-    starters: [
-      {
-        title: '检索近期图纸并预览',
-        prompt: '帮我找出最近 7 天更新的 CAD 图纸文件，列出空间路径并支持直接预览',
-      },
-      {
-        title: '智能归档当前目录',
-        prompt: '按文件类别（图纸/文档/表格）为当前打开目录生成整理归档预览方案',
-      },
-      {
-        title: '汇总我的跨应用待办',
-        prompt: '汇总我当前未完成的待办事项与逾期提醒',
-      },
-    ],
-    enabled: true,
-    builtIn: true,
-    updatedAt: '2026-12-28T00:00:00.000Z',
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000002',
-    slug: 'hydro-review-specialist',
-    name: '水利校审与提资助手',
-    description: '直接读取技术报告原文、核查提资保留锁与上游升版影响，逐条输出结构化三审校审意见',
-    category: 'engineering',
-    role: 'reasoning',
-    systemPrompt:
-      '你是水利水电勘测设计专业校审与跨专业提资专家。执行任务时请严格遵循四步专业规程：1）优先调用「读取技术报告与文档正文」或「核查提资锁与跨专业版本依赖」获取真实工程文本与版本依据；2）逐条核对工程边界条件、设计参数一致性与跨专业接口匹配性；3）按【章节/对象定位 · 校审发现 · 风险等级 · 修改与补充建议】输出结构化意见；4）对原文未给出的水文地质数值或规范条文号明确标注「待核实」，绝不凭空编造。',
-    allowedAppIds: ['system.message', 'production.management', 'files.workspace', 'ai.workspace'],
-    toolPolicy: 'allowlist',
-    allowedToolIds: [
-      'files.workspace.read_document',
-      'files.workspace.inspect_collaboration',
-      'files.workspace.search',
-      'files.workspace.preview_or_open',
-      'production.management.milestones_and_handoffs',
-      'production.management.tasks_query',
-    ],
-    deliverables: [
-      '读取技术报告章节原文并逐条输出结构化校审发现',
-      '核查跨专业提资保留锁与上游升版导致的下游待复核项',
-      '对缺失水文地质边界参数明确列出待补充清单（零编造规范号）',
-    ],
-    starters: [
-      {
-        title: '逐条校审当前技术报告',
-        prompt:
-          '读取当前选中技术报告的正文与章节结构，按【章节定位 · 校审发现 · 缺失边界参数 · 整改建议】输出校审意见',
-        inputHint: '建议先在文件管理器选中目标 Word/Markdown 报告或直接输入报告文件名',
-      },
-      {
-        title: '核查提资锁与上游升版影响',
-        prompt: '核查当前选中文件的提资保留锁状态，以及是否存在上游设计依据已升版需复核的风险',
-      },
-      {
-        title: '梳理本项目跨专业提资与退回意见',
-        prompt: '查询当前项目的跨专业提资记录与近期校审退回意见，归纳待闭环技术问题',
-      },
-    ],
-    enabled: true,
-    builtIn: true,
-    updatedAt: '2026-12-28T00:00:00.000Z',
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000003',
-    slug: 'project-pmo-copilot',
-    name: '项目进度协同助理',
-    description: '基于与业务系统同源的完成率口径排查滞后里程碑与逾期任务，并生成项目群催办提醒卡',
-    category: 'project',
-    role: 'chat',
-    systemPrompt:
-      '你是水利工程项目 PMO 进度协同助理。请优先调用生产管理统计、任务检索、里程碑与提资核查工具获取与业务系统完全同源的真实指标；涉及向项目群发送任务催办提醒时，调用催办方案工具生成二阶段确认预览卡并提示用户点击确认投递，绝不声称未经确认的催办已发送。',
-    allowedAppIds: ['system.message', 'production.management', 'ai.workspace'],
-    toolPolicy: 'allowlist',
-    allowedToolIds: [
-      'production.management.projects_query',
-      'production.management.stats',
-      'production.management.tasks_query',
-      'production.management.milestones_and_handoffs',
-      'production.management.draft_task_followup',
-      'system.todos.summary',
-    ],
-    deliverables: [
-      '与生产管理 100% 同源的项目任务完成率与阶段统计',
-      '滞后里程碑、逾期设计任务与待接收提资瓶颈清单',
-      '经用户确认后一键投递至项目协同群的 PMO 催办提醒卡',
-    ],
-    starters: [
-      {
-        title: '诊断项目进度与滞后里程碑',
-        prompt: '统计当前项目的任务完成率、待办分布，并排查是否存在滞后里程碑或待接收提资单',
-      },
-      {
-        title: '排查逾期任务并起草项目群催办',
-        prompt: '检索当前项目的逾期未完成任务，生成发送至项目协同群的进度催办提醒方案供我确认',
-      },
-      {
-        title: '全盘在建项目健康度总览',
-        prompt: '统计我参与的全部在建项目完成率与逾期任务分布，指出风险最高的项目',
-      },
-    ],
-    enabled: true,
-    builtIn: true,
-    updatedAt: '2026-12-28T00:00:00.000Z',
-  },
-];
-
-function parseToolPolicy(
-  raw: unknown,
-  fallback: AiAgentToolPolicy = 'all_authorized'
-): AiAgentToolPolicy {
-  return raw === 'allowlist' || raw === 'none' || raw === 'all_authorized' ? raw : fallback;
-}
-
-function parseJsonArray<T>(raw: unknown, itemParser: (val: unknown) => T | null): T[] {
-  if (!Array.isArray(raw)) return [];
-  const out: T[] = [];
-  for (const item of raw) {
-    const parsed = itemParser(item);
-    if (parsed !== null) out.push(parsed);
-  }
-  return out;
-}
-
-function rowToAgent(row: AgentRow, preset?: AiAgentDefinition): AiAgentDefinition {
-  const allowedAppIds = Array.isArray(row.allowed_app_ids)
-    ? (row.allowed_app_ids.filter((x): x is AiCallerId => typeof x === 'string') as AiCallerId[])
-    : (preset?.allowedAppIds ?? []);
-  const parsedToolIds = parseJsonArray<AppAiToolId>(row.allowed_tool_ids, (v) => {
-    const res = AppAiToolIdSchema.safeParse(v);
-    return res.success ? res.data : null;
-  });
-  const parsedDeliverables = parseJsonArray<string>(row.deliverables, (v) =>
-    typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null
-  );
-  const parsedStarters = parseJsonArray<AiAgentStarter>(row.starters, (v) => {
-    const res = AiAgentStarterSchema.safeParse(v);
-    return res.success ? res.data : null;
-  });
-
-  return {
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    description: row.description,
-    category: row.category,
-    role: row.role,
-    systemPrompt: row.system_prompt,
-    allowedAppIds,
-    toolPolicy:
-      row.tool_policy !== undefined
-        ? parseToolPolicy(row.tool_policy, preset?.toolPolicy)
-        : (preset?.toolPolicy ?? 'all_authorized'),
-    allowedToolIds:
-      parsedToolIds.length > 0 || row.tool_policy === 'allowlist'
-        ? parsedToolIds
-        : (preset?.allowedToolIds ?? []),
-    deliverables:
-      parsedDeliverables.length > 0 ? parsedDeliverables : (preset?.deliverables ?? []),
-    starters: parsedStarters.length > 0 ? parsedStarters : (preset?.starters ?? []),
-    enabled: Boolean(row.enabled),
-    builtIn: Boolean(row.built_in),
-    updatedAt:
-      row.updated_at instanceof Date
-        ? row.updated_at.toISOString()
-        : new Date(row.updated_at).toISOString(),
-  };
-}
+import type { AiApiConfig } from '../config/env.js';
+import {
+  computeAgentContentSha256,
+  writeImmutableAgentSnapshotToDisk,
+} from '../skills/snapshot-fs.js';
+import { getAiSkillBySlug, type GovernanceActor } from '../skills/store.js';
+import {
+  loadAllMergedAgents,
+  rowToCustomAgent,
+  type AgentRow,
+} from './row-mapper.js';
 
 export async function listAiAgents(
   db: QueryableDb,
-  options?: { includeDisabled?: boolean }
+  options?: {
+    includeDisabled?: boolean;
+    viewerUserId?: string | null;
+    isAdminView?: boolean;
+    audienceMode?: 'private' | 'shared';
+  }
 ): Promise<AiAgentDefinition[]> {
-  const { rows } = await db.query<AgentRow>(
-    `SELECT id, slug, name, description, category, role, system_prompt,
-            allowed_app_ids, tool_policy, allowed_tool_ids, deliverables, starters,
-            enabled, built_in, updated_at
-     FROM ai_agents
-     ORDER BY built_in DESC, slug ASC`
-  );
-  const presetBySlug = new Map(BUILTIN_AI_AGENTS.map((p) => [p.slug, p]));
-  const bySlug = new Map<string, AiAgentDefinition>();
-  for (const preset of BUILTIN_AI_AGENTS) {
-    bySlug.set(preset.slug, { ...preset });
-  }
-  for (const row of rows) {
-    bySlug.set(row.slug, rowToAgent(row, presetBySlug.get(row.slug)));
-  }
-  const list = Array.from(bySlug.values());
-  return options?.includeDisabled ? list : list.filter((a) => a.enabled);
+  const all = await loadAllMergedAgents(db);
+  return all.filter((agent) => {
+    const scope = agent.scope ?? 'org';
+    const publishStatus = agent.publishStatus ?? 'published';
+    if (!options?.includeDisabled && !agent.enabled) return false;
+    if (options?.audienceMode === 'shared') {
+      return scope === 'org' && publishStatus === 'published';
+    }
+    if (options?.isAdminView) {
+      if (scope === 'org') return true;
+      if (publishStatus === 'pending_review') return true;
+      return Boolean(options.viewerUserId && agent.ownerUserId === options.viewerUserId);
+    }
+    if (scope === 'org' && publishStatus === 'published') return true;
+    return Boolean(options?.viewerUserId && agent.ownerUserId === options.viewerUserId);
+  });
 }
 
 export function toAgentSummary(agent: AiAgentDefinition): AiAgentSummary {
@@ -247,16 +54,31 @@ export function toAgentSummary(agent: AiAgentDefinition): AiAgentSummary {
 
 export async function getAiAgentBySlug(
   db: QueryableDb,
-  slug: string
+  slug: string,
+  viewer?: { userId?: string | null; isAdmin?: boolean; audienceMode?: 'private' | 'shared' }
 ): Promise<AiAgentDefinition | null> {
-  const all = await listAiAgents(db, { includeDisabled: true });
-  return all.find((a) => a.slug === slug) ?? null;
+  const all = await loadAllMergedAgents(db);
+  const found = all.find((a) => a.slug === slug) ?? null;
+  if (!found) return null;
+  const foundScope = found.scope ?? 'org';
+  const foundStatus = found.publishStatus ?? 'published';
+  if (!viewer) return found;
+  if (viewer.audienceMode === 'shared') {
+    return foundScope === 'org' && foundStatus === 'published' ? found : null;
+  }
+  if (viewer.isAdmin) {
+    if (foundScope === 'org' || foundStatus === 'pending_review') return found;
+    return found.ownerUserId === viewer.userId ? found : null;
+  }
+  if (foundScope === 'org' && foundStatus === 'published') return found;
+  return viewer.userId && found.ownerUserId === viewer.userId ? found : null;
 }
 
 export async function validateAiAgentForCaller(
   db: QueryableDb,
   rawSlug: string,
-  callerAppId: AiCallerId
+  callerAppId: AiCallerId,
+  context?: { actorUserId?: string | null; audienceMode?: 'private' | 'shared' }
 ): Promise<
   | { ok: true; agent: AiAgentDefinition }
   | { ok: false; status: number; code: string; message: string }
@@ -279,6 +101,36 @@ export async function validateAiAgentForCaller(
       message: `智能体「${agent.name}」当前已停用`,
     };
   }
+  const agentScope = agent.scope ?? 'org';
+  const agentStatus = agent.publishStatus ?? 'published';
+  if (context?.audienceMode === 'shared' && (agentScope !== 'org' || agentStatus !== 'published')) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'AI_AGENT_GROUP_FORBIDDEN',
+      message: `智能体「${agent.name}」尚未发布为组织级，不可在多人共享群聊中调用`,
+    };
+  }
+  if (agentScope === 'personal') {
+    if (!context?.actorUserId || agent.ownerUserId !== context.actorUserId) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'AI_AGENT_PRIVATE_ONLY',
+        message: `个人级智能体「${agent.name}」仅创建者本人可调用`,
+      };
+    }
+  } else if (
+    agentStatus !== 'published' &&
+    (!context?.actorUserId || agent.ownerUserId !== context.actorUserId)
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'AI_AGENT_UNPUBLISHED',
+      message: `智能体「${agent.name}」尚未正式发布`,
+    };
+  }
   if (agent.allowedAppIds.length > 0 && !agent.allowedAppIds.includes(callerAppId)) {
     return {
       ok: false,
@@ -290,34 +142,210 @@ export async function validateAiAgentForCaller(
   return { ok: true, agent };
 }
 
+export async function assertValidSkillBindingsForScope(
+  db: QueryableDb,
+  skillSlugs: readonly string[],
+  targetScope: AiGovernanceScope,
+  ownerUserId: string | null
+): Promise<void> {
+  for (const skillSlug of skillSlugs) {
+    const skill = await getAiSkillBySlug(db, skillSlug);
+    if (!skill) {
+      throw Object.assign(new Error(`挂载的 Skill「${skillSlug}」不存在`), {
+        statusCode: 400,
+        code: 'SKILL_NOT_FOUND',
+      });
+    }
+    if (targetScope === 'org' && (skill.scope !== 'org' || skill.publishStatus !== 'published')) {
+      throw Object.assign(
+        new Error(`组织级智能体不可挂载个人级或未发布 Skill「${skill.name}」，请先将该 Skill 升级为组织级`),
+        { statusCode: 400, code: 'ORG_AGENT_PERSONAL_SKILL_FORBIDDEN' }
+      );
+    }
+    if (targetScope === 'personal' && skill.scope === 'personal' && skill.ownerUserId !== ownerUserId) {
+      throw Object.assign(new Error(`无权挂载他人的个人级 Skill「${skillSlug}」`), {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+  }
+}
+
 export async function upsertAiAgent(
   db: QueryableDb,
-  input: AiUpsertAgent
+  input: AiUpsertAgent,
+  options?: {
+    config?: Pick<AiApiConfig, 'definitionsStorageDir'>;
+    actor?: GovernanceActor & { targetScope: AiGovernanceScope };
+  }
 ): Promise<AiAgentDefinition> {
-  const existing = await getAiAgentBySlug(db, input.slug);
+  const actor = options?.actor ?? {
+    userId: 'system-admin',
+    login: 'admin',
+    isAdmin: true,
+    targetScope: 'org' as const,
+  };
+  const all = await loadAllMergedAgents(db);
+  const existing = all.find((a) => a.slug === input.slug) ?? null;
+
+  if (existing?.builtIn) {
+    const candidateSha = computeAgentContentSha256({
+      slug: input.slug,
+      name: input.name,
+      description: input.description,
+      category: input.category,
+      role: input.role,
+      systemPrompt: input.systemPrompt,
+      allowedAppIds: input.allowedAppIds,
+      toolPolicy: input.toolPolicy ?? 'all_authorized',
+      allowedToolIds: input.allowedToolIds ?? [],
+      skillSlugs: input.skillSlugs ?? [],
+      allowedChildAgentSlugs: input.allowedChildAgentSlugs ?? [],
+      maxDelegationDepth: input.maxDelegationDepth ?? 0,
+      deliverables: input.deliverables ?? [],
+      starters: input.starters ?? [],
+    });
+    if (!actor.isAdmin || candidateSha !== existing.contentSha256) {
+      throw Object.assign(new Error('系统内置智能体定义为只读，请点击「复制为自定义」后修改'), {
+        statusCode: 400,
+        code: 'BUILTIN_AGENT_READONLY',
+      });
+    }
+    await db.query(
+      `INSERT INTO ai_agents (
+         id, slug, name, description, category, role, system_prompt,
+         allowed_app_ids, tool_policy, allowed_tool_ids, deliverables, starters,
+         enabled, built_in, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11::jsonb, $12::jsonb, $13, true, now())
+       ON CONFLICT (slug) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
+      [
+        existing.id,
+        existing.slug,
+        existing.name,
+        existing.description,
+        existing.category,
+        existing.role,
+        existing.systemPrompt,
+        JSON.stringify(existing.allowedAppIds),
+        existing.toolPolicy,
+        JSON.stringify(existing.allowedToolIds),
+        JSON.stringify(existing.deliverables),
+        JSON.stringify(existing.starters),
+        input.enabled,
+      ]
+    );
+    return { ...existing, enabled: input.enabled };
+  }
+
+  const scope: AiGovernanceScope = existing
+    ? (existing.scope ?? 'org')
+    : actor.isAdmin && actor.targetScope === 'org'
+      ? 'org'
+      : 'personal';
+  if (scope === 'org' && !actor.isAdmin) {
+    throw Object.assign(new Error('仅管理员可直接创建或编辑组织级智能体'), {
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+  if (existing && existing.scope === 'personal' && existing.ownerUserId !== actor.userId && !actor.isAdmin) {
+    throw Object.assign(new Error('无权修改他人的个人级智能体'), {
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+
+  const ownerUserId = scope === 'personal' ? (existing?.ownerUserId ?? actor.userId) : null;
+  const ownerLogin = scope === 'personal' ? (existing?.ownerLogin ?? actor.login) : null;
+  const skillSlugs = [...new Set(input.skillSlugs ?? [])];
+  await assertValidSkillBindingsForScope(db, skillSlugs, scope, ownerUserId);
+
+  const publishStatus: AiPublishStatus =
+    scope === 'org'
+      ? (input.publishStatus ?? 'published')
+      : input.publishStatus === 'pending_review'
+        ? 'pending_review'
+        : (existing?.publishStatus === 'pending_review' ? 'pending_review' : 'draft');
+
+  const contentSha256 = computeAgentContentSha256({
+    slug: input.slug,
+    name: input.name,
+    description: input.description,
+    category: input.category,
+    role: input.role,
+    systemPrompt: input.systemPrompt,
+    allowedAppIds: input.allowedAppIds,
+    toolPolicy: input.toolPolicy ?? 'all_authorized',
+    allowedToolIds: input.allowedToolIds ?? [],
+    skillSlugs,
+    allowedChildAgentSlugs: input.allowedChildAgentSlugs ?? [],
+    maxDelegationDepth: input.maxDelegationDepth ?? 0,
+    deliverables: input.deliverables ?? [],
+    starters: input.starters ?? [],
+  });
+  const contentChanged = !existing || (existing.contentSha256 ?? '') !== contentSha256;
+  const existingVer = existing?.currentVersion ?? 1;
+  const nextVersion = !existing ? 1 : contentChanged ? existingVer + 1 : existingVer;
   const id = existing?.id ?? randomUUID();
-  const builtIn = existing?.builtIn ?? false;
+
+  const candidateAgent: AiAgentDefinition = {
+    id,
+    slug: input.slug,
+    name: input.name,
+    description: input.description,
+    category: input.category,
+    role: input.role,
+    systemPrompt: input.systemPrompt,
+    scope,
+    ownerUserId,
+    ownerLogin,
+    publishStatus,
+    allowedAppIds: input.allowedAppIds,
+    toolPolicy: input.toolPolicy ?? 'all_authorized',
+    allowedToolIds: input.allowedToolIds ?? [],
+    skillSlugs,
+    allowedChildAgentSlugs: input.allowedChildAgentSlugs ?? [],
+    maxDelegationDepth: input.maxDelegationDepth ?? 0,
+    deliverables: input.deliverables ?? [],
+    starters: input.starters ?? [],
+    currentVersion: nextVersion,
+    contentSha256,
+    enabled: input.enabled,
+    builtIn: false,
+    updatedAt: new Date().toISOString(),
+  };
+  const storageRelPath = await writeImmutableAgentSnapshotToDisk(options?.config, candidateAgent);
+
   const { rows } = await db.query<AgentRow>(
     `INSERT INTO ai_agents (
        id, slug, name, description, category, role, system_prompt,
-       allowed_app_ids, tool_policy, allowed_tool_ids, deliverables, starters,
+       scope, owner_user_id, owner_login, publish_status,
+       allowed_app_ids, tool_policy, allowed_tool_ids,
+       skill_slugs, allowed_child_agent_slugs, max_delegation_depth,
+       deliverables, starters, current_version, content_sha256, storage_rel_path,
        enabled, built_in, updated_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11::jsonb, $12::jsonb, $13, $14, now())
+     ) VALUES (
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+       $12::jsonb, $13, $14::jsonb, $15::jsonb, $16::jsonb, $17,
+       $18::jsonb, $19::jsonb, $20, $21, $22, $23, false, now()
+     )
      ON CONFLICT (slug) DO UPDATE SET
-       name = EXCLUDED.name,
-       description = EXCLUDED.description,
-       category = EXCLUDED.category,
-       role = EXCLUDED.role,
-       system_prompt = EXCLUDED.system_prompt,
-       allowed_app_ids = EXCLUDED.allowed_app_ids,
-       tool_policy = EXCLUDED.tool_policy,
-       allowed_tool_ids = EXCLUDED.allowed_tool_ids,
-       deliverables = EXCLUDED.deliverables,
-       starters = EXCLUDED.starters,
-       enabled = EXCLUDED.enabled,
+       name = EXCLUDED.name, description = EXCLUDED.description,
+       category = EXCLUDED.category, role = EXCLUDED.role,
+       system_prompt = EXCLUDED.system_prompt, publish_status = EXCLUDED.publish_status,
+       allowed_app_ids = EXCLUDED.allowed_app_ids, tool_policy = EXCLUDED.tool_policy,
+       allowed_tool_ids = EXCLUDED.allowed_tool_ids, skill_slugs = EXCLUDED.skill_slugs,
+       allowed_child_agent_slugs = EXCLUDED.allowed_child_agent_slugs,
+       max_delegation_depth = EXCLUDED.max_delegation_depth,
+       deliverables = EXCLUDED.deliverables, starters = EXCLUDED.starters,
+       current_version = EXCLUDED.current_version, content_sha256 = EXCLUDED.content_sha256,
+       storage_rel_path = EXCLUDED.storage_rel_path, enabled = EXCLUDED.enabled,
        updated_at = now()
      RETURNING id, slug, name, description, category, role, system_prompt,
-               allowed_app_ids, tool_policy, allowed_tool_ids, deliverables, starters,
+               scope, owner_user_id, owner_login, publish_status,
+               allowed_app_ids, tool_policy, allowed_tool_ids,
+               skill_slugs, allowed_child_agent_slugs, max_delegation_depth,
+               deliverables, starters, current_version, content_sha256,
                enabled, built_in, updated_at`,
     [
       id,
@@ -327,25 +355,63 @@ export async function upsertAiAgent(
       input.category,
       input.role,
       input.systemPrompt,
+      scope,
+      ownerUserId,
+      ownerLogin,
+      publishStatus,
       JSON.stringify(input.allowedAppIds),
       input.toolPolicy ?? 'all_authorized',
       JSON.stringify(input.allowedToolIds ?? []),
+      JSON.stringify(skillSlugs),
+      JSON.stringify(input.allowedChildAgentSlugs ?? []),
+      input.maxDelegationDepth ?? 0,
       JSON.stringify(input.deliverables ?? []),
       JSON.stringify(input.starters ?? []),
+      nextVersion,
+      contentSha256,
+      storageRelPath,
       input.enabled,
-      builtIn,
     ]
   );
-  return rowToAgent(rows[0]!);
+
+  const saved = rowToCustomAgent(rows[0]!);
+  if (contentChanged) {
+    await db.query(
+      `INSERT INTO ai_agent_versions (
+         id, agent_id, slug, version, snapshot, content_sha256, summary,
+         storage_rel_path, created_by_user_id, created_by_login
+       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)`,
+      [
+        randomUUID(),
+        saved.id,
+        saved.slug,
+        nextVersion,
+        JSON.stringify(saved),
+        contentSha256,
+        existing ? `更新至 v${nextVersion}` : '初始创建 v1',
+        storageRelPath,
+        actor.userId,
+        actor.login,
+      ]
+    );
+  }
+  return saved;
 }
 
 export async function deleteAiAgent(
   db: QueryableDb,
-  slug: string
-): Promise<'deleted' | 'builtin' | 'not_found'> {
+  slug: string,
+  actor?: GovernanceActor
+): Promise<'deleted' | 'builtin' | 'not_found' | 'forbidden'> {
   const existing = await getAiAgentBySlug(db, slug);
   if (!existing) return 'not_found';
   if (existing.builtIn) return 'builtin';
+  if (actor) {
+    if (existing.scope === 'org' && !actor.isAdmin) return 'forbidden';
+    if (existing.scope === 'personal' && existing.ownerUserId !== actor.userId && !actor.isAdmin) {
+      return 'forbidden';
+    }
+  }
   await db.query(`DELETE FROM ai_agents WHERE slug = $1 AND built_in = false`, [slug]);
   return 'deleted';
 }

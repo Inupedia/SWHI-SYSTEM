@@ -22,6 +22,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { registerAiPersonalAgentRoutes } from './agents/personal-routes.js';
 import { registerAiWorkspaceRoutes } from './agents/routes.js';
 import { registerAiAuthRoutes } from './auth/routes.js';
 import { sendAiError } from './auth/session.js';
@@ -29,10 +30,13 @@ import type { AiApiConfig } from './config/env.js';
 import { registerAiInternalInferenceRoutes } from './inference/routes.js';
 import { registerAiLeaseProxyRoutes } from './leases/proxy-routes.js';
 import { registerAiInternalLeaseRoutes } from './leases/routes.js';
+import { registerAiInternalMcpRoutes } from './mcp/routes.js';
 import { registerAiModelSettingsRoutes } from './models/routes.js';
 import { registerAiOrchestratorRoutes } from './orchestrator/routes.js';
 import type { AiToolBrokerAdapter } from './orchestrator/tool-broker-client.js';
 import { registerAiPolicyRoutes } from './policies/routes.js';
+import { registerAiGovernanceRoutes } from './skills/governance-routes.js';
+import { registerAiSkillRoutes } from './skills/routes.js';
 
 export interface BuildAiAppOptions {
   pool: QueryableDb;
@@ -112,6 +116,7 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
         { name: 'Auth', description: 'Launch ticket exchange and business session management' },
         { name: 'Workspace', description: 'AI platform availability and runtime summary' },
         { name: 'Agents', description: 'Enterprise AI agent catalog and administration' },
+        { name: 'Skills', description: 'Reusable native SKILL.md procedures, version snapshots, and promotion governance' },
         { name: 'Playground', description: 'User-private prompt testing and debugging sandbox' },
         { name: 'ModelSettings', description: 'Administrator model connection vault and live probes' },
         { name: 'Policies', description: 'Administrator per-application AI access and quota matrix' },
@@ -256,9 +261,37 @@ export async function buildAiApp(options: BuildAiAppOptions): Promise<FastifyIns
     toolBroker: options.toolBroker,
     fetchImpl,
   });
+  registerAiPersonalAgentRoutes(app, {
+    db: pool,
+    config,
+    platformClient,
+    eventPublisher,
+  });
+  registerAiSkillRoutes(app, {
+    db: pool,
+    config,
+    platformClient,
+    eventPublisher,
+    toolBroker: options.toolBroker,
+    fetchImpl,
+  });
+  registerAiGovernanceRoutes(app, {
+    db: pool,
+    config,
+    platformClient,
+    eventPublisher,
+    toolBroker: options.toolBroker,
+    fetchImpl,
+  });
   registerAiInternalLeaseRoutes(app, { db: pool, config });
   registerAiLeaseProxyRoutes(app, { db: pool, config, fetchImpl });
   registerAiInternalInferenceRoutes(app, { db: pool, config, fetchImpl });
+  registerAiInternalMcpRoutes(app, {
+    db: pool,
+    config,
+    toolBroker: options.toolBroker,
+    fetchImpl,
+  });
   registerAiOrchestratorRoutes(app, { db: pool, config, toolBroker: options.toolBroker, fetchImpl });
 
   return app;

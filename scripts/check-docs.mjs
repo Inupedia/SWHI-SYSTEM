@@ -197,7 +197,12 @@ function checkLivingDocsHygiene(rootDir, files, violations) {
       }
     }
 
-    if (relPosix.startsWith('docs/adr/') || relPosix.startsWith('services/app-factory/engineering/')) {
+    if (
+      relPosix.startsWith('docs/adr/') ||
+      relPosix.startsWith('services/app-factory/engineering/') ||
+      relPosix.startsWith('services/ai-api/skills/') ||
+      relPosix.startsWith('services/ai-api/agents/')
+    ) {
       continue;
     }
 

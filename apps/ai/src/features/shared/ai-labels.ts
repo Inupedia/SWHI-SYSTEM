@@ -4,6 +4,8 @@ import type {
   AiAgentToolPolicy,
   AiBudgetExceededAction,
   AiCallerId,
+  AiGovernanceScope,
+  AiPublishStatus,
   AiRole,
   AppAiToolKind,
   FileRef,
@@ -88,6 +90,19 @@ export const TOOL_POLICY_LABELS: Readonly<Record<AiAgentToolPolicy, string>> = {
   none: '仅纯文本（禁用工具）',
 };
 
+export const GOVERNANCE_SCOPE_LABELS: Readonly<Record<AiGovernanceScope, string>> = {
+  org: '组织级',
+  personal: '个人级',
+};
+
+export const PUBLISH_STATUS_META: Readonly<
+  Record<AiPublishStatus, { label: string; tone: 'success' | 'warning' | 'neutral' }>
+> = {
+  published: { label: '已发布', tone: 'success' },
+  pending_review: { label: '待审批', tone: 'warning' },
+  draft: { label: '草稿', tone: 'neutral' },
+};
+
 export const TOOL_KIND_META: Readonly<
   Record<AppAiToolKind, { label: string; tone: 'info' | 'warning' | 'brand' }>
 > = {
@@ -111,6 +126,14 @@ const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   'agent.created': '新建自定义智能体',
   'agent.updated': '更新智能体编排',
   'agent.deleted': '删除自定义智能体',
+  'ai.agent.upsert': '保存组织级智能体编排',
+  'ai.agent.delete': '删除自定义智能体',
+  'ai.agent.promotion.approve': '批准个人智能体升级为组织级',
+  'ai.agent.promotion.reject': '驳回个人智能体升级申请',
+  'ai.skill.upsert': '保存组织级 Skill 规程',
+  'ai.skill.personal.upsert': '保存个人级 Skill 规程',
+  'ai.skill.promotion.approve': '批准个人 Skill 升级为组织级',
+  'ai.skill.promotion.reject': '驳回个人 Skill 升级申请',
   'lease.created': '签发任务预算租约',
   'lease.topup': '任务租约续额',
   'lease.completed': '归档任务预算租约',

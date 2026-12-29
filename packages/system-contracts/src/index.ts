@@ -29,6 +29,7 @@ export * from './clipboard.js';
 export * from './context-menu.js';
 export * from './storage-admin.js';
 export * from './files-platform.js';
+export * from './ai-skills.js';
 export * from './ai.js';
 export * from './ai-tool-primitives.js';
 export * from './ai-tools.js';

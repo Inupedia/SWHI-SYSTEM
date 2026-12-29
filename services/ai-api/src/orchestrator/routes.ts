@@ -6,10 +6,12 @@ import {
   type AiAgentStreamEvent,
   type AiAgentToolPolicy,
   type AiRole,
+  type AiSkillDefinition,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { validateAiAgentForCaller } from '../agents/store.js';
+import { getAiSkillBySlug } from '../skills/store.js';
 import {
   enforceBoundCallerAppId,
   extractIncomingAiActorProof,
@@ -53,6 +55,8 @@ export function registerAiOrchestratorRoutes(
     agentSlug?: string;
     callerAppId: Parameters<typeof validateAiAgentForCaller>[2];
     requestedRole: AiRole;
+    actorUserId?: string;
+    audienceMode?: 'private' | 'shared';
   }): Promise<
     | {
         ok: true;
@@ -60,6 +64,7 @@ export function registerAiOrchestratorRoutes(
         systemPrompt: string | null;
         toolPolicy: AiAgentToolPolicy;
         allowedToolIds: readonly string[];
+        mountedSkills: readonly AiSkillDefinition[];
       }
     | { ok: false; status: number; code: string; message: string }
   > {
@@ -70,11 +75,29 @@ export function registerAiOrchestratorRoutes(
         systemPrompt: null,
         toolPolicy: 'all_authorized',
         allowedToolIds: [],
+        mountedSkills: [],
       };
     }
-    const checked = await validateAiAgentForCaller(db, params.agentSlug, params.callerAppId);
+    const checked = await validateAiAgentForCaller(db, params.agentSlug, params.callerAppId, {
+      actorUserId: params.actorUserId,
+      audienceMode: params.audienceMode,
+    });
     if (!checked.ok) return checked;
     const { agent } = checked;
+    const skillSlugs = agent.skillSlugs ?? [];
+    const skills =
+      skillSlugs.length > 0
+        ? (
+            await Promise.all(
+              skillSlugs.map((slug) =>
+                getAiSkillBySlug(db, slug, {
+                  userId: params.actorUserId,
+                  audienceMode: params.audienceMode,
+                })
+              )
+            )
+          ).filter((s): s is AiSkillDefinition => s !== null && s.enabled)
+        : [];
     const resolvedRole =
       params.requestedRole === 'chat' && agent.role !== 'chat'
         ? agent.role
@@ -85,6 +108,7 @@ export function registerAiOrchestratorRoutes(
       systemPrompt: agent.systemPrompt,
       toolPolicy: agent.toolPolicy,
       allowedToolIds: agent.allowedToolIds,
+      mountedSkills: skills,
     };
   }
 
@@ -111,6 +135,8 @@ export function registerAiOrchestratorRoutes(
         agentSlug: data.agentSlug,
         callerAppId: boundCaller,
         requestedRole: data.role,
+        actorUserId: data.actorUserId,
+        audienceMode: data.audienceScope?.mode === 'shared' ? 'shared' : 'private',
       });
       if (!agentCheck.ok) {
         return sendAiError(reply, agentCheck.status, agentCheck.code, agentCheck.message, request.id);
@@ -152,6 +178,7 @@ export function registerAiOrchestratorRoutes(
           baseSystemPrompt: agentCheck.systemPrompt,
           toolPolicy: agentCheck.toolPolicy,
           allowedToolIds: agentCheck.allowedToolIds,
+          mountedSkills: agentCheck.mountedSkills,
           messages: data.messages,
           activeContext: effectiveActiveContext,
           audienceScope: data.audienceScope,
@@ -221,6 +248,8 @@ export function registerAiOrchestratorRoutes(
         agentSlug: data.agentSlug,
         callerAppId: boundCaller,
         requestedRole: data.role,
+        actorUserId: data.actorUserId,
+        audienceMode: data.audienceScope?.mode === 'shared' ? 'shared' : 'private',
       });
       if (!agentCheck.ok) {
         return sendAiError(reply, agentCheck.status, agentCheck.code, agentCheck.message, request.id);
@@ -289,6 +318,7 @@ export function registerAiOrchestratorRoutes(
           baseSystemPrompt: agentCheck.systemPrompt,
           toolPolicy: agentCheck.toolPolicy,
           allowedToolIds: agentCheck.allowedToolIds,
+          mountedSkills: agentCheck.mountedSkills,
           messages: data.messages,
           activeContext: effectiveActiveContext,
           audienceScope: data.audienceScope,

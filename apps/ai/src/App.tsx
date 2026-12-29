@@ -26,6 +26,7 @@ import {
 } from '@swhi/system-ui';
 import {
   Activity,
+  BookOpen,
   Bot,
   Lock,
   MessageSquare,
@@ -50,6 +51,7 @@ import { ModelConnectionsPanel } from './features/models/ModelConnectionsPanel';
 import { PlaygroundPanel } from './features/playground/PlaygroundPanel';
 import { usePlaygroundController } from './features/playground/usePlaygroundController';
 import { AppPoliciesPanel } from './features/policies/AppPoliciesPanel';
+import { SkillsPanel } from './features/skills/SkillsPanel';
 import { UsageAuditPanel } from './features/usage/UsageAuditPanel';
 import { AI_VIEW_META, useAiSession, type AiAuthStatus, type AiView } from './useAiSession';
 
@@ -140,7 +142,12 @@ export function App() {
     void refreshSummary();
     return subscribeWorkspaceSync({
       client: auth.client,
-      topics: ['ai.agents.changed', 'ai.policies.changed', 'ai.models.changed'],
+      topics: [
+        'ai.agents.changed',
+        'ai.skills.changed',
+        'ai.policies.changed',
+        'ai.models.changed',
+      ],
       focusStaleMs: 15_000,
       onRevalidate: () => {
         void refreshSummary();
@@ -304,10 +311,7 @@ export function App() {
             <AppShellNavItem
               label="个人工作台"
               icon={<Sparkles className="size-4" aria-hidden="true" />}
-              active={
-                view === 'playground' &&
-                (!playground.activeThreadId || collapsed)
-              }
+              active={view === 'playground' && (!playground.activeThreadId || collapsed)}
               collapsed={collapsed}
               onClick={() => {
                 setView('playground');
@@ -322,6 +326,16 @@ export function App() {
               collapsed={collapsed}
               onClick={() => {
                 setView('agents');
+                closeMobile?.();
+              }}
+            />
+            <AppShellNavItem
+              label="我的 Skills"
+              icon={<BookOpen className="size-4" aria-hidden="true" />}
+              active={view === 'my-skills'}
+              collapsed={collapsed}
+              onClick={() => {
+                setView('my-skills');
                 closeMobile?.();
               }}
             />
@@ -383,6 +397,16 @@ export function App() {
                 }}
               />
               <AppShellNavItem
+                label="Skills 标准库"
+                icon={<BookOpen className="size-4" aria-hidden="true" />}
+                active={view === 'admin-skills'}
+                collapsed={collapsed}
+                onClick={() => {
+                  setView('admin-skills');
+                  closeMobile?.();
+                }}
+              />
+              <AppShellNavItem
                 label="模型连接"
                 icon={<Server className="size-4" aria-hidden="true" />}
                 active={view === 'models'}
@@ -417,17 +441,28 @@ export function App() {
         </>
       )}
     >
-      <StageTransition transitionKey={view} className={view === 'playground' ? 'h-full' : 'min-w-0'}>
+      <StageTransition
+        transitionKey={view}
+        className={view === 'playground' ? 'h-full' : 'min-w-0'}
+      >
         {view === 'agents' ? (
           <AgentDirectoryPanel
             availability={availability}
             agents={agents}
+            currentUserId={currentUser.id}
             isAdmin={isAdmin}
             canOpenApps={canOpenApps}
             onChatInMessage={handleChatInMessage}
             onTryInPlayground={handleStartInWorkbench}
             onOpenModelSettings={() => setView('models')}
             onOpenPolicies={() => setView('policies')}
+            onAgentsChanged={() => notifySavedAndSync('ai.agents.changed')}
+          />
+        ) : view === 'my-skills' ? (
+          <SkillsPanel
+            mode="personal"
+            currentUserId={currentUser.id}
+            onChanged={() => notifySavedAndSync('ai.skills.changed')}
           />
         ) : view === 'playground' ? (
           <PlaygroundPanel
@@ -437,7 +472,16 @@ export function App() {
             onOpenModelSettings={isAdmin ? () => setView('models') : undefined}
           />
         ) : view === 'admin-agents' && isAdmin ? (
-          <AdminAgentsPanel onSaved={() => notifySavedAndSync('ai.agents.changed')} />
+          <AdminAgentsPanel
+            onSaved={() => notifySavedAndSync('ai.agents.changed')}
+            onTryInWorkbench={(slug) => handleStartInWorkbench(slug)}
+          />
+        ) : view === 'admin-skills' && isAdmin ? (
+          <SkillsPanel
+            mode="admin"
+            currentUserId={currentUser.id}
+            onChanged={() => notifySavedAndSync('ai.skills.changed')}
+          />
         ) : view === 'models' && isAdmin ? (
           <ModelConnectionsPanel onSaved={() => notifySavedAndSync('ai.models.changed')} />
         ) : view === 'policies' && isAdmin ? (

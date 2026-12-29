@@ -42,7 +42,13 @@ function isMeasuredSourceFile(relPosix) {
 function isLivingNonAdrDoc(relPosix) {
   if (!relPosix.toLowerCase().endsWith('.md')) return false;
   if (/^docs\/adr\/ADR-\d+.*\.md$/.test(relPosix)) return false;
-  if (relPosix.startsWith('services/app-factory/engineering/')) return false;
+  if (
+    relPosix.startsWith('services/app-factory/engineering/') ||
+    relPosix.startsWith('services/ai-api/skills/') ||
+    relPosix.startsWith('services/ai-api/agents/')
+  ) {
+    return false;
+  }
   return true;
 }
 

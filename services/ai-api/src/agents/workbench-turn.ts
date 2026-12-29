@@ -10,6 +10,7 @@ import {
   type AiPlaygroundMessage,
   type AiPlaygroundThread,
   type AiRole,
+  type AiSkillDefinition,
 } from '@swhi/system-contracts';
 import type { FastifyReply } from 'fastify';
 import { recordAiUsage } from '../audit/audit.js';
@@ -20,6 +21,7 @@ import { checkCallerPolicyAndSettings } from '../inference/routes.js';
 import type { DecryptedAiModelSettings } from '../models/settings.js';
 import { formatOutputsReferenceDigest } from '../orchestrator/agent-prompt.js';
 import { getAiTaskContextForOwner } from '../orchestrator/task-context-store.js';
+import { getAiSkillBySlug } from '../skills/store.js';
 import { validateAiAgentForCaller } from './store.js';
 import {
   getPlaygroundThreadForOwner,
@@ -53,6 +55,7 @@ export interface PreparedWorkbenchTurn {
   runId: string;
   thread: AiPlaygroundThread;
   agent: AiAgentDefinition | null;
+  mountedSkills: AiSkillDefinition[];
   resolvedRole: AiRole;
   policy: AiAppPolicy;
   settings: DecryptedAiModelSettings;
@@ -84,17 +87,28 @@ export async function prepareWorkbenchAgentTurn(params: {
   }
 
   let agent: AiAgentDefinition | null = null;
+  let mountedSkills: AiSkillDefinition[] = [];
   if (thread.agentSlug) {
     const agentCheck = await validateAiAgentForCaller(
       db,
       thread.agentSlug,
-      AI_WORKSPACE_APP_ID
+      AI_WORKSPACE_APP_ID,
+      { actorUserId, audienceMode: 'private' }
     );
     if (!agentCheck.ok) {
       sendAiError(reply, agentCheck.status, agentCheck.code, agentCheck.message, requestId);
       return null;
     }
     agent = agentCheck.agent;
+    const skillSlugs = agent.skillSlugs ?? [];
+    if (skillSlugs.length > 0) {
+      const resolved = await Promise.all(
+        skillSlugs.map((slug) =>
+          getAiSkillBySlug(db, slug, { userId: actorUserId })
+        )
+      );
+      mountedSkills = resolved.filter((s): s is AiSkillDefinition => s !== null && s.enabled);
+    }
   }
 
   const resolvedRole: AiRole =
@@ -144,6 +158,7 @@ export async function prepareWorkbenchAgentTurn(params: {
     runId: randomUUID(),
     thread,
     agent,
+    mountedSkills,
     resolvedRole,
     policy: gate.policy,
     settings: gate.settings,

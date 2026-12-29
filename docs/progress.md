@@ -1,7 +1,7 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
 > **最后更新**：2026-12-29  
-> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-039）。
+> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-040）。
 
 ## 1. 现役子系统状态矩阵
 
@@ -14,7 +14,7 @@
 | **生产项目管理与上游 BFF** | `apps/production-management`、`services/production-api`、`packages/production-domain`、`packages/api-client` | **现役演进**（三态数据源分级：宿主企业 BFF + 原生协同闭环 + 生产包零演示壳物理隔离） | [PM 产品规格](../apps/production-management/PRODUCT.md)、[PM 架构](app-design/production-management-architecture.md)、[Legacy OpenAPI 同步](guides/legacy-openapi-sdk-sync.md)、[ADR-023](adr/ADR-023-enterprise-upstream-bff-bridge.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md)、[ADR-039](adr/ADR-039-pm-authoritative-data-sources-and-hosted-isolation.md) |
 | **统一文件中心与工程协同** | `apps/files`、`services/file-api`、`services/file-preview`、`packages/file-service-core` | **现役稳定**（平台化基础设施 + 内容寻址 Blob 层/两阶段 GC/受限秒传 + ReBAC/统一授权/服务端水印） | [资源架构](architecture/resource-architecture.md)、[存储架构](architecture/storage-architecture.md)、[备份与回滚](ops/files-backup-and-rollback.md)、[ADR-013](adr/ADR-013-resource-and-vfs-architecture.md)、[ADR-025](adr/ADR-025-files-engineering-collaboration-lifecycle.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md)、[ADR-032](adr/ADR-032-files-rebac-and-unified-grants.md)、[ADR-034](adr/ADR-034-files-blob-layer-and-gc.md) |
 | **即时通讯与协作消息（Message）** | `apps/message`、`services/message-api` | **现役稳定**（成熟 IM 会话/消息能力 + Outbox/`LISTEN` 多实例 SSE 补发 + 全局检索/资产聚合/跨设备草稿 + `/agent/:slug` 与 `@智能体` 受控流式智能体桥接） | [ADR-028](adr/ADR-028-collaboration-foundation-and-consistency.md)、[ADR-029](adr/ADR-029-message-collaboration-and-external-tools.md)、[ADR-030](adr/ADR-030-message-maturity-and-agent-slots.md)、[ADR-035](adr/ADR-035-unified-ai-platform-and-ioc-actions.md) |
-| **统一 AI 中心与跨应用智能底座** | `apps/ai`、`services/ai-api`、`packages/system-sdk/src/modules/ai-module.ts` | **现役稳定**（统一 LangGraph Agent Runtime + 按窗焦点精准上下文/200 项选区 + 群聊受众可见性裁剪 + 4 项水利/PMO 专业工具与白名单隔离 + 零超支硬预算/真实请求计量 + 员工个人工作台与管理员治理分层） | [ADR-035](adr/ADR-035-unified-ai-platform-and-ioc-actions.md)、[SDK 接入指南](sdk/integration-guide.md) |
+| **统一 AI 中心与跨应用智能底座** | `apps/ai`、`services/ai-api`、`packages/system-sdk/src/modules/ai-module.ts` | **现役演进**（文件化内置智能体与原生 `SKILL.md` + 组织/个人双层治理与不可变版本快照 + 生效权限上限预览 + 分用途短期凭据与内部只读/规划 MCP 桥 + DSH 0.4.0-rc.1 引擎底座） | [ADR-035](adr/ADR-035-unified-ai-platform-and-ioc-actions.md)、[ADR-040](adr/ADR-040-unified-dsh-agent-and-skill-platform.md)、[SDK 接入指南](sdk/integration-guide.md) |
 | **App Factory V1** | `apps/app-factory`、`services/app-factory`（含 Node 24 `runner/` 与 `gateway/`） | **现役稳定（V1）**（模型连接与预算已抽离至 `ai.workspace`，经短期租约代理执行） | [Factory 架构](app-factory/architecture.md)、[工程工作流](app-factory/engineering.md)、[安全边界](app-factory/security.md)、[验收规格](app-factory/acceptance.md)、[ADR-016](adr/ADR-016-app-factory-runtime-and-release.md)~[ADR-020](adr/ADR-020-factory-consistency-and-prototype-preview.md)、[ADR-035](adr/ADR-035-unified-ai-platform-and-ioc-actions.md) |
 | **网关与联调诊断控制面** | `apps/dev-diagnostics`、`services/platform-api/src/diagnostics`、`services/production-api/src/ext` | **现役按需开启**（`DIAGNOSTICS_ENABLED`） | [ADR-026](adr/ADR-026-dev-diagnostics-app.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 | **部署网关与工程治理门禁** | `infra/`、`scripts/deploy/`、`scripts/check-*.mjs`、`.githooks/` | **现役稳定** | [AGENTS.md](../AGENTS.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
@@ -49,4 +49,4 @@
 - **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md) · [`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md) · [`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与备份恢复**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md) · [`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-039）
+- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-040）

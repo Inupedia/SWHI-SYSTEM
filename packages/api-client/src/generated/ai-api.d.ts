@@ -39,6 +39,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/admin/agents/{slug}/promotion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or reject promoting a personal Agent to organization-published (Admin) */
+        post: operations["decideAdminAiAgentPromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/admin/agents/{slug}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll back a custom AI agent to a previous immutable version (Admin) */
+        post: operations["rollbackAdminAiAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/admin/app-policies": {
         parameters: {
             query?: never;
@@ -125,6 +159,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/admin/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all organization Skills and pending-review personal Skills (Admin) */
+        get: operations["listAdminAiSkills"];
+        put?: never;
+        /** Create or update an organization Skill (Admin) */
+        post: operations["upsertAdminAiSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/admin/skills/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a custom Skill (Admin) */
+        delete: operations["deleteAdminAiSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/admin/skills/{slug}/promotion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or reject promoting a personal Skill to organization-published (Admin) */
+        post: operations["decideAdminAiSkillPromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/admin/skills/{slug}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll back an organization Skill to a previous immutable version (Admin) */
+        post: operations["rollbackAdminAiSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/admin/skills/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import an organization Skill from standard SKILL.md (Admin) */
+        post: operations["importAdminAiSkillMarkdown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/admin/tools": {
         parameters: {
             query?: never;
@@ -170,6 +290,40 @@ export interface paths {
         get: operations["listAiAgents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/agents/{slug}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List immutable version history for an Agent */
+        get: operations["listAiAgentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/agents/preview-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview effective authorization ceiling, Skill-activated tools, blocked tools, and group-chat eligibility */
+        post: operations["previewAiAgentEffectivePermissions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -227,6 +381,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/my/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List personal AI agents owned by current user (including full prompt for editing) */
+        get: operations["listMyPersonalAgents"];
+        put?: never;
+        /** Create or update a personal AI agent (or request organization promotion) */
+        post: operations["upsertMyPersonalAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/my/agents/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a personal AI agent owned by current user */
+        delete: operations["deleteMyPersonalAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/my/agents/{slug}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll back a personal AI agent to a previous immutable version */
+        post: operations["rollbackMyPersonalAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/my/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update a personal Skill owned by current user */
+        post: operations["upsertMyPersonalSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/my/skills/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a personal Skill owned by current user */
+        delete: operations["deleteMyPersonalSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/my/skills/{slug}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll back a personal Skill to a previous immutable version snapshot */
+        post: operations["rollbackMyPersonalSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/my/skills/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a personal Skill from standard SKILL.md */
+        post: operations["importMyPersonalSkillMarkdown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/session": {
         parameters: {
             query?: never;
@@ -236,6 +510,74 @@ export interface paths {
         };
         /** Inspect current AI business session and obtain CSRF token */
         get: operations["getAiSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List published organization Skills and personal Skills owned by current user */
+        get: operations["listAiSkills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/skills/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read full Skill definition including SKILL.md body and references */
+        get: operations["getAiSkillDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/skills/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Skill as standard Anthropic/DSH SKILL.md and reference files */
+        get: operations["exportAiSkillMarkdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/skills/{slug}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List immutable version history for a Skill */
+        get: operations["listAiSkillVersions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -365,6 +707,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List platform AI tools authorized for the current user */
+        get: operations["listMyAuthorizedAiTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -430,12 +789,15 @@ export interface operations {
                         items: {
                             /** @default [] */
                             allowedAppIds: (string | "system.spotlight")[];
+                            allowedChildAgentSlugs?: string[];
                             /** @default [] */
                             allowedToolIds: string[];
                             /** @default false */
                             builtIn: boolean;
                             /** @enum {string} */
                             category: "general" | "engineering" | "project" | "document";
+                            contentSha256?: string;
+                            currentVersion?: number;
                             /** @default [] */
                             deliverables: string[];
                             description: string;
@@ -443,12 +805,20 @@ export interface operations {
                             enabled: boolean;
                             /** Format: uuid */
                             id: string;
+                            maxDelegationDepth?: number;
                             name: string;
+                            ownerLogin?: string | null;
+                            ownerUserId?: string | null;
+                            /** @enum {string} */
+                            publishStatus?: "draft" | "pending_review" | "published";
                             /**
                              * @default chat
                              * @enum {string}
                              */
                             role: "chat" | "reasoning" | "vision" | "structured";
+                            /** @enum {string} */
+                            scope?: "org" | "personal";
+                            skillSlugs?: string[];
                             slug: string;
                             /** @default [] */
                             starters: {
@@ -521,6 +891,8 @@ export interface operations {
                     /** @default [] */
                     allowedAppIds?: (string | "system.spotlight")[];
                     /** @default [] */
+                    allowedChildAgentSlugs?: string[];
+                    /** @default [] */
                     allowedToolIds?: string[];
                     /**
                      * @default general
@@ -532,12 +904,18 @@ export interface operations {
                     description: string;
                     /** @default true */
                     enabled?: boolean;
+                    /** @default 0 */
+                    maxDelegationDepth?: number;
                     name: string;
+                    /** @enum {string} */
+                    publishStatus?: "draft" | "pending_review" | "published";
                     /**
                      * @default chat
                      * @enum {string}
                      */
                     role?: "chat" | "reasoning" | "vision" | "structured";
+                    /** @default [] */
+                    skillSlugs?: string[];
                     slug: string;
                     /** @default [] */
                     starters?: {
@@ -564,12 +942,15 @@ export interface operations {
                     "application/json": {
                         /** @default [] */
                         allowedAppIds: (string | "system.spotlight")[];
+                        allowedChildAgentSlugs?: string[];
                         /** @default [] */
                         allowedToolIds: string[];
                         /** @default false */
                         builtIn: boolean;
                         /** @enum {string} */
                         category: "general" | "engineering" | "project" | "document";
+                        contentSha256?: string;
+                        currentVersion?: number;
                         /** @default [] */
                         deliverables: string[];
                         description: string;
@@ -577,12 +958,20 @@ export interface operations {
                         enabled: boolean;
                         /** Format: uuid */
                         id: string;
+                        maxDelegationDepth?: number;
                         name: string;
+                        ownerLogin?: string | null;
+                        ownerUserId?: string | null;
+                        /** @enum {string} */
+                        publishStatus?: "draft" | "pending_review" | "published";
                         /**
                          * @default chat
                          * @enum {string}
                          */
                         role: "chat" | "reasoning" | "vision" | "structured";
+                        /** @enum {string} */
+                        scope?: "org" | "personal";
+                        skillSlugs?: string[];
                         slug: string;
                         /** @default [] */
                         starters: {
@@ -680,6 +1069,312 @@ export interface operations {
                     "application/json": {
                         /** @enum {boolean} */
                         ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    decideAdminAiAgentPromotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        allowedAppIds: (string | "system.spotlight")[];
+                        allowedChildAgentSlugs?: string[];
+                        /** @default [] */
+                        allowedToolIds: string[];
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @enum {string} */
+                        category: "general" | "engineering" | "project" | "document";
+                        contentSha256?: string;
+                        currentVersion?: number;
+                        /** @default [] */
+                        deliverables: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        maxDelegationDepth?: number;
+                        name: string;
+                        ownerLogin?: string | null;
+                        ownerUserId?: string | null;
+                        /** @enum {string} */
+                        publishStatus?: "draft" | "pending_review" | "published";
+                        /**
+                         * @default chat
+                         * @enum {string}
+                         */
+                        role: "chat" | "reasoning" | "vision" | "structured";
+                        /** @enum {string} */
+                        scope?: "org" | "personal";
+                        skillSlugs?: string[];
+                        slug: string;
+                        /** @default [] */
+                        starters: {
+                            inputHint?: string;
+                            prompt: string;
+                            title: string;
+                        }[];
+                        systemPrompt: string;
+                        /**
+                         * @default all_authorized
+                         * @enum {string}
+                         */
+                        toolPolicy: "all_authorized" | "allowlist" | "none";
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    rollbackAdminAiAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targetVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        allowedAppIds: (string | "system.spotlight")[];
+                        allowedChildAgentSlugs?: string[];
+                        /** @default [] */
+                        allowedToolIds: string[];
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @enum {string} */
+                        category: "general" | "engineering" | "project" | "document";
+                        contentSha256?: string;
+                        currentVersion?: number;
+                        /** @default [] */
+                        deliverables: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        maxDelegationDepth?: number;
+                        name: string;
+                        ownerLogin?: string | null;
+                        ownerUserId?: string | null;
+                        /** @enum {string} */
+                        publishStatus?: "draft" | "pending_review" | "published";
+                        /**
+                         * @default chat
+                         * @enum {string}
+                         */
+                        role: "chat" | "reasoning" | "vision" | "structured";
+                        /** @enum {string} */
+                        scope?: "org" | "personal";
+                        skillSlugs?: string[];
+                        slug: string;
+                        /** @default [] */
+                        starters: {
+                            inputHint?: string;
+                            prompt: string;
+                            title: string;
+                        }[];
+                        systemPrompt: string;
+                        /**
+                         * @default all_authorized
+                         * @enum {string}
+                         */
+                        toolPolicy: "all_authorized" | "allowlist" | "none";
+                        /** Format: date-time */
+                        updatedAt: string;
                     };
                 };
             };
@@ -1464,6 +2159,756 @@ export interface operations {
             };
         };
     };
+    listAdminAiSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @default false */
+                            builtIn: boolean;
+                            /** @default  */
+                            contentSha256: string;
+                            /** @default 1 */
+                            currentVersion: number;
+                            /** @default [] */
+                            declaredTools: string[];
+                            description: string;
+                            /** @default true */
+                            enabled: boolean;
+                            /** Format: uuid */
+                            id: string;
+                            instructionsMarkdown: string;
+                            name: string;
+                            /** @default null */
+                            ownerLogin: string | null;
+                            /** @default null */
+                            ownerUserId: string | null;
+                            /**
+                             * @default published
+                             * @enum {string}
+                             */
+                            publishStatus: "draft" | "pending_review" | "published";
+                            /** @default [] */
+                            references: {
+                                content: string;
+                                path: string;
+                            }[];
+                            /**
+                             * @default org
+                             * @enum {string}
+                             */
+                            scope: "org" | "personal";
+                            slug: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    upsertAdminAiSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default [] */
+                    declaredTools?: string[];
+                    description: string;
+                    /** @default true */
+                    enabled?: boolean;
+                    instructionsMarkdown: string;
+                    name: string;
+                    /** @enum {string} */
+                    publishStatus?: "draft" | "pending_review" | "published";
+                    /** @default [] */
+                    references?: {
+                        content: string;
+                        path: string;
+                    }[];
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminAiSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    decideAdminAiSkillPromotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    rollbackAdminAiSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targetVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    importAdminAiSkillMarkdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default true */
+                    enabled?: boolean;
+                    nameOverride?: string;
+                    /** @default [] */
+                    references?: {
+                        content: string;
+                        path: string;
+                    }[];
+                    skillMarkdown: string;
+                    slugOverride?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     listAdminAiTools: {
         parameters: {
             query?: never;
@@ -1721,12 +3166,15 @@ export interface operations {
                         items: {
                             /** @default [] */
                             allowedAppIds: (string | "system.spotlight")[];
+                            allowedChildAgentSlugs?: string[];
                             /** @default [] */
                             allowedToolIds: string[];
                             /** @default false */
                             builtIn: boolean;
                             /** @enum {string} */
                             category: "general" | "engineering" | "project" | "document";
+                            contentSha256?: string;
+                            currentVersion?: number;
                             /** @default [] */
                             deliverables: string[];
                             description: string;
@@ -1734,12 +3182,20 @@ export interface operations {
                             enabled: boolean;
                             /** Format: uuid */
                             id: string;
+                            maxDelegationDepth?: number;
                             name: string;
+                            ownerLogin?: string | null;
+                            ownerUserId?: string | null;
+                            /** @enum {string} */
+                            publishStatus?: "draft" | "pending_review" | "published";
                             /**
                              * @default chat
                              * @enum {string}
                              */
                             role: "chat" | "reasoning" | "vision" | "structured";
+                            /** @enum {string} */
+                            scope?: "org" | "personal";
+                            skillSlugs?: string[];
                             slug: string;
                             /** @default [] */
                             starters: {
@@ -1755,6 +3211,141 @@ export interface operations {
                             /** Format: date-time */
                             updatedAt: string;
                         }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listAiAgentVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            contentSha256: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            createdByLogin: string | null;
+                            summary: string;
+                            version: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    previewAiAgentEffectivePermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default [] */
+                    allowedAppIds?: (string | "system.spotlight")[];
+                    /** @default [] */
+                    allowedToolIds?: string[];
+                    /**
+                     * @default private
+                     * @enum {string}
+                     */
+                    audienceMode?: "private" | "shared";
+                    parentAllowedToolIds?: string[];
+                    /**
+                     * @default published
+                     * @enum {string}
+                     */
+                    publishStatus?: "draft" | "pending_review" | "published";
+                    /**
+                     * @default org
+                     * @enum {string}
+                     */
+                    scope?: "org" | "personal";
+                    /** @default [] */
+                    skillSlugs?: string[];
+                    /**
+                     * @default all_authorized
+                     * @enum {string}
+                     */
+                    toolPolicy?: "all_authorized" | "allowlist" | "none";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorizationCeilingToolIds: string[];
+                        baseActiveToolIds: string[];
+                        blockedSkillTools: {
+                            declaredBySkills: string[];
+                            reason: string;
+                            toolId: string;
+                        }[];
+                        disabledRequestedAppIds: (string | "system.spotlight")[];
+                        effectiveAppIds: (string | "system.spotlight")[];
+                        groupChatEligible: boolean;
+                        groupChatIneligibleReason: string | null;
+                        personalSkillSlugs: string[];
+                        skillActivatedToolIds: string[];
                     };
                 };
             };
@@ -1967,6 +3558,1027 @@ export interface operations {
             };
         };
     };
+    listMyPersonalAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @default [] */
+                            allowedAppIds: (string | "system.spotlight")[];
+                            allowedChildAgentSlugs?: string[];
+                            /** @default [] */
+                            allowedToolIds: string[];
+                            /** @default false */
+                            builtIn: boolean;
+                            /** @enum {string} */
+                            category: "general" | "engineering" | "project" | "document";
+                            contentSha256?: string;
+                            currentVersion?: number;
+                            /** @default [] */
+                            deliverables: string[];
+                            description: string;
+                            /** @default true */
+                            enabled: boolean;
+                            /** Format: uuid */
+                            id: string;
+                            maxDelegationDepth?: number;
+                            name: string;
+                            ownerLogin?: string | null;
+                            ownerUserId?: string | null;
+                            /** @enum {string} */
+                            publishStatus?: "draft" | "pending_review" | "published";
+                            /**
+                             * @default chat
+                             * @enum {string}
+                             */
+                            role: "chat" | "reasoning" | "vision" | "structured";
+                            /** @enum {string} */
+                            scope?: "org" | "personal";
+                            skillSlugs?: string[];
+                            slug: string;
+                            /** @default [] */
+                            starters: {
+                                inputHint?: string;
+                                prompt: string;
+                                title: string;
+                            }[];
+                            systemPrompt: string;
+                            /**
+                             * @default all_authorized
+                             * @enum {string}
+                             */
+                            toolPolicy: "all_authorized" | "allowlist" | "none";
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    upsertMyPersonalAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default [] */
+                    allowedAppIds?: (string | "system.spotlight")[];
+                    /** @default [] */
+                    allowedChildAgentSlugs?: string[];
+                    /** @default [] */
+                    allowedToolIds?: string[];
+                    /**
+                     * @default general
+                     * @enum {string}
+                     */
+                    category?: "general" | "engineering" | "project" | "document";
+                    /** @default [] */
+                    deliverables?: string[];
+                    description: string;
+                    /** @default true */
+                    enabled?: boolean;
+                    /** @default 0 */
+                    maxDelegationDepth?: number;
+                    name: string;
+                    /** @enum {string} */
+                    publishStatus?: "draft" | "pending_review" | "published";
+                    /**
+                     * @default chat
+                     * @enum {string}
+                     */
+                    role?: "chat" | "reasoning" | "vision" | "structured";
+                    /** @default [] */
+                    skillSlugs?: string[];
+                    slug: string;
+                    /** @default [] */
+                    starters?: {
+                        inputHint?: string;
+                        prompt: string;
+                        title: string;
+                    }[];
+                    systemPrompt: string;
+                    /**
+                     * @default all_authorized
+                     * @enum {string}
+                     */
+                    toolPolicy?: "all_authorized" | "allowlist" | "none";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        allowedAppIds: (string | "system.spotlight")[];
+                        allowedChildAgentSlugs?: string[];
+                        /** @default [] */
+                        allowedToolIds: string[];
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @enum {string} */
+                        category: "general" | "engineering" | "project" | "document";
+                        contentSha256?: string;
+                        currentVersion?: number;
+                        /** @default [] */
+                        deliverables: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        maxDelegationDepth?: number;
+                        name: string;
+                        ownerLogin?: string | null;
+                        ownerUserId?: string | null;
+                        /** @enum {string} */
+                        publishStatus?: "draft" | "pending_review" | "published";
+                        /**
+                         * @default chat
+                         * @enum {string}
+                         */
+                        role: "chat" | "reasoning" | "vision" | "structured";
+                        /** @enum {string} */
+                        scope?: "org" | "personal";
+                        skillSlugs?: string[];
+                        slug: string;
+                        /** @default [] */
+                        starters: {
+                            inputHint?: string;
+                            prompt: string;
+                            title: string;
+                        }[];
+                        systemPrompt: string;
+                        /**
+                         * @default all_authorized
+                         * @enum {string}
+                         */
+                        toolPolicy: "all_authorized" | "allowlist" | "none";
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteMyPersonalAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    rollbackMyPersonalAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targetVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        allowedAppIds: (string | "system.spotlight")[];
+                        allowedChildAgentSlugs?: string[];
+                        /** @default [] */
+                        allowedToolIds: string[];
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @enum {string} */
+                        category: "general" | "engineering" | "project" | "document";
+                        contentSha256?: string;
+                        currentVersion?: number;
+                        /** @default [] */
+                        deliverables: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        maxDelegationDepth?: number;
+                        name: string;
+                        ownerLogin?: string | null;
+                        ownerUserId?: string | null;
+                        /** @enum {string} */
+                        publishStatus?: "draft" | "pending_review" | "published";
+                        /**
+                         * @default chat
+                         * @enum {string}
+                         */
+                        role: "chat" | "reasoning" | "vision" | "structured";
+                        /** @enum {string} */
+                        scope?: "org" | "personal";
+                        skillSlugs?: string[];
+                        slug: string;
+                        /** @default [] */
+                        starters: {
+                            inputHint?: string;
+                            prompt: string;
+                            title: string;
+                        }[];
+                        systemPrompt: string;
+                        /**
+                         * @default all_authorized
+                         * @enum {string}
+                         */
+                        toolPolicy: "all_authorized" | "allowlist" | "none";
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    upsertMyPersonalSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default [] */
+                    declaredTools?: string[];
+                    description: string;
+                    /** @default true */
+                    enabled?: boolean;
+                    instructionsMarkdown: string;
+                    name: string;
+                    /** @enum {string} */
+                    publishStatus?: "draft" | "pending_review" | "published";
+                    /** @default [] */
+                    references?: {
+                        content: string;
+                        path: string;
+                    }[];
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteMyPersonalSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    rollbackMyPersonalSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targetVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    importMyPersonalSkillMarkdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default true */
+                    enabled?: boolean;
+                    nameOverride?: string;
+                    /** @default [] */
+                    references?: {
+                        content: string;
+                        path: string;
+                    }[];
+                    skillMarkdown: string;
+                    slugOverride?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getAiSession: {
         parameters: {
             query?: never;
@@ -2037,6 +4649,318 @@ export interface operations {
             };
             /** @description Default Response */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listAiSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @default false */
+                            builtIn: boolean;
+                            /** @default  */
+                            contentSha256: string;
+                            /** @default 1 */
+                            currentVersion: number;
+                            /** @default [] */
+                            declaredTools: string[];
+                            description: string;
+                            /** @default true */
+                            enabled: boolean;
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @default null */
+                            ownerLogin: string | null;
+                            /** @default null */
+                            ownerUserId: string | null;
+                            /**
+                             * @default published
+                             * @enum {string}
+                             */
+                            publishStatus: "draft" | "pending_review" | "published";
+                            /** @default [] */
+                            referencePaths: string[];
+                            /**
+                             * @default org
+                             * @enum {string}
+                             */
+                            scope: "org" | "personal";
+                            slug: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAiSkillDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        builtIn: boolean;
+                        /** @default  */
+                        contentSha256: string;
+                        /** @default 1 */
+                        currentVersion: number;
+                        /** @default [] */
+                        declaredTools: string[];
+                        description: string;
+                        /** @default true */
+                        enabled: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        instructionsMarkdown: string;
+                        name: string;
+                        /** @default null */
+                        ownerLogin: string | null;
+                        /** @default null */
+                        ownerUserId: string | null;
+                        /**
+                         * @default published
+                         * @enum {string}
+                         */
+                        publishStatus: "draft" | "pending_review" | "published";
+                        /** @default [] */
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        /**
+                         * @default org
+                         * @enum {string}
+                         */
+                        scope: "org" | "personal";
+                        slug: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    exportAiSkillMarkdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        contentSha256: string;
+                        filename: string;
+                        references: {
+                            content: string;
+                            path: string;
+                        }[];
+                        skillMarkdown: string;
+                        slug: string;
+                        version: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listAiSkillVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            contentSha256: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            createdByLogin: string | null;
+                            summary: string;
+                            version: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4381,6 +7305,87 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listMyAuthorizedAiTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            appId: string | "system";
+                            appName: string;
+                            tool: {
+                                description: string;
+                                examples?: string[];
+                                /**
+                                 * @default backend
+                                 * @enum {string}
+                                 */
+                                executionTarget: "backend" | "client";
+                                id: string;
+                                inputSchema: {
+                                    properties: {
+                                        [key: string]: {
+                                            default?: string | number | boolean;
+                                            description: string;
+                                            enum?: string[];
+                                            maximum?: number;
+                                            maxItems?: number;
+                                            maxLength?: number;
+                                            minimum?: number;
+                                            minLength?: number;
+                                            /** @enum {string} */
+                                            type: "string" | "number" | "integer" | "boolean" | "string_array";
+                                        };
+                                    };
+                                    /** @default [] */
+                                    required: string[];
+                                };
+                                /** @enum {string} */
+                                kind: "query" | "mutation" | "ui_action";
+                                requiredPermission?: string;
+                                /**
+                                 * @default markdown
+                                 * @enum {string}
+                                 */
+                                resultRenderer: "file-list" | "stats" | "mutation-plan" | "resource-list" | "markdown";
+                                title: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

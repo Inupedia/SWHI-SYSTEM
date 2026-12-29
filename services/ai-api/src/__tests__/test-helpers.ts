@@ -28,6 +28,11 @@ export function createInMemoryAiDb(): QueryableDb {
   let modelSettings: Record<string, unknown> | null = null;
   const policies = new Map<string, Record<string, unknown>>();
   const agents = new Map<string, Record<string, unknown>>();
+  const agentVersions = new Map<string, Array<Record<string, unknown>>>();
+  const skills = new Map<string, Record<string, unknown>>();
+  const skillVersions = new Map<string, Array<Record<string, unknown>>>();
+  const mcpRuns = new Map<string, Record<string, unknown>>();
+  const shortCreds = new Map<string, Record<string, unknown>>();
   const leases = new Map<string, Record<string, unknown>>();
   const ledger: Array<Record<string, unknown>> = [];
   const audits: Array<Record<string, unknown>> = [];
@@ -143,25 +148,293 @@ export function createInMemoryAiDb(): QueryableDb {
       }
 
       if (sql.startsWith('INSERT INTO ai_agents')) {
-        const row = {
-          id: String(values[0]),
-          slug: String(values[1]),
-          name: String(values[2]),
-          description: String(values[3]),
-          category: String(values[4]),
-          role: String(values[5]),
-          system_prompt: String(values[6]),
-          allowed_app_ids: JSON.parse(String(values[7])),
-          tool_policy: String(values[8] ?? 'all_authorized'),
-          allowed_tool_ids: JSON.parse(String(values[9] ?? '[]')),
-          deliverables: JSON.parse(String(values[10] ?? '[]')),
-          starters: JSON.parse(String(values[11] ?? '[]')),
-          enabled: Boolean(values[12]),
-          built_in: Boolean(values[13]),
-          updated_at: new Date(),
-        };
+        const isFullGovernanceInsert = values.length >= 20;
+        const row = isFullGovernanceInsert
+          ? {
+              id: String(values[0]),
+              slug: String(values[1]),
+              name: String(values[2]),
+              description: String(values[3]),
+              category: String(values[4]),
+              role: String(values[5]),
+              system_prompt: String(values[6]),
+              scope: String(values[7] ?? 'org'),
+              owner_user_id: values[8] ?? null,
+              owner_login: values[9] ?? null,
+              publish_status: String(values[10] ?? 'published'),
+              allowed_app_ids: JSON.parse(String(values[11] ?? '[]')),
+              tool_policy: String(values[12] ?? 'all_authorized'),
+              allowed_tool_ids: JSON.parse(String(values[13] ?? '[]')),
+              skill_slugs: JSON.parse(String(values[14] ?? '[]')),
+              allowed_child_agent_slugs: JSON.parse(String(values[15] ?? '[]')),
+              max_delegation_depth: Number(values[16] ?? 0),
+              deliverables: JSON.parse(String(values[17] ?? '[]')),
+              starters: JSON.parse(String(values[18] ?? '[]')),
+              current_version: Number(values[19] ?? 1),
+              content_sha256: String(values[20] ?? ''),
+              storage_rel_path: values[21] ?? null,
+              enabled: Boolean(values[22]),
+              built_in: false,
+              updated_at: new Date(),
+            }
+          : {
+              id: String(values[0]),
+              slug: String(values[1]),
+              name: String(values[2]),
+              description: String(values[3]),
+              category: String(values[4]),
+              role: String(values[5]),
+              system_prompt: String(values[6]),
+              scope: 'org',
+              owner_user_id: null,
+              owner_login: null,
+              publish_status: 'published',
+              allowed_app_ids: JSON.parse(String(values[7])),
+              tool_policy: String(values[8] ?? 'all_authorized'),
+              allowed_tool_ids: JSON.parse(String(values[9] ?? '[]')),
+              skill_slugs: [],
+              allowed_child_agent_slugs: [],
+              max_delegation_depth: 0,
+              deliverables: JSON.parse(String(values[10] ?? '[]')),
+              starters: JSON.parse(String(values[11] ?? '[]')),
+              current_version: 1,
+              content_sha256: '',
+              enabled: Boolean(values[12]),
+              built_in: values[13] !== undefined ? Boolean(values[13]) : true,
+              updated_at: new Date(),
+            };
         agents.set(row.slug, row);
         return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_agents SET scope = $2')) {
+        const found = agents.get(String(values[0]));
+        if (!found) return result<T>([]) as never;
+        found.scope = String(values[1]);
+        found.publish_status = String(values[2]);
+        if (values[3]) found.storage_rel_path = String(values[3]);
+        found.updated_at = new Date();
+        return result([found] as unknown as T[], 1) as never;
+      }
+
+      if (sql.startsWith('DELETE FROM ai_agents WHERE slug = $1')) {
+        const existing = agents.get(String(values[0]));
+        if (existing && !existing.built_in) {
+          agents.delete(String(values[0]));
+          return result<T>([], 1) as never;
+        }
+        return result<T>([], 0) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_agent_versions')) {
+        const slug = String(values[2]);
+        const list = agentVersions.get(slug) ?? [];
+        list.push({
+          id: String(values[0]),
+          agent_id: String(values[1]),
+          slug,
+          version: Number(values[3]),
+          snapshot: JSON.parse(String(values[4])),
+          content_sha256: String(values[5]),
+          summary: String(values[6]),
+          storage_rel_path: values[7] ?? null,
+          created_by_user_id: values[8] ?? null,
+          created_by_login: values[9] ?? null,
+          created_at: new Date(),
+        });
+        agentVersions.set(slug, list);
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_agent_versions WHERE slug = $1')) {
+        const list = [...(agentVersions.get(String(values[0])) ?? [])].sort(
+          (a, b) => Number(b.version) - Number(a.version)
+        );
+        if (sql.includes('AND version = $2')) {
+          const ver = Number(values[1]);
+          return result(list.filter((v) => Number(v.version) === ver) as unknown as T[]) as never;
+        }
+        return result(list as unknown as T[]) as never;
+      }
+
+      if (sql.includes('FROM ai_skills')) {
+        return result(Array.from(skills.values()) as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_skills')) {
+        const isBuiltinToggle = values.length <= 10;
+        const row = isBuiltinToggle
+          ? {
+              id: String(values[0]),
+              slug: String(values[1]),
+              name: String(values[2]),
+              description: String(values[3]),
+              scope: 'org',
+              owner_user_id: null,
+              owner_login: null,
+              publish_status: 'published',
+              declared_tools: JSON.parse(String(values[4])),
+              instructions_markdown: String(values[5]),
+              reference_files: JSON.parse(String(values[6])),
+              current_version: 1,
+              content_sha256: String(values[7]),
+              storage_rel_path: null,
+              enabled: Boolean(values[8]),
+              built_in: true,
+              updated_at: new Date(),
+            }
+          : {
+              id: String(values[0]),
+              slug: String(values[1]),
+              name: String(values[2]),
+              description: String(values[3]),
+              scope: String(values[4]),
+              owner_user_id: values[5] ?? null,
+              owner_login: values[6] ?? null,
+              publish_status: String(values[7]),
+              declared_tools: JSON.parse(String(values[8])),
+              instructions_markdown: String(values[9]),
+              reference_files: JSON.parse(String(values[10])),
+              current_version: Number(values[11]),
+              content_sha256: String(values[12]),
+              storage_rel_path: values[13] ?? null,
+              enabled: Boolean(values[14]),
+              built_in: false,
+              updated_at: new Date(),
+            };
+        skills.set(row.slug, row);
+        return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_skills SET scope = $2')) {
+        const found = skills.get(String(values[0]));
+        if (!found) return result<T>([]) as never;
+        found.scope = String(values[1]);
+        found.publish_status = String(values[2]);
+        if (values[3]) found.storage_rel_path = String(values[3]);
+        found.updated_at = new Date();
+        return result([found] as unknown as T[], 1) as never;
+      }
+
+      if (sql.startsWith('DELETE FROM ai_skills WHERE slug = $1')) {
+        const existing = skills.get(String(values[0]));
+        if (existing && !existing.built_in) {
+          skills.delete(String(values[0]));
+          return result<T>([], 1) as never;
+        }
+        return result<T>([], 0) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_skill_versions')) {
+        const slug = String(values[2]);
+        const list = skillVersions.get(slug) ?? [];
+        list.push({
+          id: String(values[0]),
+          skill_id: String(values[1]),
+          slug,
+          version: Number(values[3]),
+          snapshot: JSON.parse(String(values[4])),
+          content_sha256: String(values[5]),
+          summary: String(values[6]),
+          storage_rel_path: values[7] ?? null,
+          created_by_user_id: values[8] ?? null,
+          created_by_login: values[9] ?? null,
+          created_at: new Date(),
+        });
+        skillVersions.set(slug, list);
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_skill_versions WHERE slug = $1')) {
+        const list = [...(skillVersions.get(String(values[0])) ?? [])].sort(
+          (a, b) => Number(b.version) - Number(a.version)
+        );
+        if (sql.includes('AND version = $2')) {
+          const ver = Number(values[1]);
+          return result(list.filter((v) => Number(v.version) === ver) as unknown as T[]) as never;
+        }
+        return result(list as unknown as T[]) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_mcp_runs')) {
+        const row = {
+          run_id: String(values[0]),
+          root_run_id: String(values[1]),
+          parent_run_id: values[2] ?? null,
+          delegation_depth: Number(values[3]),
+          actor_user_id: String(values[4]),
+          actor_login: values[5] ?? null,
+          caller_app_id: String(values[6]),
+          agent_slug: String(values[7]),
+          agent_version: Number(values[8]),
+          skill_versions: JSON.parse(String(values[9])),
+          runtime_version: '0.4.0-rc.1',
+          policy_version: 'adr-040-v1',
+          audience_scope: JSON.parse(String(values[10])),
+          allowed_tool_ids: JSON.parse(String(values[11])),
+          hard_caps: JSON.parse(String(values[12])),
+          usage_counters: {
+            toolCalls: 0,
+            mutationPlans: 0,
+            modelCalls: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+          },
+          status: 'active',
+          deadline_at: values[13] as Date,
+        };
+        mcpRuns.set(row.run_id, row);
+        return result([row] as unknown as T[], 1) as never;
+      }
+
+      if (sql.includes('FROM ai_mcp_runs WHERE run_id = $1')) {
+        const found = mcpRuns.get(String(values[0]));
+        return result(found ? ([found] as unknown as T[]) : []) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_mcp_runs SET allowed_tool_ids = $2')) {
+        const found = mcpRuns.get(String(values[0]));
+        if (found) {
+          found.allowed_tool_ids = JSON.parse(String(values[1]));
+          found.status = 'active';
+        }
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('UPDATE ai_mcp_runs SET usage_counters = $2')) {
+        const found = mcpRuns.get(String(values[0]));
+        if (found) found.usage_counters = JSON.parse(String(values[1]));
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith("UPDATE ai_mcp_runs SET status = 'paused_for_approval'")) {
+        const found = mcpRuns.get(String(values[0]));
+        if (found) found.status = 'paused_for_approval';
+        return result<T>([], 1) as never;
+      }
+
+      if (sql.startsWith('INSERT INTO ai_short_credentials')) {
+        shortCreds.set(String(values[0]), {
+          token_hash: String(values[0]),
+          run_id: String(values[1]),
+          purpose: 'mcp_tools',
+          expires_at: values[2] as Date,
+          revoked_at: null,
+        });
+        shortCreds.set(String(values[3]), {
+          token_hash: String(values[3]),
+          run_id: String(values[1]),
+          purpose: 'model_proxy',
+          expires_at: values[2] as Date,
+          revoked_at: null,
+        });
+        return result<T>([], 2) as never;
+      }
+
+      if (sql.includes('FROM ai_short_credentials WHERE token_hash = $1')) {
+        const found = shortCreds.get(String(values[0]));
+        return result(found ? ([found] as unknown as T[]) : []) as never;
       }
 
       if (sql.startsWith('INSERT INTO ai_leases')) {

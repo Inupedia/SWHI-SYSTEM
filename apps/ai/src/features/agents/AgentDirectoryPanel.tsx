@@ -5,6 +5,7 @@ import {
   Button,
   ContentSurface,
   Empty,
+  IconButton,
   PageHeader,
   PageToolbar,
   SearchInput,
@@ -17,12 +18,19 @@ import {
   Bot,
   CheckCircle2,
   MessageSquare,
+  Pencil,
+  Plus,
   Settings,
   ShieldAlert,
   Sparkles,
 } from '@swhi/system-ui/icons';
 import type { AiAvailabilityWithApps } from '../../api';
-import { AGENT_CATEGORY_LABELS } from '../shared/ai-labels';
+import {
+  AGENT_CATEGORY_LABELS,
+  PUBLISH_STATUS_META,
+} from '../shared/ai-labels';
+import { AgentEditorSheet } from './AgentEditorSheet';
+import { usePersonalAgentDrawer } from './usePersonalAgentDrawer';
 
 type CategoryFilter = 'all' | AiAgentSummary['category'];
 
@@ -37,26 +45,31 @@ const CATEGORY_OPTIONS: ReadonlyArray<{ value: CategoryFilter; label: string }> 
 export interface AgentDirectoryPanelProps {
   availability: AiAvailabilityWithApps | null;
   agents: readonly AiAgentSummary[];
+  currentUserId?: string;
   isAdmin: boolean;
   canOpenApps: boolean;
   onChatInMessage: (agentSlug: string) => void;
   onTryInPlayground: (agentSlug: string, starterPrompt?: string) => void;
   onOpenModelSettings: () => void;
   onOpenPolicies: () => void;
+  onAgentsChanged?: () => void;
 }
 
 export function AgentDirectoryPanel({
   availability,
   agents,
+  currentUserId,
   isAdmin,
   canOpenApps,
   onChatInMessage,
   onTryInPlayground,
   onOpenModelSettings,
   onOpenPolicies,
+  onAgentsChanged,
 }: AgentDirectoryPanelProps) {
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [query, setQuery] = useState('');
+  const personalDrawer = usePersonalAgentDrawer(onAgentsChanged);
 
   const messagePolicyEnabled = availability?.enabledAppIds.includes('system.message') ?? false;
   const normalizedQuery = query.trim().toLowerCase();
@@ -82,7 +95,20 @@ export function AgentDirectoryPanel({
     <AppPage layout="scroll" width="contained">
       <PageHeader
         title="智能体目录"
-        description="按专业职责与标准交付成果选配智能体，可在个人工作台独立执行或在即时通讯协同。"
+        description="按专业职责与标准交付成果选配智能体，或自建挂载个人 Skills 的专属智能体。"
+        actions={
+          currentUserId ? (
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="ai-create-personal-agent-btn"
+              onClick={() => void personalDrawer.openCreatePersonal()}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              新建个人智能体
+            </Button>
+          ) : undefined
+        }
       />
 
       {availability && !availability.configured ? (
@@ -174,6 +200,12 @@ export function AgentDirectoryPanel({
           {filteredAgents.map((agent) => {
             const deliverables = agent.deliverables ?? [];
             const starters = agent.starters ?? [];
+            const isPersonal = agent.scope === 'personal';
+            const isMyPersonal = Boolean(
+              isPersonal && currentUserId && agent.ownerUserId === currentUserId
+            );
+            const statusMeta =
+              isPersonal && agent.publishStatus ? PUBLISH_STATUS_META[agent.publishStatus] : null;
             const workbenchAllowed =
               agent.allowedAppIds.length === 0 || agent.allowedAppIds.includes('ai.workspace');
             const imAllowedByAgent =
@@ -196,7 +228,25 @@ export function AgentDirectoryPanel({
                         {agent.name}
                       </h3>
                     </div>
-                    <ToneBadge tone="neutral">{AGENT_CATEGORY_LABELS[agent.category]}</ToneBadge>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {isPersonal ? <ToneBadge tone="warning">个人</ToneBadge> : null}
+                      {statusMeta && agent.publishStatus === 'pending_review' ? (
+                        <ToneBadge tone="warning">{statusMeta.label}</ToneBadge>
+                      ) : null}
+                      <ToneBadge tone="neutral">{AGENT_CATEGORY_LABELS[agent.category]}</ToneBadge>
+                      {isMyPersonal ? (
+                        <IconButton
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          aria-label={`编辑个人智能体 ${agent.name}`}
+                          tooltip="编排个人智能体与挂载 Skills"
+                          onClick={() => void personalDrawer.openEditPersonal(agent.slug)}
+                        >
+                          <Pencil className="size-3.5" aria-hidden="true" />
+                        </IconButton>
+                      ) : null}
+                    </div>
                   </div>
 
                   <p className="line-clamp-2 text-supporting leading-relaxed text-muted-foreground">
@@ -322,6 +372,23 @@ export function AgentDirectoryPanel({
           })}
         </div>
       )}
+
+      <AgentEditorSheet
+        open={personalDrawer.sheetOpen}
+        draft={personalDrawer.draft}
+        catalogTools={personalDrawer.tools}
+        availableSkills={personalDrawer.skills}
+        availableChildAgents={agents}
+        versions={personalDrawer.versions}
+        isAdminMode={false}
+        saving={personalDrawer.saving}
+        onOpenChange={personalDrawer.setSheetOpen}
+        onChange={personalDrawer.setDraft}
+        onSave={(status) => void personalDrawer.handleSavePersonal(status)}
+        onRollbackVersion={(ver) => void personalDrawer.handleRollbackPersonal(ver)}
+        onTryInWorkbench={(slug) => onTryInPlayground(slug)}
+        onDelete={() => void personalDrawer.handleDeletePersonal()}
+      />
     </AppPage>
   );
 }

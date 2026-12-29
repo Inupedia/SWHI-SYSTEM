@@ -141,6 +141,8 @@ export function registerAiWorkspaceRoutes(
         hide: true,
         querystring: z.object({
           callerAppId: AiCallerIdSchema.optional(),
+          actorUserId: z.string().max(64).optional(),
+          audienceMode: z.enum(['private', 'shared']).optional(),
         }),
         response: {
           200: AiAgentsListResponseSchema,
@@ -159,7 +161,14 @@ export function registerAiWorkspaceRoutes(
       } else if (request.authenticatedAiCaller && request.authenticatedAiCaller !== '*') {
         callerAppId = request.authenticatedAiCaller;
       }
-      const agents = await listAiAgents(db, { includeDisabled: false });
+      const audienceMode =
+        request.query.audienceMode ??
+        (callerAppId === 'system.message' && !request.query.actorUserId ? 'shared' : 'private');
+      const agents = await listAiAgents(db, {
+        includeDisabled: false,
+        viewerUserId: request.query.actorUserId ?? null,
+        audienceMode,
+      });
       const filtered = callerAppId
         ? agents.filter(
             (a) => a.allowedAppIds.length === 0 || a.allowedAppIds.includes(callerAppId)
@@ -184,8 +193,12 @@ export function registerAiWorkspaceRoutes(
       },
       preValidation: requireUser,
     },
-    async (_request, reply) => {
-      const agents = await listAiAgents(db, { includeDisabled: false });
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      const agents = await listAiAgents(db, {
+        includeDisabled: false,
+        viewerUserId: session.user.id,
+      });
       return reply.code(200).send({ items: agents.map(toAgentSummary) });
     }
   );
@@ -234,8 +247,13 @@ export function registerAiWorkspaceRoutes(
       },
       preValidation: requireAdmin,
     },
-    async (_request, reply) => {
-      const items = await listAiAgents(db, { includeDisabled: true });
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
+      const items = await listAiAgents(db, {
+        includeDisabled: true,
+        viewerUserId: session.user.id,
+        isAdminView: true,
+      });
       return reply.code(200).send({ items });
     }
   );
@@ -260,7 +278,15 @@ export function registerAiWorkspaceRoutes(
     },
     async (request, reply) => {
       const session = (request as FastifyRequest & { aiSession: VerifiedBusinessSession }).aiSession;
-      const saved = await upsertAiAgent(db, request.body);
+      const saved = await upsertAiAgent(db, request.body, {
+        config,
+        actor: {
+          userId: session.user.id,
+          login: session.user.login,
+          isAdmin: true,
+          targetScope: 'org',
+        },
+      });
       await recordAiAudit(db, {
         actorUserId: session.user.id,
         actorLogin: session.user.login,

@@ -1,0 +1,42 @@
+{
+  "id": "10000000-0000-4000-8000-000000000002",
+  "slug": "hydro-review-specialist",
+  "name": "水利校审与提资助手",
+  "description": "直接读取技术报告原文、核查提资保留锁与上游升版影响，逐条输出结构化三审校审意见",
+  "category": "engineering",
+  "role": "reasoning",
+  "allowedAppIds": ["system.message", "production.management", "files.workspace", "ai.workspace"],
+  "toolPolicy": "allowlist",
+  "allowedToolIds": [
+    "files.workspace.read_document",
+    "files.workspace.inspect_collaboration",
+    "files.workspace.search",
+    "files.workspace.preview_or_open",
+    "production.management.milestones_and_handoffs",
+    "production.management.tasks_query"
+  ],
+  "skillSlugs": ["hydro-technical-review", "cross-discipline-handoff-audit"],
+  "allowedChildAgentSlugs": [],
+  "maxDelegationDepth": 0,
+  "deliverables": [
+    "读取技术报告章节原文并逐条输出结构化校审发现",
+    "核查跨专业提资保留锁与上游升版导致的下游待复核项",
+    "对缺失水文地质边界参数明确列出待补充清单（零编造规范号）"
+  ],
+  "starters": [
+    {
+      "title": "逐条校审当前技术报告",
+      "prompt": "读取当前选中技术报告的正文与章节结构，按【章节定位 · 校审发现 · 缺失边界参数 · 整改建议】输出校审意见",
+      "inputHint": "建议先在文件管理器选中目标 Word/Markdown 报告或直接输入报告文件名"
+    },
+    {
+      "title": "核查提资锁与上游升版影响",
+      "prompt": "核查当前选中文件的提资保留锁状态，以及是否存在上游设计依据已升版需复核的风险"
+    },
+    {
+      "title": "梳理本项目跨专业提资与退回意见",
+      "prompt": "查询当前项目的跨专业提资记录与近期校审退回意见，归纳待闭环技术问题"
+    }
+  ],
+  "updatedAt": "2026-12-29T00:00:00.000Z"
+}

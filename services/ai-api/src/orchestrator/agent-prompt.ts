@@ -3,12 +3,15 @@ import type {
   AiAgentToolPolicy,
   AiAudienceScope,
   AiPlanExecutionRecord,
+  AiSkillDefinition,
   AiToolDefinition,
   AiToolRichOutput,
   AppAiToolDescriptor,
   SpotlightActionDescriptor,
   SpotlightAiResolvedAction,
 } from '@swhi/system-contracts';
+
+import { formatMountedSkillsPromptCatalog } from './skill-tools.js';
 
 export const SPOTLIGHT_NAV_TOOL_NAME = 'spotlight__dispatch_command';
 
@@ -33,6 +36,7 @@ export function buildOrchestratorSystemPrompt(params: {
   audienceScope?: AiAudienceScope | null;
   tools: readonly AppAiToolDescriptor[];
   availableActions: readonly SpotlightActionDescriptor[];
+  mountedSkills?: readonly AiSkillDefinition[];
 }): string {
   const sections: string[] = [];
   if (params.baseSystemPrompt?.trim()) {
@@ -101,6 +105,11 @@ export function buildOrchestratorSystemPrompt(params: {
     sections.push(
       `【可选 Spotlight 页面/草稿快捷命令】当没有更合适的数据工具、且用户明确希望跳转某应用功能页或填入快捷草稿时，可调用 ${SPOTLIGHT_NAV_TOOL_NAME} 选择以下动作之一：\n${JSON.stringify(compactActions)}`
     );
+  }
+
+  const skillCatalogSection = formatMountedSkillsPromptCatalog(params.mountedSkills ?? []);
+  if (skillCatalogSection) {
+    sections.push(skillCatalogSection);
   }
 
   return sections.join('\n\n');

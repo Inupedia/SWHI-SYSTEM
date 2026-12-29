@@ -19,6 +19,11 @@ import {
   AiPlanExecutionRecordSchema,
   AiToolRichOutputSchema,
 } from './ai-tool-outputs.js';
+import {
+  AiGovernanceScopeSchema,
+  AiPublishStatusSchema,
+  AiSkillSlugSchema,
+} from './ai-skills.js';
 import { AppAiToolIdSchema } from './ai-tool-primitives.js';
 import { WorkspaceContextRefSchema } from './context.js';
 import { FileRefSchema } from './files-intent.js';
@@ -181,11 +186,20 @@ export const AiAgentDefinitionSchema = z.object({
   category: z.enum(['general', 'engineering', 'project', 'document']),
   role: AiRoleSchema.default('chat'),
   systemPrompt: z.string().trim().min(1).max(16_000),
+  scope: AiGovernanceScopeSchema.optional(),
+  ownerUserId: z.string().max(64).nullable().optional(),
+  ownerLogin: z.string().max(120).nullable().optional(),
+  publishStatus: AiPublishStatusSchema.optional(),
   allowedAppIds: z.array(AiCallerIdSchema).max(16).default([]),
   toolPolicy: AiAgentToolPolicySchema.default('all_authorized'),
   allowedToolIds: z.array(AppAiToolIdSchema).max(48).default([]),
+  skillSlugs: z.array(AiSkillSlugSchema).max(24).optional(),
+  allowedChildAgentSlugs: z.array(AiSkillSlugSchema).max(12).optional(),
+  maxDelegationDepth: z.number().int().min(0).max(4).optional(),
   deliverables: z.array(z.string().trim().min(1).max(120)).max(6).default([]),
   starters: z.array(AiAgentStarterSchema).max(6).default([]),
+  currentVersion: z.number().int().min(1).optional(),
+  contentSha256: z.string().max(64).optional(),
   enabled: z.boolean().default(true),
   builtIn: z.boolean().default(false),
   updatedAt: z.iso.datetime({ offset: true }),
@@ -213,8 +227,12 @@ export const AiUpsertAgentSchema = z
     allowedAppIds: z.array(AiCallerIdSchema).max(16).default([]),
     toolPolicy: AiAgentToolPolicySchema.default('all_authorized'),
     allowedToolIds: z.array(AppAiToolIdSchema).max(48).default([]),
+    skillSlugs: z.array(AiSkillSlugSchema).max(24).default([]),
+    allowedChildAgentSlugs: z.array(AiSkillSlugSchema).max(12).default([]),
+    maxDelegationDepth: z.number().int().min(0).max(4).default(0),
     deliverables: z.array(z.string().trim().min(1).max(120)).max(6).default([]),
     starters: z.array(AiAgentStarterSchema).max(6).default([]),
+    publishStatus: AiPublishStatusSchema.optional(),
     enabled: z.boolean().default(true),
   })
   .strict();

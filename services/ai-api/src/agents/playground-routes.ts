@@ -121,7 +121,8 @@ export function registerAiPlaygroundRoutes(
         const agentCheck = await validateAiAgentForCaller(
           db,
           request.body.agentSlug,
-          AI_WORKSPACE_APP_ID
+          AI_WORKSPACE_APP_ID,
+          { actorUserId: session.user.id, audienceMode: 'private' }
         );
         if (!agentCheck.ok) {
           return sendAiError(
@@ -252,6 +253,7 @@ export function registerAiPlaygroundRoutes(
         runId,
         thread,
         agent,
+        mountedSkills,
         resolvedRole,
         policy,
         settings,
@@ -274,6 +276,7 @@ export function registerAiPlaygroundRoutes(
           baseSystemPrompt: agent?.systemPrompt ?? null,
           toolPolicy: agent?.toolPolicy ?? 'all_authorized',
           allowedToolIds: agent?.allowedToolIds ?? [],
+          mountedSkills,
           messages: chatMessages,
           activeContext: effectiveActiveContext,
           maxSteps: 6,

@@ -3,6 +3,7 @@ import { AppIdSchema } from './app.js';
 
 export const SYNC_TOPICS = [
   'ai.agents.changed',
+  'ai.skills.changed',
   'ai.policies.changed',
   'ai.models.changed',
   'catalog.apps.changed',
@@ -26,7 +27,7 @@ export type SyncTopic = z.infer<typeof SyncTopicSchema>;
  * Desktop Host `HostRpcBridge` and `platform-api` `/api/v1/internal/events/publish`).
  */
 export const APP_ALLOWED_SYNC_TOPICS: Readonly<Record<string, readonly SyncTopic[]>> = {
-  'ai.workspace': ['ai.agents.changed', 'ai.policies.changed', 'ai.models.changed'],
+  'ai.workspace': ['ai.agents.changed', 'ai.skills.changed', 'ai.policies.changed', 'ai.models.changed'],
   'system.message': ['message.unread.changed', 'notifications.changed', 'todos.changed'],
   'files.workspace': ['files.node.changed', 'files.space.changed'],
   'production.management': [

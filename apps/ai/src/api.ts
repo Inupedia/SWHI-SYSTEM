@@ -395,3 +395,5 @@ export async function fetchAdminAuditEvents(): Promise<AiAuditEventItem[]> {
   );
   return res.items;
 }
+
+export * from './api-skills';

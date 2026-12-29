@@ -32,6 +32,7 @@ export interface AiApiConfig {
   fallbackVisualModel: string;
   fallbackReasoningModel: string | null;
   fallbackApiKey: string | null;
+  definitionsStorageDir?: string;
 }
 
 function requiredEnv(env: NodeJS.ProcessEnv, key: string): string {
@@ -140,5 +141,6 @@ export function loadAiApiConfig(env: NodeJS.ProcessEnv = process.env): AiApiConf
     fallbackVisualModel: (env.AI_FALLBACK_VISUAL_MODEL ?? 'deepseek-chat').trim(),
     fallbackReasoningModel: env.AI_FALLBACK_REASONING_MODEL?.trim() || null,
     fallbackApiKey: env.DEEPSEEK_API_KEY?.trim() || null,
+    definitionsStorageDir: env.AI_DEFINITIONS_DIR?.trim() || undefined,
   };
 }

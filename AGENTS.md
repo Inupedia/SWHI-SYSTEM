@@ -3,8 +3,8 @@
 ## 1. 核心架构原则与按需文档路由
 
 - **Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready**
-- **现役范围**：System 宿主、SDK、Platform API、第一方应用（[`infra/apps.catalog.json`](infra/apps.catalog.json)）、AI 中心（`apps/ai` + `services/ai-api`）与 App Factory V1。模型连接、密钥库、按应用授权与配额统一收口 `services/ai-api`（默认仅启用 `factory.workspace`）；DSH 沙箱隔离于 `services/app-factory/runner/` 并经 `ai-api` 租约代理调用模型；跨应用协同通过 Spotlight SDK（`⌘K`）与 Message 智能体驱动（[ADR-035](docs/adr/ADR-035-unified-ai-platform-and-ioc-actions.md)）；不引入 Tauri/Rust、RAG 或应用商城。
-- **生产纯净性**：生产构建与运行严禁含测试 fixture（`sdk-test-app`）、演示数据/默认账号、隐藏测试、假设备仿真或未授权素材；App Factory 工作区与制品仅存仓外持久卷。
+- **现役范围**：System 宿主、SDK、Platform API、第一方应用（[`infra/apps.catalog.json`](infra/apps.catalog.json)）、AI 中心（`apps/ai` + `services/ai-api`）与 App Factory V1。模型连接、密钥库、智能体/原生 `SKILL.md` 治理、配额与内部只读/规划 MCP 桥收口 `services/ai-api`（默认仅启用 `factory.workspace` 与 `ai.workspace`）；DSH 分受限业务档（禁文件/Shell）与 Landlock 隔离代码档，凭分用途短期凭据经 `ai-api` 调模型与工具（[ADR-035](docs/adr/ADR-035-unified-ai-platform-and-ioc-actions.md)、[ADR-040](docs/adr/ADR-040-unified-dsh-agent-and-skill-platform.md)）；跨应用经 Spotlight（`⌘K`）与 Message 智能体协同；禁引 Tauri/Rust、RAG 或商城。
+- **生产纯净性**：生产产物严禁含 `sdk-test-app`、演示数据/默认账号、隐藏测试、假仿真或未授权素材；App Factory 工作区与自定义智能体/Skill 快照仅存仓外持久卷。
 - **按需读取唯一权威文档（禁止跨文档重复抄写）**：
   - 架构、安全与决策：[`docs/architecture/overview.md`](docs/architecture/overview.md) · [`docs/security/threat-model.md`](docs/security/threat-model.md) · [`docs/adr/`](docs/adr/) · [`docs/progress.md`](docs/progress.md)
   - 产品、界面与组件：[`PRODUCT.md`](PRODUCT.md) · [`DESIGN.md`](DESIGN.md) · [`docs/design/component-api.md`](docs/design/component-api.md)
@@ -32,8 +32,8 @@
 
 ## 4. 本地轻量开发、远端隔离测试与按需部署红线
 
-- **本地只开发、测试与重门禁强制上服务器**：本机（Mac / OrbStack）**严禁启动 Docker / PostgreSQL 容器**，日常仅运行 `pnpm dev:web` 与 L0 秒级静态检查 `pnpm check:static`。**严禁在本机执行 `pnpm test`、`test:scripts`、`test:e2e`、`lint`、`typecheck`、`build` 或 `pnpm check` 等重任务**；所有测试、类型检查、构建与 E2E **必须一律通过 `pnpm *:remote`（`scripts/remote-verify.sh`）丢给远端服务器隔离沙箱（`${SWHI_REMOTE_DIR}-ci` + `swhi-ci-postgres`）执行**。
-- **按需最小部署**：远端发布严格按 `swhi-deploy-and-ship` 依 `git diff` 选用最轻量静态或单模块命令，**禁止未评估范围直接执行 `pnpm deploy:local:full`**。
+- **本地只开发，重门禁强制远端**：本机（Mac / OrbStack）**严禁起 Docker / PG**，仅跑 `pnpm dev:web` 与 `pnpm check:static`；**严禁本机跑 `pnpm test`、`test:scripts`、`test:e2e`、`lint`、`typecheck`、`build` 或 `pnpm check`**，一律用 `pnpm *:remote`（`scripts/remote-verify.sh`）在远端隔离沙箱（`${SWHI_REMOTE_DIR}-ci` + `swhi-ci-postgres`）执行。
+- **按需最小部署**：发布严格按 `swhi-deploy-and-ship` 依 `git diff` 选最小静态或单模块命令，**禁止未评估直接跑 `pnpm deploy:local:full`**。
 - **安全红线**：Argon2id 密码哈希；256-bit 会话 token 仅存 SHA-256 哈希且禁写 `localStorage`/`BroadcastChannel`；写接口强校验精确 Origin + CSRF；锁屏态阻断受保护 API；iframe RPC 强校验 `source`/`origin`/`nonce`/版本与单次握手（禁用 `*`）；纯文本渲染（禁用 `dangerouslySetInnerHTML`/`eval`）。
 - **真实证据与交付即推送**：禁止跳过测试、伪造断言或用 Mock 冒充真实 API；通过本机 `pnpm check:static` 与对应远端 `*:remote` 门禁（及必要的远端部署核验）后，先 `git fetch` 整合远端提交，再 `git commit` 与 `git push` 收尾。
 
@@ -54,7 +54,7 @@ pnpm test:e2e:remote                        # 远端无头 Chromium/WebKit E2E
 - 重测（强制远端）：`pnpm test:remote && pnpm test:e2e:remote`
 - 门禁（强制远端）：`pnpm check:remote`
 - 验收：`pnpm deploy:local -- --status`
-- 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`packages/service-kit/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/ai-api/src/{models,leases}/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
+- 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`packages/service-kit/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/ai-api/src/{models,leases,agents,skills,mcp}/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
 - 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`services/app-factory/engineering/templates/app-template/`（含构建期生成的 vendor 目录）
 - 重构建：`services/file-preview/`、`services/app-factory/runner/`
 - 文件上限：`500`
