@@ -112,6 +112,7 @@ const WORKFLOW_ONLY: readonly DomainStoreKey[] = ['workflow']
 const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const SPATIAL_ONLY: readonly DomainStoreKey[] = ['spatial']
 const CLOSEOUT_ADMIN_ONLY: readonly DomainStoreKey[] = ['closeoutAdmin']
+const WORKFLOW_AND_CLOSEOUT: readonly DomainStoreKey[] = ['workflow', 'closeoutAdmin']
 
 function EnterpriseSettingsUnavailable() {
   return (
@@ -154,7 +155,7 @@ function App() {
             <Route path="settings" element={hosted ? <EnterpriseSessionGate><EnterpriseSettingsUnavailable /></EnterpriseSessionGate> : <DomainGate domains={CLOSEOUT_ADMIN_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
             <Route path="collab" element={hosted ? <EnterpriseSessionGate><CollabProjectsIndex /></EnterpriseSessionGate> : <CollabProjectsIndex />} />
-            <Route path="collab/:projectId/:stageId" element={hosted ? <EnterpriseSessionGate><CollabStageWorkflow /></EnterpriseSessionGate> : <CollabStageWorkflow />} />
+            <Route path="collab/:projectId/:stageId" element={hosted ? <EnterpriseSessionGate><CollabStageWorkflow /></EnterpriseSessionGate> : <DomainGate domains={WORKFLOW_AND_CLOSEOUT}><CollabStageWorkflow /></DomainGate>} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />
             <Route path="applications/:applicationId" element={<ApplicationDetail />} />

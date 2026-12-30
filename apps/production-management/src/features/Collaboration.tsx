@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { FileText, MessageCircle } from '@swhi/system-ui/icons'
+import { FileText, MessageCircle, Send, UsersRound } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
   AppPage,
@@ -9,6 +9,7 @@ import {
   PageToolbar,
   Panel,
   SearchInput,
+  SegmentedControl,
   Tabs,
   TabsContent,
   TabsList,
@@ -49,6 +50,7 @@ export function Collaboration() {
       { replace: true },
     )
   const [creating, setCreating] = useState(false)
+  const [handoffDirection, setHandoffDirection] = useState<'all' | 'send' | 'receive'>('all')
   const data = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
   const project = data?.projects.find((item) => item.id === projectId)
@@ -286,6 +288,28 @@ export function Collaboration() {
               onValueChange={setSearch}
             />
           }
+          filters={({ isCompact }) =>
+            !isCompact && tab === 'handoffs' ? (
+              <SegmentedControl
+                ariaLabel="收资与提资视角"
+                value={handoffDirection}
+                onValueChange={(value) => {
+                  if (value === 'all' || value === 'send' || value === 'receive') {
+                    setHandoffDirection(value)
+                  }
+                }}
+                options={[
+                  {
+                    value: 'all',
+                    label: `全部 ${visibleBatches.length}`,
+                    icon: <UsersRound size={14} aria-hidden="true" />,
+                  },
+                  { value: 'send', label: '提资', icon: <Send size={14} aria-hidden="true" /> },
+                  { value: 'receive', label: '收资', icon: <FileText size={14} aria-hidden="true" /> },
+                ]}
+              />
+            ) : null
+          }
         />
 
         <TabsContent
@@ -349,6 +373,7 @@ export function Collaboration() {
           <HandoffBatchesPanel
             creating={creating}
             setCreating={setCreating}
+            handoffDirection={handoffDirection}
             batches={batches}
             visibleBatches={visibleBatches}
             selectedBatch={selectedBatch}

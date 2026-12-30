@@ -113,6 +113,7 @@ export function useRouteHeadingAndSearchFocus(pathname: string) {
 
 export function ShellBreadcrumb({
   projectName,
+  collabProjectName,
   projectListUrl,
   currentStageRoot,
   currentStageName,
@@ -121,6 +122,7 @@ export function ShellBreadcrumb({
   onCloseMobile,
 }: {
   projectName?: string
+  collabProjectName?: string
   projectListUrl: string
   currentStageRoot?: string
   currentStageName?: string
@@ -170,6 +172,24 @@ export function ShellBreadcrumb({
                 {currentProjectNav?.[0] === 'overview'
                   ? projectName
                   : currentProjectNav?.[1] ?? currentStageName}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
+        ) : collabProjectName ? (
+          <>
+            <BreadcrumbItem className="hidden sm:inline-flex">
+              <BreadcrumbLink asChild className="text-muted-foreground">
+                <Link to="/collab" onClick={onCloseMobile}>
+                  协同设计流程
+                </Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="hidden text-muted-foreground/50 sm:block">
+              <ChevronRight size={13} />
+            </BreadcrumbSeparator>
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate font-medium text-foreground">
+                {collabProjectName}
               </BreadcrumbPage>
             </BreadcrumbItem>
           </>

@@ -55,6 +55,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
   useOnlineStatusNotifier(setOnline)
 
   const match = useMatch('/projects/:projectId/stages/:stageId/*')
+  const collabMatch = useMatch('/collab/:projectId/:stageId')
   const { projectId, stageId } = match?.params ?? {}
   const location = useLocation()
   const outlet = useOutlet()
@@ -99,6 +100,9 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
   )
   const project = stageAccessible
     ? data?.projects.find((p) => p.id === projectId && p.accessible)
+    : undefined
+  const collabProject = collabMatch?.params.projectId
+    ? data?.projects.find((p) => p.id === collabMatch.params.projectId && p.accessible)
     : undefined
   const currentStage = data?.stages.find((s) => s.id === stageId && s.projectId === project?.id)
 
@@ -168,8 +172,10 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       ? '组件规范'
       : location.pathname.startsWith('/applications')
         ? '立项申请'
-        : globalNav.find(([path]) => location.pathname === path)?.[1] ??
-          (location.pathname.startsWith('/settings') ? '系统配置与审计' : '项目空间')
+        : location.pathname.startsWith('/collab')
+          ? '协同设计流程'
+          : globalNav.find(([path]) => location.pathname === path)?.[1] ??
+            (location.pathname.startsWith('/settings') ? '系统配置与审计' : '项目空间')
 
   const taskDetailRoute = /\/tasks\/[^/]+$/.test(location.pathname)
   const currentProjectNav = projectNav.find(([key]) => {
@@ -188,7 +194,9 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
   const todoCount = data?.todos.filter((t) => t.assigneeId === actorId).length ?? 0
   const pageLabel = project
     ? `${currentProjectNav?.[1] ?? currentStage?.name ?? '项目空间'} · ${project.name}`
-    : currentGlobal
+    : collabProject
+      ? `${collabProject.name} · 协同设计流程`
+      : currentGlobal
 
   useEffect(() => {
     document.title = `${pageLabel} · 生产项目管理`
@@ -384,6 +392,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       breadcrumb={
         <ShellBreadcrumb
           projectName={project?.name}
+          collabProjectName={collabProject?.name}
           projectListUrl={projectListUrl}
           currentStageRoot={currentStageRoot}
           currentStageName={currentStage?.name}

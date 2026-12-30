@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, FileText, Send, UsersRound } from '@swhi/system-ui/icons'
-import { Button, Input, PageToolbar, Panel, ScrollArea, SegmentedControl } from '@swhi/system-ui'
+import { Button, Input, Panel, ScrollArea } from '@swhi/system-ui'
 import {
   DetailPlaceholder,
   FormField,
@@ -25,6 +25,7 @@ const bytes = (size: number) =>
 interface HandoffBatchesPanelProps {
   creating: boolean
   setCreating: (next: boolean) => void
+  handoffDirection: 'all' | 'send' | 'receive'
   batches: HandoffBatch[]
   visibleBatches: HandoffBatch[]
   selectedBatch: HandoffBatch | undefined
@@ -57,6 +58,7 @@ interface HandoffBatchesPanelProps {
 export function HandoffBatchesPanel({
   creating,
   setCreating,
+  handoffDirection,
   batches,
   visibleBatches,
   selectedBatch,
@@ -79,7 +81,6 @@ export function HandoffBatchesPanel({
   onSendHandoff,
   onDecideReceipt,
 }: HandoffBatchesPanelProps) {
-  const [handoffDirection, setHandoffDirection] = useState<'all' | 'send' | 'receive'>('all')
   const myDisciplines = new Set(appointments.filter((a) => a.personId === actorId).map((a) => a.disciplineId))
 
   const directionalBatches = visibleBatches.filter((batch) => {
@@ -93,36 +94,7 @@ export function HandoffBatchesPanel({
   })
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <PageToolbar
-        variant="standalone"
-        aria-label="收资与提资视角"
-        start={
-          <SegmentedControl
-            ariaLabel="收资与提资视角"
-            value={handoffDirection}
-            onValueChange={(value) => {
-              if (value === 'all' || value === 'send' || value === 'receive') setHandoffDirection(value)
-            }}
-            options={[
-              {
-                value: 'all',
-                label: `全部 ${visibleBatches.length}`,
-                icon: <UsersRound size={14} aria-hidden="true" />,
-              },
-              { value: 'send', label: '提资', icon: <Send size={14} aria-hidden="true" /> },
-              { value: 'receive', label: '收资', icon: <FileText size={14} aria-hidden="true" /> },
-            ]}
-          />
-        }
-        end={
-          <span className="hidden truncate text-supporting text-muted-foreground xl:inline">
-            提资与收资共享同一版本及签收历史
-          </span>
-        }
-      />
-
-      <WorkspaceSplit className="min-h-0 flex-1">
+    <WorkspaceSplit className="h-full min-h-0 flex-1">
         <SelectionList
           title={handoffDirection === 'send' ? '提资清单' : handoffDirection === 'receive' ? '收资清单' : '提资收发批次'}
           count={`${directionalBatches.length} 批`}
@@ -327,7 +299,6 @@ export function HandoffBatchesPanel({
           </ScrollArea>
         </Panel>
       </WorkspaceSplit>
-    </div>
   )
 }
 

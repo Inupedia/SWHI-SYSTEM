@@ -17,21 +17,42 @@ export function WorkspaceSkeleton({
 }) {
   return (
     <div
-      className="space-y-5 p-5 lg:p-7"
+      className="flex h-full flex-col gap-4 px-5 py-4 lg:px-6 lg:py-5"
       role="status"
       aria-label={label}
       data-testid={testId}
     >
-      <div className="space-y-2">
-        <Skeleton className="h-7 w-56" />
-        <Skeleton className="h-4 w-96 max-w-full" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-7 w-44 rounded-md bg-muted/70" />
+          <Skeleton className="h-5 w-20 rounded-full bg-muted/60" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-24 rounded-md bg-muted/60" />
+          <Skeleton className="h-9 w-28 rounded-md bg-muted/70" />
+        </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((idx) => (
-          <Skeleton key={idx} className="h-28 rounded-xl" />
-        ))}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border/80 bg-card">
+        <div className="flex items-center justify-between gap-3 border-b border-border/75 px-4 py-2.5">
+          <Skeleton className="h-9 w-64 max-w-full rounded-md bg-muted/60" />
+          <div className="hidden items-center gap-2 sm:flex">
+            <Skeleton className="h-9 w-28 rounded-md bg-muted/55" />
+            <Skeleton className="h-9 w-28 rounded-md bg-muted/55" />
+          </div>
+        </div>
+        <div className="divide-y divide-border/60 px-4">
+          {[0, 1, 2, 3, 4, 5].map((idx) => (
+            <div key={idx} className="flex items-center justify-between gap-4 py-3.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-56 max-w-full rounded bg-muted/65" />
+                <Skeleton className="h-3.5 w-80 max-w-full rounded bg-muted/45" />
+              </div>
+              <Skeleton className="hidden h-4 w-32 rounded bg-muted/50 md:block" />
+              <Skeleton className="h-6 w-16 rounded-full bg-muted/55" />
+            </div>
+          ))}
+        </div>
       </div>
-      <Skeleton className="h-72 rounded-xl" />
       <span className="sr-only">{label}</span>
     </div>
   )
