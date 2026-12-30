@@ -2,6 +2,8 @@ import {
   AppPage,
   Button,
   ContentSurface,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   Empty,
   IconButton,
   PageHeader,
@@ -19,7 +21,6 @@ import {
   ToneBadge,
 } from '@swhi/system-ui';
 import {
-  Copy,
   Download,
   Eye,
   Pencil,
@@ -31,6 +32,13 @@ import {
   GOVERNANCE_SCOPE_LABELS,
   PUBLISH_STATUS_META,
 } from '../shared/ai-labels';
+import {
+  DANGER_MENU_ITEM,
+  STAGE_COLUMN,
+  StageMetaItem,
+  StageRowActions,
+  StageRowMeta,
+} from '../shared/stage-layout';
 import { SkillEditorSheet } from './SkillEditorSheet';
 import { SkillImportDialog } from './SkillImportDialog';
 import {
@@ -70,7 +78,7 @@ export function SkillsPanel({ mode, currentUserId, onChanged }: SkillsPanelProps
             : '创建或导入个人专业 SKILL.md 规程与核查参考清单，挂载至智能体按需加载。'
         }
         actions={
-          <div className="flex items-center gap-2">
+          <>
             <Button
               variant="outline"
               data-testid="ai-open-import-skill-btn"
@@ -83,7 +91,7 @@ export function SkillsPanel({ mode, currentUserId, onChanged }: SkillsPanelProps
               <Plus className="size-4" aria-hidden="true" />
               {isAdminMode ? '新建标准 Skill' : '新建个人 Skill'}
             </Button>
-          </div>
+          </>
         }
       />
 
@@ -135,9 +143,9 @@ export function SkillsPanel({ mode, currentUserId, onChanged }: SkillsPanelProps
           <Table data-testid="ai-skills-table">
             <TableHeader>
               <TableRow>
-                <TableHead>技能规程</TableHead>
-                <TableHead>归属 / 状态</TableHead>
-                <TableHead>版本与资料</TableHead>
+                <TableHead className="w-full">技能规程</TableHead>
+                <TableHead className={STAGE_COLUMN.lg}>归属 / 状态</TableHead>
+                <TableHead className={STAGE_COLUMN.xl}>版本与资料</TableHead>
                 <TableHead className="text-right">操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -149,19 +157,34 @@ export function SkillsPanel({ mode, currentUserId, onChanged }: SkillsPanelProps
                 const canEdit =
                   !skill.builtIn &&
                   (isAdminMode || (skill.scope === 'personal' && skill.ownerUserId === currentUserId));
+                const openLabel = canEdit
+                  ? skill.publishStatus === 'pending_review' && isAdminMode
+                    ? '审阅'
+                    : '编辑'
+                  : '查看 / 复制';
+                const OpenIcon = canEdit ? Pencil : Eye;
+                const versionText = `v${skill.currentVersion} · 工具 ${skill.declaredTools.length} · 资料 ${refCount}`;
 
                 return (
                   <TableRow key={skill.slug} data-testid={`skill-row-${skill.slug}`}>
-                    <TableCell className="min-w-52 max-w-96">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-medium text-foreground">{skill.name}</span>
+                    <TableCell className="min-w-48 max-w-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="min-w-0 truncate font-medium text-foreground">{skill.name}</span>
                         {skill.builtIn ? <ToneBadge tone="info">内置</ToneBadge> : null}
                       </div>
                       <div className="line-clamp-1 text-caption text-muted-foreground">
                         {skill.description}
                       </div>
+                      <StageRowMeta hideFrom="xl">
+                        <StageMetaItem tier="lg">
+                          {GOVERNANCE_SCOPE_LABELS[skill.scope]} · {statusMeta.label}
+                        </StageMetaItem>
+                        <StageMetaItem tier="xl" className="tabular">
+                          {versionText}
+                        </StageMetaItem>
+                      </StageRowMeta>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className={`whitespace-nowrap ${STAGE_COLUMN.lg}`}>
                       <div className="flex items-center gap-1.5">
                         <ToneBadge tone={skill.scope === 'org' ? 'brand' : 'warning'}>
                           {GOVERNANCE_SCOPE_LABELS[skill.scope]}
@@ -169,70 +192,77 @@ export function SkillsPanel({ mode, currentUserId, onChanged }: SkillsPanelProps
                         <ToneBadge tone={statusMeta.tone}>{statusMeta.label}</ToneBadge>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className={`whitespace-nowrap ${STAGE_COLUMN.xl}`}>
                       <div className="flex items-center gap-1.5">
                         <ToneBadge tone="neutral">v{skill.currentVersion}</ToneBadge>
-                        <span className="text-caption text-muted-foreground">
+                        <span className="tabular text-caption text-muted-foreground">
                           工具 {skill.declaredTools.length} · 资料 {refCount}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() => void ctrl.handleOpenSkill(skill)}
-                        >
-                          {canEdit ? (
-                            <>
-                              <Pencil className="size-3.5" aria-hidden="true" />
-                              {skill.publishStatus === 'pending_review' && isAdminMode
-                                ? '审阅'
-                                : '编辑'}
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="size-3.5" aria-hidden="true" />
-                              查看 / 复制
-                            </>
-                          )}
-                        </Button>
-                        <IconButton
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          aria-label={`导出 ${skill.name} SKILL.md`}
-                          tooltip="复制 SKILL.md 到剪贴板"
-                          onClick={() => void ctrl.handleExport(skill.slug)}
-                        >
-                          <Download className="size-3.5" aria-hidden="true" />
-                        </IconButton>
-                        {canEdit ? (
-                          <IconButton
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            aria-label={`删除 ${skill.name}`}
-                            tooltip="删除技能"
-                            onClick={() => void ctrl.handleDelete(skill.slug, skill.name)}
-                          >
-                            <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
-                          </IconButton>
-                        ) : (
-                          <IconButton
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            aria-label={`复制 ${skill.name}`}
-                            tooltip="打开并复制为自定义副本"
-                            onClick={() => void ctrl.handleOpenSkill(skill)}
-                          >
-                            <Copy className="size-3.5" aria-hidden="true" />
-                          </IconButton>
-                        )}
-                      </div>
+                      <StageRowActions
+                        label={`${skill.name} 操作`}
+                        inline={
+                          <>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              onClick={() => void ctrl.handleOpenSkill(skill)}
+                            >
+                              <OpenIcon className="size-3.5" aria-hidden="true" />
+                              {openLabel}
+                            </Button>
+                            <IconButton
+                              type="button"
+                              size="xs"
+                              variant="ghost"
+                              aria-label={`导出 ${skill.name} SKILL.md`}
+                              tooltip="复制 SKILL.md 到剪贴板"
+                              onClick={() => void ctrl.handleExport(skill.slug)}
+                            >
+                              <Download className="size-3.5" aria-hidden="true" />
+                            </IconButton>
+                            {canEdit ? (
+                              <IconButton
+                                type="button"
+                                size="xs"
+                                variant="ghost"
+                                aria-label={`删除 ${skill.name}`}
+                                tooltip="删除技能"
+                                onClick={() => void ctrl.handleDelete(skill.slug, skill.name)}
+                              >
+                                <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
+                              </IconButton>
+                            ) : null}
+                          </>
+                        }
+                        menu={
+                          <>
+                            <DropdownMenuItem onSelect={() => void ctrl.handleOpenSkill(skill)}>
+                              <OpenIcon className="size-3.5" aria-hidden="true" />
+                              {openLabel}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => void ctrl.handleExport(skill.slug)}>
+                              <Download className="size-3.5" aria-hidden="true" />
+                              复制 SKILL.md
+                            </DropdownMenuItem>
+                            {canEdit ? (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className={DANGER_MENU_ITEM}
+                                  onSelect={() => void ctrl.handleDelete(skill.slug, skill.name)}
+                                >
+                                  <Trash2 className="size-3.5" aria-hidden="true" />
+                                  删除
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                          </>
+                        }
+                      />
                     </TableCell>
                   </TableRow>
                 );

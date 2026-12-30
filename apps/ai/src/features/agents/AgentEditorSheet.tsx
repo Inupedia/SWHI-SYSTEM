@@ -12,7 +12,6 @@ import type {
   AppAiToolId,
 } from '@swhi/system-contracts';
 import {
-  Button,
   Field,
   FieldDescription,
   FieldLabel,
@@ -26,21 +25,13 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
-  Spinner,
   Textarea,
   ToneBadge,
 } from '@swhi/system-ui';
-import {
-  ArrowUpCircle,
-  Play,
-  Save,
-  Sparkles,
-  Trash2,
-} from '@swhi/system-ui/icons';
 import { AgentDraftTrialDialog } from './AgentDraftTrialDialog';
+import { AgentEditorFooter } from './AgentEditorFooter';
 import {
   GOVERNANCE_SCOPE_LABELS,
   PUBLISH_STATUS_META,
@@ -221,7 +212,7 @@ export function AgentEditorSheet({
             </SheetHeader>
 
             <ScrollArea className="min-h-0 flex-1">
-              <div className="space-y-5 px-5 py-4 pr-6">
+              <div className="@container/sheet space-y-5 px-5 py-4 pr-6">
                 {draft.builtIn ? (
                   <ReadOnlyCloneBanner
                     message="仓库内置智能体定义文件为只读（仅可切换启用状态）。如需定制指令或挂载新 Skill，请复制为自定义智能体。"
@@ -388,86 +379,22 @@ export function AgentEditorSheet({
               </div>
             </ScrollArea>
 
-            <SheetFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-border/80 px-5 py-3.5 sm:justify-between">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {!draft.isNew && !draft.builtIn ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={onDelete}
-                  >
-                    <Trash2 className="size-4 text-destructive" aria-hidden="true" />
-                    删除
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  data-testid="ai-trial-draft-btn"
-                  disabled={saving}
-                  onClick={() => setTrialOpen(true)}
-                >
-                  <Play className="size-3.5" aria-hidden="true" />
-                  试运行草稿
-                </Button>
-                {!draft.isNew && onTryInWorkbench ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
+            <AgentEditorFooter
+              draft={draft}
+              saving={saving}
+              onCancel={() => onOpenChange(false)}
+              onTrial={() => setTrialOpen(true)}
+              onSave={onSave}
+              onDelete={onDelete}
+              onTryInWorkbench={
+                onTryInWorkbench
+                  ? () => {
                       onOpenChange(false);
                       onTryInWorkbench(draft.slug);
-                    }}
-                  >
-                    <Sparkles className="size-4" aria-hidden="true" />
-                    工作台运行已保存版
-                  </Button>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => onOpenChange(false)}
-                >
-                  取消
-                </Button>
-                {!draft.builtIn &&
-                draft.scope === 'personal' &&
-                draft.publishStatus !== 'pending_review' ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => onSave('pending_review')}
-                  >
-                    <ArrowUpCircle className="size-4" aria-hidden="true" />
-                    申请升级组织级
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  data-testid="ai-save-agent-btn"
-                  disabled={saving}
-                  onClick={() => onSave()}
-                >
-                  {saving ? (
-                    <Spinner className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Save className="size-4" aria-hidden="true" />
-                  )}
-                  保存编排
-                </Button>
-              </div>
-            </SheetFooter>
+                    }
+                  : undefined
+              }
+            />
 
             <AgentDraftTrialDialog
               open={trialOpen}

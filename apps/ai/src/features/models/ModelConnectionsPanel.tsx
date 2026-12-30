@@ -33,6 +33,11 @@ import { ModelIdCombobox } from './ModelIdCombobox';
 
 const PROVIDER_KEYS = Object.keys(AI_MODEL_PROVIDERS) as AiModelProvider[];
 
+/** Single control column width so every row's input/select edge aligns. */
+const CONTROL_COLUMN = 'w-80 max-w-full';
+
+const SAVED_KEY_BADGE = <ToneBadge tone="success">已保存</ToneBadge>;
+
 export interface ModelConnectionsPanelProps {
   onSaved: () => void;
 }
@@ -233,7 +238,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
             <SettingsRow
               label="模型供应商"
               control={
-                <div className="w-72 max-w-full">
+                <div className={CONTROL_COLUMN}>
                   <Select
                     value={provider}
                     onValueChange={(v) => handleSelectProvider(v as AiModelProvider)}
@@ -259,7 +264,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
                 hint="需为受控 HTTPS 或内网白名单模型网关地址"
                 htmlFor="ai-primary-base-url"
                 control={
-                  <div className="w-80 max-w-full">
+                  <div className={CONTROL_COLUMN}>
                     <Input
                       id="ai-primary-base-url"
                       value={baseUrl}
@@ -273,10 +278,11 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
 
             <SettingsRow
               label="API 密钥"
-              hint={canReusePrimary ? '已加密存储，留空则继续沿用现有密钥' : '将通过服务端 AES-256-GCM 加密入库'}
+              hint={canReusePrimary ? '留空继续沿用已加密密钥，填写则替换' : '将通过服务端 AES-256-GCM 加密入库'}
               htmlFor="ai-primary-key"
+              status={canReusePrimary ? SAVED_KEY_BADGE : undefined}
               control={
-                <div className="flex w-80 max-w-full items-center gap-2">
+                <div className={CONTROL_COLUMN}>
                   <Input
                     id="ai-primary-key"
                     type="password"
@@ -285,9 +291,6 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
                     placeholder={canReusePrimary ? '留空沿用已保存密钥' : '粘贴供应商 API Key'}
                     onChange={(e) => setApiKey(e.target.value)}
                   />
-                  {canReusePrimary && !apiKey ? (
-                    <ToneBadge tone="success">已保存</ToneBadge>
-                  ) : null}
                 </div>
               }
             />
@@ -297,7 +300,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
               hint="展开下拉框可检索已拉取模型或直接输入模型标识"
               htmlFor="ai-primary-model"
               control={
-                <div className="w-80 max-w-full">
+                <div className={CONTROL_COLUMN}>
                   <ModelIdCombobox
                     id="ai-primary-model"
                     ariaLabel="主对话与开发模型 ID"
@@ -317,7 +320,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
               hint="供校审与复杂规划类智能体路由调用，留空则复用主模型"
               htmlFor="ai-reasoning-model"
               control={
-                <div className="w-80 max-w-full">
+                <div className={CONTROL_COLUMN}>
                   <ModelIdCombobox
                     id="ai-reasoning-model"
                     ariaLabel="深度推理模型 ID"
@@ -356,40 +359,22 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
                 <SettingsRow
                   label="视觉服务商"
                   control={
-                    <div className="flex w-80 max-w-full items-center gap-2">
-                      <div className="min-w-0 flex-1">
-                        <Select
-                          value={visualProvider}
-                          onValueChange={(v) =>
-                            handleSelectVisualProvider(v as AiModelProvider)
-                          }
-                        >
-                          <SelectTrigger aria-label="选择视觉服务商">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {PROVIDER_KEYS.filter((k) => k !== 'deepseek').map((key) => (
-                              <SelectItem key={key} value={key}>
-                                {AI_MODEL_PROVIDERS[key].label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={saving || discovering === 'visual'}
-                        onClick={() => void handleDiscover('visual')}
+                    <div className={CONTROL_COLUMN}>
+                      <Select
+                        value={visualProvider}
+                        onValueChange={(v) => handleSelectVisualProvider(v as AiModelProvider)}
                       >
-                        {discovering === 'visual' ? (
-                          <Spinner className="size-3.5" aria-hidden="true" />
-                        ) : (
-                          <RefreshCw className="size-3.5" aria-hidden="true" />
-                        )}
-                        拉取
-                      </Button>
+                        <SelectTrigger aria-label="选择视觉服务商">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PROVIDER_KEYS.filter((k) => k !== 'deepseek').map((key) => (
+                            <SelectItem key={key} value={key}>
+                              {AI_MODEL_PROVIDERS[key].label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   }
                 />
@@ -399,7 +384,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
                     label="视觉兼容接口地址"
                     htmlFor="ai-visual-base-url"
                     control={
-                      <div className="w-80 max-w-full">
+                      <div className={CONTROL_COLUMN}>
                         <Input
                           id="ai-visual-base-url"
                           value={visualBaseUrl}
@@ -413,10 +398,11 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
 
                 <SettingsRow
                   label="视觉 API 密钥"
-                  hint={canReuseVisual ? '已加密存储，留空继续沿用' : '独立加密保存视觉供应商密钥'}
+                  hint={canReuseVisual ? '留空继续沿用已加密密钥，填写则替换' : '独立加密保存视觉供应商密钥'}
                   htmlFor="ai-visual-key"
+                  status={canReuseVisual ? SAVED_KEY_BADGE : undefined}
                   control={
-                    <div className="flex w-80 max-w-full items-center gap-2">
+                    <div className={CONTROL_COLUMN}>
                       <Input
                         id="ai-visual-key"
                         type="password"
@@ -425,9 +411,6 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
                         placeholder={canReuseVisual ? '留空沿用已保存视觉密钥' : '粘贴视觉服务商 API Key'}
                         onChange={(e) => setVisualApiKey(e.target.value)}
                       />
-                      {canReuseVisual && !visualApiKey ? (
-                        <ToneBadge tone="success">已保存</ToneBadge>
-                      ) : null}
                     </div>
                   }
                 />
@@ -438,7 +421,7 @@ export function ModelConnectionsPanel({ onSaved }: ModelConnectionsPanelProps) {
               label="视觉验收与识图模型"
               htmlFor="ai-visual-model"
               control={
-                <div className="w-80 max-w-full">
+                <div className={CONTROL_COLUMN}>
                   <ModelIdCombobox
                     id="ai-visual-model"
                     ariaLabel="视觉验收与识图模型 ID"

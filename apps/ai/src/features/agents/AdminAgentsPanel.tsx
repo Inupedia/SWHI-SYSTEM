@@ -11,25 +11,16 @@ import {
   Button,
   ContentSurface,
   Empty,
-  IconButton,
   PageHeader,
   PageToolbar,
   SearchInput,
   SegmentedControl,
   SelectControl,
   Spinner,
-  Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  ToneBadge,
   notify,
   useConfirm,
 } from '@swhi/system-ui';
-import { Pencil, Plus, Trash2 } from '@swhi/system-ui/icons';
+import { Plus } from '@swhi/system-ui/icons';
 import {
   decideAdminAgentPromotionApi,
   deleteAdminAgentApi,
@@ -41,13 +32,8 @@ import {
   rollbackAdminAgentApi,
   upsertAdminAgentApi,
 } from '../../api';
-import {
-  AGENT_CATEGORY_LABELS,
-  AI_ROLE_LABELS,
-  PUBLISH_STATUS_META,
-  TOOL_POLICY_LABELS,
-  formatCallerShortLabel,
-} from '../shared/ai-labels';
+import { AGENT_CATEGORY_LABELS } from '../shared/ai-labels';
+import { AdminAgentsTable } from './AdminAgentsTable';
 import {
   AgentEditorSheet,
   createEmptyAgentDraft,
@@ -305,11 +291,6 @@ export function AdminAgentsPanel({
               placeholder="搜索智能体名称或职责…"
             />
           }
-          end={
-            <span className="tabular text-caption text-muted-foreground">
-              已连接平台工具 {catalogTools.length} 项 · 标准技能 {skills.length} 项
-            </span>
-          }
         />
 
         {loading ? (
@@ -329,130 +310,29 @@ export function AdminAgentsPanel({
             }
           />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>智能体</TableHead>
-                <TableHead>分类 / 模型角色</TableHead>
-                <TableHead>开放入口</TableHead>
-                <TableHead>授权与 Skills</TableHead>
-                <TableHead>启用</TableHead>
-                <TableHead className="text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredAgents.map((agent) => {
-                const visibleApps = agent.allowedAppIds.slice(0, 2);
-                const hiddenAppCount = Math.max(0, agent.allowedAppIds.length - visibleApps.length);
-                const skillCount = (agent.skillSlugs ?? []).length;
-                const statusMeta =
-                  agent.publishStatus && agent.publishStatus !== 'published'
-                    ? PUBLISH_STATUS_META[agent.publishStatus]
-                    : null;
-
-                return (
-                  <TableRow key={agent.slug} data-testid={`admin-agent-row-${agent.slug}`}>
-                    <TableCell className="min-w-52 max-w-80">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-medium text-foreground">{agent.name}</span>
-                        {agent.builtIn ? <ToneBadge tone="info">内置</ToneBadge> : null}
-                        {agent.scope === 'personal' ? (
-                          <ToneBadge tone="warning">个人级</ToneBadge>
-                        ) : null}
-                        {statusMeta ? (
-                          <ToneBadge tone={statusMeta.tone}>{statusMeta.label}</ToneBadge>
-                        ) : null}
-                      </div>
-                      <div className="line-clamp-1 text-caption text-muted-foreground">
-                        {agent.description}
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <ToneBadge tone="neutral">{AGENT_CATEGORY_LABELS[agent.category]}</ToneBadge>
-                        <span className="text-supporting text-muted-foreground">
-                          {AI_ROLE_LABELS[agent.role]}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="whitespace-nowrap">
-                      <div className="flex items-center gap-1">
-                        {visibleApps.map((appId) => (
-                          <ToneBadge key={appId} tone="neutral">
-                            {formatCallerShortLabel(appId)}
-                          </ToneBadge>
-                        ))}
-                        {hiddenAppCount > 0 ? (
-                          <ToneBadge tone="neutral">+{hiddenAppCount}</ToneBadge>
-                        ) : null}
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        {agent.toolPolicy === 'allowlist' ? (
-                          <ToneBadge tone="brand">
-                            {TOOL_POLICY_LABELS.allowlist} · {agent.allowedToolIds.length} 项
-                          </ToneBadge>
-                        ) : (
-                          <ToneBadge tone="neutral">
-                            {TOOL_POLICY_LABELS[agent.toolPolicy]}
-                          </ToneBadge>
-                        )}
-                        {skillCount > 0 ? (
-                          <ToneBadge tone="info">Skills · {skillCount}</ToneBadge>
-                        ) : null}
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="whitespace-nowrap">
-                      <Switch
-                        checked={agent.enabled}
-                        disabled={togglingSlug === agent.slug}
-                        aria-label={`切换 ${agent.name} 启用状态`}
-                        onCheckedChange={(checked) => void handleQuickToggle(agent, checked)}
-                      />
-                    </TableCell>
-
-                    <TableCell className="whitespace-nowrap text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() => handleOpenEdit(agent)}
-                        >
-                          <Pencil className="size-3.5" aria-hidden="true" />
-                          编排
-                        </Button>
-                        {!agent.builtIn ? (
-                          <IconButton
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            aria-label={`删除 ${agent.name}`}
-                            tooltip="删除自定义智能体"
-                            onClick={() =>
-                              void handleDeleteAgent({
-                                slug: agent.slug,
-                                name: agent.name,
-                                builtIn: agent.builtIn,
-                              })
-                            }
-                          >
-                            <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
-                          </IconButton>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <AdminAgentsTable
+            agents={filteredAgents}
+            togglingSlug={togglingSlug}
+            onToggle={(agent, enabled) => void handleQuickToggle(agent, enabled)}
+            onEdit={handleOpenEdit}
+            onDelete={(agent) =>
+              void handleDeleteAgent({ slug: agent.slug, name: agent.name, builtIn: agent.builtIn })
+            }
+          />
         )}
+
+        {!loading ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/80 px-4 py-2 text-caption text-muted-foreground">
+            <span className="tabular">
+              {filteredAgents.length === agents.length
+                ? `共 ${agents.length} 个智能体`
+                : `显示 ${filteredAgents.length} / ${agents.length} 个智能体`}
+            </span>
+            <span className="tabular">
+              已连接平台工具 {catalogTools.length} 项 · 标准技能 {skills.length} 项
+            </span>
+          </div>
+        ) : null}
       </ContentSurface>
 
       <AgentEditorSheet

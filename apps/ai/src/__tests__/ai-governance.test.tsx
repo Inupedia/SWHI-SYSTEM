@@ -128,7 +128,8 @@ describe('@swhi/ai governance & responsive surfaces', () => {
       expect(screen.getByTestId('ai-usage-ledger-table')).toBeInTheDocument();
     });
     expect(screen.getByText('预算拦截')).toHaveClass('whitespace-nowrap');
-    expect(screen.getByText('标准对话')).toBeInTheDocument();
+    // Role shows in its column and in the narrow-width meta line of the primary cell.
+    expect(screen.getAllByText('标准对话').length).toBeGreaterThan(0);
 
     // Switch to 治理审计
     fireEvent.click(screen.getByRole('radio', { name: '治理审计' }));

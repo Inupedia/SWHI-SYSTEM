@@ -219,34 +219,35 @@ export function AgentDirectoryPanel({
                 className="flex flex-col justify-between gap-4 rounded-lg border border-border/85 bg-card p-4 shadow-soft"
               >
                 <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <Bot className="size-4" aria-hidden="true" />
-                      </div>
+                  <div className="flex items-start gap-2.5">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Bot className="size-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
                       <h3 className="truncate text-section-title font-semibold text-foreground">
                         {agent.name}
                       </h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <ToneBadge tone="neutral">{AGENT_CATEGORY_LABELS[agent.category]}</ToneBadge>
+                        {isPersonal ? <ToneBadge tone="warning">个人</ToneBadge> : null}
+                        {statusMeta && agent.publishStatus === 'pending_review' ? (
+                          <ToneBadge tone="warning">{statusMeta.label}</ToneBadge>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {isPersonal ? <ToneBadge tone="warning">个人</ToneBadge> : null}
-                      {statusMeta && agent.publishStatus === 'pending_review' ? (
-                        <ToneBadge tone="warning">{statusMeta.label}</ToneBadge>
-                      ) : null}
-                      <ToneBadge tone="neutral">{AGENT_CATEGORY_LABELS[agent.category]}</ToneBadge>
-                      {isMyPersonal ? (
-                        <IconButton
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          aria-label={`编辑个人智能体 ${agent.name}`}
-                          tooltip="编排个人智能体与挂载 Skills"
-                          onClick={() => void personalDrawer.openEditPersonal(agent.slug)}
-                        >
-                          <Pencil className="size-3.5" aria-hidden="true" />
-                        </IconButton>
-                      ) : null}
-                    </div>
+                    {isMyPersonal ? (
+                      <IconButton
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        className="shrink-0"
+                        aria-label={`编辑个人智能体 ${agent.name}`}
+                        tooltip="编排个人智能体与挂载 Skills"
+                        onClick={() => void personalDrawer.openEditPersonal(agent.slug)}
+                      >
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                      </IconButton>
+                    ) : null}
                   </div>
 
                   <p className="line-clamp-2 text-supporting leading-relaxed text-muted-foreground">

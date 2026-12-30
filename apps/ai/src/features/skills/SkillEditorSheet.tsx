@@ -9,6 +9,8 @@ import type {
 } from '@swhi/system-contracts';
 import {
   Button,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   Field,
   FieldDescription,
   FieldLabel,
@@ -18,7 +20,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   Spinner,
@@ -33,6 +34,8 @@ import {
   Trash2,
 } from '@swhi/system-ui/icons';
 import { CatalogToolsMultiSelect } from '../agents/AgentMultiSelectors';
+import { EditorSheetFooter } from '../shared/EditorSheetFooter';
+import { DANGER_MENU_ITEM } from '../shared/stage-layout';
 import {
   GOVERNANCE_SCOPE_LABELS,
   PUBLISH_STATUS_META,
@@ -173,7 +176,7 @@ export function SkillEditorSheet({
             </SheetHeader>
 
             <ScrollArea className="min-h-0 flex-1">
-              <div className="space-y-5 px-5 py-4 pr-6">
+              <div className="@container/sheet space-y-5 px-5 py-4 pr-6">
                 {draft.readOnly ? (
                   <ReadOnlyCloneBanner
                     message={
@@ -218,7 +221,7 @@ export function SkillEditorSheet({
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 @lg/sheet:grid-cols-2">
                   <Field>
                     <FieldLabel>技能名称</FieldLabel>
                     <Input
@@ -302,70 +305,74 @@ export function SkillEditorSheet({
               </div>
             </ScrollArea>
 
-            <SheetFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-border/80 px-5 py-3.5 sm:justify-between">
-              <div className="flex items-center gap-1.5">
-                {!draft.isNew && !draft.builtIn && !draft.readOnly ? (
+            <EditorSheetFooter
+              more={
+                !draft.isNew ? (
+                  <>
+                    <DropdownMenuItem onSelect={onExportMarkdown}>
+                      <Download className="size-3.5" aria-hidden="true" />
+                      复制 SKILL.md
+                    </DropdownMenuItem>
+                    {!draft.builtIn && !draft.readOnly ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className={DANGER_MENU_ITEM}
+                          disabled={saving}
+                          onSelect={onDelete}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                          删除技能
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                  </>
+                ) : undefined
+              }
+              actions={
+                <>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     disabled={saving}
-                    onClick={onDelete}
+                    onClick={() => onOpenChange(false)}
                   >
-                    <Trash2 className="size-4 text-destructive" aria-hidden="true" />
-                    删除
+                    取消
                   </Button>
-                ) : null}
-                {!draft.isNew ? (
-                  <Button type="button" size="sm" variant="ghost" onClick={onExportMarkdown}>
-                    <Download className="size-4" aria-hidden="true" />
-                    复制 SKILL.md
-                  </Button>
-                ) : null}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => onOpenChange(false)}
-                >
-                  取消
-                </Button>
-                {!draft.readOnly &&
-                draft.scope === 'personal' &&
-                draft.publishStatus !== 'pending_review' ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => onSave('pending_review')}
-                  >
-                    <ArrowUpCircle className="size-4" aria-hidden="true" />
-                    提交组织级审批
-                  </Button>
-                ) : null}
-                {!draft.readOnly || (draft.builtIn && isAdminMode) ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    data-testid="ai-save-skill-btn"
-                    disabled={saving}
-                    onClick={() => onSave()}
-                  >
-                    {saving ? (
-                      <Spinner className="size-4" aria-hidden="true" />
-                    ) : (
-                      <Save className="size-4" aria-hidden="true" />
-                    )}
-                    保存技能
-                  </Button>
-                ) : null}
-              </div>
-            </SheetFooter>
+                  {!draft.readOnly &&
+                  draft.scope === 'personal' &&
+                  draft.publishStatus !== 'pending_review' ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => onSave('pending_review')}
+                    >
+                      <ArrowUpCircle className="size-4" aria-hidden="true" />
+                      提交组织级审批
+                    </Button>
+                  ) : null}
+                  {!draft.readOnly || (draft.builtIn && isAdminMode) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid="ai-save-skill-btn"
+                      disabled={saving}
+                      onClick={() => onSave()}
+                    >
+                      {saving ? (
+                        <Spinner className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Save className="size-4" aria-hidden="true" />
+                      )}
+                      保存技能
+                    </Button>
+                  ) : null}
+                </>
+              }
+            />
           </>
         ) : null}
       </SheetContent>

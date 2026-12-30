@@ -42,7 +42,7 @@ export function AgentBasicFieldsSection({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 @lg/sheet:grid-cols-2">
         <Field>
           <FieldLabel>显示名称</FieldLabel>
           <Input
@@ -63,7 +63,7 @@ export function AgentBasicFieldsSection({
         </Field>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 @lg/sheet:grid-cols-2">
         <Field>
           <FieldLabel>业务分类</FieldLabel>
           <Select

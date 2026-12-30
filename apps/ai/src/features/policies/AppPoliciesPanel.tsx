@@ -275,7 +275,7 @@ export function AppPoliciesPanel({
               </SheetHeader>
 
               <ScrollArea className="min-h-0 flex-1">
-                <div className="space-y-5 px-5 py-4 pr-6">
+                <div className="@container/sheet space-y-5 px-5 py-4 pr-6">
                   <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5">
                     <div>
                       <div className="text-control font-medium text-foreground">允许调用 AI 底座</div>
@@ -294,7 +294,7 @@ export function AppPoliciesPanel({
 
                   <div className="space-y-2">
                     <div className="text-control font-medium text-foreground">预算档位预设</div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 @lg/sheet:grid-cols-2">
                       {(Object.keys(AI_BUDGET_PRESETS) as PresetKey[]).map((key) => {
                         const preset = AI_BUDGET_PRESETS[key];
                         const isSelected = activePreset === key;
@@ -324,7 +324,7 @@ export function AppPoliciesPanel({
 
                   <Separator />
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 @lg/sheet:grid-cols-2">
                     <Field>
                       <FieldLabel>单任务调用上限（0 为不限）</FieldLabel>
                       <Input
