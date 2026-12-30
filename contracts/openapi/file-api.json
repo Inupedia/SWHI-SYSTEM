@@ -11931,6 +11931,7 @@
                               "personal",
                               "department",
                               "project",
+                              "datahub",
                               "knowledge",
                               "chat",
                               "location"
@@ -12761,6 +12762,7 @@
                             "personal",
                             "department",
                             "project",
+                            "datahub",
                             "knowledge",
                             "chat",
                             "location"
@@ -13725,6 +13727,7 @@
                             "personal",
                             "department",
                             "project",
+                            "datahub",
                             "knowledge",
                             "chat",
                             "location"
@@ -28066,6 +28069,7 @@
                               "personal",
                               "department",
                               "project",
+                              "datahub",
                               "knowledge",
                               "chat",
                               "location"

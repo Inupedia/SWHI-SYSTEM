@@ -125,16 +125,47 @@ export function parseInternalActorRolesHeader(
 
 export async function requireInternalActor(
   pool: Pool,
-  input: { userId: string; userLogin?: string; userDisplayName?: string; userRoles?: string[] }
+  input: {
+    userId: string;
+    userLogin?: string;
+    userDisplayName?: string;
+    userRoles?: string[];
+    grantedPermissions?: readonly string[] | null;
+  }
 ): Promise<FileActor | null> {
   const resolved = await resolveProviderActor(pool, input);
   const actor = resolved ? toFileActor(resolved) : null;
   if (!actor) return null;
   const effectiveRoles = input.userRoles ?? actor.roles;
-  return { ...actor, ...(effectiveRoles ? { roles: effectiveRoles } : {}) };
+  let grantedPermissions = input.grantedPermissions;
+  if (grantedPermissions === undefined) {
+    const sessRes = await pool
+      .query<{ granted_permissions: unknown }>(
+        `SELECT granted_permissions
+         FROM fs_business_sessions
+         WHERE user_id = $1::uuid
+           AND revoked_at IS NULL
+           AND expires_at > now()
+           AND granted_permissions IS NOT NULL
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [actor.id]
+      )
+      .catch(() => ({ rows: [] as Array<{ granted_permissions: unknown }> }));
+    const raw = sessRes.rows[0]?.granted_permissions;
+    if (Array.isArray(raw)) {
+      grantedPermissions = raw.filter((p): p is string => typeof p === 'string');
+    }
+  }
+  return {
+    ...actor,
+    ...(effectiveRoles ? { roles: effectiveRoles } : {}),
+    ...(grantedPermissions !== undefined ? { grantedPermissions } : {}),
+  };
 }
 
 export function buildSyntheticSession(actor: FileActor): AuthenticatedFileSession {
+  const perms = Array.isArray(actor.grantedPermissions) ? [...actor.grantedPermissions] : null;
   return {
     id: '00000000-0000-4000-8000-000000000000',
     platformBusinessSessionId: '00000000-0000-4000-8000-000000000000',
@@ -143,10 +174,12 @@ export function buildSyntheticSession(actor: FileActor): AuthenticatedFileSessio
     user: {
       id: actor.id,
       login: actor.login || `user-${actor.id.slice(0, 8)}`,
-      displayName: actor.login || actor.id,
+      displayName: actor.displayName || actor.login || actor.id,
       roles: actor.roles ?? ['employee'],
+      ...(perms ? { grantedPermissions: perms } : {}),
     },
     grantedCapabilities: [],
+    ...(perms ? { grantedPermissions: perms } : {}),
   };
 }
 

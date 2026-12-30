@@ -121,7 +121,7 @@ export const DomainBucketsRoutingSection: React.FC<DomainBucketsRoutingSectionPr
     <>
       <SettingsGroup
         title="多业务域存储桶与虚拟空间分流路由 (Multi-Bucket Architecture)"
-        description="按业务域隔离 MinIO 物理存储桶（核心工程项目与知识库 / 个人云盘与协同附件 / 数据中台等独立业务子树），内容寻址去重按桶严格物理隔离，浏览器零直连 S3。"
+        description="按业务域隔离 MinIO 物理存储桶（核心工程项目与知识库 / 个人云盘与协同附件 / 数据中台并列空间及专项目录子树），内容寻址去重按桶严格物理隔离，浏览器零直连 S3。"
       >
         {canProvisionS3Buckets && (
           <form
@@ -253,7 +253,7 @@ export const DomainBucketsRoutingSection: React.FC<DomainBucketsRoutingSectionPr
 
       <SettingsGroup
         title="独立分桶与配额目录子树 (Subtree Bucket & Quota Routing)"
-        description="支持将任意空间内的特定目录子树（如「项目空间 / 数据中台」）单独路由至独立 MinIO 存储桶并设置专属容量配额。可在「文件中心 → 选中文件夹 → 权限、分桶与安全策略」中配置。"
+        description="支持在空间级分桶（如「数据中台 → swhi-datahub」、「项目空间 → swhi-core」）之上，将任意空间内的特定目录子树单独路由至独立 MinIO 存储桶并设置专属容量配额。可在「文件中心 → 选中文件夹 → 权限、分桶与安全策略」中配置。"
       >
         {overview.routedSubtrees && overview.routedSubtrees.length > 0 ? (
           overview.routedSubtrees.map((sub) => {
@@ -291,7 +291,7 @@ export const DomainBucketsRoutingSection: React.FC<DomainBucketsRoutingSectionPr
           <div className="flex items-center gap-2 px-4 py-3 text-caption text-muted-foreground">
             <FolderTree size={14} aria-hidden="true" />
             <span>
-              当前暂无绑定独立存储桶或独立配额的文件夹子树；创建「数据中台」等业务专区目录后可为其绑定专属存储桶。
+              当前暂无绑定独立存储桶或独立配额的文件夹子树；可在任意空间内为专项业务目录单独绑定专属存储桶与容量配额。
             </span>
           </div>
         )}

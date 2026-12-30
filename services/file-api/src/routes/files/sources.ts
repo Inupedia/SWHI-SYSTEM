@@ -11,10 +11,16 @@ import { authorize } from '../../auth/authorize.js';
 import type { PlatformAuthClient } from '../../auth/platform-client.js';
 import { activeGrantSubjectMatchSql } from '../../auth/principals.js';
 import {
+  datahubMenuPermissionLevel,
+  isLocationPermittedForActor,
   membershipActorMatchSql,
   ownsPersonalNode,
   ownsPersonalOrChatNode,
 } from '../../auth/scope.js';
+import {
+  hasNoInheritedDenySql,
+  inheritedSubtreeAclActionSql,
+} from '../../auth/subfolder-traversal.js';
 import { createFileSessionGuard, sendError } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import { ApiErrorEnvelopeSchema, NodeIdParamsSchema } from '../../schemas.js';
@@ -53,6 +59,7 @@ interface AccessibleLocationRow {
   owner_login: string;
   owner_display_name: string | null;
   membership: string | null;
+  has_container_browse: boolean;
   updated_at: Date;
 }
 
@@ -163,12 +170,89 @@ export function registerNodeSourcesRoutes(
         return sendError(reply, 404, 'NOT_FOUND', 'Resource not found', request.id);
       }
 
+      const isPlatformAdmin = actorRoles.includes('platform_admin');
+      const datahubMenuPerm = datahubMenuPermissionLevel(session.user);
+      const permittedCategories = (
+        ['personal', 'department', 'project', 'datahub', 'knowledge', 'chat', 'location'] as const
+      ).filter((cat) => cat === 'chat' || isLocationPermittedForActor(cat, session.user));
       const hasSha256 = target.kind === 'file' && Boolean(target.sha256 && target.sha256.trim());
       const locParams: unknown[] = hasSha256
-        ? [target.id, session.user.id, session.user.login, actorRoles, target.sha256]
-        : [target.id, session.user.id, session.user.login, actorRoles];
+        ? [
+            target.id,
+            session.user.id,
+            session.user.login,
+            actorRoles,
+            permittedCategories,
+            datahubMenuPerm,
+            isPlatformAdmin,
+            target.sha256,
+          ]
+        : [
+            target.id,
+            session.user.id,
+            session.user.login,
+            actorRoles,
+            permittedCategories,
+            datahubMenuPerm,
+            isPlatformAdmin,
+          ];
 
-      const matchIdentitySql = hasSha256 ? `(n.id = $1::uuid OR (n.kind = 'file' AND n.sha256 = $5))` : `n.id = $1::uuid`;
+      const matchIdentitySql = hasSha256 ? `(n.id = $1::uuid OR (n.kind = 'file' AND n.sha256 = $8))` : `n.id = $1::uuid`;
+      const unbrokenInheritanceSql = `NOT EXISTS (
+        WITH RECURSIVE inh_chain AS (
+          SELECT n.id, n.parent_id, n.acl_inherit
+          UNION ALL
+          SELECT p.id, p.parent_id, p.acl_inherit
+          FROM fs_nodes p JOIN inh_chain ON p.id = inh_chain.parent_id
+        )
+        SELECT 1 FROM inh_chain WHERE acl_inherit = false
+      )`;
+      const noInheritedBrowseDenySql = hasNoInheritedDenySql({
+        nodeAlias: 'n',
+        action: 'browse',
+        userIdParam: '$2',
+        loginParam: '$3',
+        rolesParam: '$4',
+      });
+      const subtreeBrowseAclSql = inheritedSubtreeAclActionSql({
+        nodeAlias: 'n',
+        requiredAction: 'browse',
+        userIdParam: '$2',
+        loginParam: '$3',
+        rolesParam: '$4',
+      });
+      const containerBrowseSql = `(
+        (l.category = 'personal' AND l.category = ANY($5::text[]) AND (n.owner_user_id = $2::uuid OR (n.owner_user_id IS NULL AND n.owner_login = $3)))
+        OR (l.category NOT IN ('personal', 'chat') AND l.category = ANY($5::text[]) AND (
+          $7::boolean
+          OR EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$2', '$3')} AND m.active AND m.permission = 'admin')
+          OR (l.category = 'datahub' AND $6::text = 'admin')
+          OR (
+            ${unbrokenInheritanceSql}
+            AND ${noInheritedBrowseDenySql}
+            AND (
+              EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$2', '$3')} AND m.active)
+              OR l.category = 'knowledge'
+              OR (l.category = 'department' AND EXISTS (
+                SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $2::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
+              ))
+              OR (l.category = 'project' AND EXISTS (
+                SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $2::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
+              ))
+              OR (l.category = 'datahub' AND (
+                $6::text IN ('read', 'write', 'admin')
+                OR ($6::text IN ('read_only_cap') AND EXISTS (
+                  SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $2::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                ))
+                OR ($6::text IS NULL AND EXISTS (
+                  SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $2::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                ))
+              ))
+            )
+          )
+          OR (${subtreeBrowseAclSql})
+        ))
+      )`;
 
       const locRes = await pool.query<AccessibleLocationRow>(
         `SELECT n.id, n.location_id, l.name AS location_name, l.category AS location_category,
@@ -178,7 +262,8 @@ export function registerNodeSourcesRoutes(
                  WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$2', '$3')} AND m.active
                  ORDER BY (m.user_id IS NOT NULL) DESC,
                           CASE m.permission WHEN 'admin' THEN 3 WHEN 'write' THEN 2 ELSE 1 END DESC
-                 LIMIT 1) AS membership
+                 LIMIT 1) AS membership,
+                (${containerBrowseSql}) AS has_container_browse
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled
          WHERE ${matchIdentitySql}
@@ -186,17 +271,8 @@ export function registerNodeSourcesRoutes(
            AND NOT fs_hidden_by_parent(n.parent_id)
            AND ${clearanceSqlPredicate('n', '$2')}
            AND (
-             (l.category IN ('personal', 'chat') AND (n.owner_user_id = $2::uuid OR (n.owner_user_id IS NULL AND n.owner_login = $3)))
-             OR (l.category NOT IN ('personal', 'chat') AND (
-               EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$2', '$3')} AND m.active)
-               OR l.category = 'knowledge'
-               OR (l.category = 'department' AND EXISTS (
-                 SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $2::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
-               ))
-               OR (l.category = 'project' AND EXISTS (
-                 SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $2::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
-               ))
-             ))
+             ${containerBrowseSql}
+             OR (l.category = 'chat' AND (n.owner_user_id = $2::uuid OR (n.owner_user_id IS NULL AND n.owner_login = $3)))
              OR EXISTS (
                SELECT 1 FROM fs_grants g
                WHERE g.resource_id = n.id
@@ -273,7 +349,8 @@ export function registerNodeSourcesRoutes(
 
       const locations = locRes.rows.map((row) => {
         const canBrowseLocation =
-          row.location_category === 'chat'
+          row.location_category === 'chat' ||
+          !isLocationPermittedForActor(row.location_category, session.user)
             ? false
             : row.location_category === 'personal'
               ? ownsPersonalNode(
@@ -284,11 +361,7 @@ export function registerNodeSourcesRoutes(
                   },
                   session.user
                 )
-              : row.membership !== null && row.membership !== 'none'
-                ? true
-                : row.location_category === 'department' ||
-                  row.location_category === 'project' ||
-                  row.location_category === 'knowledge';
+              : Boolean(row.has_container_browse);
 
         return {
           nodeId: row.id,
@@ -316,11 +389,18 @@ export function registerNodeSourcesRoutes(
           },
           session.user
         );
+        const isNodeSpaceAdmin =
+          !row.node_location_category || row.node_location_category === 'personal' || row.node_location_category === 'chat'
+            ? false
+            : isPlatformAdmin ||
+              (isLocationPermittedForActor(row.node_location_category, session.user) &&
+                (row.node_membership === 'admin' ||
+                  (row.node_location_category === 'datahub' && datahubMenuPerm === 'admin')));
         const canRevoke =
           row.node_status === 'active' &&
           (row.granted_by_user_id === session.user.id ||
             ownsRowNode ||
-            row.node_membership === 'admin');
+            isNodeSpaceAdmin);
 
         return {
           grantId: row.id,

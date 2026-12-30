@@ -239,18 +239,33 @@ describe('StorageRuntimeOverviewCard', () => {
           enabled: true,
           status: 'online',
           backing: 's3',
-          activeFileCount: 7,
-          activeBytes: 30720,
+          activeFileCount: 5,
+          activeBytes: 10240,
           storageBackendId: '11111111-1111-4111-8111-111111111111',
           storageBucket: 'swhi-core',
+        },
+        {
+          id: 'space.datahub',
+          name: '数据中台',
+          category: 'datahub',
+          mode: 'managed',
+          adapterKind: 'managed_posix',
+          readOnly: false,
+          enabled: true,
+          status: 'online',
+          backing: 's3',
+          activeFileCount: 2,
+          activeBytes: 20480,
+          storageBackendId: '22222222-2222-4222-8222-222222222222',
+          storageBucket: 'swhi-datahub',
         },
       ],
       routedSubtrees: [
         {
           nodeId: '33333333-3333-4333-8333-333333333333',
           locationId: 'space.project',
-          name: '数据中台',
-          virtualPath: '/数据中台',
+          name: '专项归档子树',
+          virtualPath: '/专项归档子树',
           storageBackendId: '22222222-2222-4222-8222-222222222222',
           storageBackendLabel: '数据中台专项存储桶',
           storageBucket: 'swhi-datahub',
@@ -288,7 +303,8 @@ describe('StorageRuntimeOverviewCard', () => {
     expect(html).toContain('data-testid="domain-bucket-register-form"');
     expect(html).toContain('填入 swhi-datahub');
     expect(html).toContain('桶 swhi-core');
-    expect(html).toContain('项目空间 · /数据中台');
+    expect(html).toContain('桶 swhi-datahub');
+    expect(html).toContain('项目空间 · /专项归档子树');
     expect(html).toContain('专属桶：swhi-datahub');
     expect(html).toContain('配额 500.00 GB');
   });

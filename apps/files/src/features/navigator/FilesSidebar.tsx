@@ -5,6 +5,7 @@ import {
   Briefcase,
   Building2,
   Clock,
+  Database,
   FolderOpen,
   Laptop,
   MessageSquare,
@@ -28,6 +29,8 @@ function SpaceGlyph({ category }: { category: StorageLocation['category'] }) {
       return <Building2 className="h-4 w-4 text-primary" />;
     case 'project':
       return <Briefcase className="h-4 w-4 text-info" />;
+    case 'datahub':
+      return <Database className="h-4 w-4 text-primary" />;
     case 'knowledge':
       return <BookOpen className="h-4 w-4 text-success" />;
     case 'chat':

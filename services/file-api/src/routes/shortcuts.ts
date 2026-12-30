@@ -3,7 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { checkNodeAccess, membershipActorMatchSql, personalOwnerMatchSql } from '../auth/scope.js';
+import { checkNodeAccess } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -56,14 +56,23 @@ export function registerFolderShortcuts(
          FROM fs_folder_shortcuts s
          JOIN fs_nodes n ON n.id = s.node_id
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled
-         WHERE s.user_id = $1 AND n.kind = 'folder' AND n.status = 'active' AND NOT fs_hidden_by_parent(n.parent_id)
-           AND ((l.category = 'personal' AND ${personalOwnerMatchSql('n', '$1', '$2')}) OR (l.category <> 'personal' AND EXISTS (
-             SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active
-           )))
-         ORDER BY s.created_at DESC, n.id`,
-        [session.user.id, session.user.login]
+         WHERE s.user_id = $1
+           AND n.kind = 'folder'
+           AND n.status = 'active'
+           AND NOT fs_hidden_by_parent(n.parent_id)
+         ORDER BY s.created_at DESC, n.id
+         LIMIT 100`,
+        [session.user.id]
       );
-      return reply.code(200).send({ shortcuts: rows });
+      const checks = await Promise.all(
+        rows.map(async (row) => {
+          const access = await checkNodeAccess(pool, session.user, row.id, 'browse');
+          return access.allowed ? row : null;
+        })
+      );
+      return reply.code(200).send({
+        shortcuts: checks.filter((row): row is NonNullable<typeof row> => row !== null),
+      });
     }
   );
 

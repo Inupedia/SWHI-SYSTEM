@@ -217,7 +217,20 @@ export async function upsertStorageBackend(
       Boolean(input.activate),
     ]
   );
-  return res.rows[0] ? mapBackendRow(res.rows[0]) : null;
+  const mapped = res.rows[0] ? mapBackendRow(res.rows[0]) : null;
+  const bucket = typeof mapped?.configRef?.bucket === 'string' ? mapped.configRef.bucket : null;
+  if (mapped && input.activate && (bucket === 'swhi-datahub' || bucket === 'swhi-dev-datahub')) {
+    await db
+      .query(
+        `UPDATE fs_locations
+         SET storage_backend_id = COALESCE(storage_backend_id, $1::uuid),
+             quota_bytes = COALESCE(quota_bytes, 536870912000)
+         WHERE id = 'space.datahub'`,
+        [mapped.id]
+      )
+      .catch(() => {});
+  }
+  return mapped;
 }
 
 export async function getActiveStorageBackend(

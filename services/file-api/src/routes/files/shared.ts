@@ -15,9 +15,12 @@ import { formatWatermarkText, tierRequiresWatermark } from '../../auth/constrain
 import { activeGrantSubjectMatchSql, nodeAclMatchSql } from '../../auth/principals.js';
 import type { AncestorAclNode, LocationPermission, NodeAclRule } from '../../auth/acl-evaluator.js';
 import {
+  isLocationPermittedForActor,
   membershipActorMatchSql,
   nodeActions,
   ownsPersonalNode,
+  resolveEffectiveActions,
+  resolveEffectiveNodeMembership,
   type FileActor,
 } from '../../auth/scope.js';
 import type { FileEventBus, NodeChangedEvent } from '../../events/node-events.js';
@@ -65,6 +68,7 @@ export interface RawNodeRow {
   location_adapter_kind: string;
   location_category: string;
   membership: LocationPermission | null;
+  is_datahub_member?: boolean;
   purge_started_at: Date | null;
   is_favorite: boolean;
   tags: FileTag[];
@@ -216,6 +220,8 @@ export function mapFileNode(
 ): FileNode {
   const sizeBytes = Number(row.size_bytes ?? 0);
   const capabilities = nodeActions(row, actor);
+  const effectiveMembership = resolveEffectiveNodeMembership(row, actor);
+  const hasContainerBrowse = resolveEffectiveActions(row, actor, { containerOnly: true }).has('browse');
   if (
     options?.allowTraverseOpen &&
     capabilities.length === 0 &&
@@ -282,16 +288,18 @@ export function mapFileNode(
     tags: row.tags,
     capabilities,
     canBrowseLocation:
-      row.status === 'detached' || row.location_category === 'chat'
+      row.status === 'detached' ||
+      row.location_category === 'chat' ||
+      !isLocationPermittedForActor(row.location_category, actor)
         ? false
         : row.location_category === 'personal'
           ? ownsPersonalNode(row, actor)
           : capabilities.includes('open') &&
-            (row.membership !== null && row.membership !== 'none'
-              ? true
-              : row.location_category === 'department' ||
-                row.location_category === 'project' ||
-                row.location_category === 'knowledge'),
+            (hasContainerBrowse ||
+              (effectiveMembership !== null && effectiveMembership !== 'none') ||
+              row.location_category === 'department' ||
+              row.location_category === 'project' ||
+              row.location_category === 'knowledge'),
     readOnly: Boolean(row.location_read_only) || row.status === 'detached',
     status: row.status === 'detached' ? 'active' : row.status,
     createdAt: row.created_at.toISOString(),
@@ -331,6 +339,13 @@ export function nodeAuthorityColumns(userIdParameter: string, loginParameter: st
      ORDER BY (m.user_id IS NOT NULL) DESC,
               CASE m.permission WHEN 'admin' THEN 3 WHEN 'write' THEN 2 ELSE 1 END DESC
      LIMIT 1) AS membership,
+    EXISTS (
+      SELECT 1 FROM fs_principal_members pm
+      WHERE pm.user_id = ${userIdParameter}::uuid
+        AND pm.principal_type = 'org_role'
+        AND pm.principal_id = 'datahub_member'
+        AND pm.valid_to IS NULL
+    ) AS is_datahub_member,
     (SELECT sb.config_ref->>'bucket' FROM fs_storage_backends sb WHERE sb.id = n.storage_backend_id LIMIT 1) AS storage_bucket,
     COALESCE(
       (WITH RECURSIVE anc AS (

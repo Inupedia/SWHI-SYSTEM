@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformAuthClient } from '../../auth/platform-client.js';
 import {
+  datahubMenuPermissionLevel,
   isLocationPermittedForActor,
   membershipActorMatchSql,
   personalOwnerMatchSql,
@@ -60,6 +61,7 @@ export function registerLocationRoutes(
 
       const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
       const isPlatformAdmin = actorRoles.includes('platform_admin');
+      const datahubMenuPerm = datahubMenuPermissionLevel(session.user);
       const subtreeAclExistsSql = spaceHasSubtreeBrowseAclSql({
         locationAlias: 'l',
         userIdParam: '$1',
@@ -70,7 +72,7 @@ export function registerLocationRoutes(
       const rows = await pool.query<{
         id: string;
         name: string;
-        category: 'personal' | 'department' | 'project' | 'knowledge' | 'chat' | 'location';
+        category: 'personal' | 'department' | 'project' | 'datahub' | 'knowledge' | 'chat' | 'location';
         mode: 'managed' | 'external_ro' | 'local_browser';
         read_only: boolean;
         adapter_kind: string;
@@ -99,6 +101,13 @@ export function registerLocationRoutes(
                        AND ${membershipActorMatchSql('m', '$1', '$2')}
                        AND m.active AND m.permission IN ('write', 'admin')
                    )
+                   OR (l.category = 'datahub' AND (
+                     $5::text IN ('write', 'admin')
+                     OR ($5::text IS NULL AND EXISTS (
+                       SELECT 1 FROM fs_principal_members pm
+                       WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                     ))
+                   ))
                 )) AS can_create,
                 NOT (
                   l.category IN ('personal', 'knowledge')
@@ -107,6 +116,17 @@ export function registerLocationRoutes(
                     SELECT 1 FROM fs_space_memberships m
                     WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true
                   )
+                  OR (l.category = 'datahub' AND (
+                    $5::text IN ('read', 'write', 'admin')
+                    OR ($5::text IS NULL AND EXISTS (
+                      SELECT 1 FROM fs_principal_members pm
+                      WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                    ))
+                    OR ($5::text = 'read_only_cap' AND EXISTS (
+                      SELECT 1 FROM fs_principal_members pm
+                      WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                    ))
+                  ))
                   OR (l.category = 'department' AND EXISTS (
                     SELECT 1 FROM fs_principal_members pm
                     WHERE pm.user_id = $1::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
@@ -138,6 +158,17 @@ export function registerLocationRoutes(
                SELECT 1 FROM fs_space_memberships m
                WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true
              )
+             OR (l.category = 'datahub' AND (
+               $5::text IN ('read', 'write', 'admin')
+               OR ($5::text IS NULL AND EXISTS (
+                 SELECT 1 FROM fs_principal_members pm
+                 WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+               ))
+               OR ($5::text = 'read_only_cap' AND EXISTS (
+                 SELECT 1 FROM fs_principal_members pm
+                 WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+               ))
+             ))
              OR (l.category = 'department' AND EXISTS (
                SELECT 1 FROM fs_principal_members pm
                WHERE pm.user_id = $1::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
@@ -149,7 +180,7 @@ export function registerLocationRoutes(
              OR (${subtreeAclExistsSql})
            )
          ORDER BY l.sort_order ASC, l.name ASC`,
-        [session.user.id, session.user.login, actorRoles, isPlatformAdmin]
+        [session.user.id, session.user.login, actorRoles, isPlatformAdmin, datahubMenuPerm]
       );
 
       const permittedRows = rows.rows.filter((r) =>
@@ -179,7 +210,10 @@ export function registerLocationRoutes(
         }))
       );
 
-      const remoteLocations = remoteStorage ? await remoteStorage.listStorageLocations(session) : [];
+      const remoteLocations =
+        remoteStorage && isLocationPermittedForActor('location', session.user)
+          ? await remoteStorage.listStorageLocations(session)
+          : [];
       return reply.code(200).send({ locations: [...locations, ...remoteLocations] });
     }
   );

@@ -4,7 +4,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { FileApiConfig, FileInternalCallerId } from '../config/env.js';
 import {
+  datahubMenuPermissionLevel,
   favoriteActorMatchSql,
+  isLocationPermittedForActor,
   membershipActorMatchSql,
   personalOwnerMatchSql,
   type FileActor,
@@ -188,10 +190,40 @@ function formatCompactBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/**
- * ADR-012 Remote Widget Provider for InupediaOS Desktop (`files.workspace.summary`).
- * Strictly user-scoped; fail-closed for unknown user identities.
- */
+async function resolveWidgetScopeParams(pool: Pool, actor: { id: string | null; login: string; roles?: string[] }) {
+  let grantedPermissions: string[] | undefined;
+  if (actor.id && isUuid(actor.id)) {
+    const sess = await pool
+      .query<{ granted_permissions: unknown }>(
+        `SELECT granted_permissions FROM fs_business_sessions
+         WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now() AND granted_permissions IS NOT NULL
+         ORDER BY created_at DESC LIMIT 1`,
+        [actor.id]
+      )
+      .catch(() => ({ rows: [] as Array<{ granted_permissions: unknown }> }));
+    const raw = sess.rows[0]?.granted_permissions;
+    if (Array.isArray(raw)) grantedPermissions = raw.filter((p): p is string => typeof p === 'string');
+  }
+  const fileActor: FileActor = {
+    id: actor.id ?? '',
+    login: actor.login,
+    roles: actor.roles,
+    ...(grantedPermissions ? { grantedPermissions } : {}),
+  };
+  const isPlatformAdmin = Boolean(actor.roles?.includes('platform_admin'));
+  const dhLevel = datahubMenuPermissionLevel(fileActor);
+  const permittedCategories = (
+    ['personal', 'department', 'project', 'datahub', 'knowledge', 'location'] as const
+  ).filter((cat) => isLocationPermittedForActor(cat, fileActor));
+  const canReadDatahub =
+    isPlatformAdmin ||
+    dhLevel === 'admin' ||
+    dhLevel === 'write' ||
+    dhLevel === 'read' ||
+    ((dhLevel === null || dhLevel === 'read_only_cap') && Boolean(actor.id && isUuid(actor.id)));
+  const datahubRoleOnly = dhLevel === null || dhLevel === 'read_only_cap';
+  return { isPlatformAdmin, permittedCategories, canReadDatahub, datahubRoleOnly };
+}
 export function registerProviderRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -232,15 +264,15 @@ export function registerProviderRoutes(
         });
       }
 
-      const ownerCond = actor.id
-        ? personalOwnerMatchSql('n', '$1', '$2')
-        : '(n.owner_user_id IS NULL AND n.owner_login = $2)';
-      const memberCond = actor.id
-        ? membershipActorMatchSql('m', '$1', '$2')
-        : '(m.user_id IS NULL AND m.user_login = $2)';
-      const favCond = actor.id
-        ? favoriteActorMatchSql('f', '$1', '$2')
-        : '(f.user_id IS NULL AND f.user_login = $2)';
+      const wScope = await resolveWidgetScopeParams(pool, actor);
+      const ownerCond = personalOwnerMatchSql('n', '$1', '$2');
+      const memberCond = membershipActorMatchSql('m', '$1', '$2');
+      const favCond = favoriteActorMatchSql('f', '$1', '$2');
+      const dhCond = !wScope.canReadDatahub
+        ? 'false'
+        : wScope.datahubRoleOnly
+          ? `EXISTS (SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL)`
+          : 'true';
 
       const stats = await pool.query<{ file_count: string; total_bytes: string; fav_count: string }>(
         `SELECT
@@ -249,16 +281,26 @@ export function registerProviderRoutes(
            (SELECT COUNT(*) FROM fs_favorites f WHERE ${favCond})::text AS fav_count
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-         WHERE NOT fs_hidden_by_parent(n.parent_id) AND (
-           (l.category = 'personal' AND ${ownerCond})
-           OR (l.category <> 'personal' AND (
-             EXISTS (
-               SELECT 1 FROM fs_space_memberships m
-               WHERE m.location_id = l.id AND ${memberCond} AND m.active = true
-             )
-           ))
-         )`,
-        [actor.id, actor.login]
+         WHERE NOT fs_hidden_by_parent(n.parent_id)
+           AND l.category = ANY($3::text[])
+           AND (
+             (l.category = 'personal' AND ${ownerCond})
+             OR (l.category <> 'personal' AND (
+               $4::boolean
+               OR EXISTS (
+                 SELECT 1 FROM fs_space_memberships m
+                 WHERE m.location_id = l.id AND ${memberCond} AND m.active = true
+               )
+               OR (l.category = 'datahub' AND (${dhCond}) AND NOT EXISTS (
+                 WITH RECURSIVE anc AS (
+                   SELECT n.id, n.parent_id, n.acl_inherit
+                   UNION ALL
+                   SELECT p.id, p.parent_id, p.acl_inherit FROM fs_nodes p JOIN anc ON p.id = anc.parent_id
+                 ) SELECT 1 FROM anc WHERE acl_inherit = false
+               ))
+             ))
+           )`,
+        [actor.id, actor.login, wScope.permittedCategories, wScope.isPlatformAdmin]
       );
 
       const fileCount = Number(stats.rows[0]?.file_count ?? 0);
@@ -311,12 +353,14 @@ export function registerProviderRoutes(
         });
       }
 
-      const ownerCond = actor.id
-        ? personalOwnerMatchSql('n', '$1', '$2')
-        : '(n.owner_user_id IS NULL AND n.owner_login = $2)';
-      const memberCond = actor.id
-        ? membershipActorMatchSql('m', '$1', '$2')
-        : '(m.user_id IS NULL AND m.user_login = $2)';
+      const wScope = await resolveWidgetScopeParams(pool, actor);
+      const ownerCond = personalOwnerMatchSql('n', '$1', '$2');
+      const memberCond = membershipActorMatchSql('m', '$1', '$2');
+      const dhCond = !wScope.canReadDatahub
+        ? 'false'
+        : wScope.datahubRoleOnly
+          ? `EXISTS (SELECT 1 FROM fs_principal_members pm WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL)`
+          : 'true';
 
       const locationFilter =
         typeof request.body.config?.locationId === 'string' &&
@@ -324,7 +368,12 @@ export function registerProviderRoutes(
           ? request.body.config.locationId.trim()
           : null;
 
-      const baseParams: unknown[] = [actor.id, actor.login];
+      const baseParams: unknown[] = [
+        actor.id,
+        actor.login,
+        wScope.permittedCategories,
+        wScope.isPlatformAdmin,
+      ];
       const extraLocationCond = locationFilter
         ? (() => {
             baseParams.push(locationFilter);
@@ -336,12 +385,23 @@ export function registerProviderRoutes(
         n.kind = 'file'
         AND n.status = 'active'
         AND NOT fs_hidden_by_parent(n.parent_id)
+        AND l.category = ANY($3::text[])
         ${extraLocationCond}
         AND (
           (l.category = 'personal' AND ${ownerCond})
-          OR (l.category <> 'personal' AND EXISTS (
-            SELECT 1 FROM fs_space_memberships m
-            WHERE m.location_id = l.id AND ${memberCond} AND m.active = true
+          OR (l.category <> 'personal' AND (
+            $4::boolean
+            OR EXISTS (
+              SELECT 1 FROM fs_space_memberships m
+              WHERE m.location_id = l.id AND ${memberCond} AND m.active = true
+            )
+            OR (l.category = 'datahub' AND (${dhCond}) AND NOT EXISTS (
+              WITH RECURSIVE anc AS (
+                SELECT n.id, n.parent_id, n.acl_inherit
+                UNION ALL
+                SELECT p.id, p.parent_id, p.acl_inherit FROM fs_nodes p JOIN anc ON p.id = anc.parent_id
+              ) SELECT 1 FROM anc WHERE acl_inherit = false
+            ))
           ))
         )
       `;

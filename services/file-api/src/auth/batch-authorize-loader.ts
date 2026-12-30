@@ -8,7 +8,7 @@ import type {
 } from '@swhi/system-contracts';
 import type { LocationPermission } from './acl-evaluator.js';
 import type { ActivePrincipalMembership } from './principals.js';
-import type { FileActor, FileQueries } from './scope.js';
+import { datahubMenuPermissionLevel, type FileActor, type FileQueries } from './scope.js';
 
 export interface BatchTreeNodeRow {
   id: string;
@@ -17,7 +17,7 @@ export interface BatchTreeNodeRow {
   kind: 'file' | 'folder';
   status: 'active' | 'trashed' | 'detached';
   location_id: string;
-  location_category: 'personal' | 'department' | 'project' | 'knowledge' | 'chat';
+  location_category: 'personal' | 'department' | 'project' | 'datahub' | 'knowledge' | 'chat';
   location_read_only: boolean;
   location_adapter_kind: 'managed_posix' | 'mounted_posix' | 's3';
   owner_user_id: string | null;
@@ -293,7 +293,24 @@ export async function loadBatchAuthSnapshot(
           bestByUserId = byUid;
         }
       }
-      return best;
+      if (best) return best;
+      for (const node of treeById.values()) {
+        if (node.location_id !== locationId) continue;
+        if (node.location_category === 'datahub') {
+          const dhLevel = datahubMenuPermissionLevel(actor);
+          if (dhLevel === 'none') return null;
+          if (dhLevel === 'admin') return node.location_read_only ? 'read' : 'admin';
+          const isDhRole = (principalsByUserId.get(actor.id) ?? []).some(
+            (m) => m.principalType === 'org_role' && m.principalId === 'datahub_member' && m.active !== false
+          );
+          if (dhLevel === 'write' || (dhLevel === null && isDhRole)) {
+            return node.location_read_only ? 'read' : 'write';
+          }
+          if (dhLevel === 'read' || (dhLevel === 'read_only_cap' && isDhRole)) return 'read';
+        }
+        break;
+      }
+      return null;
     },
   };
 }

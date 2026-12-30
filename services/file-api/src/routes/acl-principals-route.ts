@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { nodeAclMatchSql } from '../auth/principals.js';
-import { membershipActorMatchSql } from '../auth/scope.js';
+import { datahubMenuPermissionLevel, membershipActorMatchSql } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
@@ -75,8 +75,9 @@ export function registerAclPrincipalsRoute(
       if (!session) return;
       const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
       const isPlatformAdmin = actorRoles.includes('platform_admin');
+      const isDatahubSpaceManager = datahubMenuPermissionLevel(session.user) === 'admin';
 
-      if (!isPlatformAdmin) {
+      if (!isPlatformAdmin && !isDatahubSpaceManager) {
         const manageCheck = await pool.query<{ ok: number }>(
           `SELECT 1 AS ok
            WHERE EXISTS (

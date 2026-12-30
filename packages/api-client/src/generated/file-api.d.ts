@@ -4846,7 +4846,7 @@ export interface operations {
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
-                            category: "personal" | "department" | "project" | "knowledge" | "chat" | "location";
+                            category: "personal" | "department" | "project" | "datahub" | "knowledge" | "chat" | "location";
                             connectedAccount?: string | null;
                             /** @enum {string} */
                             connectionStatus?: "connected" | "needs_credentials" | "auth_failed" | "offline";
@@ -4974,7 +4974,7 @@ export interface operations {
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
-                            category: "personal" | "department" | "project" | "knowledge" | "chat" | "location";
+                            category: "personal" | "department" | "project" | "datahub" | "knowledge" | "chat" | "location";
                             connectedAccount?: string | null;
                             /** @enum {string} */
                             connectionStatus?: "connected" | "needs_credentials" | "auth_failed" | "offline";
@@ -5424,7 +5424,7 @@ export interface operations {
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
-                            category: "personal" | "department" | "project" | "knowledge" | "chat" | "location";
+                            category: "personal" | "department" | "project" | "datahub" | "knowledge" | "chat" | "location";
                             connectedAccount?: string | null;
                             /** @enum {string} */
                             connectionStatus?: "connected" | "needs_credentials" | "auth_failed" | "offline";
@@ -9796,7 +9796,7 @@ export interface operations {
                             canBrowseLocation: boolean;
                             isCurrentNode: boolean;
                             /** @enum {string} */
-                            locationCategory: "personal" | "department" | "project" | "knowledge" | "chat" | "location";
+                            locationCategory: "personal" | "department" | "project" | "datahub" | "knowledge" | "chat" | "location";
                             locationId: string;
                             locationName: string;
                             /** Format: uuid */

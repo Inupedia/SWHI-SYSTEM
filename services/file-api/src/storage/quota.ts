@@ -46,7 +46,12 @@ export function resolveApplicableQuotaLimit(
     }
     return null;
   }
-  if (category === 'department' || category === 'project' || category === 'knowledge') {
+  if (
+    category === 'department' ||
+    category === 'project' ||
+    category === 'datahub' ||
+    category === 'knowledge'
+  ) {
     if (limits.spaceQuotaBytes && limits.spaceQuotaBytes > 0) {
       return { limitBytes: limits.spaceQuotaBytes, label: '共享空间' };
     }

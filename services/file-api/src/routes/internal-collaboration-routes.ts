@@ -9,7 +9,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { activeGrantSubjectMatchSql } from '../auth/principals.js';
-import { checkNodeAccess, membershipActorMatchSql } from '../auth/scope.js';
+import { checkNodeAccess } from '../auth/scope.js';
 import { sendError } from '../auth/session.js';
 import { checkVersionReadAccess } from '../auth/version-access.js';
 import type { FileApiConfig } from '../config/env.js';
@@ -251,13 +251,12 @@ export function registerInternalCollaborationFileRoutes(
         `n.status = 'active'`,
         `l.enabled = true`,
         `l.adapter_kind = 'managed_posix'`,
+        `l.category <> 'chat'`,
+        `NOT fs_hidden_by_parent(n.parent_id)`,
         `n.name ILIKE $3 ESCAPE '\\'`,
         `(
           (l.category = 'personal' AND (n.owner_user_id = $1 OR (n.owner_user_id IS NULL AND n.owner_login = $2)))
-          OR (l.category NOT IN ('personal', 'chat') AND EXISTS (
-            SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.active
-              AND ${membershipActorMatchSql('m', '$1', '$2')}
-          ))
+          OR l.category NOT IN ('personal', 'chat')
           OR EXISTS (
             SELECT 1 FROM fs_grants g WHERE g.resource_id = n.id
               AND ${activeGrantSubjectMatchSql({ alias: 'g', userIdParam: '$1', loginParam: '$2' })}

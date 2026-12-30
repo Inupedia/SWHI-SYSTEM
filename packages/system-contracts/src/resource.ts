@@ -34,6 +34,7 @@ export const SpaceCategorySchema = z.enum([
   'personal',
   'department',
   'project',
+  'datahub',
   'knowledge',
   'chat',
   'location',

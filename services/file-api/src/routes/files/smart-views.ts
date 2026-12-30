@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import type { z } from 'zod';
 import { activeGrantSubjectMatchSql } from '../../auth/principals.js';
 import {
+  datahubMenuPermissionLevel,
   favoriteActorMatchSql,
   isLocationPermittedForActor,
   membershipActorMatchSql,
@@ -54,8 +55,9 @@ export async function handleSmartViewListing(params: {
 
   const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
   const isPlatformAdmin = actorRoles.includes('platform_admin');
+  const datahubMenuPerm = datahubMenuPermissionLevel(session.user);
   const permittedCategories = (
-    ['personal', 'department', 'project', 'knowledge', 'location'] as const
+    ['personal', 'department', 'project', 'datahub', 'knowledge', 'location'] as const
   ).filter((cat) => isLocationPermittedForActor(cat, session.user));
   const unbrokenInheritanceSql = `NOT EXISTS (
     WITH RECURSIVE anc AS (
@@ -74,6 +76,7 @@ export async function handleSmartViewListing(params: {
       actorRoles,
       isPlatformAdmin,
       permittedCategories,
+      datahubMenuPerm,
     ];
     const subtreeBrowseAclSql = inheritedSubtreeAclActionSql({
       nodeAlias: 'n',
@@ -100,6 +103,7 @@ export async function handleSmartViewListing(params: {
              SELECT 1 FROM fs_space_memberships m
              WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active AND m.permission = 'admin'
            )
+           OR (l.category = 'datahub' AND $6::text = 'admin')
            OR (
              ${unbrokenInheritanceSql}
              AND ${noInheritedBrowseDenySql}
@@ -116,6 +120,17 @@ export async function handleSmartViewListing(params: {
                OR (l.category = 'project' AND EXISTS (
                  SELECT 1 FROM fs_principal_members pm
                  WHERE pm.user_id = $1::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
+               ))
+               OR (l.category = 'datahub' AND (
+                 $6::text IN ('read', 'write', 'admin')
+                 OR ($6::text IN ('read_only_cap') AND EXISTS (
+                   SELECT 1 FROM fs_principal_members pm
+                   WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                 ))
+                 OR ($6::text IS NULL AND EXISTS (
+                   SELECT 1 FROM fs_principal_members pm
+                   WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                 ))
                ))
              )
            )
@@ -201,6 +216,7 @@ export async function handleSmartViewListing(params: {
     actorRoles,
     isPlatformAdmin,
     permittedCategories,
+    datahubMenuPerm,
   ];
   const allowedMemberships = q.view === 'trash' ? "AND m.permission IN ('write', 'admin')" : '';
   const requiredSmartAction: 'browse' | 'delete' = q.view === 'trash' ? 'delete' : 'browse';
@@ -226,11 +242,27 @@ export async function handleSmartViewListing(params: {
         SELECT 1 FROM fs_space_memberships m
         WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true AND m.permission = 'admin'
       )
+      OR (l.category = 'datahub' AND $6::text = 'admin' ${q.view === 'trash' ? 'AND NOT l.read_only' : ''})
       OR (
         ${unbrokenInheritanceSql}
         AND ${noInheritedSmartDenySql}
         AND (
           EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true ${allowedMemberships})
+          OR (l.category = 'datahub' ${q.view === 'trash' ? 'AND NOT l.read_only' : ''} AND (
+            ${q.view === 'trash' ? "$6::text IN ('write', 'admin')" : "$6::text IN ('read', 'write', 'admin')"}
+            ${
+              q.view !== 'trash'
+                ? `OR ($6::text = 'read_only_cap' AND EXISTS (
+                     SELECT 1 FROM fs_principal_members pm
+                     WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                   ))`
+                : ''
+            }
+            OR ($6::text IS NULL AND EXISTS (
+              SELECT 1 FROM fs_principal_members pm
+              WHERE pm.user_id = $1::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+            ))
+          ))
           ${q.view !== 'trash' ? "OR l.category = 'knowledge'" : ''}
         )
       )

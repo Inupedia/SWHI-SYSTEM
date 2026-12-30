@@ -11,6 +11,7 @@ import {
   nodeAclMatchSql,
 } from './principals.js';
 import {
+  datahubMenuPermissionLevel,
   membershipActorMatchSql,
   type FileActor,
   type FileQueries,
@@ -54,6 +55,7 @@ export async function loadAuthorizeNodeRow(
   actor: FileActor,
   actorRoles: readonly string[]
 ): Promise<LoadedAuthorizeNode | undefined> {
+  const datahubMenuPerm = datahubMenuPermissionLevel(actor);
   const {
     rows: [node],
   } = await db.query<LoadedAuthorizeNode>(
@@ -72,7 +74,24 @@ export async function loadAuthorizeNodeRow(
             CASE
               WHEN l.category NOT IN ('personal', 'chat') AND 'platform_admin' = ANY($4::text[])
                 THEN CASE WHEN l.read_only THEN 'read' ELSE 'admin' END
-              ELSE m.permission
+              WHEN m.permission IS NOT NULL THEN m.permission
+              WHEN l.category = 'datahub' AND $5::text = 'admin'
+                THEN CASE WHEN l.read_only THEN 'read' ELSE 'admin' END
+              WHEN l.category = 'datahub' AND (
+                $5::text = 'write'
+                OR ($5::text IS NULL AND EXISTS (
+                  SELECT 1 FROM fs_principal_members pm
+                  WHERE pm.user_id = $2::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                ))
+              ) THEN CASE WHEN l.read_only THEN 'read' ELSE 'write' END
+              WHEN l.category = 'datahub' AND (
+                $5::text = 'read'
+                OR ($5::text = 'read_only_cap' AND EXISTS (
+                  SELECT 1 FROM fs_principal_members pm
+                  WHERE pm.user_id = $2::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                ))
+              ) THEN 'read'
+              ELSE NULL
             END AS membership,
             CASE WHEN n.parent_id IS NULL THEN false ELSE fs_hidden_by_parent(n.parent_id) END AS hidden_by_parent,
             (SELECT v.id FROM fs_file_versions v WHERE v.node_id = n.id ORDER BY (v.version = n.version) DESC, v.version DESC LIMIT 1) AS current_version_id,
@@ -156,7 +175,7 @@ export async function loadAuthorizeNodeRow(
        LIMIT 1
      ) m ON true
      WHERE n.id = $1`,
-    [resourceId, actor.id, actor.login, actorRoles]
+    [resourceId, actor.id, actor.login, actorRoles, datahubMenuPerm]
   );
   return node;
 }

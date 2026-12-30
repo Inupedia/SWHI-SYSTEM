@@ -11,13 +11,14 @@ import { extractExtension, sanitizeNodeName } from '../../storage/mime.js';
 import { getUploadDestination } from '../../storage/publish-upload.js';
 import type { FileRouteAdapters } from '../../storage/registry.js';
 import { withFileTransaction } from '../../storage/tree.js';
-import { buildSyntheticSession, requireInternalActor } from '../internal-bridge-helpers.js';
+import { buildSyntheticSession } from '../internal-bridge-helpers.js';
 import {
   checkUnifiedFileToolNodeScope,
   isNodeWithinFolderSubtree,
   missingProjectSpaceSummary,
   resolveConvertSourceNodeIds,
   resolveFilesAudienceConstraint,
+  resolveToolFileActor,
 } from './audience-scope.js';
 import {
   commitConvertPlan,
@@ -70,12 +71,7 @@ export async function handleFilesConvertTool(
   eventBus: FileEventBus | undefined,
   ctx: BackendAiToolExecutionContext
 ): Promise<AiToolExecutionResult> {
-  const fileActor = await requireInternalActor(pool, {
-    userId: ctx.actor.userId,
-    userLogin: ctx.actor.login,
-    userDisplayName: ctx.actor.displayName,
-    userRoles: ctx.actor.roles,
-  });
+  const fileActor = await resolveToolFileActor(pool, ctx);
   if (!fileActor) {
     return { ok: false, summary: '无法解析当前文件操作身份', clientActions: [] };
   }

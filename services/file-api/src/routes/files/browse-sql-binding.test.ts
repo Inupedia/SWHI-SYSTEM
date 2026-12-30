@@ -72,7 +72,7 @@ export function assertPgExtendedBindProtocol(rawSql: string, params: readonly un
 function buildBrowseTestApp(locationMode: {
   id: string;
   name: string;
-  category: 'personal' | 'project' | 'department' | 'knowledge';
+  category: 'personal' | 'project' | 'department' | 'datahub' | 'knowledge';
   permission: 'read' | 'write' | 'admin';
 }) {
   const pool = {
@@ -173,6 +173,12 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
       name: '水工设计处',
       category: 'department',
       permission: 'read',
+    });
+    const { app: datahubApp } = buildBrowseTestApp({
+      id: 'space.datahub',
+      name: '数据中台',
+      category: 'datahub',
+      permission: 'write',
     });
 
     try {
@@ -275,6 +281,13 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
       });
       expect(memberDeptOffset.statusCode, memberDeptOffset.body).toBe(200);
 
+      const datahubCursor = await datahubApp.inject({
+        method: 'GET',
+        url: '/api/v1/nodes?view=browse&limit=100&locationId=space.datahub',
+        headers: cookieHeader,
+      });
+      expect(datahubCursor.statusCode, datahubCursor.body).toBe(200);
+
       // 5. All smart views: shared (with direction/user/search filters), search (default, owner & relevance), recent, favorites, trash
       for (const url of [
         '/api/v1/nodes?view=shared&page=1&pageSize=50',
@@ -310,6 +323,7 @@ describe('GET /api/v1/nodes PostgreSQL parameter binding invariants across space
       await personalApp.close();
       await adminProjectApp.close();
       await memberDeptApp.close();
+      await datahubApp.close();
     }
   });
 });

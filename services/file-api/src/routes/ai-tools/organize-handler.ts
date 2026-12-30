@@ -11,12 +11,12 @@ import {
 } from '../../auth/scope.js';
 import type { FileEventBus } from '../../events/node-events.js';
 import { extractExtension, sanitizeNodeName } from '../../storage/mime.js';
-import { requireInternalActor } from '../internal-bridge-helpers.js';
 import {
   isNodeVisibleToSharedAudience,
   isNodeWithinFolderSubtree,
   missingProjectSpaceSummary,
   resolveFilesAudienceConstraint,
+  resolveToolFileActor,
 } from './audience-scope.js';
 import {
   CATEGORY_FOLDER_NAMES,
@@ -36,12 +36,7 @@ export async function handleFilesOrganizeTool(
   eventBus: FileEventBus | undefined,
   ctx: BackendAiToolExecutionContext
 ): Promise<AiToolExecutionResult> {
-  const fileActor = await requireInternalActor(pool, {
-    userId: ctx.actor.userId,
-    userLogin: ctx.actor.login,
-    userDisplayName: ctx.actor.displayName,
-    userRoles: ctx.actor.roles,
-  });
+  const fileActor = await resolveToolFileActor(pool, ctx);
   if (!fileActor) {
     return { ok: false, summary: '无法解析当前文件操作身份', clientActions: [] };
   }

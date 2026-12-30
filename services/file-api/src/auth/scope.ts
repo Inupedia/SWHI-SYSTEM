@@ -34,6 +34,21 @@ export interface FileActor {
   grantedPermissions?: readonly string[] | null;
 }
 
+export type DatahubMenuPermLevel = 'admin' | 'write' | 'read' | 'read_only_cap' | 'none' | null;
+
+export function datahubMenuPermissionLevel(actor: FileActor): DatahubMenuPermLevel {
+  if (!Array.isArray(actor.grantedPermissions)) return null;
+  const perms = actor.grantedPermissions;
+  if (hasPermission(perms, 'files:datahub:view')) {
+    if (hasPermission(perms, 'files:datahub:manage')) return 'admin';
+    if (hasPermission(perms, 'files:datahub:write')) return 'write';
+    return 'read';
+  }
+  if (hasPermission(perms, 'files:read') && hasPermission(perms, 'files:write')) return null;
+  if (hasPermission(perms, 'files:read')) return 'read_only_cap';
+  return 'none';
+}
+
 export function isLocationPermittedForActor(category: string, actor: FileActor): boolean {
   if (actor.roles?.includes('platform_admin')) return true;
   if (!Array.isArray(actor.grantedPermissions)) return true;
@@ -50,6 +65,12 @@ export function isLocationPermittedForActor(category: string, actor: FileActor):
   }
   if (category === 'project') {
     return hasPermission(perms, 'files:project:view');
+  }
+  if (category === 'datahub') {
+    return hasPermission(perms, 'files:datahub:view');
+  }
+  if (category === 'location') {
+    return hasPermission(perms, 'files:nas:view');
   }
   if (category === 'knowledge') {
     return (
@@ -109,6 +130,7 @@ export async function resolveLocationPermission(
 ) {
   const actorRoles = Array.isArray(actor.roles) ? actor.roles : [];
   const isPlatformAdmin = actorRoles.includes('platform_admin');
+  const datahubMenuPerm = datahubMenuPermissionLevel(actor);
   const {
     rows: [row],
   } = await db.query<{
@@ -129,6 +151,22 @@ export async function resolveLocationPermission(
                 OR l.category = 'knowledge'
               ) THEN 'read'
               WHEN m.permission IS NOT NULL THEN m.permission
+              WHEN l.category = 'datahub' AND $6::text = 'admin'
+                THEN CASE WHEN l.read_only THEN 'read' ELSE 'admin' END
+              WHEN l.category = 'datahub' AND (
+                $6::text = 'write'
+                OR ($6::text IS NULL AND EXISTS (
+                  SELECT 1 FROM fs_principal_members pm
+                  WHERE pm.user_id = $2::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                ))
+              ) THEN CASE WHEN l.read_only THEN 'read' ELSE 'write' END
+              WHEN l.category = 'datahub' AND (
+                $6::text = 'read'
+                OR ($6::text = 'read_only_cap' AND EXISTS (
+                  SELECT 1 FROM fs_principal_members pm
+                  WHERE pm.user_id = $2::uuid AND pm.principal_type = 'org_role' AND pm.principal_id = 'datahub_member' AND pm.valid_to IS NULL
+                ))
+              ) THEN 'read'
               WHEN l.category = 'department' AND EXISTS (
                 SELECT 1 FROM fs_principal_members pm
                 WHERE pm.user_id = $2::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
@@ -159,7 +197,7 @@ export async function resolveLocationPermission(
        LIMIT 1
      ) m ON true
      WHERE l.id = $1 AND l.enabled`,
-    [locationId, actor.id, actor.login, actorRoles, isPlatformAdmin]
+    [locationId, actor.id, actor.login, actorRoles, isPlatformAdmin, datahubMenuPerm]
   );
   if (!row) return { location: null, permission: 'none' as const };
 
@@ -208,6 +246,7 @@ export interface ScopedFileNode {
   no_external_share?: boolean;
   max_access_tier?: FileAccessTier;
   membership?: LocationPermission | null;
+  is_datahub_member?: boolean;
   directly_shared?: boolean;
   matched_grants?: MatchedGrantSummary[] | null;
   acl_chain?: AncestorAclNode[] | null;
@@ -222,6 +261,7 @@ export interface NodeAuthority {
   owner_login: string;
   owner_user_id?: string | null;
   membership: LocationPermission | null;
+  is_datahub_member?: boolean;
   directly_shared?: boolean;
   matched_grants?: MatchedGrantSummary[] | null;
   acl_chain?: AncestorAclNode[] | null;
@@ -253,26 +293,37 @@ export function ownsPersonalOrChatNode(
   return node.owner_login === actor.login;
 }
 
+export function resolveEffectiveNodeMembership(
+  node: Pick<NodeAuthority, 'location_category' | 'location_read_only' | 'membership' | 'is_datahub_member'>,
+  actor: FileActor
+): LocationPermission | null {
+  const ownerScoped = node.location_category === 'personal' || node.location_category === 'chat';
+  if (ownerScoped || !isLocationPermittedForActor(node.location_category, actor)) return null;
+  if (actor.roles?.includes('platform_admin')) return node.location_read_only ? 'read' : 'admin';
+  if (node.membership) return node.membership;
+  if (node.location_category === 'datahub') {
+    const dh = datahubMenuPermissionLevel(actor);
+    if (dh === 'admin') return node.location_read_only ? 'read' : 'admin';
+    if (dh === 'write' || (dh === null && node.is_datahub_member)) {
+      return node.location_read_only ? 'read' : 'write';
+    }
+    if (dh === 'read' || (dh === 'read_only_cap' && node.is_datahub_member)) return 'read';
+  }
+  return null;
+}
+
 export function resolveEffectiveActions(
   node: NodeAuthority & { status?: string },
-  actor: FileActor
+  actor: FileActor,
+  options?: { containerOnly?: boolean }
 ): Set<FileAclAction> {
   const isDetached = node.status === 'detached';
-  const ownerScoped = node.location_category === 'personal' || node.location_category === 'chat';
-  const owns = !isDetached && ownsPersonalOrChatNode(node, actor);
-  const isPlatformAdmin =
-    !isDetached && !ownerScoped && Boolean(actor.roles?.includes('platform_admin'));
-  const membership: LocationPermission | null =
-    isDetached || ownerScoped
-      ? null
-      : isPlatformAdmin
-        ? node.location_read_only
-          ? 'read'
-          : 'admin'
-        : node.membership;
-  const baseline = isDetached ? [] : baselineActionsForPermission(membership, owns);
+  const canUseContainer = !isDetached && isLocationPermittedForActor(node.location_category, actor);
+  const owns = canUseContainer && ownsPersonalOrChatNode(node, actor);
+  const membership = isDetached ? null : resolveEffectiveNodeMembership(node, actor);
+  const baseline = canUseContainer ? baselineActionsForPermission(membership, owns) : [];
 
-  const ancestors = isDetached || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;
+  const ancestors = !canUseContainer || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;
   const rules = isDetached || !Array.isArray(node.acl_rules) ? [] : node.acl_rules;
   const actions = computeEffectiveAclActions({
     spaceBaseline: baseline,
@@ -281,10 +332,10 @@ export function resolveEffectiveActions(
     isPersonalOwner: owns,
     isSpaceAdmin: !isDetached && membership === 'admin',
     locationReadOnly: Boolean(node.location_read_only),
-    directlyShared: !isDetached && Boolean(node.directly_shared),
+    directlyShared: !options?.containerOnly && !isDetached && Boolean(node.directly_shared),
   });
 
-  if (Array.isArray(node.matched_grants)) {
+  if (!options?.containerOnly && Array.isArray(node.matched_grants)) {
     for (const g of node.matched_grants) {
       for (const act of g.actions) actions.add(act);
     }
@@ -382,18 +433,10 @@ export function satisfiesRequiredAccess(
   node: Pick<ScopedFileNode, 'kind' | 'status'>,
   effective: ReadonlySet<FileAclAction>
 ): boolean {
-  if (required === 'read') {
-    return effective.has('browse') || effective.has('preview') || effective.has('download');
-  }
-  if (required === 'ai_content_read') {
-    return effective.has('preview') || effective.has('download');
-  }
-  if (required === 'write') {
-    return effective.has('edit') || effective.has('upload') || effective.has('delete');
-  }
-  if (required === 'share') {
-    return node.kind === 'file' && node.status === 'active' && effective.has('share');
-  }
+  if (required === 'read') return effective.has('browse') || effective.has('preview') || effective.has('download');
+  if (required === 'ai_content_read') return effective.has('preview') || effective.has('download');
+  if (required === 'write') return effective.has('edit') || effective.has('upload') || effective.has('delete');
+  if (required === 'share') return node.kind === 'file' && node.status === 'active' && effective.has('share');
   return effective.has(required);
 }
 
@@ -402,15 +445,7 @@ export async function checkNodeAccess(
   actor: FileActor,
   nodeId: string,
   required: RequiredNodeAccess,
-  {
-    allowTrash = false,
-    allowHiddenByParent = false,
-    allowPinnedMetadataOnLatest = false,
-  }: {
-    allowTrash?: boolean;
-    allowHiddenByParent?: boolean;
-    allowPinnedMetadataOnLatest?: boolean;
-  } = {}
+  opts: { allowTrash?: boolean; allowHiddenByParent?: boolean; allowPinnedMetadataOnLatest?: boolean } = {}
 ): Promise<{
   allowed: boolean;
   reason?: 'NOT_FOUND' | 'FORBIDDEN' | 'READ_ONLY_MOUNT';
@@ -421,13 +456,7 @@ export async function checkNodeAccess(
   watermarkText?: string | null;
   deniedBy?: FileAccessDeniedBy | null;
 }> {
-  const decision = await authorize(
-    db,
-    actor,
-    required,
-    { resourceId: nodeId },
-    { allowTrash, allowHiddenByParent, allowPinnedMetadataOnLatest }
-  );
+  const decision = await authorize(db, actor, required, { resourceId: nodeId }, opts);
   if (decision.allowed && decision.node) {
     return {
       allowed: true,

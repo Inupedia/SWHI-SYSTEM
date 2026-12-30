@@ -35,6 +35,7 @@ export async function resolveToolFileActor(
     userLogin: ctx.actor.login,
     userDisplayName: ctx.actor.displayName,
     userRoles: ctx.actor.roles,
+    grantedPermissions: ctx.actor.grantedPermissions,
   });
 }
 
@@ -50,8 +51,17 @@ export async function loadPeerFileActors(
     user_id: string;
     user_login: string;
     user_roles: unknown;
+    granted_permissions?: unknown;
   }>(
-    `SELECT DISTINCT ON (uid) uid AS user_id, user_login, user_roles
+    `SELECT DISTINCT ON (uid) uid AS user_id, user_login, user_roles,
+            (SELECT s.granted_permissions
+             FROM fs_business_sessions s
+             WHERE s.user_id = combined.uid::uuid
+               AND s.revoked_at IS NULL
+               AND s.expires_at > now()
+               AND s.granted_permissions IS NOT NULL
+             ORDER BY s.created_at DESC
+             LIMIT 1) AS granted_permissions
      FROM (
        SELECT platform_user_id AS uid, user_login, user_roles, updated_at
        FROM fs_platform_users
@@ -70,10 +80,14 @@ export async function loadPeerFileActors(
     const roles = Array.isArray(row.user_roles)
       ? row.user_roles.filter((r): r is string => typeof r === 'string')
       : [];
+    const grantedPermissions = Array.isArray(row.granted_permissions)
+      ? row.granted_permissions.filter((p): p is string => typeof p === 'string')
+      : undefined;
     mapped.set(row.user_id, {
       id: row.user_id,
       login: row.user_login,
       roles,
+      ...(grantedPermissions ? { grantedPermissions } : {}),
     });
   }
 
