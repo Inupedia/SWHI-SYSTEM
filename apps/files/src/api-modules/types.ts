@@ -68,6 +68,15 @@ export type NodeAclResponse =
 export type PutNodeAclBody =
   FileApiOperations['replaceNodeAcl']['requestBody']['content']['application/json'];
 
+export type AclPrincipalsResponse =
+  FileApiOperations['searchAclPrincipals']['responses'][200]['content']['application/json'];
+
+export type NodeStoragePolicyResponse =
+  FileApiOperations['getNodeStoragePolicy']['responses'][200]['content']['application/json'];
+
+export type UpdateNodeStoragePolicyBody =
+  FileApiOperations['updateNodeStoragePolicy']['requestBody']['content']['application/json'];
+
 export type NodeDependenciesResponse =
   FileApiOperations['listNodeDependencies']['responses'][200]['content']['application/json'];
 

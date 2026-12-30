@@ -68,7 +68,12 @@ export async function loadAuthorizeNodeRow(
      ),
      ${ledDepartmentSubtreeCteSql('led_depts', '$2')}
      SELECT n.*, l.category AS location_category, l.read_only AS location_read_only,
-            l.adapter_kind AS location_adapter_kind, m.permission AS membership,
+            l.adapter_kind AS location_adapter_kind,
+            CASE
+              WHEN l.category NOT IN ('personal', 'chat') AND 'platform_admin' = ANY($4::text[])
+                THEN CASE WHEN l.read_only THEN 'read' ELSE 'admin' END
+              ELSE m.permission
+            END AS membership,
             CASE WHEN n.parent_id IS NULL THEN false ELSE fs_hidden_by_parent(n.parent_id) END AS hidden_by_parent,
             (SELECT v.id FROM fs_file_versions v WHERE v.node_id = n.id ORDER BY (v.version = n.version) DESC, v.version DESC LIMIT 1) AS current_version_id,
             (SELECT ps.project_id FROM fs_project_spaces ps JOIN anc ON anc.id = ps.root_node_id LIMIT 1) AS owning_project_id,

@@ -16,9 +16,13 @@ import {
 import { StorageError, type StoredObjectResult } from '../storage/adapter.js';
 import { openZipDirectory, openZipFileEntry } from '../storage/archive-reader.js';
 import { ArchiveError } from '../storage/archive-writer.js';
+import { acquireOrCreateManagedBlob } from '../storage/blobs.js';
+import {
+  assertDestinationStorageQuotas,
+  resolveDestinationStorageBackend,
+} from '../storage/destination-backend.js';
 import { extractExtension, inferMimeType, sanitizeNodeName } from '../storage/mime.js';
 import { getUploadDestination } from '../storage/publish-upload.js';
-import { assertStorageQuotaAvailable } from '../storage/quota.js';
 import type { FileRouteAdapters } from '../storage/registry.js';
 import { resolveReadableTarget } from '../storage/resolve-readable.js';
 import { availableSiblingName, lockFileLocation, withFileTransaction } from '../storage/tree.js';
@@ -104,6 +108,14 @@ export function registerZipExtraction(
       }
       extracting += 1;
 
+      const { backend: destBackend, adapter: destAdapter } = await resolveDestinationStorageBackend(
+        pool,
+        adapters,
+        {
+          locationId: destination.locationId,
+          parentId: destination.parentId,
+        }
+      );
       const controller = new AbortController();
       const timeout = AbortSignal.timeout(270_000);
       const signal = AbortSignal.any([controller.signal, timeout]);
@@ -149,8 +161,9 @@ export function registerZipExtraction(
             await withFileTransaction(pool, async (db) => {
               const dest = await getUploadDestination(db, session, destination);
               if (dest) {
-                await assertStorageQuotaAvailable(db, config, {
+                await assertDestinationStorageQuotas(db, config, {
                   locationId: destination.locationId,
+                  parentId: destination.parentId,
                   locationCategory: dest.category,
                   ownerUserId: session.user.id,
                   incomingBytes: totalUncompressedBytes,
@@ -170,7 +183,7 @@ export function registerZipExtraction(
             setCurrentUploadFileName(entry.name);
             staged.set(
               entry.id,
-              await stageUpload(pool, adapters.managed, source, entry.file.uncompressedSize, entry.id)
+              await stageUpload(pool, destAdapter, source, entry.file.uncompressedSize, entry.id)
             );
           }
         } finally {
@@ -202,8 +215,9 @@ export function registerZipExtraction(
           if (!target) return false;
           extractedCategory = target.category;
           const publishedBytes = [...staged.values()].reduce((sum, item) => sum + item.sizeBytes, 0);
-          await assertStorageQuotaAvailable(db, config, {
+          await assertDestinationStorageQuotas(db, config, {
             locationId: destination.locationId,
+            parentId: destination.parentId,
             locationCategory: target.category,
             ownerUserId: session.user.id,
             incomingBytes: publishedBytes,
@@ -214,6 +228,18 @@ export function registerZipExtraction(
           );
           if (leases.rowCount !== leaseIds.length) {
             throw new ArchiveError('UPLOAD_EXPIRED', 'Extracted files have expired', 409);
+          }
+          const effectiveKeys = new Map<string, string>();
+          if (destBackend) {
+            for (const [entryId, file] of staged.entries()) {
+              const acquired = await acquireOrCreateManagedBlob(db, {
+                backendId: destBackend.id,
+                storageKey: file.storageKey,
+                sha256: file.sha256,
+                sizeBytes: file.sizeBytes,
+              });
+              effectiveKeys.set(entryId, acquired.blob.storageKey);
+            }
           }
           const rootName =
             destination.conflict === 'keepBoth'
@@ -243,7 +269,7 @@ export function registerZipExtraction(
                 kind: file ? 'file' : 'folder',
                 mime_type: file ? inferMimeType(entry.name) : undefined,
                 extension: file ? extractExtension(entry.name) : undefined,
-                storage_key: file?.storageKey,
+                storage_key: file ? (effectiveKeys.get(entry.id) ?? file.storageKey) : undefined,
                 size_bytes: file?.sizeBytes,
                 sha256: file?.sha256,
                 etag: file?.etag,
@@ -305,7 +331,7 @@ export function registerZipExtraction(
               .catch((err: unknown) => request.log.warn({ err }, 'Could not clear unused extraction leases'));
           }
           for (const leaseId of attempted) {
-            await cleanPendingUpload(pool, adapters.managed, leaseId).catch((err: unknown) =>
+            await cleanPendingUpload(pool, destAdapter, leaseId).catch((err: unknown) =>
               request.log.warn({ err }, 'Could not clear a pending ZIP entry')
             );
           }

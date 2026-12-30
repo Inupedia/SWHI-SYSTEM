@@ -4,6 +4,23 @@
  * Do not edit manually. Run "pnpm api:types:generate" to regenerate.
  */
 export interface paths {
+    "/api/v1/acl/principals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search candidate users, departments, organization roles, and project roles for folder ACL rules */
+        get: operations["searchAclPrincipals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -660,6 +677,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/storage-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect effective and explicit storage bucket routing & quota policy for a folder node */
+        get: operations["getNodeStoragePolicy"];
+        /** Bind a folder subtree to a dedicated managed storage bucket and optional capacity quota (platform_admin) */
+        put: operations["updateNodeStoragePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}/tags": {
         parameters: {
             query?: never;
@@ -963,6 +998,123 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    searchAclPrincipals: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        departments: {
+                            deptId: string;
+                            name: string;
+                        }[];
+                        projectRoles: {
+                            label: string;
+                            principalId: string;
+                        }[];
+                        roles: {
+                            label: string;
+                            roleId: string;
+                        }[];
+                        users: {
+                            displayName: string;
+                            enterpriseLogin?: string | null;
+                            id: string;
+                            login: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     logoutFileAuthSession: {
         parameters: {
             query?: never;
@@ -3793,6 +3945,7 @@ export interface operations {
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -3821,6 +3974,7 @@ export interface operations {
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
+                            storageBucket?: string | null;
                             /** @default [] */
                             tags: {
                                 /** @enum {string} */
@@ -4387,6 +4541,7 @@ export interface operations {
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -4415,6 +4570,7 @@ export interface operations {
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
+                            storageBucket?: string | null;
                             /** @default [] */
                             tags: {
                                 /** @enum {string} */
@@ -4483,6 +4639,7 @@ export interface operations {
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -4511,6 +4668,7 @@ export interface operations {
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
+                            storageBucket?: string | null;
                             /** @default [] */
                             tags: {
                                 /** @enum {string} */
@@ -5510,6 +5668,7 @@ export interface operations {
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -5538,6 +5697,7 @@ export interface operations {
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
+                            storageBucket?: string | null;
                             /** @default [] */
                             tags: {
                                 /** @enum {string} */
@@ -5737,6 +5897,7 @@ export interface operations {
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -5765,6 +5926,7 @@ export interface operations {
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
+                            storageBucket?: string | null;
                             /** @default [] */
                             tags: {
                                 /** @enum {string} */
@@ -6141,6 +6303,7 @@ export interface operations {
                             ownerLogin: string;
                             parentId: string | null;
                             pinnedVersionId?: string | null;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             resourceRef: {
                                 appId: string;
@@ -6169,6 +6332,7 @@ export interface operations {
                             sizeBytes: number;
                             /** @enum {string} */
                             status: "active" | "trashed" | "missing";
+                            storageBucket?: string | null;
                             /** @default [] */
                             tags: {
                                 /** @enum {string} */
@@ -6282,6 +6446,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             423: {
                 headers: {
                     [name: string]: unknown;
@@ -6356,6 +6539,7 @@ export interface operations {
                             /** Format: uuid */
                             nodeId: string;
                             principalId: string;
+                            principalLabel?: string;
                             /** @enum {string} */
                             principalType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role";
                             /** Format: date-time */
@@ -6377,6 +6561,15 @@ export interface operations {
                              */
                             sensitivityLevel: "public" | "internal" | "controlled";
                         };
+                        storagePolicy?: {
+                            effectiveBackendId: string | null;
+                            effectiveBackendLabel: string | null;
+                            effectiveBucket: string | null;
+                            effectiveQuotaBytes: number | null;
+                            explicitBackendId: string | null;
+                            explicitQuotaBytes: number | null;
+                            subtreeUsedBytes?: number;
+                        } | null;
                     };
                 };
             };
@@ -6547,6 +6740,7 @@ export interface operations {
                             /** Format: uuid */
                             nodeId: string;
                             principalId: string;
+                            principalLabel?: string;
                             /** @enum {string} */
                             principalType: "user" | "role" | "org_role" | "dept" | "dept_lead" | "project_role";
                             /** Format: date-time */
@@ -6568,6 +6762,15 @@ export interface operations {
                              */
                             sensitivityLevel: "public" | "internal" | "controlled";
                         };
+                        storagePolicy?: {
+                            effectiveBackendId: string | null;
+                            effectiveBackendLabel: string | null;
+                            effectiveBucket: string | null;
+                            effectiveQuotaBytes: number | null;
+                            explicitBackendId: string | null;
+                            explicitQuotaBytes: number | null;
+                            subtreeUsedBytes?: number;
+                        } | null;
                     };
                 };
             };
@@ -8669,6 +8872,25 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             423: {
                 headers: {
                     [name: string]: unknown;
@@ -9630,6 +9852,331 @@ export interface operations {
                             versionNumber?: number | null;
                             watermark: boolean;
                         }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getNodeStoragePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        availableBackends: {
+                            bucket: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            isDefault: boolean;
+                            /** @enum {string} */
+                            kind: "wg_oss" | "s3" | "posix";
+                            label: string;
+                        }[];
+                        canConfigureStorage: boolean;
+                        /** Format: uuid */
+                        nodeId: string;
+                        storagePolicy: {
+                            effectiveBackendId: string | null;
+                            effectiveBackendLabel: string | null;
+                            effectiveBucket: string | null;
+                            effectiveQuotaBytes: number | null;
+                            explicitBackendId: string | null;
+                            explicitQuotaBytes: number | null;
+                            subtreeUsedBytes?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateNodeStoragePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quotaBytes?: number | null;
+                    storageBackendId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @default [] */
+                        availableBackends: {
+                            bucket: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            isDefault: boolean;
+                            /** @enum {string} */
+                            kind: "wg_oss" | "s3" | "posix";
+                            label: string;
+                        }[];
+                        canConfigureStorage: boolean;
+                        /** Format: uuid */
+                        nodeId: string;
+                        storagePolicy: {
+                            effectiveBackendId: string | null;
+                            effectiveBackendLabel: string | null;
+                            effectiveBucket: string | null;
+                            effectiveQuotaBytes: number | null;
+                            explicitBackendId: string | null;
+                            explicitQuotaBytes: number | null;
+                            subtreeUsedBytes?: number;
+                        };
                     };
                 };
             };

@@ -27,11 +27,13 @@
     └── objects/
         └── <shard>/<objectId>
 
-# FILE_MANAGED_BACKEND=s3（M3 可选内网 MinIO / S3，通过 S3StorageAdapter 接入）
-s3://<S3_BUCKET>/objects/<shard>/<objectId>
+# FILE_MANAGED_BACKEND=s3（内网 MinIO / S3 多业务域分桶架构，通过 S3StorageAdapter + DynamicManagedStorageAdapter 接入）
+s3://<core-bucket>/objects/<shard>/<objectId>       # 核心项目空间、部门空间与院级知识库（默认写后端 is_default=true）
+s3://<workspace-bucket>/objects/<shard>/<objectId>  # 个人云盘（space.personal）与即时通讯受控附件（space.chat）
+s3://<datahub-bucket>/objects/<shard>/<objectId>    # 独立分桶业务子树（如「项目空间 / 数据中台」专属桶 + 目录配额）
 ```
 
-> **关于托管存储在线热切换、多后端 Blob 注册表、提交后 GC 与外部 NAS 动态管理（ADR-027 / ADR-034）**：配置 `ENTERPRISE_BASE_URL` 的企业环境默认启用 `WgOssStorageAdapter`（`FILE_MANAGED_BACKEND=wg_oss`，对象键 `wg-oss/<ossId>`，直接写入院内 `wg-api` `/resource/oss/*` 并通过 `fs_blob_external_refs` 保护跨系统共享 `ossId`）；无上游网关的本地开发环境回退至 `posix`。平台管理员可在系统设置「存储管理」（`/api/v1/admin/storage/*`）**无需重启容器在线切换** `wg_oss`、`s3` 与 `posix`，并实时查看当前存储引擎的物理总容量、已用/剩余可用空间、使用率进度条及磁盘健康指标（`s3` 引擎支持通过 AWS SigV4 探测 MinIO `/minio/admin/v3/info` 并在普通 S3 存储桶上自动无感降级，`posix` 通过 `statfs` 采集）：所有物理后端持久化于 `fs_storage_backends`（切换 S3 Bucket 时历史桶保留为 `readonly`），内容寻址对象由 `fs_blobs` 统一维护真实整文件 SHA-256、受限零流量秒传（`/api/v1/uploads/instant`）、脱离态收件人指针保留（`detached`）、24 小时宽限期事务外 `blob-gc` 与合规物理销毁（`410 BLOB_DESTROYED`），所有读取入口经 `resolveReadableTarget` 按 `backend_id` 精确直达；同时可在界面动态增删改查与连通测试群晖 DSM（`SynologyConnector`）和通用 SMB（`SmbConnector`）外部 NAS（持久化于 `fs_remote_locations`），员工在「文件」中心左侧导航栏使用各自 NAS 账号登录只读访问。S3 容器叠加与 `AbortIncompleteMultipartUpload` 生命周期示例见 [`infra/compose.s3.example.yml`](../../infra/compose.s3.example.yml)，一致性备份与恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
+> **关于托管存储在线热切换、多活跃域存储桶分流路由、提交后 GC 与外部 NAS 动态管理（ADR-027 / ADR-034）**：配置 `ENTERPRISE_BASE_URL` 的企业环境支持 `WgOssStorageAdapter`（`FILE_MANAGED_BACKEND=wg_oss`）或内网 MinIO 多业务域 S3 分桶（`FILE_MANAGED_BACKEND=s3`）；无上游网关的本地开发环境回退至 `posix`。平台管理员可在系统设置「存储管理」（`/api/v1/admin/storage/*`）**无需重启容器在线切换默认引擎、一键在主 MinIO 集群新建/激活业务域存储桶（自动幂等创建 Bucket 并下发 2 天未完成分片清理生命周期）**，并按三级优先级路由每次写入、分片续传、解压与归档：`显式目录子树分桶（fs_nodes.storage_backend_id，如 项目空间/数据中台 → swhi-datahub） > 虚拟空间分桶（fs_locations.storage_backend_id，如个人/聊天 → swhi-workspace） > 全局默认写后端（fs_storage_backends.is_default = true，如 swhi-core）`，同时支持按空间或任意受控文件夹子树设置独立容量配额（`quota_bytes`，超限返回 `413 QUOTA_EXCEEDED`）并拦截跨物理存储桶的原地移动/零拷贝引用复制（`409`）。所有物理后端持久化于 `fs_storage_backends`（支持多桶同时 `active` + 唯一 `is_default`），内容寻址对象由 `fs_blobs` 按 `(backend_id, sha256, size_bytes)` 严格分桶隔离维护真实整文件 SHA-256、同桶受限零流量秒传（`/api/v1/uploads/instant`）、脱离态收件人指针保留（`detached`）、24 小时宽限期事务外 `blob-gc` 与合规物理销毁（`410 BLOB_DESTROYED`），所有读取入口经 `resolveReadableTarget` 按 `backend_id` 精确直达且浏览器零直连 S3；同时可在界面动态增删改查与连通测试群晖 DSM（`SynologyConnector`）和通用 SMB（`SmbConnector`）外部 NAS（持久化于 `fs_remote_locations`），员工在「文件」中心左侧导航栏使用各自 NAS 账号登录只读访问。S3 容器叠加与 `AbortIncompleteMultipartUpload` 生命周期示例见 [`infra/compose.s3.example.yml`](../../infra/compose.s3.example.yml)，一致性备份与恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
 
 ## 3. 外部挂载（NAS）变化与安全约束
 

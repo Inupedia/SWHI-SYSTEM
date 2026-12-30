@@ -25,6 +25,7 @@ import { aclPrincipalMatchesActor, grantSubjectMatchesActor } from './principals
 import {
   type FileActor,
   type FileQueries,
+  isLocationPermittedForActor,
   ownsPersonalOrChatNode,
   type RequiredNodeAccess,
   satisfiesRequiredAccess,
@@ -115,17 +116,24 @@ function evaluateSingleNodeActor(
   const actorRoles = Array.isArray(actor.roles) ? actor.roles : [];
   const actorClearance: FileSensitivityLevel =
     actor.clearanceLevel ?? snap.clearanceByUserId.get(actor.id) ?? 'controlled';
+  const actorEnterpriseLogin = snap.enterpriseLoginByUserId.get(actor.id) ?? null;
   const activeMemberships = (snap.principalsByUserId.get(actor.id) ?? []).filter(
     (m) => m.principalType === 'conversation' || m.active !== false
   );
   const ledSubtree = snap.ledSubtreeByUser.get(actor.id) ?? new Set<string>();
 
   const isDetached = node.status === 'detached';
+  const locationPermitted = isLocationPermittedForActor(node.location_category, actor);
   const isOwnerScoped = node.location_category === 'personal' || node.location_category === 'chat';
-  const ownsResource = !isDetached && ownsPersonalOrChatNode(scopedNode, actor);
+  const ownsResource = !isDetached && locationPermitted && ownsPersonalOrChatNode(scopedNode, actor);
   const membership =
-    isDetached || isOwnerScoped ? null : snap.resolveSpaceMembership(node.location_id, actor);
-  const baseline = isDetached ? [] : baselineActionsForPermission(membership, ownsResource);
+    isDetached || isOwnerScoped || !locationPermitted
+      ? null
+      : actorRoles.includes('platform_admin')
+        ? 'admin'
+        : snap.resolveSpaceMembership(node.location_id, actor);
+  const baseline =
+    isDetached || !locationPermitted ? [] : baselineActionsForPermission(membership, ownsResource);
 
   const matchedRules: NodeAclRule[] = [];
   if (!isDetached) {
@@ -138,6 +146,7 @@ function evaluateSingleNodeActor(
             rulePrincipalId: r.principal_id,
             actorId: actor.id,
             actorLogin: actor.login,
+            actorEnterpriseLogin,
             actorRoles,
             memberships: activeNonChatMemberships,
             ledSubtreeDeptIds: ledSubtree,
@@ -156,20 +165,22 @@ function evaluateSingleNodeActor(
     }
   }
 
-  const containerAndOwnerActions = isDetached
-    ? new Set<FileAclAction>()
-    : computeEffectiveAclActions({
-        spaceBaseline: baseline,
-        ancestors,
-        rules: matchedRules,
-        isPersonalOwner: ownsResource,
-        isSpaceAdmin: membership === 'admin',
-        locationReadOnly: Boolean(node.location_read_only),
-        directlyShared: false,
-      });
+  const containerAndOwnerActions =
+    isDetached || !locationPermitted
+      ? new Set<FileAclAction>()
+      : computeEffectiveAclActions({
+          spaceBaseline: baseline,
+          ancestors,
+          rules: matchedRules,
+          isPersonalOwner: ownsResource,
+          isSpaceAdmin: membership === 'admin',
+          locationReadOnly: Boolean(node.location_read_only),
+          directlyShared: false,
+        });
 
   if (
     !isDetached &&
+    locationPermitted &&
     node.location_category === 'department' &&
     owningDeptId &&
     ledSubtree.has(owningDeptId)
@@ -197,6 +208,7 @@ function evaluateSingleNodeActor(
       sourceSeq: g.source_seq,
       actorId: actor.id,
       actorLogin: actor.login,
+      actorEnterpriseLogin,
       actorRoles,
       memberships: activeMemberships,
       ledSubtreeDeptIds: ledSubtree,

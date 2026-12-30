@@ -449,7 +449,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerEventRoutes(app, pool, config, platformClient, eventBus, options.eventRoutesOptions);
 
   if (options.enableBackgroundWorkers ?? true) {
-    registerAbandonedUploadCleanup(app, pool, adapters.managed);
+    registerAbandonedUploadCleanup(app, pool, adapters.managed, adapters);
     registerMountWorker(app, pool, adapters);
     registerSubmissionHoldCleanup(app, pool);
     registerBlobLifecycleWorker(app, pool, adapters);

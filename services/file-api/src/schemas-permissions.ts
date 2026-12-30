@@ -9,6 +9,9 @@ import {
   FileNodeSourcesResponseSchema,
   FileResourceSecurityPolicySchema,
   FileSensitivityLevelSchema,
+  ManagedStorageBackendKindSchema,
+  NodeStoragePolicySchema,
+  UpdateNodeStoragePolicyInputSchema,
 } from '@swhi/system-contracts';
 import { z } from 'zod';
 
@@ -111,6 +114,7 @@ export const NodeAclEntryInputSchema = z.object({
 export const NodeAclEntrySchema = NodeAclEntryInputSchema.extend({
   id: z.uuid(),
   nodeId: z.uuid(),
+  principalLabel: z.string().max(180).optional(),
   createdByUserId: z.uuid(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -122,6 +126,7 @@ export const GetNodeAclResponseSchema = z.object({
   effectiveActions: z.array(FileAclActionSchema),
   entries: z.array(NodeAclEntrySchema),
   policy: FileResourceSecurityPolicySchema.optional(),
+  storagePolicy: NodeStoragePolicySchema.nullable().optional(),
 });
 
 export const PutNodeAclBodySchema = z.object({
@@ -144,4 +149,23 @@ export const NodeSecurityPolicyResponseSchema = z.object({
   policy: FileResourceSecurityPolicySchema,
 });
 
-export { FileAccessExplanationSchema, FileNodeSourcesResponseSchema };
+export const ActiveBackendOptionSchema = z.object({
+  id: z.uuid(),
+  kind: ManagedStorageBackendKindSchema,
+  label: z.string(),
+  bucket: z.string().nullable(),
+  isDefault: z.boolean(),
+});
+
+export const NodeStoragePolicyResponseSchema = z.object({
+  nodeId: z.uuid(),
+  canConfigureStorage: z.boolean(),
+  storagePolicy: NodeStoragePolicySchema,
+  availableBackends: z.array(ActiveBackendOptionSchema).default([]),
+});
+
+export {
+  FileAccessExplanationSchema,
+  FileNodeSourcesResponseSchema,
+  UpdateNodeStoragePolicyInputSchema,
+};

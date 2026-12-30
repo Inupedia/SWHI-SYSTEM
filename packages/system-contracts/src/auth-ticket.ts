@@ -31,8 +31,12 @@ export const RedeemLaunchTicketResponseSchema = z.object({
   user: z.object({
     id: z.string().uuid(),
     login: z.string().min(1).max(64),
+    enterpriseLogin: z.string().trim().min(1).max(128).optional(),
     displayName: z.string().min(1).max(80),
     roles: z.array(z.string()),
+    enterpriseRoles: z.array(z.string().trim().min(1).max(120)).max(64).optional(),
+    deptId: z.string().trim().min(1).max(128).nullable().optional(),
+    deptName: z.string().trim().min(1).max(160).nullable().optional(),
     avatar: UserAvatarSpecSchema.nullable().optional(),
     avatarRevision: z.number().int().nonnegative().optional(),
   }),

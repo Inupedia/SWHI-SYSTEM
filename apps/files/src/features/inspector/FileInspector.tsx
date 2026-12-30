@@ -341,6 +341,9 @@ export function FileInspector({
               <span>安全与访问权限</span>
             </div>
             <div className="flex flex-wrap items-center gap-1">
+              {node.storageBucket && (
+                <ToneBadge tone="info">桶：{node.storageBucket}</ToneBadge>
+              )}
               <ToneBadge tone={node.sensitivityLevel === 'controlled' ? 'warning' : 'neutral'}>
                 {formatSensitivityLabel(node.sensitivityLevel)}
               </ToneBadge>

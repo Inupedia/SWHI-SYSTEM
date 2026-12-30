@@ -1,6 +1,6 @@
 import type { FileAclAction, FileAclPrincipalType } from '@swhi/system-contracts';
 
-export type LocationPermission = 'none' | 'read' | 'write' | 'admin';
+export type LocationPermission = 'none' | 'traverse' | 'read' | 'write' | 'admin';
 
 export const ALL_FILE_ACL_ACTIONS: readonly FileAclAction[] = [
   'browse',

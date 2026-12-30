@@ -12,7 +12,7 @@ import {
 } from '@swhi/system-contracts';
 import type { MatchedGrantSummary } from '../../auth/authorize-query.js';
 import { formatWatermarkText, tierRequiresWatermark } from '../../auth/constraints.js';
-import { activeGrantSubjectMatchSql } from '../../auth/principals.js';
+import { activeGrantSubjectMatchSql, nodeAclMatchSql } from '../../auth/principals.js';
 import type { AncestorAclNode, LocationPermission, NodeAclRule } from '../../auth/acl-evaluator.js';
 import {
   membershipActorMatchSql,
@@ -74,6 +74,8 @@ export interface RawNodeRow {
   sensitivity_level?: FileSensitivityLevel;
   no_external_share?: boolean;
   max_access_tier?: FileAccessTier;
+  storage_bucket?: string | null;
+  quota_bytes?: string | number | null;
   shared_by_login?: string | null;
   shared_by_display_name?: string | null;
   share_direction?: FileShareDirection | null;
@@ -206,9 +208,22 @@ function mapRawEditLock(
   };
 }
 
-export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): FileNode {
+export function mapFileNode(
+  row: RawNodeRow,
+  appId: string,
+  actor: FileActor,
+  options?: { allowTraverseOpen?: boolean }
+): FileNode {
   const sizeBytes = Number(row.size_bytes ?? 0);
   const capabilities = nodeActions(row, actor);
+  if (
+    options?.allowTraverseOpen &&
+    capabilities.length === 0 &&
+    row.kind === 'folder' &&
+    row.status === 'active'
+  ) {
+    capabilities.push('open');
+  }
   if (
     (row.grant_access_tier === 'preview_only' || row.grant_access_tier === 'preview_only_timed') &&
     !capabilities.includes('manageAcl')
@@ -301,6 +316,10 @@ export function mapFileNode(row: RawNodeRow, appId: string, actor: FileActor): F
     sensitivityLevel: row.sensitivity_level ?? 'internal',
     noExternalShare: Boolean(row.no_external_share),
     maxAccessTier: row.max_access_tier ?? 'full',
+    ...(row.storage_bucket ? { storageBucket: row.storage_bucket } : {}),
+    ...(row.quota_bytes != null && Number(row.quota_bytes) > 0
+      ? { quotaBytes: Number(row.quota_bytes) }
+      : {}),
   });
 }
 
@@ -312,6 +331,38 @@ export function nodeAuthorityColumns(userIdParameter: string, loginParameter: st
      ORDER BY (m.user_id IS NOT NULL) DESC,
               CASE m.permission WHEN 'admin' THEN 3 WHEN 'write' THEN 2 ELSE 1 END DESC
      LIMIT 1) AS membership,
+    (SELECT sb.config_ref->>'bucket' FROM fs_storage_backends sb WHERE sb.id = n.storage_backend_id LIMIT 1) AS storage_bucket,
+    COALESCE(
+      (WITH RECURSIVE anc AS (
+         SELECT n.id AS id, n.parent_id AS parent_id, n.acl_inherit AS acl_inherit, 0 AS depth
+         UNION ALL
+         SELECT p.id, p.parent_id, p.acl_inherit, anc.depth + 1
+         FROM fs_nodes p JOIN anc ON p.id = anc.parent_id
+       )
+       SELECT jsonb_agg(jsonb_build_object('id', anc.id, 'depth', anc.depth, 'aclInherit', anc.acl_inherit) ORDER BY anc.depth DESC)
+       FROM anc),
+      '[]'::jsonb
+    ) AS acl_chain,
+    COALESCE(
+      (WITH RECURSIVE anc AS (
+         SELECT n.id AS id, n.parent_id AS parent_id
+         UNION ALL
+         SELECT p.id, p.parent_id
+         FROM fs_nodes p JOIN anc ON p.id = anc.parent_id
+       )
+       SELECT jsonb_agg(jsonb_build_object(
+         'nodeId', a.node_id,
+         'principalType', a.principal_type,
+         'principalId', a.principal_id,
+         'effect', a.effect,
+         'actions', a.actions,
+         'inherit', a.inherit
+       ))
+       FROM fs_node_acls a
+       JOIN anc ON anc.id = a.node_id
+       WHERE ${nodeAclMatchSql({ alias: 'a', userIdParam: userIdParameter, loginParam: loginParameter })}),
+      '[]'::jsonb
+    ) AS acl_rules,
     (SELECT v.id FROM fs_file_versions v
      WHERE v.node_id = n.id
      ORDER BY (v.version = n.version) DESC, v.version DESC

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { StorageAdminOverview } from '@swhi/system-contracts';
 import { describe, expect, it } from 'vitest';
 import type { PlatformSdk } from '@swhi/api-client/platform';
+import { DomainBucketsRoutingSection } from './DomainBucketsRoutingSection';
 import { ManagedBackendSection } from './ManagedBackendSection';
 import { StorageRuntimeOverviewCard } from './StorageRuntimeOverviewCard';
 
@@ -176,5 +177,119 @@ describe('StorageRuntimeOverviewCard', () => {
     expect(html).toContain('直连 S3（部门独立服务器）');
     expect(html).toContain('已绑定：10.20.150.20:9000 · 桶 bim-dept');
     expect(html).not.toContain('storage-backend-option-posix');
+  });
+
+  it('renders DomainBucketsRoutingSection with multi-bucket provisioning presets, space bucket bindings, and routed subtrees (数据中台)', () => {
+    const overview: StorageAdminOverview = {
+      serviceAvailable: true,
+      managedBackend: 's3',
+      wgOssEndpointHost: '10.20.124.11:30030/wg-api',
+      s3EndpointHost: '10.20.124.11:9000',
+      s3Bucket: 'swhi-core',
+      backendConfig: {
+        activeBackend: 's3',
+        activeS3Profile: 'primary',
+        primaryS3Configured: true,
+        primaryS3EndpointHost: '10.20.124.11:9000',
+        primaryS3Bucket: 'swhi-core',
+        wgOssConfigured: true,
+        wgOssEndpointHost: '10.20.124.11:30030/wg-api',
+        s3Configured: true,
+        s3Endpoint: 'http://10.20.124.11:9000',
+        s3Bucket: 'swhi-core',
+        s3Region: 'us-east-1',
+        s3AccessKeyId: 'minioadmin',
+        s3HasSecretAccessKey: true,
+        s3ForcePathStyle: true,
+      },
+      registeredBackends: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          kind: 's3',
+          label: '核心项目与知识存储桶',
+          identityKey: 's3:10.20.124.11:9000/swhi-core',
+          state: 'active',
+          isDefault: true,
+          bucket: 'swhi-core',
+          activeBlobCount: 5,
+          activeBlobBytes: 10240,
+          orphanedBlobCount: 0,
+        },
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          kind: 's3',
+          label: '数据中台专项存储桶',
+          identityKey: 's3:10.20.124.11:9000/swhi-datahub',
+          state: 'active',
+          isDefault: false,
+          bucket: 'swhi-datahub',
+          activeBlobCount: 2,
+          activeBlobBytes: 20480,
+          orphanedBlobCount: 0,
+        },
+      ],
+      locations: [
+        {
+          id: 'space.project',
+          name: '项目空间',
+          category: 'project',
+          mode: 'managed',
+          adapterKind: 'managed_posix',
+          readOnly: false,
+          enabled: true,
+          status: 'online',
+          backing: 's3',
+          activeFileCount: 7,
+          activeBytes: 30720,
+          storageBackendId: '11111111-1111-4111-8111-111111111111',
+          storageBucket: 'swhi-core',
+        },
+      ],
+      routedSubtrees: [
+        {
+          nodeId: '33333333-3333-4333-8333-333333333333',
+          locationId: 'space.project',
+          name: '数据中台',
+          virtualPath: '/数据中台',
+          storageBackendId: '22222222-2222-4222-8222-222222222222',
+          storageBackendLabel: '数据中台专项存储桶',
+          storageBucket: 'swhi-datahub',
+          quotaBytes: 536_870_912_000,
+          activeFileCount: 2,
+          usedBytes: 20480,
+        },
+      ],
+      remoteLocations: [],
+      maxUploadBytes: 5 * 1024 * 1024 * 1024,
+      totalActiveFiles: 7,
+      totalManagedBytes: 30720,
+      trashedFiles: 0,
+      projectSpaceCount: 2,
+      retentionCounts: {
+        standard: 7,
+        pendingSubmission: 0,
+        pinnedSubmission: 0,
+        archived: 0,
+      },
+      activeResourceLinks: 0,
+      activeEditLocks: 0,
+      checkedAt: '2026-12-30T08:00:00.000Z',
+      errorMessage: null,
+    };
+
+    const html = renderToStaticMarkup(
+      <DomainBucketsRoutingSection
+        sdk={{} as PlatformSdk}
+        overview={overview}
+        canSwitchBackend
+        onUpdated={() => {}}
+      />
+    );
+    expect(html).toContain('data-testid="domain-bucket-register-form"');
+    expect(html).toContain('填入 swhi-datahub');
+    expect(html).toContain('桶 swhi-core');
+    expect(html).toContain('项目空间 · /数据中台');
+    expect(html).toContain('专属桶：swhi-datahub');
+    expect(html).toContain('配额 500.00 GB');
   });
 });

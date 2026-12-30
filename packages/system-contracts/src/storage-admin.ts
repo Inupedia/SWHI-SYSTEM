@@ -165,6 +165,7 @@ export const RegisteredStorageBackendSummarySchema = z.object({
   label: z.string(),
   identityKey: z.string(),
   state: z.enum(['active', 'readonly', 'retired']),
+  isDefault: z.boolean().optional(),
   endpointHost: z.string().nullable().optional(),
   bucket: z.string().nullable().optional(),
   activeBlobCount: z.number().int().nonnegative(),
@@ -174,6 +175,61 @@ export const RegisteredStorageBackendSummarySchema = z.object({
 export type RegisteredStorageBackendSummary = z.infer<
   typeof RegisteredStorageBackendSummarySchema
 >;
+
+export const RegisterDomainS3BackendInputSchema = z.object({
+  bucket: z
+    .string()
+    .trim()
+    .min(3)
+    .max(63)
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'Bucket name must follow S3 naming rules'),
+  label: z.string().trim().min(1).max(120).optional(),
+  usePrimaryCredentials: z.boolean().default(true),
+  createBucketIfMissing: z.boolean().default(true),
+  applyLifecycleRule: z.boolean().default(true),
+  setAsDefault: z.boolean().default(false),
+  s3: S3BackendSettingsInputSchema.omit({ bucket: true }).optional(),
+});
+export type RegisterDomainS3BackendInput = z.infer<typeof RegisterDomainS3BackendInputSchema>;
+
+export const UpdateLocationStoragePolicyInputSchema = z.object({
+  storageBackendId: z.string().uuid().nullable(),
+  quotaBytes: z.number().int().positive().nullable().optional(),
+});
+export type UpdateLocationStoragePolicyInput = z.infer<
+  typeof UpdateLocationStoragePolicyInputSchema
+>;
+
+export const NodeStoragePolicySchema = z.object({
+  explicitBackendId: z.string().uuid().nullable(),
+  explicitQuotaBytes: z.number().int().positive().nullable(),
+  effectiveBackendId: z.string().uuid().nullable(),
+  effectiveBackendLabel: z.string().nullable(),
+  effectiveBucket: z.string().nullable(),
+  effectiveQuotaBytes: z.number().int().positive().nullable(),
+  subtreeUsedBytes: z.number().nonnegative().optional(),
+});
+export type NodeStoragePolicy = z.infer<typeof NodeStoragePolicySchema>;
+
+export const UpdateNodeStoragePolicyInputSchema = z.object({
+  storageBackendId: z.string().uuid().nullable().optional(),
+  quotaBytes: z.number().int().positive().nullable().optional(),
+});
+export type UpdateNodeStoragePolicyInput = z.infer<typeof UpdateNodeStoragePolicyInputSchema>;
+
+export const RoutedSubtreeSummarySchema = z.object({
+  nodeId: z.string().uuid(),
+  locationId: z.string(),
+  name: z.string(),
+  virtualPath: z.string(),
+  storageBackendId: z.string().uuid().nullable(),
+  storageBackendLabel: z.string().nullable(),
+  storageBucket: z.string().nullable(),
+  quotaBytes: z.number().int().positive().nullable(),
+  activeFileCount: z.number().int().nonnegative(),
+  usedBytes: z.number().nonnegative(),
+});
+export type RoutedSubtreeSummary = z.infer<typeof RoutedSubtreeSummarySchema>;
 
 export const StorageBlobMetricsSchema = z.object({
   activeBlobs: z.number().int().nonnegative(),

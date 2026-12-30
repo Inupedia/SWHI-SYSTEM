@@ -3,6 +3,8 @@ import type { Readable } from 'node:stream';
 import type { Pool } from 'pg';
 import { purgeExpiredIdempotencyKeys } from '../http/idempotency.js';
 import type { ManagedStorageAdapter } from './adapter.js';
+import { resolveDestinationStorageBackend } from './destination-backend.js';
+import type { FileRouteAdapters } from './registry.js';
 import { withFileTransaction } from './tree.js';
 
 export async function cleanPendingUpload(
@@ -56,14 +58,18 @@ export async function stageUpload(
 
 export async function cleanupExpiredResumableUploads(
   pool: Pool,
-  adapter: ManagedStorageAdapter
+  adapter: ManagedStorageAdapter,
+  adapters?: FileRouteAdapters
 ): Promise<number> {
   const expired = await withFileTransaction(pool, async (db) => {
     const { rows } = await db.query<{
       id: string;
+      location_id: string;
+      parent_id: string | null;
       mode: string;
       storage_key: string | null;
       storage_upload_id: string | null;
+      storage_backend_id?: string | null;
     }>(
       `DELETE FROM fs_resumable_uploads
        WHERE id IN (
@@ -73,16 +79,28 @@ export async function cleanupExpiredResumableUploads(
          LIMIT 25
          FOR UPDATE SKIP LOCKED
        )
-       RETURNING id, mode, storage_key, storage_upload_id`
+       RETURNING id, location_id, parent_id, mode, storage_key, storage_upload_id, storage_backend_id`
     );
     return rows;
   });
 
   for (const row of expired) {
+    const targetAdapter = adapters
+      ? (
+          await resolveDestinationStorageBackend(pool, adapters, {
+            locationId: row.location_id,
+            parentId: row.parent_id,
+            explicitBackendId: row.storage_backend_id ?? null,
+            storageKeyHint: row.storage_key,
+          }).catch(() => ({ adapter }))
+        ).adapter
+      : adapter;
     if (row.mode === 'multipart') {
-      await adapter.abortMultipartUpload(row.id, row.storage_key, row.storage_upload_id).catch(() => {});
+      await targetAdapter
+        .abortMultipartUpload(row.id, row.storage_key, row.storage_upload_id)
+        .catch(() => {});
     }
-    await adapter.removeResumableUpload(row.id).catch(() => {});
+    await targetAdapter.removeResumableUpload(row.id).catch(() => {});
   }
   return expired.length;
 }
@@ -90,7 +108,8 @@ export async function cleanupExpiredResumableUploads(
 export function registerAbandonedUploadCleanup(
   app: FastifyInstance,
   pool: Pool,
-  adapter: ManagedStorageAdapter
+  adapter: ManagedStorageAdapter,
+  adapters?: FileRouteAdapters
 ): void {
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | undefined;
@@ -102,7 +121,7 @@ export function registerAbandonedUploadCleanup(
       await cleanPendingUpload(pool, adapter, id, true)
         .catch((err: unknown) => app.log.error({ err, uploadId: id }, 'Pending upload cleanup failed'));
     }
-    await cleanupExpiredResumableUploads(pool, adapter);
+    await cleanupExpiredResumableUploads(pool, adapter, adapters);
     await purgeExpiredIdempotencyKeys(pool).catch((err: unknown) =>
       app.log.warn({ err }, 'Could not purge expired idempotency keys')
     );

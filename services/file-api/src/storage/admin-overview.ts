@@ -2,6 +2,7 @@ import type {
   ManagedStorageBackendConfig,
   ManagedStorageBackendKind,
   RegisteredStorageBackendSummary,
+  RoutedSubtreeSummary,
   StorageAdminOverview,
   StorageBlobMetrics,
   StorageLocationAdminStatus,
@@ -25,6 +26,8 @@ export async function buildStorageAdminOverview(
     remoteLocations,
     backendRowsRes,
     blobMetricsRes,
+    locRoutingRes,
+    routedNodesRes,
   ] = await Promise.all([
     pool.query<{
       id: string;
@@ -77,6 +80,7 @@ export async function buildStorageAdminOverview(
         identity_key: string;
         config_ref: Record<string, unknown> | null;
         state: 'active' | 'readonly' | 'retired';
+        is_default?: boolean;
         active_blobs: string;
         active_bytes: string;
         orphaned_blobs: string;
@@ -88,13 +92,14 @@ export async function buildStorageAdminOverview(
            sb.identity_key,
            sb.config_ref,
            sb.state,
+           sb.is_default,
            COUNT(b.id) FILTER (WHERE b.state = 'active')::text AS active_blobs,
            COALESCE(SUM(b.size_bytes) FILTER (WHERE b.state = 'active'), 0)::text AS active_bytes,
            COUNT(b.id) FILTER (WHERE b.state IN ('orphaned', 'deleting'))::text AS orphaned_blobs
          FROM fs_storage_backends sb
          LEFT JOIN fs_blobs b ON b.backend_id = sb.id
          GROUP BY sb.id
-         ORDER BY (sb.state = 'active') DESC, sb.created_at ASC`
+         ORDER BY sb.is_default DESC, (sb.state = 'active') DESC, sb.created_at ASC`
       )
       .catch(() => ({ rows: [] })),
     pool
@@ -118,6 +123,52 @@ export async function buildStorageAdminOverview(
            COUNT(*) FILTER (WHERE state = 'destroyed')::text AS destroyed_blobs,
            (SELECT COUNT(*)::text FROM fs_nodes WHERE status = 'detached') AS detached_nodes
          FROM fs_blobs`
+      )
+      .catch(() => ({ rows: [] })),
+    pool
+      .query<{
+        id: string;
+        storage_backend_id: string | null;
+        quota_bytes: string | null;
+      }>(`SELECT id, storage_backend_id, quota_bytes::text AS quota_bytes FROM fs_locations`)
+      .catch(() => ({ rows: [] })),
+    pool
+      .query<{
+        id: string;
+        location_id: string;
+        name: string;
+        virtual_path: string;
+        storage_backend_id: string | null;
+        quota_bytes: string | null;
+        active_files: string;
+        used_bytes: string;
+      }>(
+        `SELECT
+           r.id,
+           r.location_id,
+           r.name,
+           r.virtual_path,
+           r.storage_backend_id,
+           r.quota_bytes::text AS quota_bytes,
+           stats.active_files,
+           stats.used_bytes
+         FROM fs_nodes r
+         CROSS JOIN LATERAL (
+           WITH RECURSIVE subtree AS (
+             SELECT r.id AS id
+             UNION ALL
+             SELECT child.id FROM fs_nodes child JOIN subtree s ON child.parent_id = s.id
+           )
+           SELECT
+             COUNT(*) FILTER (WHERE fn.kind = 'file' AND fn.status = 'active')::text AS active_files,
+             COALESCE(SUM(fn.size_bytes) FILTER (WHERE fn.kind = 'file' AND fn.status IN ('active', 'trashed')), 0)::text AS used_bytes
+           FROM subtree s
+           JOIN fs_nodes fn ON fn.id = s.id
+         ) stats
+         WHERE r.kind = 'folder'
+           AND r.status = 'active'
+           AND (r.storage_backend_id IS NOT NULL OR r.quota_bytes IS NOT NULL)
+         ORDER BY r.location_id ASC, r.virtual_path ASC`
       )
       .catch(() => ({ rows: [] })),
   ]);
@@ -241,11 +292,49 @@ export async function buildStorageAdminOverview(
       label: row.label,
       identityKey: row.identity_key,
       state: row.state,
+      isDefault: Boolean(row.is_default),
       endpointHost,
       bucket,
       activeBlobCount: Number(row.active_blobs ?? 0),
       activeBlobBytes: Number(row.active_bytes ?? 0),
       orphanedBlobCount: Number(row.orphaned_blobs ?? 0),
+    };
+  });
+
+  const backendSummaryById = new Map(registeredBackends.map((b) => [b.id, b]));
+  const locRoutingById = new Map(
+    locRoutingRes.rows.map((r) => [
+      r.id,
+      {
+        storageBackendId: r.storage_backend_id,
+        quotaBytes: r.quota_bytes != null ? Number(r.quota_bytes) : null,
+      },
+    ])
+  );
+  for (const loc of locations) {
+    const routing = locRoutingById.get(loc.id);
+    if (!routing) continue;
+    const sb = routing.storageBackendId ? backendSummaryById.get(routing.storageBackendId) : null;
+    loc.storageBackendId = routing.storageBackendId;
+    loc.storageBackendLabel = sb?.label ?? null;
+    loc.storageBucket = sb?.bucket ?? null;
+    loc.quotaBytes = routing.quotaBytes && routing.quotaBytes > 0 ? routing.quotaBytes : null;
+  }
+
+  const routedSubtrees: RoutedSubtreeSummary[] = routedNodesRes.rows.map((r) => {
+    const sb = r.storage_backend_id ? backendSummaryById.get(r.storage_backend_id) : null;
+    const rawQuota = r.quota_bytes != null ? Number(r.quota_bytes) : null;
+    return {
+      nodeId: r.id,
+      locationId: r.location_id,
+      name: r.name,
+      virtualPath: r.virtual_path,
+      storageBackendId: r.storage_backend_id,
+      storageBackendLabel: sb?.label ?? null,
+      storageBucket: sb?.bucket ?? null,
+      quotaBytes: rawQuota && rawQuota > 0 ? rawQuota : null,
+      activeFileCount: Number(r.active_files ?? 0),
+      usedBytes: Number(r.used_bytes ?? 0),
     };
   });
 
@@ -286,6 +375,7 @@ export async function buildStorageAdminOverview(
     activeResourceLinks: Number(extra?.resource_links ?? 0),
     activeEditLocks: Number(extra?.active_locks ?? 0),
     ...(registeredBackends.length > 0 ? { registeredBackends } : {}),
+    ...(routedSubtrees.length > 0 ? { routedSubtrees } : {}),
     ...(blobMetrics ? { blobMetrics } : {}),
     locations,
     checkedAt: new Date().toISOString(),

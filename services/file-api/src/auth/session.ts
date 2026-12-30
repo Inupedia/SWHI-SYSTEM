@@ -28,8 +28,10 @@ export interface AuthenticatedFileSession {
     login: string;
     displayName: string;
     roles: string[];
+    grantedPermissions?: string[] | null;
   };
   grantedCapabilities: string[];
+  grantedPermissions?: string[] | null;
   expiresAt: string;
   csrfToken: string;
 }
@@ -129,9 +131,10 @@ export async function requireFileSession(
   config: FileApiConfig,
   platformClient: PlatformAuthClient
 ): Promise<AuthenticatedFileSession | null> {
-  return requireBusinessSession(request, reply, db, platformClient, {
+  const verified = await requireBusinessSession(request, reply, db, platformClient, {
     tableName: 'fs_business_sessions',
     hasGrantedCapabilities: true,
+    hasGrantedPermissions: true,
     hasLastVerifiedAt: false,
     cookieName: config.sessionCookieName,
     csrfDomain: FILE_CSRF_DOMAIN,
@@ -153,6 +156,14 @@ export async function requireFileSession(
       platformUnavailableMessage: 'Could not verify platform session',
     },
   });
+  if (!verified) return null;
+  return {
+    ...verified,
+    user: {
+      ...verified.user,
+      grantedPermissions: verified.grantedPermissions ?? null,
+    },
+  };
 }
 
 export function createFileSessionGuard(

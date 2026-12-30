@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -15,8 +16,11 @@ import {
   NodeMutationResultSchema,
 } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
+import {
+  assertDestinationStorageQuotas,
+  resolveDestinationStorageBackendRecord,
+} from '../storage/destination-backend.js';
 import { sanitizeNodeName } from '../storage/mime.js';
-import { assertStorageQuotaAvailable } from '../storage/quota.js';
 import { assertBlobLiveForMutation } from '../storage/resolve-readable.js';
 import { availableSiblingName, subtreeSql, withFileTransaction } from '../storage/tree.js';
 
@@ -195,24 +199,51 @@ export function registerCopyRoutes(
               incomingCopyBytes = Number(node.size_bytes ?? 0);
             } else {
               const sumRes = await db.query<{ total: string }>(
-                `${subtreeSql} SELECT COALESCE(SUM(size_bytes), 0)::text AS total FROM subtree WHERE kind = 'file' AND status = 'active'`,
+                `${subtreeSql}
+                 SELECT COALESCE(SUM(n.size_bytes), 0)::text AS total
+                 FROM subtree s JOIN fs_nodes n ON n.id = s.id
+                 WHERE n.kind = 'file' AND n.status = 'active'`,
                 [id]
               );
               incomingCopyBytes = Number(sumRes.rows[0]?.total ?? 0);
             }
-            await assertStorageQuotaAvailable(db, config, {
+
+            const srcBackend = await resolveDestinationStorageBackendRecord(db, {
+              locationId: node.location_id,
+              parentId: node.kind === 'folder' ? node.id : node.parent_id,
+              storageKeyHint: pinnedVer?.storage_key ?? node.storage_key,
+            });
+            const dstBackend = await resolveDestinationStorageBackendRecord(db, {
               locationId,
+              parentId,
+            });
+            if (srcBackend && dstBackend && srcBackend.id !== dstBackend.id) {
+              sendError(
+                reply,
+                409,
+                'CROSS_BUCKET_COPY_REQUIRES_UPLOAD',
+                '跨物理存储桶目录不支持零拷贝引用复制，请下载后上传至目标存储专区',
+                request.id
+              );
+              return null;
+            }
+
+            await assertDestinationStorageQuotas(db, config, {
+              locationId,
+              parentId,
               locationCategory: location.category,
               ownerUserId: session.user.id,
               incomingBytes: incomingCopyBytes,
             });
+            const rootCopyId = randomUUID();
+            await db.query('SET CONSTRAINTS fs_nodes_validate_hierarchy DEFERRED');
             const { rows: [created] } = pinnedVer
               ? await db.query<{ id: string }>(
                   `INSERT INTO fs_nodes (
                      id, location_id, parent_id, kind, name, virtual_path, storage_key,
                      mime_type, extension, size_bytes, sha256, etag, owner_login, owner_user_id
                    )
-                   VALUES (gen_random_uuid(), $1, $2::uuid, 'file', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::uuid)
+                   VALUES ($13::uuid, $1, $2::uuid, 'file', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::uuid)
                    RETURNING id`,
                   [
                     locationId,
@@ -227,11 +258,12 @@ export function registerCopyRoutes(
                     pinnedVer.etag,
                     session.user.login,
                     session.user.id,
+                    rootCopyId,
                   ]
                 )
               : await db.query<{ id: string }>(
                   `WITH RECURSIVE copies AS (
-                     SELECT n.id AS original_id, gen_random_uuid() AS copy_id, $2::uuid AS copy_parent,
+                     SELECT n.id AS original_id, $8::uuid AS copy_id, $2::uuid AS copy_parent,
                             $3::text AS name, $4::text AS virtual_path, 0 AS depth
                      FROM fs_nodes n WHERE n.id = $1
                      UNION ALL
@@ -245,8 +277,17 @@ export function registerCopyRoutes(
                      FROM copies p JOIN fs_nodes n ON n.id = p.original_id ORDER BY p.depth
                      RETURNING id
                    )
-                   SELECT id FROM inserted WHERE id = (SELECT copy_id FROM copies WHERE depth = 0)`,
-                  [id, parentId, name, `${parentPath}/${name}`, locationId, session.user.login, session.user.id]
+                   SELECT id FROM inserted WHERE id = $8::uuid`,
+                  [
+                    id,
+                    parentId,
+                    name,
+                    `${parentPath}/${name}`,
+                    locationId,
+                    session.user.login,
+                    session.user.id,
+                    rootCopyId,
+                  ]
                 );
             await db.query(
               `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)

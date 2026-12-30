@@ -25,6 +25,7 @@ import {
   forwardFileAdminJson,
 } from './storage-admin-proxy.js';
 import { registerStorageBlobAdminRoutes } from './storage-blob-admin-routes.js';
+import { registerStorageRoutingAdminRoutes } from './storage-routing-admin-routes.js';
 
 const LocationIdParamsSchema = z.object({
   locationId: z.string().trim().min(1).max(80),
@@ -394,4 +395,5 @@ export function registerStorageAdminRoutes(
   );
 
   registerStorageBlobAdminRoutes(app, pool, config);
+  registerStorageRoutingAdminRoutes(app, pool, config);
 }

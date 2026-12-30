@@ -136,6 +136,7 @@ export async function destroyManagedBlob(
               sb.identity_key AS backend_identity_key,
               sb.config_ref AS backend_config_ref,
               sb.state AS backend_state,
+              sb.is_default AS backend_is_default,
               sb.created_at AS backend_created_at,
               sb.updated_at AS backend_updated_at
        FROM fs_blobs b
@@ -162,6 +163,7 @@ export async function destroyManagedBlob(
         identityKey: raw.backend_identity_key as string,
         configRef: (raw.backend_config_ref as Record<string, unknown> | null) ?? {},
         state: (raw.backend_state as StorageBackendState) || 'readonly',
+        isDefault: Boolean(raw.backend_is_default),
         createdAt: (raw.backend_created_at as Date) ?? new Date(),
         updatedAt: (raw.backend_updated_at as Date) ?? new Date(),
       };
@@ -293,14 +295,19 @@ export async function destroyManagedBlob(
     client.release();
   }
 
+  const resolvedTargetAdapter = backend
+    ? resolveBackendAdapterForBlob(adapters, backend)
+    : adapters.managed;
+  const stagingCleanupAdapter = resolvedTargetAdapter ?? adapters.managed;
+
   // Abort & purge any matching in-flight staging artifacts outside DB transaction
   for (const row of inFlightResumables) {
     if (row.mode === 'multipart') {
-      await adapters.managed
+      await stagingCleanupAdapter
         .abortMultipartUpload(row.id, row.storage_key, row.storage_upload_id)
         .catch(() => {});
     }
-    await adapters.managed.removeResumableUpload(row.id).catch(() => {});
+    await stagingCleanupAdapter.removeResumableUpload(row.id).catch(() => {});
   }
 
   const runInActorCtx = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -319,13 +326,10 @@ export async function destroyManagedBlob(
 
   try {
     await runInActorCtx(async () => {
-      const targetAdapter = backend
-        ? resolveBackendAdapterForBlob(adapters, backend)
-        : adapters.managed;
-      if (!targetAdapter) {
+      if (!resolvedTargetAdapter) {
         throw new Error('Target storage backend adapter is not configured');
       }
-      await targetAdapter.deleteObject(storageKey);
+      await resolvedTargetAdapter.deleteObject(storageKey);
     });
     physicalDeleted = true;
   } catch (err) {

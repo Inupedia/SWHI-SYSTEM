@@ -148,6 +148,7 @@ export async function runBlobGcCycle(
               sb.identity_key AS backend_identity_key,
               sb.config_ref AS backend_config_ref,
               sb.state AS backend_state,
+              sb.is_default AS backend_is_default,
               sb.created_at AS backend_created_at,
               sb.updated_at AS backend_updated_at
        FROM fs_blobs b
@@ -228,6 +229,7 @@ export async function runBlobGcCycle(
           identityKey: raw.backend_identity_key as string,
           configRef: (raw.backend_config_ref as Record<string, unknown> | null) ?? {},
           state: raw.backend_state,
+          isDefault: Boolean(raw.backend_is_default),
           createdAt: raw.backend_created_at as Date,
           updatedAt: raw.backend_updated_at as Date,
         },

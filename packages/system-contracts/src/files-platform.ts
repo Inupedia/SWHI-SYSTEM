@@ -17,6 +17,7 @@ import {
   ManagedStorageBackendConfigSchema,
   ManagedStorageBackendKindSchema,
   RegisteredStorageBackendSummarySchema,
+  RoutedSubtreeSummarySchema,
   StorageBlobMetricsSchema,
 } from './storage-admin.js';
 
@@ -221,6 +222,10 @@ export const StorageLocationAdminStatusSchema = z.object({
   availableBytes: z.number().nonnegative().optional(),
   activeFileCount: z.number().int().nonnegative(),
   activeBytes: z.number().nonnegative(),
+  storageBackendId: z.string().uuid().nullable().optional(),
+  storageBackendLabel: z.string().nullable().optional(),
+  storageBucket: z.string().nullable().optional(),
+  quotaBytes: z.number().int().positive().nullable().optional(),
 });
 export type StorageLocationAdminStatus = z.infer<typeof StorageLocationAdminStatusSchema>;
 
@@ -247,6 +252,7 @@ export const StorageAdminOverviewSchema = z.object({
   activeResourceLinks: z.number().int().nonnegative(),
   activeEditLocks: z.number().int().nonnegative(),
   registeredBackends: z.array(RegisteredStorageBackendSummarySchema).optional(),
+  routedSubtrees: z.array(RoutedSubtreeSummarySchema).optional(),
   blobMetrics: StorageBlobMetricsSchema.optional(),
   locations: z.array(StorageLocationAdminStatusSchema),
   checkedAt: z.string(),

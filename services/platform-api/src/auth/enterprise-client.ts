@@ -67,6 +67,25 @@ const profileData = z.object({
     userName: z.string().trim().min(1).max(64),
     nickName: z.string().trim().nullish(),
     status: z.string(),
+    deptId: z
+      .union([z.string().trim(), z.number().int().nonnegative().transform(String)])
+      .nullish(),
+    deptName: z.string().trim().nullish(),
+    dept: z
+      .object({
+        deptName: z.string().trim().nullish(),
+      })
+      .passthrough()
+      .nullish(),
+    roles: z
+      .array(
+        z
+          .object({
+            roleKey: z.string().trim().nullish(),
+          })
+          .passthrough()
+      )
+      .nullish(),
   }),
   roles: z.array(z.string()).optional().default([]),
   permissions: z.array(z.string()).optional().default([]),
@@ -293,6 +312,9 @@ export interface EnterpriseIdentitySnapshot {
   subject: string;
   login: string;
   displayName: string;
+  deptId?: string | null;
+  deptName?: string | null;
+  enterpriseRoles: string[];
   isPlatformAdmin: boolean;
   systemPermissions: string[];
   appGrants: EnterpriseAppGrant[];
@@ -312,7 +334,7 @@ export async function fetchEnterpriseAuthorization(
       headers: authHeaders,
     });
     if (data === null) return null;
-    const { user, permissions } = profileData.parse(data);
+    const { user, roles, permissions } = profileData.parse(data);
     if (
       user.tenantId !== config.tenantId ||
       user.status !== '0' ||
@@ -326,10 +348,29 @@ export async function fetchEnterpriseAuthorization(
     if (routers === null) return null;
     const authorization = extractEnterpriseAuthorization(routers, permissions);
     const name = user.nickName || user.userName;
+    const cleanDeptId = user.deptId?.trim() || null;
+    const rawDeptName = user.deptName?.trim() || user.dept?.deptName?.trim() || null;
+    const cleanDeptName = rawDeptName ? rawDeptName.slice(0, 160) : null;
+    const rawRoleKeys = [
+      ...roles,
+      ...(Array.isArray(user.roles) ? user.roles.map((r) => r.roleKey ?? '') : []),
+    ];
+    const cleanRoles = [
+      ...new Set(
+        rawRoleKeys
+          .map((r) => (typeof r === 'string' ? r.trim() : ''))
+          .filter((r) => r.length > 0 && r.length <= 120)
+      ),
+    ]
+      .sort()
+      .slice(0, 64);
     return {
       subject: user.userId,
       login: user.userName,
       displayName: name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, ''),
+      deptId: cleanDeptId,
+      deptName: cleanDeptName,
+      enterpriseRoles: cleanRoles,
       isPlatformAdmin: authorization.isPlatformAdmin,
       systemPermissions: authorization.systemPermissions,
       appGrants: authorization.appGrants,

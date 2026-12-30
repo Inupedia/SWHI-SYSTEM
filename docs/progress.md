@@ -1,6 +1,6 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
-> **最后更新**：2026-12-29  
+> **最后更新**：2026-12-30  
 > **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-040）。
 
 ## 1. 现役子系统状态矩阵
@@ -20,6 +20,8 @@
 | **部署网关与工程治理门禁** | `infra/`、`scripts/deploy/`、`scripts/check-*.mjs`、`.githooks/` | **现役稳定** | [AGENTS.md](../AGENTS.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 
 ## 2. 近期关键里程碑（Rolling Highlights）
+
+- **2026-12-30 · MinIO 多业务域存储桶分流路由、受控目录子树配额与项目空间任意子目录独立权限（数据中台专区，ADR-032 / ADR-034）**：新增迁移 `0028_enterprise_org_roles_sync.sql`（`platform-api`）与 `0023_multi_bucket_routing_and_subfolder_acls.sql`（`file-api`），将 `fs_storage_backends` 升级为多业务域 S3 存储桶同时 `active` + 单一 `is_default` 默认写后端架构，支持管理员在系统设置「存储管理」一键在主 MinIO 集群创建并激活业务域桶（`swhi-core` / `swhi-workspace` / `swhi-datahub` 等，自动下发 2 天未完成分片清理生命周期），按「目录子树专属分桶 → 虚拟空间分桶 → 全局默认桶」三级优先级路由上传、分片续传、秒传、归档与解压，严格按桶隔离 `fs_blobs` 去重、强制执行受控目录子树容量配额（`413`）并拦截跨物理桶原地移动与零拷贝复制（`409`）；贯通上游企业可读登录名 `enterpriseLogin`、部门 `dept`、企业角色 `org_role`（含撤权失活对账）与菜单权限同步，落地 `traverse` 路径穿越与深层子目录 ACL 裁剪（使仅获授「项目空间 / 数据中台」等子目录权限的账号零泄漏屏蔽同级工程项目、阻断空间根逃逸移动，并在专区内自主建目录、读写、回收站恢复与向下委派子目录权限），同步升级 `apps/files` 可搜索权限/分桶弹窗并进一步将 >500 行大文件棘轮基线锁紧至 `46`。
 
 - **2026-12-29 · 统一 DSH 智能体引擎、原生 `SKILL.md` 双层治理、受限热会话池与群聊多智能体协作任务卡全阶段闭环及生产加固（ADR-040）**：将 `@deepseek-ai/dsh@0.4.0-rc.1` 确立为全平台唯一智能体执行引擎并彻底移除 `@langchain/langgraph`；内置智能体与操作规程全部外置为文件化资产与原生 `SKILL.md`（支持导入导出、参考资料受控读取、仓外不可变版本快照回滚、组织/个人双层治理升级审批、「最终生效权限上限」实时预览及不污染版本历史的 `draft:<sha256>` 未保存草稿诊断试运行）；新设运行于 `factory-runner-net` 的受限 `agent-runner` 热会话池（`sdk-preset`，分离 `maxWarmSlots` 热缓存与 `maxConcurrentTurns` 全局执行并发信号量，彻底禁用 `bash`/`fs`/`web`/`cordis`），配合双用途可续签短期凭据（`swhi_mdl_` 模型流式代理单点权威记账 + `swhi_mcp_` 服务端 `actor_proof` 绑定、鉴权错误显式报错、原子预算扣减与历史版本快照锁定的内部 MCP 桥）统一驱动个人工作台、Message 1v1 与 Spotlight；在 Message 群聊落地 SWHI 唯一权威多智能体无环任务图（`ai_team_runs` / `ai_team_tasks` 专员/Skill 快照锁定 + 租约化后台波次推进与重启恢复）、单张可折叠「多智能体协作任务卡」、发起人专属平台回执核验（`succeeded` / `failed → blocked & partially_succeeded` / `unverified` 待核实防重提）、真人补充问答恢复与群成员动态变更熔断；同步将 App Factory 隔离 DSH 补丁升级为纯 JSON 受控编译并分离长租约周期与分钟级可续签短期访问凭据。
 

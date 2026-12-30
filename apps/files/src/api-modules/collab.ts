@@ -2,6 +2,7 @@ import type { FileApiOperations } from '@swhi/api-client/files';
 import type { FileRef, StorageLocation } from '@swhi/system-contracts';
 import { fileApiClient, unwrapFileResult } from './client';
 import type {
+  AclPrincipalsResponse,
   CheckinFileInput,
   CheckinFileResult,
   CheckoutFileInput,
@@ -15,6 +16,7 @@ import type {
   FileLockStatusResult,
   NodeAclResponse,
   NodeDependenciesResponse,
+  NodeStoragePolicyResponse,
   PutNodeAclBody,
   ReleaseFileLockInput,
   ReleaseFileLockResult,
@@ -26,6 +28,7 @@ import type {
   ResourceLink,
   UpdateNodePolicyBody,
   UpdateNodePolicyResponse,
+  UpdateNodeStoragePolicyBody,
   UpstreamImpactReport,
 } from './types';
 
@@ -284,6 +287,45 @@ export async function updateNodeAcl(id: string, body: PutNodeAclBody): Promise<N
       body,
     }),
     '更新目录权限失败'
+  );
+}
+
+export async function fetchAclPrincipals(
+  q = '',
+  signal?: AbortSignal
+): Promise<AclPrincipalsResponse> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/acl/principals', {
+      params: { query: { q } },
+      signal,
+    }),
+    '读取可授权用户与组织角色列表失败'
+  );
+}
+
+export async function fetchNodeStoragePolicy(
+  id: string,
+  signal?: AbortSignal
+): Promise<NodeStoragePolicyResponse> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/storage-policy', {
+      params: { path: { id } },
+      signal,
+    }),
+    '读取目录存储桶与配额策略失败'
+  );
+}
+
+export async function updateNodeStoragePolicy(
+  id: string,
+  body: UpdateNodeStoragePolicyBody
+): Promise<NodeStoragePolicyResponse> {
+  return unwrapFileResult(
+    await fileApiClient.PUT('/api/v1/nodes/{id}/storage-policy', {
+      params: { path: { id } },
+      body,
+    }),
+    '更新目录存储桶与配额策略失败'
   );
 }
 

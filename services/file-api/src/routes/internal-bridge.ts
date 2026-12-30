@@ -22,6 +22,7 @@ import { enterStorageActorContext } from '../storage/actor-context.js';
 import { sanitizeNodeName } from '../storage/mime.js';
 import { ensureProjectFileSpace, getProjectFileSpace } from '../storage/project-spaces.js';
 import { registerExternalRefByStorageKey } from '../storage/blobs.js';
+import { resolveDestinationStorageBackend } from '../storage/destination-backend.js';
 import { publishManagedUpload } from '../storage/publish-upload.js';
 import type { FileRouteAdapters } from '../storage/registry.js';
 import { createSubmissionHold, type VersionRetentionState } from '../storage/retention.js';
@@ -180,55 +181,75 @@ export function registerInternalBridgeRoutes(
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
 
-      const part = await request.file();
-      if (!part) return sendError(reply, 400, 'NO_FILE', 'Multipart file field is required', request.id);
-      const cleanName = sanitizeNodeName(query.fileName?.trim() || part.filename);
-      if (!cleanName) {
-        part.file.resume();
-        return sendError(reply, 400, 'INVALID_FILENAME', 'Filename contains forbidden characters', request.id);
+      let preLocationId = query.locationId ?? '';
+      let preParentId: string | null = query.parentId ?? null;
+      let preProjectSpace: Awaited<ReturnType<typeof ensureProjectFileSpace>> | undefined;
+      if (query.projectId) {
+        preProjectSpace = await withFileTransaction(pool, async (db) => {
+          const existing = await getProjectFileSpace(db, actor, query.projectId!, query.category);
+          return existing.status === 'ok'
+            ? existing.space
+            : ensureProjectFileSpace(db, {
+                projectId: query.projectId!,
+                projectName: query.projectName?.trim() || `项目 ${query.projectId}`,
+                projectCode: query.projectCode,
+                actor,
+                category: query.category,
+              });
+        });
+        preLocationId = preProjectSpace.locationId;
+        preParentId = preProjectSpace.targetNodeId ?? preProjectSpace.rootNodeId;
+      } else if (!preLocationId) {
+        const personalLoc = await pool.query<{ id: string }>(
+          `SELECT id FROM fs_locations WHERE category = 'personal' AND enabled = true ORDER BY sort_order ASC LIMIT 1`
+        );
+        preLocationId = personalLoc.rows[0]?.id ?? 'space.personal';
       }
 
       const uploadId = randomUUID();
-      enterStorageActorContext({ userId: actor.id, userLogin: actor.login, uploadFileName: cleanName });
+      const { backend: targetBackend, adapter: targetAdapter } =
+        await resolveDestinationStorageBackend(pool, adapters, {
+          locationId: preLocationId,
+          parentId: preParentId,
+        });
       await pool.query('INSERT INTO fs_pending_uploads (id) VALUES ($1)', [uploadId]);
+
+      const part = await request.file();
+      if (!part) {
+        await pool.query('DELETE FROM fs_pending_uploads WHERE id = $1', [uploadId]).catch(() => {});
+        return sendError(reply, 400, 'NO_FILE', 'Multipart file field is required', request.id);
+      }
+      const cleanName = sanitizeNodeName(query.fileName?.trim() || part.filename);
+      if (!cleanName) {
+        part.file.resume();
+        await pool.query('DELETE FROM fs_pending_uploads WHERE id = $1', [uploadId]).catch(() => {});
+        return sendError(reply, 400, 'INVALID_FILENAME', 'Filename contains forbidden characters', request.id);
+      }
+      enterStorageActorContext({ userId: actor.id, userLogin: actor.login, uploadFileName: cleanName });
       const outboxRows: Array<OutboxRecordRow | null> = [];
       try {
-        const stored = await stageUpload(pool, adapters.managed, part.file, config.maxUploadBytes, uploadId);
+        const stored = await stageUpload(pool, targetAdapter, part.file, config.maxUploadBytes, uploadId);
         if (part.file.truncated) {
           throw new StorageError('PAYLOAD_TOO_LARGE', 'File exceeds maximum upload size', 413);
         }
 
         const published = await withFileTransaction(pool, async (db) => {
-          let locationId = query.locationId ?? '';
-          let parentId: string | null = query.parentId ?? null;
-          let projectSpace = undefined;
-
-          if (query.projectId) {
-            const existing = await getProjectFileSpace(db, actor, query.projectId, query.category);
-            projectSpace =
-              existing.status === 'ok'
-                ? existing.space
-                : await ensureProjectFileSpace(db, {
-                    projectId: query.projectId,
-                    projectName: query.projectName?.trim() || `项目 ${query.projectId}`,
-                    projectCode: query.projectCode,
-                    actor,
-                    category: query.category,
-                  });
-            locationId = projectSpace.locationId;
-            parentId = projectSpace.targetNodeId ?? projectSpace.rootNodeId;
-          } else if (!locationId) {
-            const personalLoc = await db.query<{ id: string }>(
-              `SELECT id FROM fs_locations WHERE category = 'personal' AND enabled = true ORDER BY sort_order ASC LIMIT 1`
-            );
-            locationId = personalLoc.rows[0]?.id ?? 'space.personal';
-          }
+          const locationId = preLocationId;
+          const parentId = preParentId;
+          const projectSpace = preProjectSpace;
 
           const nodeId = await publishManagedUpload(
             db,
             buildSyntheticSession(actor),
             uploadId,
-            { locationId, parentId, conflict: 'keepBoth', name: cleanName, mime: part.mimetype },
+            {
+              locationId,
+              parentId,
+              conflict: 'keepBoth',
+              name: cleanName,
+              mime: part.mimetype,
+              explicitBackendId: targetBackend?.id ?? null,
+            },
             stored,
             request.id,
             outboxRows
@@ -309,7 +330,7 @@ export function registerInternalBridgeRoutes(
         });
 
         if (!published) {
-          await cleanPendingUpload(pool, adapters.managed, uploadId).catch(() => {});
+          await cleanPendingUpload(pool, targetAdapter, uploadId).catch(() => {});
           return sendError(reply, 403, 'FORBIDDEN', 'Actor is not permitted to upload to target folder', request.id);
         }
         if (eventBus instanceof PostgresOutboxEventBus) {
@@ -317,7 +338,7 @@ export function registerInternalBridgeRoutes(
         }
         return reply.code(201).send(published);
       } catch (err) {
-        await cleanPendingUpload(pool, adapters.managed, uploadId).catch(() => {});
+        await cleanPendingUpload(pool, targetAdapter, uploadId).catch(() => {});
         if (err instanceof StorageError) {
           return sendError(reply, err.statusCode, err.code, err.message, request.id);
         }

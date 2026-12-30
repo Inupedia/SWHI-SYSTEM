@@ -8,6 +8,7 @@ import { personalOwnerMatchSql } from '../../auth/scope.js';
 import type { createFileSessionGuard } from '../../auth/session.js';
 import type { FileEventBus } from '../../events/node-events.js';
 import { StorageError, type ManagedStorageAdapter } from '../../storage/adapter.js';
+import { resolveDestinationStorageBackend } from '../../storage/destination-backend.js';
 import type { FileRouteAdapters } from '../../storage/registry.js';
 
 export const SEQUENTIAL_CHUNK_MAX = 4 * 1024 * 1024;
@@ -53,6 +54,19 @@ export interface UploadRecord {
   expected_etag: string | null;
   storage_upload_id: string | null;
   storage_key: string | null;
+  storage_backend_id?: string | null;
+}
+
+export async function resolveUploadSessionBackend(
+  ctx: Pick<ResumableRouteContext, 'pool' | 'adapter' | 'adapters'>,
+  record: Pick<UploadRecord, 'location_id' | 'parent_id' | 'storage_key' | 'storage_backend_id'>
+) {
+  return resolveDestinationStorageBackend(ctx.pool, ctx.adapters, {
+    locationId: record.location_id,
+    parentId: record.parent_id,
+    explicitBackendId: record.storage_backend_id ?? null,
+    storageKeyHint: record.storage_key,
+  });
 }
 
 export interface UploadPartRow {

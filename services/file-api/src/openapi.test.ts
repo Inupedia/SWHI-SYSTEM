@@ -171,6 +171,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const paths = Object.keys(doc.paths ?? {}).sort();
       expect(paths.filter((p) => p.includes('/internal/'))).toEqual([]);
       expect(paths).toEqual([
+        '/api/v1/acl/principals',
         '/api/v1/auth/logout',
         '/api/v1/auth/me',
         '/api/v1/auth/redeem-ticket',
@@ -209,6 +210,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/nodes/{id}/share',
         '/api/v1/nodes/{id}/share/{grantId}',
         '/api/v1/nodes/{id}/sources',
+        '/api/v1/nodes/{id}/storage-policy',
         '/api/v1/nodes/{id}/tags',
         '/api/v1/nodes/{id}/versions',
         '/api/v1/nodes/{id}/versions/{version}',
@@ -231,7 +233,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(67);
+      expect(operations).toHaveLength(70);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');

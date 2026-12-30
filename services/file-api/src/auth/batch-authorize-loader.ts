@@ -80,6 +80,7 @@ export interface BatchLoadedAuthSnapshot {
   aclsByNode: Map<string, BatchAclRow[]>;
   grantsByNode: Map<string, BatchGrantRow[]>;
   clearanceByUserId: Map<string, FileSensitivityLevel>;
+  enterpriseLoginByUserId: Map<string, string>;
   principalsByUserId: Map<string, ActivePrincipalMembership[]>;
   ledSubtreeByUser: Map<string, Set<string>>;
   resolveSpaceMembership(locationId: string, actor: FileActor): LocationPermission | null;
@@ -88,6 +89,7 @@ export interface BatchLoadedAuthSnapshot {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERMISSION_RANK: Record<LocationPermission, number> = {
   none: 0,
+  traverse: 0,
   read: 1,
   write: 2,
   admin: 3,
@@ -188,6 +190,7 @@ export async function loadBatchAuthSnapshot(
   );
 
   const clearanceByUserId = new Map<string, FileSensitivityLevel>();
+  const enterpriseLoginByUserId = new Map<string, string>();
   const principalsByUserId = new Map<string, ActivePrincipalMembership[]>();
   let hasAnyDeptLead = false;
 
@@ -195,12 +198,16 @@ export async function loadBatchAuthSnapshot(
     const clearanceRes = await db.query<{
       platform_user_id: string;
       clearance_level: FileSensitivityLevel | null;
+      enterprise_login: string | null;
     }>(
-      `SELECT platform_user_id, clearance_level FROM fs_platform_users WHERE platform_user_id = ANY($1::text[])`,
+      `SELECT platform_user_id, clearance_level, enterprise_login FROM fs_platform_users WHERE platform_user_id = ANY($1::text[])`,
       [actorUserIds]
     );
     for (const row of clearanceRes.rows) {
       if (row.clearance_level) clearanceByUserId.set(row.platform_user_id, row.clearance_level);
+      if (row.enterprise_login?.trim()) {
+        enterpriseLoginByUserId.set(row.platform_user_id, row.enterprise_login.trim());
+      }
     }
 
     const pmRes = await db.query<BatchPrincipalMemberRow>(
@@ -265,6 +272,7 @@ export async function loadBatchAuthSnapshot(
     aclsByNode,
     grantsByNode,
     clearanceByUserId,
+    enterpriseLoginByUserId,
     principalsByUserId,
     ledSubtreeByUser,
     resolveSpaceMembership(locationId, actor) {

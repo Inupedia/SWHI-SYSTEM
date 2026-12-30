@@ -3,10 +3,12 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformAuthClient } from '../../auth/platform-client.js';
 import {
+  isLocationPermittedForActor,
   membershipActorMatchSql,
   personalOwnerMatchSql,
   resolveLocationPermission,
 } from '../../auth/scope.js';
+import { spaceHasSubtreeBrowseAclSql } from '../../auth/subfolder-traversal.js';
 import { createFileSessionGuard, sendError } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import {
@@ -56,6 +58,15 @@ export function registerLocationRoutes(
       const session = request.fileSession;
       if (!session) return;
 
+      const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
+      const isPlatformAdmin = actorRoles.includes('platform_admin');
+      const subtreeAclExistsSql = spaceHasSubtreeBrowseAclSql({
+        locationAlias: 'l',
+        userIdParam: '$1',
+        loginParam: '$2',
+        rolesParam: '$3',
+      });
+
       const rows = await pool.query<{
         id: string;
         name: string;
@@ -64,9 +75,10 @@ export function registerLocationRoutes(
         read_only: boolean;
         adapter_kind: string;
         description: string;
-        item_count: string;
-        used_bytes: string;
+        item_count: string | null;
+        used_bytes: string | null;
         can_create: boolean;
+        is_traverse_only: boolean;
         last_indexed_at: Date | null;
         scan: MountScanStatus | null;
       }>(
@@ -79,11 +91,31 @@ export function registerLocationRoutes(
                 (SELECT jsonb_build_object('phase', s.phase, 'scanned', s.scanned, 'indexed', s.indexed,
                           'missing', s.missing, 'errorCode', s.error_code)
                  FROM fs_mount_scans s WHERE s.location_id = l.id ORDER BY s.created_at DESC LIMIT 1) AS scan,
-                (NOT l.read_only AND (l.category = 'personal' OR EXISTS (
-                   SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id
-                     AND ${membershipActorMatchSql('m', '$1', '$2')}
-                     AND m.active AND m.permission IN ('write', 'admin')
-                ))) AS can_create,
+                (NOT l.read_only AND (
+                   l.category = 'personal'
+                   OR $4::boolean
+                   OR EXISTS (
+                     SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id
+                       AND ${membershipActorMatchSql('m', '$1', '$2')}
+                       AND m.active AND m.permission IN ('write', 'admin')
+                   )
+                )) AS can_create,
+                NOT (
+                  l.category IN ('personal', 'knowledge')
+                  OR $4::boolean
+                  OR EXISTS (
+                    SELECT 1 FROM fs_space_memberships m
+                    WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true
+                  )
+                  OR (l.category = 'department' AND EXISTS (
+                    SELECT 1 FROM fs_principal_members pm
+                    WHERE pm.user_id = $1::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
+                  ))
+                  OR (l.category = 'project' AND EXISTS (
+                    SELECT 1 FROM fs_principal_members pm
+                    WHERE pm.user_id = $1::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
+                  ))
+                ) AS is_traverse_only,
                 (
                   SELECT COUNT(*) FROM fs_nodes n
                   WHERE n.location_id = l.id AND n.kind = 'file' AND n.status = 'active'
@@ -101,6 +133,7 @@ export function registerLocationRoutes(
            AND l.category <> 'chat'
            AND (
              l.category IN ('personal', 'knowledge')
+             OR $4::boolean
              OR EXISTS (
                SELECT 1 FROM fs_space_memberships m
                WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true
@@ -113,13 +146,18 @@ export function registerLocationRoutes(
                SELECT 1 FROM fs_principal_members pm
                WHERE pm.user_id = $1::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
              ))
+             OR (${subtreeAclExistsSql})
            )
          ORDER BY l.sort_order ASC, l.name ASC`,
-        [session.user.id, session.user.login]
+        [session.user.id, session.user.login, actorRoles, isPlatformAdmin]
+      );
+
+      const permittedRows = rows.rows.filter((r) =>
+        isLocationPermittedForActor(r.category, session.user)
       );
 
       const locations = await Promise.all(
-        rows.rows.map(async (r) => ({
+        permittedRows.map(async (r) => ({
           id: r.id,
           name: r.name,
           category: r.category,
@@ -132,8 +170,12 @@ export function registerLocationRoutes(
           lastIndexedAt: r.last_indexed_at?.toISOString() ?? null,
           scan: r.scan ?? undefined,
           description: r.description,
-          itemCount: Number(r.item_count ?? 0),
-          usedBytes: Number(r.used_bytes ?? 0),
+          ...(r.is_traverse_only
+            ? {}
+            : {
+                itemCount: Number(r.item_count ?? 0),
+                usedBytes: Number(r.used_bytes ?? 0),
+              }),
         }))
       );
 

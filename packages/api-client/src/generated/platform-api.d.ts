@@ -90,6 +90,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/storage/backends/s3": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Provision (if missing) and register an active domain S3/MinIO bucket for space or folder subtree storage routing */
+        post: operations["registerAdminDomainS3Backend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/storage/blobs/{blobId}/destroy": {
         parameters: {
             query?: never;
@@ -152,6 +169,40 @@ export interface paths {
         put?: never;
         /** Scan or clean up untracked physical orphan objects older than grace window across POSIX/S3 backends (platform_admin only) */
         post: operations["reconcileAdminStorageOrphans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/storage/locations/{locationId}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Bind a managed VFS space (e.g. space.project, space.personal) to a domain storage bucket and optional quota */
+        put: operations["updateAdminLocationStoragePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/storage/nodes/{nodeId}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Bind a folder subtree (e.g. 项目空间/数据中台) to a dedicated domain storage bucket and optional directory quota */
+        put: operations["updateAdminNodeStoragePolicy"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2253,9 +2304,13 @@ export interface operations {
                             id: string;
                             mode: string;
                             name: string;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             /** @enum {string} */
                             status: "online" | "degraded" | "offline";
+                            storageBackendId?: string | null;
+                            storageBackendLabel?: string | null;
+                            storageBucket?: string | null;
                         }[];
                         /** @enum {string} */
                         managedBackend: "wg_oss" | "s3" | "posix";
@@ -2269,6 +2324,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             identityKey: string;
+                            isDefault?: boolean;
                             /** @enum {string} */
                             kind: "wg_oss" | "s3" | "posix";
                             label: string;
@@ -2312,6 +2368,19 @@ export interface operations {
                             pinnedSubmission: number;
                             standard: number;
                         };
+                        routedSubtrees?: {
+                            activeFileCount: number;
+                            locationId: string;
+                            name: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            quotaBytes: number | null;
+                            storageBackendId: string | null;
+                            storageBackendLabel: string | null;
+                            storageBucket: string | null;
+                            usedBytes: number;
+                            virtualPath: string;
+                        }[];
                         s3Bucket?: string | null;
                         s3EndpointHost?: string | null;
                         serviceAvailable: boolean;
@@ -2606,6 +2675,350 @@ export interface operations {
             };
             /** @description Default Response */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    registerAdminDomainS3Backend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default true */
+                    applyLifecycleRule?: boolean;
+                    bucket: string;
+                    /** @default true */
+                    createBucketIfMissing?: boolean;
+                    label?: string;
+                    s3?: {
+                        accessKeyId: string;
+                        /** Format: uri */
+                        endpoint: string;
+                        /** @default true */
+                        forcePathStyle?: boolean;
+                        /** @default us-east-1 */
+                        region?: string;
+                        secretAccessKey?: string;
+                    };
+                    /** @default false */
+                    setAsDefault?: boolean;
+                    /** @default true */
+                    usePrimaryCredentials?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        activeEditLocks: number;
+                        activeResourceLinks: number;
+                        backendConfig?: {
+                            /** @enum {string} */
+                            activeBackend: "wg_oss" | "s3" | "posix";
+                            /** @enum {string} */
+                            activeS3Profile?: "primary" | "custom";
+                            primaryS3Bucket?: string | null;
+                            primaryS3Configured?: boolean;
+                            primaryS3EndpointHost?: string | null;
+                            s3AccessKeyId: string | null;
+                            s3Bucket: string | null;
+                            s3Configured: boolean;
+                            s3Endpoint: string | null;
+                            s3ForcePathStyle: boolean;
+                            s3HasSecretAccessKey: boolean;
+                            s3Region: string | null;
+                            wgOssConfigured: boolean;
+                            wgOssEndpointHost: string | null;
+                        };
+                        backendRuntime?: {
+                            availableBytes?: number;
+                            backendType?: string | null;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3" | "wg_oss";
+                            capacityBytes?: number;
+                            clusterObjectBytes?: number;
+                            offlineDisks?: number;
+                            onlineDisks?: number;
+                            serverVersion?: string | null;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                            totalBuckets?: number;
+                            totalObjects?: number;
+                            usagePercent?: number;
+                            usedBytes?: number;
+                        };
+                        blobMetrics?: {
+                            activeBlobBytes: number;
+                            activeBlobs: number;
+                            destroyedBlobs: number;
+                            detachedNodes: number;
+                            orphanedBlobBytes: number;
+                            orphanedBlobs: number;
+                            unhashedBlobs: number;
+                            unlocatedBlobs: number;
+                        };
+                        checkedAt: string;
+                        errorMessage?: string | null;
+                        locations: {
+                            activeBytes: number;
+                            activeFileCount: number;
+                            adapterKind: string;
+                            availableBytes?: number;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3" | "wg_oss";
+                            capacityBytes?: number;
+                            category: string;
+                            enabled: boolean;
+                            id: string;
+                            mode: string;
+                            name: string;
+                            quotaBytes?: number | null;
+                            readOnly: boolean;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                            storageBackendId?: string | null;
+                            storageBackendLabel?: string | null;
+                            storageBucket?: string | null;
+                        }[];
+                        /** @enum {string} */
+                        managedBackend: "wg_oss" | "s3" | "posix";
+                        maxUploadBytes: number;
+                        projectSpaceCount: number;
+                        registeredBackends?: {
+                            activeBlobBytes: number;
+                            activeBlobCount: number;
+                            bucket?: string | null;
+                            endpointHost?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            identityKey: string;
+                            isDefault?: boolean;
+                            /** @enum {string} */
+                            kind: "wg_oss" | "s3" | "posix";
+                            label: string;
+                            orphanedBlobCount: number;
+                            /** @enum {string} */
+                            state: "active" | "readonly" | "retired";
+                        }[];
+                        /** @default [] */
+                        remoteLocations: {
+                            /**
+                             * @default per_user
+                             * @enum {string}
+                             */
+                            authMode: "per_user" | "guest";
+                            /** @default  */
+                            basePath: string;
+                            baseUrl?: string | null;
+                            connectedUsers?: number;
+                            /** @default  */
+                            defaultDomain: string;
+                            /** @default  */
+                            description: string;
+                            /** @default true */
+                            enabled: boolean;
+                            host?: string | null;
+                            id: string;
+                            name: string;
+                            port?: number | null;
+                            /** @enum {string} */
+                            protocol: "synology" | "smb";
+                            share?: string | null;
+                            /** @default 50 */
+                            sortOrder: number;
+                            /** @enum {string} */
+                            status?: "online" | "degraded" | "offline";
+                            updatedAt?: string;
+                        }[];
+                        retentionCounts: {
+                            archived: number;
+                            pendingSubmission: number;
+                            pinnedSubmission: number;
+                            standard: number;
+                        };
+                        routedSubtrees?: {
+                            activeFileCount: number;
+                            locationId: string;
+                            name: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            quotaBytes: number | null;
+                            storageBackendId: string | null;
+                            storageBackendLabel: string | null;
+                            storageBucket: string | null;
+                            usedBytes: number;
+                            virtualPath: string;
+                        }[];
+                        s3Bucket?: string | null;
+                        s3EndpointHost?: string | null;
+                        serviceAvailable: boolean;
+                        totalActiveFiles: number;
+                        totalManagedBytes: number;
+                        trashedFiles: number;
+                        wgOssEndpointHost?: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3313,6 +3726,523 @@ export interface operations {
             };
         };
     };
+    updateAdminLocationStoragePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quotaBytes?: number | null;
+                    storageBackendId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        activeEditLocks: number;
+                        activeResourceLinks: number;
+                        backendConfig?: {
+                            /** @enum {string} */
+                            activeBackend: "wg_oss" | "s3" | "posix";
+                            /** @enum {string} */
+                            activeS3Profile?: "primary" | "custom";
+                            primaryS3Bucket?: string | null;
+                            primaryS3Configured?: boolean;
+                            primaryS3EndpointHost?: string | null;
+                            s3AccessKeyId: string | null;
+                            s3Bucket: string | null;
+                            s3Configured: boolean;
+                            s3Endpoint: string | null;
+                            s3ForcePathStyle: boolean;
+                            s3HasSecretAccessKey: boolean;
+                            s3Region: string | null;
+                            wgOssConfigured: boolean;
+                            wgOssEndpointHost: string | null;
+                        };
+                        backendRuntime?: {
+                            availableBytes?: number;
+                            backendType?: string | null;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3" | "wg_oss";
+                            capacityBytes?: number;
+                            clusterObjectBytes?: number;
+                            offlineDisks?: number;
+                            onlineDisks?: number;
+                            serverVersion?: string | null;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                            totalBuckets?: number;
+                            totalObjects?: number;
+                            usagePercent?: number;
+                            usedBytes?: number;
+                        };
+                        blobMetrics?: {
+                            activeBlobBytes: number;
+                            activeBlobs: number;
+                            destroyedBlobs: number;
+                            detachedNodes: number;
+                            orphanedBlobBytes: number;
+                            orphanedBlobs: number;
+                            unhashedBlobs: number;
+                            unlocatedBlobs: number;
+                        };
+                        checkedAt: string;
+                        errorMessage?: string | null;
+                        locations: {
+                            activeBytes: number;
+                            activeFileCount: number;
+                            adapterKind: string;
+                            availableBytes?: number;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3" | "wg_oss";
+                            capacityBytes?: number;
+                            category: string;
+                            enabled: boolean;
+                            id: string;
+                            mode: string;
+                            name: string;
+                            quotaBytes?: number | null;
+                            readOnly: boolean;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                            storageBackendId?: string | null;
+                            storageBackendLabel?: string | null;
+                            storageBucket?: string | null;
+                        }[];
+                        /** @enum {string} */
+                        managedBackend: "wg_oss" | "s3" | "posix";
+                        maxUploadBytes: number;
+                        projectSpaceCount: number;
+                        registeredBackends?: {
+                            activeBlobBytes: number;
+                            activeBlobCount: number;
+                            bucket?: string | null;
+                            endpointHost?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            identityKey: string;
+                            isDefault?: boolean;
+                            /** @enum {string} */
+                            kind: "wg_oss" | "s3" | "posix";
+                            label: string;
+                            orphanedBlobCount: number;
+                            /** @enum {string} */
+                            state: "active" | "readonly" | "retired";
+                        }[];
+                        /** @default [] */
+                        remoteLocations: {
+                            /**
+                             * @default per_user
+                             * @enum {string}
+                             */
+                            authMode: "per_user" | "guest";
+                            /** @default  */
+                            basePath: string;
+                            baseUrl?: string | null;
+                            connectedUsers?: number;
+                            /** @default  */
+                            defaultDomain: string;
+                            /** @default  */
+                            description: string;
+                            /** @default true */
+                            enabled: boolean;
+                            host?: string | null;
+                            id: string;
+                            name: string;
+                            port?: number | null;
+                            /** @enum {string} */
+                            protocol: "synology" | "smb";
+                            share?: string | null;
+                            /** @default 50 */
+                            sortOrder: number;
+                            /** @enum {string} */
+                            status?: "online" | "degraded" | "offline";
+                            updatedAt?: string;
+                        }[];
+                        retentionCounts: {
+                            archived: number;
+                            pendingSubmission: number;
+                            pinnedSubmission: number;
+                            standard: number;
+                        };
+                        routedSubtrees?: {
+                            activeFileCount: number;
+                            locationId: string;
+                            name: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            quotaBytes: number | null;
+                            storageBackendId: string | null;
+                            storageBackendLabel: string | null;
+                            storageBucket: string | null;
+                            usedBytes: number;
+                            virtualPath: string;
+                        }[];
+                        s3Bucket?: string | null;
+                        s3EndpointHost?: string | null;
+                        serviceAvailable: boolean;
+                        totalActiveFiles: number;
+                        totalManagedBytes: number;
+                        trashedFiles: number;
+                        wgOssEndpointHost?: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateAdminNodeStoragePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quotaBytes?: number | null;
+                    storageBackendId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        effectiveBackendId: string | null;
+                        effectiveBackendLabel: string | null;
+                        effectiveBucket: string | null;
+                        effectiveQuotaBytes: number | null;
+                        explicitBackendId: string | null;
+                        explicitQuotaBytes: number | null;
+                        subtreeUsedBytes?: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getAdminStorageOverview: {
         parameters: {
             query?: never;
@@ -3391,9 +4321,13 @@ export interface operations {
                             id: string;
                             mode: string;
                             name: string;
+                            quotaBytes?: number | null;
                             readOnly: boolean;
                             /** @enum {string} */
                             status: "online" | "degraded" | "offline";
+                            storageBackendId?: string | null;
+                            storageBackendLabel?: string | null;
+                            storageBucket?: string | null;
                         }[];
                         /** @enum {string} */
                         managedBackend: "wg_oss" | "s3" | "posix";
@@ -3407,6 +4341,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             identityKey: string;
+                            isDefault?: boolean;
                             /** @enum {string} */
                             kind: "wg_oss" | "s3" | "posix";
                             label: string;
@@ -3450,6 +4385,19 @@ export interface operations {
                             pinnedSubmission: number;
                             standard: number;
                         };
+                        routedSubtrees?: {
+                            activeFileCount: number;
+                            locationId: string;
+                            name: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            quotaBytes: number | null;
+                            storageBackendId: string | null;
+                            storageBackendLabel: string | null;
+                            storageBucket: string | null;
+                            usedBytes: number;
+                            virtualPath: string;
+                        }[];
                         s3Bucket?: string | null;
                         s3EndpointHost?: string | null;
                         serviceAvailable: boolean;

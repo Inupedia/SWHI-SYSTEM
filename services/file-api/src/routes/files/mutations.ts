@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -7,7 +6,6 @@ import {
   checkNodeAccess,
   favoriteActorMatchSql,
   isSamePersonalOwner,
-  personalOwnerMatchSql,
   resolveLocationPermission,
 } from '../../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../../auth/session.js';
@@ -22,21 +20,24 @@ import {
 } from '../../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
-  CreateFolderBodySchema,
   NodeIdParamsSchema,
   NodeResponseSchema,
   PatchNodeBodySchema,
 } from '../../schemas.js';
 import { StorageError } from '../../storage/adapter.js';
+import {
+  assertDestinationStorageQuotas,
+  resolveDestinationStorageBackendRecord,
+} from '../../storage/destination-backend.js';
 import { assertEditLockAllowsMutation } from '../../storage/edit-locks.js';
 import { extractExtension, inferMimeType, sanitizeNodeName } from '../../storage/mime.js';
 import {
   availableSiblingName,
-  lockFileLocation,
   lockNodeLocation,
   subtreeSql,
   withFileTransaction,
 } from '../../storage/tree.js';
+import { registerCreateFolderRoute } from './create-folder-route.js';
 import {
   mapFileNode,
   nodeAuthorityColumns,
@@ -55,176 +56,7 @@ export function registerNodeMutationRoutes(
   const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
     requireTrustedOrigin: true,
   });
-
-  // Create folder
-  typedApp.post(
-    '/api/v1/folders',
-    {
-      schema: {
-        tags: ['Nodes'],
-        summary: 'Create a folder (or reuse an existing folder when reuse=true)',
-        operationId: 'createFolder',
-        security: [{ sessionCookie: [], csrfToken: [] }],
-        body: CreateFolderBodySchema,
-        response: {
-          200: NodeResponseSchema,
-          201: NodeResponseSchema,
-          400: ApiErrorEnvelopeSchema,
-          401: ApiErrorEnvelopeSchema,
-          403: ApiErrorEnvelopeSchema,
-          404: ApiErrorEnvelopeSchema,
-          409: ApiErrorEnvelopeSchema,
-          423: ApiErrorEnvelopeSchema,
-          503: ApiErrorEnvelopeSchema,
-        },
-      },
-      preValidation: requireMutationSession,
-    },
-    async (request, reply) => {
-      const session = request.fileSession;
-      if (!session) return;
-      const body = request.body;
-
-      const cleanName = sanitizeNodeName(body.name);
-      if (!cleanName) {
-        return sendError(reply, 400, 'INVALID_NAME', 'Folder name contains forbidden characters', request.id);
-      }
-
-      return runIdempotentJson(
-        pool,
-        request,
-        reply,
-        {
-          actorUserId: session.user.id,
-          route: '/api/v1/folders',
-          requestPayload: {
-            locationId: body.locationId,
-            parentId: body.parentId ?? null,
-            name: cleanName,
-            reuse: body.reuse,
-          },
-        },
-        async () => {
-          const outboxRows: Array<OutboxRecordRow | null> = [];
-          const fallbackEvents: NodeChangedEvent[] = [];
-          const result = await withFileTransaction(pool, async (db) => {
-            await lockFileLocation(db, body.locationId);
-            const { location, permission } = await resolveLocationPermission(
-              db,
-              session.user,
-              body.locationId
-            );
-            if (!location) {
-              sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
-              return null;
-            }
-            if (location.readOnly || location.category === 'chat') {
-              sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot create folder in this space', request.id);
-              return null;
-            }
-            if (permission === 'none' || (!body.parentId && permission !== 'write' && permission !== 'admin')) {
-              sendError(reply, 403, 'FORBIDDEN', 'Write permission required', request.id);
-              return null;
-            }
-
-            let parentPath = '';
-            const parentId = body.parentId ?? null;
-            if (parentId) {
-              const parentAccess = await checkNodeAccess(db, session.user, parentId, 'upload');
-              if (
-                !parentAccess.allowed ||
-                !parentAccess.node ||
-                parentAccess.node.kind !== 'folder' ||
-                parentAccess.node.status !== 'active' ||
-                parentAccess.node.location_id !== location.id
-              ) {
-                sendError(reply, 403, 'FORBIDDEN', 'Invalid parent folder', request.id);
-                return null;
-              }
-              parentPath = parentAccess.node.virtual_path;
-            }
-
-            if (body.reuse) {
-              const existing = await db.query<RawNodeRow>(
-                `SELECT n.*, ${nodeAuthorityColumns('$4', '$5')}, false AS is_favorite
-                 FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
-                 WHERE n.location_id = $1 AND n.parent_id IS NOT DISTINCT FROM $2::uuid
-                   AND n.name = $3 AND n.kind = 'folder' AND n.status = 'active'
-                   AND (l.category <> 'personal' OR ${personalOwnerMatchSql('n', '$4', '$5')})`,
-                [location.id, parentId, cleanName, session.user.id, session.user.login]
-              );
-              if (existing.rows[0]) {
-                return {
-                  statusCode: 200,
-                  body: { node: mapFileNode(existing.rows[0], config.appId, session.user) },
-                };
-              }
-            }
-
-            const virtualPath = parentPath ? `${parentPath}/${cleanName}` : `/${cleanName}`;
-            const id = randomUUID();
-            await db.query(
-              `INSERT INTO fs_nodes (
-                 id, location_id, parent_id, kind, name, virtual_path,
-                 mime_type, extension, size_bytes, owner_login, owner_user_id, status
-               ) VALUES ($1,$2,$3,'folder',$4,$5,'inode/directory','',0,$6,$7,'active')`,
-              [id, location.id, parentId, cleanName, virtualPath, session.user.login, session.user.id]
-            );
-
-            await db.query(
-              `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-               VALUES ($1, $2, 'files.folder.create', 'folder', $3, 'success', $4, $5::jsonb)`,
-              [session.user.id, session.user.login, id, request.id, JSON.stringify({ locationId: location.id, virtualPath })]
-            );
-
-            outboxRows.push(
-              await enqueueOutboxEvent(db, {
-                eventType: 'node.changed',
-                locationId: location.id,
-                parentId,
-                nodeId: id,
-                action: 'folder.create',
-                actorUserId: session.user.id,
-                visibility: {
-                  locationCategory: location.category,
-                  ownerUserId: session.user.id,
-                  ownerLogin: session.user.login,
-                },
-                payload: { virtualPath },
-              })
-            );
-
-            const created = await db.query<RawNodeRow>(
-              `SELECT n.*, ${nodeAuthorityColumns('$2', '$3')}, false AS is_favorite
-               FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
-              [id, session.user.id, session.user.login]
-            );
-            fallbackEvents.push({
-              type: 'node.changed',
-              locationId: location.id,
-              parentId,
-              nodeId: id,
-              action: 'folder.create',
-              at: new Date().toISOString(),
-              visibility: {
-                locationCategory: location.category,
-                ownerUserId: session.user.id,
-                ownerLogin: session.user.login,
-              },
-            });
-            return {
-              statusCode: 201,
-              body: { node: mapFileNode(created.rows[0]!, config.appId, session.user) },
-            };
-          });
-          if (result) {
-            publishFileEvents(eventBus, outboxRows, fallbackEvents);
-          }
-          return result;
-        }
-      );
-    }
-  );
+  registerCreateFolderRoute(app, pool, config, platformClient, eventBus);
 
   // Rename, Move, or Favorite a node
   typedApp.patch(
@@ -244,6 +76,7 @@ export function registerNodeMutationRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          413: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -332,6 +165,21 @@ export function registerNodeMutationRoutes(
                   }
                 }
 
+                const isMovingParent = body.parentId !== undefined && nextParentId !== node.parent_id;
+                if (isMovingParent && nextParentId === null) {
+                  const locPerm = await resolveLocationPermission(db, session.user, node.location_id);
+                  if (locPerm.permission !== 'write' && locPerm.permission !== 'admin') {
+                    sendError(
+                      reply,
+                      403,
+                      'FORBIDDEN',
+                      'Space-level write permission is required to move items to the space root',
+                      request.id
+                    );
+                    return null;
+                  }
+                }
+
                 if (nextParentId) {
                   const targetParent = await checkNodeAccess(db, session.user, nextParentId, 'upload');
                   if (
@@ -362,6 +210,51 @@ export function registerNodeMutationRoutes(
                     }
                   }
                   parentPath = targetParent.node.virtual_path;
+                }
+
+                if (isMovingParent) {
+                  const srcBackend = await resolveDestinationStorageBackendRecord(db, {
+                    locationId: node.location_id,
+                    parentId: node.kind === 'folder' ? node.id : node.parent_id,
+                    storageKeyHint: node.storage_key,
+                  });
+                  const dstBackend = await resolveDestinationStorageBackendRecord(db, {
+                    locationId: node.location_id,
+                    parentId: nextParentId,
+                  });
+                  if (srcBackend && dstBackend && srcBackend.id !== dstBackend.id) {
+                    sendError(
+                      reply,
+                      409,
+                      'CROSS_BUCKET_MOVE_NOT_ALLOWED',
+                      '跨物理存储桶目录不支持原地移动，请下载后上传至目标存储专区',
+                      request.id
+                    );
+                    return null;
+                  }
+
+                  let movedBytes = 0;
+                  if (node.kind === 'file') {
+                    movedBytes = Number(node.size_bytes ?? 0);
+                  } else {
+                    const sumRes = await db.query<{ total: string }>(
+                      `${subtreeSql}
+                       SELECT COALESCE(SUM(n.size_bytes), 0)::text AS total
+                       FROM subtree s JOIN fs_nodes n ON n.id = s.id
+                       WHERE n.kind = 'file' AND n.status IN ('active', 'trashed')`,
+                      [node.id]
+                    );
+                    movedBytes = Number(sumRes.rows[0]?.total ?? 0);
+                  }
+                  await assertDestinationStorageQuotas(db, config, {
+                    locationId: node.location_id,
+                    parentId: nextParentId,
+                    locationCategory: node.location_category,
+                    ownerUserId: node.owner_user_id ?? session.user.id,
+                    incomingBytes: movedBytes,
+                    skipLocationQuota: true,
+                    excludeSubtreeRootId: node.id,
+                  });
                 }
 
                 if (body.conflict === 'keepBoth' && (nextName !== node.name || nextParentId !== node.parent_id)) {

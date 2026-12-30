@@ -11,10 +11,11 @@ import { Button, SettingsGroup, SettingsRow, ToneBadge, messageOf, notify } from
 import { RefreshCw } from '@swhi/system-ui/icons';
 import { BlobDestroySection } from './storage/BlobDestroySection';
 import { BlobMaintenanceSection } from './storage/BlobMaintenanceSection';
+import { DomainBucketsRoutingSection } from './storage/DomainBucketsRoutingSection';
 import { ExternalNasSection } from './storage/ExternalNasSection';
 import { ManagedBackendSection } from './storage/ManagedBackendSection';
 import { StorageRuntimeOverviewCard } from './storage/StorageRuntimeOverviewCard';
-import { formatStorageBytes, renderStorageStatusBadge } from './storage/storage-format';
+import { formatStorageBytes } from './storage/storage-format';
 
 export interface StorageSettingsTabProps {
   sdk: PlatformSdk;
@@ -185,7 +186,7 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk, use
               {overview.registeredBackends?.map((b) => {
                 const canQuickSwitch =
                   canSwitchBackend &&
-                  b.state === 'readonly' &&
+                  (b.state === 'readonly' || (b.state === 'active' && !b.isDefault)) &&
                   (b.kind !== 'wg_oss' || Boolean(overview.backendConfig?.wgOssConfigured));
                 return (
                   <SettingsRow
@@ -197,16 +198,20 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk, use
                         <ToneBadge
                           tone={
                             b.state === 'active'
-                              ? 'success'
+                              ? b.isDefault
+                                ? 'success'
+                                : 'brand'
                               : b.state === 'readonly'
                                 ? 'info'
                                 : 'neutral'
                           }
                         >
                           {b.state === 'active'
-                            ? '当前写入'
+                            ? b.isDefault
+                              ? '全局默认写入'
+                              : '业务域活跃桶'
                             : b.state === 'readonly'
-                              ? '待命可读'
+                              ? '历史待命可读'
                               : '已退役'}
                         </ToneBadge>
                         {canQuickSwitch && (
@@ -218,7 +223,7 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk, use
                             data-testid={`btn-activate-backend-${b.id}`}
                             onClick={() => void handleActivateRegisteredBackend(b)}
                           >
-                            {switchingBackendId === b.id ? '切换中…' : '切换为当前写入'}
+                            {switchingBackendId === b.id ? '切换中…' : '设为全局默认'}
                           </Button>
                         )}
                       </div>
@@ -229,21 +234,12 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk, use
             </SettingsGroup>
           )}
 
-          <SettingsGroup title="内置虚拟文件空间 (VFS Spaces)">
-            {overview.locations.map((loc) => (
-              <SettingsRow
-                key={loc.id}
-                label={loc.name}
-                hint={`${loc.id} · ${loc.readOnly ? '只读' : '读写'} · ${loc.activeFileCount} 个文件 (${formatStorageBytes(loc.activeBytes)})`}
-                control={
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!loc.enabled && <ToneBadge tone="neutral">已停用</ToneBadge>}
-                    {renderStorageStatusBadge(loc.status)}
-                  </div>
-                }
-              />
-            ))}
-          </SettingsGroup>
+          <DomainBucketsRoutingSection
+            sdk={sdk}
+            overview={overview}
+            canSwitchBackend={canSwitchBackend}
+            onUpdated={setOverview}
+          />
 
           {canManageBlobs && (
             <>

@@ -13,6 +13,7 @@ import {
   CreateArchiveResponseSchema,
 } from '../schemas.js';
 import { ArchiveError, checkArchiveRoots, createArchiveStream, listArchiveEntries } from '../storage/archive-writer.js';
+import { resolveDestinationStorageBackend } from '../storage/destination-backend.js';
 import { sanitizeNodeName } from '../storage/mime.js';
 import type { FileRouteAdapters } from '../storage/registry.js';
 import { getUploadDestination, publishManagedUpload } from '../storage/publish-upload.js';
@@ -132,6 +133,14 @@ export function registerArchiveRoutes(
         return true;
       });
       if (!leased) return sendError(reply, 403, 'FORBIDDEN', 'Destination cannot accept the archive', request.id);
+      const { backend: destBackend, adapter: destAdapter } = await resolveDestinationStorageBackend(
+        pool,
+        adapters,
+        {
+          locationId: input.locationId,
+          parentId: input.parentId,
+        }
+      );
 
       try {
         const entries = await listArchiveEntries(pool, session.user, ids);
@@ -142,7 +151,7 @@ export function registerArchiveRoutes(
         let object;
         try {
           setCurrentUploadFileName(name);
-          object = await stageUpload(pool, adapters.managed, output, config.maxUploadBytes, id);
+          object = await stageUpload(pool, destAdapter, output, config.maxUploadBytes, id);
         } finally {
           reply.raw.removeListener('close', close);
         }
@@ -156,7 +165,13 @@ export function registerArchiveRoutes(
             db,
             session,
             id,
-            { ...input, name, mime: 'application/zip', quota: config },
+            {
+              ...input,
+              name,
+              mime: 'application/zip',
+              quota: config,
+              explicitBackendId: destBackend?.id ?? null,
+            },
             object,
             request.id
           );
@@ -181,7 +196,7 @@ export function registerArchiveRoutes(
       } catch (error) {
         return reportArchiveError(reply, request.id, error);
       } finally {
-        await cleanPendingUpload(pool, adapters.managed, id).catch((error: unknown) =>
+        await cleanPendingUpload(pool, destAdapter, id).catch((error: unknown) =>
           request.log.warn({ err: error }, 'Could not clean up the pending archive')
         );
       }

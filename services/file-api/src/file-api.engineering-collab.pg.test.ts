@@ -204,11 +204,12 @@ describePg('@swhi/file-api ADR-025 Engineering Collaboration real PostgreSQL 16 
     expect(folderRes.statusCode, folderRes.body).toBe(201);
     const folderId = folderRes.json().node.id as string;
 
+    const mp1 = buildMultipart('3号隧洞工程地质剖面图.dwg', 'GEO-V1');
     const up1 = await app.inject({
       method: 'POST',
       url: `/api/v1/files/upload?locationId=${locationId}&parentId=${folderId}`,
-      headers: { ...geoHeaders, 'content-type': buildMultipart('3号隧洞工程地质剖面图.dwg', 'GEO-V1').contentType },
-      payload: buildMultipart('3号隧洞工程地质剖面图.dwg', 'GEO-V1').payload,
+      headers: { ...geoHeaders, 'content-type': mp1.contentType },
+      payload: mp1.payload,
     });
     expect(up1.statusCode, up1.body).toBe(201);
     let geoNode = up1.json().node;

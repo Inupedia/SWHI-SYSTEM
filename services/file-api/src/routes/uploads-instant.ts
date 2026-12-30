@@ -17,10 +17,12 @@ import {
 } from '../http/idempotency.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
-import { getActiveStorageBackend } from '../storage/blobs.js';
+import {
+  assertDestinationStorageQuotas,
+  resolveDestinationStorageBackendRecord,
+} from '../storage/destination-backend.js';
 import { sanitizeNodeName } from '../storage/mime.js';
 import { getUploadDestination, publishManagedUpload } from '../storage/publish-upload.js';
-import { assertStorageQuotaAvailable } from '../storage/quota.js';
 import { withFileTransaction } from '../storage/tree.js';
 
 export const InstantUploadBodySchema = z.object({
@@ -178,8 +180,9 @@ export function registerInstantUploadRoutes(
                 lockToken,
               });
               if (!dest) return null;
-              await assertStorageQuotaAvailable(db, config, {
+              await assertDestinationStorageQuotas(db, config, {
                 locationId: body.locationId,
+                parentId: body.parentId,
                 locationCategory: dest.category,
                 ownerUserId: dest.replacementOwnerUserId ?? session.user.id,
                 incomingBytes: body.sizeBytes,
@@ -199,8 +202,11 @@ export function registerInstantUploadRoutes(
             return null;
           }
 
-          // 2. Locate matching active blob on the currently active storage backend
-          const activeBackend = await getActiveStorageBackend(pool).catch(() => null);
+          // 2. Locate matching active blob on the destination's routed storage backend (domain-isolated dedup!)
+          const activeBackend = await resolveDestinationStorageBackendRecord(pool, {
+            locationId: body.locationId,
+            parentId: body.parentId,
+          });
           if (!activeBackend) {
             await padResponseFloor(startedAt);
             return { statusCode: 200, body: { instant: false as const } };
@@ -324,6 +330,7 @@ export function registerInstantUploadRoutes(
                   name: cleanName,
                   mime: body.mime,
                   quota: config,
+                  explicitBackendId: activeBackend.id,
                   inheritedPolicy,
                 },
                 {

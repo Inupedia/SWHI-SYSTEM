@@ -1,9 +1,10 @@
-import type {
-  FileAccessDeniedBy,
-  FileAccessTier,
-  FileAclAction,
-  FileSensitivityLevel,
-  NodeAction,
+import {
+  hasPermission,
+  type FileAccessDeniedBy,
+  type FileAccessTier,
+  type FileAclAction,
+  type FileSensitivityLevel,
+  type NodeAction,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 import {
@@ -17,6 +18,7 @@ import {
 } from './acl-evaluator.js';
 import { authorize, type MatchedGrantSummary } from './authorize.js';
 import { ledDepartmentSubtreeCteSql } from './principals.js';
+import { spaceHasSubtreeBrowseAclSql } from './subfolder-traversal.js';
 
 export { ALL_FILE_ACL_ACTIONS, MUTATING_ACL_ACTIONS, type LocationPermission };
 
@@ -29,6 +31,33 @@ export interface FileActor {
   employeeNo?: string | null;
   clearanceLevel?: FileSensitivityLevel;
   roles?: string[];
+  grantedPermissions?: readonly string[] | null;
+}
+
+export function isLocationPermittedForActor(category: string, actor: FileActor): boolean {
+  if (actor.roles?.includes('platform_admin')) return true;
+  if (!Array.isArray(actor.grantedPermissions)) return true;
+  const perms = actor.grantedPermissions;
+  if (
+    hasPermission(perms, '*') ||
+    hasPermission(perms, 'files:*') ||
+    hasPermission(perms, 'files:read')
+  ) {
+    return true;
+  }
+  if (category === 'personal') {
+    return hasPermission(perms, 'files:personal:view');
+  }
+  if (category === 'project') {
+    return hasPermission(perms, 'files:project:view');
+  }
+  if (category === 'knowledge') {
+    return (
+      hasPermission(perms, 'files:knowledge:view') ||
+      hasPermission(perms, 'files:personal:view')
+    );
+  }
+  return true;
 }
 
 export type RequiredNodeAccess = 'read' | 'ai_content_read' | 'write' | 'share' | FileAclAction;
@@ -78,6 +107,8 @@ export async function resolveLocationPermission(
   actor: FileActor,
   locationId: string
 ) {
+  const actorRoles = Array.isArray(actor.roles) ? actor.roles : [];
+  const isPlatformAdmin = actorRoles.includes('platform_admin');
   const {
     rows: [row],
   } = await db.query<{
@@ -92,6 +123,7 @@ export async function resolveLocationPermission(
      SELECT l.id, l.name, l.category, l.read_only, l.adapter_kind,
             CASE
               WHEN l.category IN ('personal', 'chat') THEN 'write'
+              WHEN $5::boolean THEN CASE WHEN l.read_only THEN 'read' ELSE 'admin' END
               WHEN l.read_only AND (
                 m.permission IS NOT NULL
                 OR l.category = 'knowledge'
@@ -107,6 +139,12 @@ export async function resolveLocationPermission(
                 WHERE pm.user_id = $2::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
               ) THEN 'read'
               WHEN l.category = 'knowledge' THEN 'read'
+              WHEN l.category <> 'chat' AND ${spaceHasSubtreeBrowseAclSql({
+                locationAlias: 'l',
+                userIdParam: '$2',
+                loginParam: '$3',
+                rolesParam: '$4',
+              })} THEN 'traverse'
               ELSE 'none'
             END AS permission
      FROM fs_locations l
@@ -121,10 +159,11 @@ export async function resolveLocationPermission(
        LIMIT 1
      ) m ON true
      WHERE l.id = $1 AND l.enabled`,
-    [locationId, actor.id, actor.login]
+    [locationId, actor.id, actor.login, actorRoles, isPlatformAdmin]
   );
   if (!row) return { location: null, permission: 'none' as const };
 
+  const permittedByMenu = isLocationPermittedForActor(row.category, actor);
   return {
     location: {
       id: row.id,
@@ -133,7 +172,7 @@ export async function resolveLocationPermission(
       readOnly: row.read_only,
       adapterKind: row.adapter_kind,
     },
-    permission: row.permission,
+    permission: permittedByMenu ? row.permission : ('none' as const),
   };
 }
 
@@ -173,6 +212,7 @@ export interface ScopedFileNode {
   matched_grants?: MatchedGrantSummary[] | null;
   acl_chain?: AncestorAclNode[] | null;
   acl_rules?: NodeAclRule[] | null;
+  dept_lead_subtree_read?: boolean;
 }
 
 export interface NodeAuthority {
@@ -220,7 +260,16 @@ export function resolveEffectiveActions(
   const isDetached = node.status === 'detached';
   const ownerScoped = node.location_category === 'personal' || node.location_category === 'chat';
   const owns = !isDetached && ownsPersonalOrChatNode(node, actor);
-  const membership = isDetached || ownerScoped ? null : node.membership;
+  const isPlatformAdmin =
+    !isDetached && !ownerScoped && Boolean(actor.roles?.includes('platform_admin'));
+  const membership: LocationPermission | null =
+    isDetached || ownerScoped
+      ? null
+      : isPlatformAdmin
+        ? node.location_read_only
+          ? 'read'
+          : 'admin'
+        : node.membership;
   const baseline = isDetached ? [] : baselineActionsForPermission(membership, owns);
 
   const ancestors = isDetached || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;

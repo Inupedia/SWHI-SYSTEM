@@ -153,6 +153,8 @@ export const FileNodeSchema = z.object({
   sensitivityLevel: FileSensitivityLevelSchema.optional(),
   noExternalShare: z.boolean().optional(),
   maxAccessTier: FileAccessTierSchema.optional(),
+  storageBucket: z.string().max(128).nullable().optional(),
+  quotaBytes: z.number().int().positive().nullable().optional(),
 });
 export type FileNode = z.infer<typeof FileNodeSchema>;
 

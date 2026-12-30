@@ -116,12 +116,16 @@ export async function loadPersistedStorageState(
   const hydratedS3Adapters = new Map<string, S3StorageAdapter>();
   const primaryIdKey = primaryS3Config ? buildBackendIdentityKey('s3', primaryS3Config) : null;
 
+  let defaultRegisteredS3: S3StorageConfig | undefined;
   const registered = await listStorageBackends(pool).catch(() => [] as StorageBackendRecord[]);
   for (const row of registered) {
     if (row.kind !== 's3') continue;
     const cfg = decryptS3ConfigFromBackendRecord(row, encryptionKey);
     if (cfg) {
       hydratedS3Adapters.set(row.identityKey, new S3StorageAdapter(cfg));
+      if (row.isDefault && row.state === 'active') {
+        defaultRegisteredS3 = cfg;
+      }
     }
   }
 
@@ -130,6 +134,17 @@ export async function loadPersistedStorageState(
     .catch(() => ({ rows: [] as StorageSettingsRow[] }));
   const row = res.rows[0];
   if (!row) {
+    if (defaultRegisteredS3) {
+      const isPrimary =
+        Boolean(primaryIdKey) &&
+        buildBackendIdentityKey('s3', defaultRegisteredS3) === primaryIdKey;
+      return {
+        activeBackend: 's3',
+        activeS3Profile: isPrimary ? 'primary' : 'custom',
+        ...(!isPrimary ? { customS3Config: defaultRegisteredS3 } : {}),
+        hydratedS3Adapters,
+      };
+    }
     return { hydratedS3Adapters };
   }
 
@@ -251,6 +266,9 @@ export async function persistStorageSettingsSnapshot(
       kind: params.activeBackend,
       s3: effectiveActiveS3,
       isPrimaryS3: params.activeS3Profile === 'primary' && Boolean(params.primaryS3Config),
+      activate: true,
+      preserveOtherActive: true,
+      setAsDefault: true,
       encryptionKey: params.encryptionKey,
       actorUserId: params.actorUserId ?? null,
     });
@@ -281,6 +299,9 @@ export async function syncActiveBackendToRegistry(
     s3?: S3StorageConfig | null;
     isPrimaryS3?: boolean;
     activate?: boolean;
+    preserveOtherActive?: boolean;
+    setAsDefault?: boolean;
+    onlySetDefaultIfMissing?: boolean;
     encryptionKey: Buffer;
     actorUserId?: string | null;
   }
@@ -301,6 +322,11 @@ export async function syncActiveBackendToRegistry(
     label,
     configRef,
     activate: params.activate ?? true,
+    preserveOtherActive: params.preserveOtherActive ?? true,
+    ...(params.setAsDefault !== undefined ? { setAsDefault: params.setAsDefault } : {}),
+    ...(params.onlySetDefaultIfMissing !== undefined
+      ? { onlySetDefaultIfMissing: params.onlySetDefaultIfMissing }
+      : {}),
     actorUserId: params.actorUserId ?? null,
   });
 }

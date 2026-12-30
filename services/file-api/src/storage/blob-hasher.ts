@@ -24,6 +24,7 @@ interface UnhashedBlobCandidate {
   backend_identity_key: string;
   backend_config_ref: Record<string, unknown> | null;
   backend_state: StorageBackendState;
+  backend_is_default: boolean;
   backend_created_at: Date;
   backend_updated_at: Date;
 }
@@ -76,6 +77,7 @@ async function executeBlobHasherCycle(
             sb.identity_key AS backend_identity_key,
             sb.config_ref AS backend_config_ref,
             sb.state AS backend_state,
+            sb.is_default AS backend_is_default,
             sb.created_at AS backend_created_at,
             sb.updated_at AS backend_updated_at
      FROM fs_blobs b
@@ -100,6 +102,7 @@ async function executeBlobHasherCycle(
       identityKey: cand.backend_identity_key,
       configRef: cand.backend_config_ref ?? {},
       state: cand.backend_state,
+      isDefault: Boolean(cand.backend_is_default),
       createdAt: cand.backend_created_at,
       updatedAt: cand.backend_updated_at,
     };

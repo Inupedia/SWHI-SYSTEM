@@ -11,6 +11,7 @@ import {
   RedeemTicketBodySchema,
 } from '../schemas.js';
 import type { PlatformAuthClient } from './platform-client.js';
+import { syncPrincipalMemberships } from './principals.js';
 import {
   fileCsrfToken,
   generateOpaqueToken,
@@ -76,8 +77,8 @@ export function registerAuthRoutes(
         `INSERT INTO fs_business_sessions (
            id, token_hash, platform_business_session_id,
            user_id, user_login, user_display_name, user_roles,
-           granted_capabilities, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)`,
+           granted_capabilities, granted_permissions, expires_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10)`,
         [
           sessionId,
           tokenHash,
@@ -87,25 +88,110 @@ export function registerAuthRoutes(
           redeemed.user.displayName,
           JSON.stringify(redeemed.user.roles),
           JSON.stringify(redeemed.grantedCapabilities),
+          Array.isArray(redeemed.grantedPermissions)
+            ? JSON.stringify(redeemed.grantedPermissions)
+            : null,
           expiresAt,
         ]
       );
 
+      const hasAuthoritativeDept = redeemed.user.deptId !== undefined;
       await pool.query(
-        `INSERT INTO fs_platform_users (platform_user_id, user_login, display_name, user_roles, updated_at)
-         VALUES ($1, $2, NULLIF(btrim($3), ''), $4::jsonb, now())
+        `INSERT INTO fs_platform_users (
+           platform_user_id, user_login, enterprise_login, dept_id, display_name, user_roles, updated_at
+         )
+         VALUES ($1, $2, NULLIF(btrim($3), ''), NULLIF(btrim($4), ''), NULLIF(btrim($5), ''), $6::jsonb, now())
          ON CONFLICT (platform_user_id)
          DO UPDATE SET user_login = EXCLUDED.user_login,
+                       enterprise_login = COALESCE(EXCLUDED.enterprise_login, fs_platform_users.enterprise_login),
+                       dept_id = CASE
+                         WHEN $7::boolean THEN EXCLUDED.dept_id
+                         ELSE COALESCE(EXCLUDED.dept_id, fs_platform_users.dept_id)
+                       END,
                        display_name = COALESCE(EXCLUDED.display_name, fs_platform_users.display_name),
                        user_roles = EXCLUDED.user_roles,
                        updated_at = now()`,
         [
           redeemed.user.id,
           redeemed.user.login,
+          redeemed.user.enterpriseLogin ?? '',
+          redeemed.user.deptId ?? '',
           redeemed.user.displayName ?? '',
           JSON.stringify(redeemed.user.roles),
+          hasAuthoritativeDept,
         ]
       );
+
+      if (redeemed.user.deptId?.trim()) {
+        const cleanDeptId = redeemed.user.deptId.trim();
+        const cleanDeptName = (redeemed.user.deptName?.trim() || cleanDeptId).slice(0, 160);
+        await pool
+          .query(
+            `INSERT INTO fs_departments (dept_id, name, updated_at)
+             VALUES ($1, $2, now())
+             ON CONFLICT (dept_id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
+            [cleanDeptId, cleanDeptName]
+          )
+          .catch(() => {});
+        await pool
+          .query(
+            `UPDATE fs_principal_members
+             SET valid_to = COALESCE(valid_to, now()), updated_at = now()
+             WHERE user_id = $1::uuid AND principal_type = 'dept' AND principal_id <> $2 AND valid_to IS NULL`,
+            [redeemed.user.id, cleanDeptId]
+          )
+          .catch(() => {});
+        await syncPrincipalMemberships(pool, [
+          {
+            principalType: 'dept',
+            principalId: cleanDeptId,
+            userId: redeemed.user.id,
+            visibleFromSeq: 0,
+            active: true,
+          },
+        ]).catch(() => {});
+      } else if (hasAuthoritativeDept) {
+        await pool
+          .query(
+            `UPDATE fs_principal_members
+             SET valid_to = COALESCE(valid_to, now()), updated_at = now()
+             WHERE user_id = $1::uuid AND principal_type = 'dept' AND valid_to IS NULL`,
+            [redeemed.user.id]
+          )
+          .catch(() => {});
+      }
+
+      if (Array.isArray(redeemed.user.enterpriseRoles)) {
+        const activeOrgRoles = [
+          ...new Set([
+            ...redeemed.user.enterpriseRoles.map((r) => r.trim()).filter(Boolean),
+            ...redeemed.user.roles.map((r) => r.trim()).filter(Boolean),
+          ]),
+        ];
+        await pool
+          .query(
+            `UPDATE fs_principal_members
+             SET valid_to = COALESCE(valid_to, now()), updated_at = now()
+             WHERE user_id = $1::uuid
+               AND principal_type = 'org_role'
+               AND NOT (principal_id = ANY($2::text[]))
+               AND valid_to IS NULL`,
+            [redeemed.user.id, activeOrgRoles]
+          )
+          .catch(() => {});
+        if (activeOrgRoles.length > 0) {
+          await syncPrincipalMemberships(
+            pool,
+            activeOrgRoles.map((roleKey) => ({
+              principalType: 'org_role' as const,
+              principalId: roleKey,
+              userId: redeemed.user.id,
+              visibleFromSeq: 0,
+              active: true,
+            }))
+          ).catch(() => {});
+        }
+      }
 
       await pool.query(
         `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)

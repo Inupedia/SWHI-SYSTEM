@@ -50,6 +50,9 @@ export function createPlatformSdk(
       /** Scan or clean up untracked physical orphan objects older than grace window across POSIX/S3 backends (platform_admin only) (POST /api/v1/admin/storage/blobs/reconcile) */
       reconcileAdminStorageOrphans: (body: NonNullable<paths["/api/v1/admin/storage/blobs/reconcile"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/blobs/reconcile"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/blobs/reconcile", { body }, options),
+      /** Provision (if missing) and register an active domain S3/MinIO bucket for space or folder subtree storage routing (POST /api/v1/admin/storage/backends/s3) */
+      registerAdminDomainS3Backend: (body: NonNullable<paths["/api/v1/admin/storage/backends/s3"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/backends/s3"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/admin/storage/backends/s3", { body }, options),
       /** Revoke an application grant from a user (DELETE /api/v1/admin/grants) */
       revokeAdminGrant: (body: NonNullable<paths["/api/v1/admin/grants"]["delete"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/grants"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/grants", { body }, options),
@@ -59,9 +62,15 @@ export function createPlatformSdk(
       /** Test connectivity for a candidate managed storage backend before or after switching (POST /api/v1/admin/storage/backend/test) */
       testAdminStorageBackend: (body: NonNullable<paths["/api/v1/admin/storage/backend/test"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/backend/test"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/backend/test", { body }, options),
+      /** Bind a managed VFS space (e.g. space.project, space.personal) to a domain storage bucket and optional quota (PUT /api/v1/admin/storage/locations/{locationId}/policy) */
+      updateAdminLocationStoragePolicy: (input: { path: NonNullable<paths["/api/v1/admin/storage/locations/{locationId}/policy"]["put"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/storage/locations/{locationId}/policy"]["put"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/locations/{locationId}/policy"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/storage/locations/{locationId}/policy", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
       /** Update an existing external NAS server configuration or enabled status (PUT /api/v1/admin/storage/remote-locations/{locationId}) */
       updateAdminNasLocation: (input: { path: NonNullable<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["put"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["put"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/storage/remote-locations/{locationId}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Bind a folder subtree (e.g. 项目空间/数据中台) to a dedicated domain storage bucket and optional directory quota (PUT /api/v1/admin/storage/nodes/{nodeId}/policy) */
+      updateAdminNodeStoragePolicy: (input: { path: NonNullable<paths["/api/v1/admin/storage/nodes/{nodeId}/policy"]["put"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/storage/nodes/{nodeId}/policy"]["put"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/nodes/{nodeId}/policy"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/storage/nodes/{nodeId}/policy", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
       /** Switch active managed storage backend (wg_oss / s3 / posix) and persist S3 settings (PUT /api/v1/admin/storage/backend) */
       updateAdminStorageBackend: (body: NonNullable<paths["/api/v1/admin/storage/backend"]["put"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/backend"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/storage/backend", { body }, options),

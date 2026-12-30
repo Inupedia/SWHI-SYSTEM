@@ -29,13 +29,14 @@ import { cleanPendingUpload, stageUpload } from '../../storage/uploads.js';
 import {
   DEFAULT_MULTIPART_PART_SIZE,
   findExistingActiveSibling,
+  resolveUploadSessionBackend,
   type ResumableRouteContext,
   type UploadPartRow,
   type UploadRecord,
 } from './shared.js';
 
 export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void {
-  const { typedApp, pool, config, platformClient, adapter, adapters, eventBus, requireMutationSession } = ctx;
+  const { typedApp, pool, config, platformClient, adapters, eventBus, requireMutationSession } = ctx;
 
   typedApp.post(
     '/api/v1/uploads/:id/complete',
@@ -149,6 +150,8 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
           const effectiveConflict: 'fail' | 'keepBoth' | 'skip' | 'replace' =
             rawConflict === 'ask' ? 'fail' : rawConflict;
 
+          const { backend: sessionBackend, adapter: sessionAdapter } =
+            await resolveUploadSessionBackend(ctx, record);
           let completedStorageKey: string | null = null;
           let completedSizeBytes = 0;
           let completedSha256: string | null = null;
@@ -158,7 +161,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
             setCurrentUploadFileName(record.name);
             const object =
               record.mode === 'multipart'
-                ? await adapter.completeMultipartUpload({
+                ? await sessionAdapter.completeMultipartUpload({
                     uploadId: record.id,
                     objectId,
                     storageKey: record.storage_key ?? `objects/${objectId.slice(0, 2)}/${objectId}`,
@@ -172,7 +175,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
                     })),
                     totalSize: size,
                   })
-                : await stageUpload(pool, adapter, size === 0 ? Readable.from([]) : adapter.readResumableUpload(id), size, objectId);
+                : await stageUpload(pool, sessionAdapter, size === 0 ? Readable.from([]) : sessionAdapter.readResumableUpload(id), size, objectId);
             completedStorageKey = object.storageKey;
             completedSizeBytes = object.sizeBytes;
             completedSha256 = object.sha256;
@@ -240,6 +243,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
                   name: record.name,
                   mime: record.mime_type,
                   quota: config,
+                  explicitBackendId: sessionBackend?.id ?? null,
                 },
                 object,
                 request.id,
@@ -264,7 +268,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
             if (publishedMeta.skipped) {
               const targetBackend = object.storageKey.startsWith(WG_OSS_KEY_PREFIX)
                 ? await getStorageBackendByIdentity(pool, 'wg_oss:default').catch(() => null)
-                : await getActiveStorageBackend(pool).catch(() => null);
+                : sessionBackend ?? (await getActiveStorageBackend(pool).catch(() => null));
               await recordOrphanedBlob(pool, {
                 backendId: targetBackend?.id ?? null,
                 storageKey: object.storageKey,
@@ -273,12 +277,12 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
               }).catch(() => {});
             }
 
-            if (record.mode === 'multipart' && adapter.backendKind === 'posix') {
-              await adapter.abortMultipartUpload(id).catch((error: unknown) =>
+            if (record.mode === 'multipart' && sessionAdapter.backendKind === 'posix') {
+              await sessionAdapter.abortMultipartUpload(id).catch((error: unknown) =>
                 request.log.warn({ err: error, uploadId: id }, 'Could not clear multipart staging directory')
               );
             }
-            await adapter.removeResumableUpload(id).catch((error: unknown) =>
+            await sessionAdapter.removeResumableUpload(id).catch((error: unknown) =>
               request.log.warn({ err: error, uploadId: id }, 'Could not clear uploaded chunks')
             );
 
@@ -323,7 +327,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
             ) {
               const targetBackend = completedStorageKey.startsWith(WG_OSS_KEY_PREFIX)
                 ? await getStorageBackendByIdentity(pool, 'wg_oss:default').catch(() => null)
-                : await getActiveStorageBackend(pool).catch(() => null);
+                : sessionBackend ?? (await getActiveStorageBackend(pool).catch(() => null));
               await recordOrphanedBlob(pool, {
                 backendId: targetBackend?.id ?? null,
                 storageKey: completedStorageKey,
@@ -337,7 +341,7 @@ export function registerResumableCompleteRoute(ctx: ResumableRouteContext): void
                 [id, objectId]
               )
               .catch((error: unknown) => request.log.warn({ err: error }, 'Could not release upload lease'));
-            await cleanPendingUpload(pool, adapter, objectId).catch((error: unknown) =>
+            await cleanPendingUpload(pool, sessionAdapter, objectId).catch((error: unknown) =>
               request.log.warn({ err: error }, 'Resumable upload cleanup will retry')
             );
           }

@@ -12,19 +12,25 @@ import {
   personalOwnerMatchSql,
   resolveLocationPermission,
 } from '../../auth/scope.js';
+import {
+  canTraverseAncestorFolder,
+  doesFolderGrantInheritedBrowse,
+  hasNoInheritedDenySql,
+  inheritedSubtreeAclActionSql,
+  nodeOrDescendantHasBrowseAclSql,
+} from '../../auth/subfolder-traversal.js';
 import { createFileSessionGuard, sendError } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import {
   ApiErrorEnvelopeSchema,
   FileListResponseSchema,
-  NodeIdParamsSchema,
-  NodeResponseSchema,
   NodesQuerySchema,
 } from '../../schemas.js';
 import { StorageError } from '../../storage/adapter.js';
 import type { RemoteStorageService } from '../../storage/remote/remote-service.js';
 import { RemoteAuthError } from '../../storage/remote/types.js';
 import { buildKeysetPredicate, decodeAndVerifyNodesCursor, encodeNodesCursor } from '../cursor.js';
+import { registerGetNodeRoute } from './get-node-route.js';
 import {
   mapFileNode,
   nodeAuthorityColumns,
@@ -151,21 +157,50 @@ export function registerNodeBrowseRoutes(
 
       const breadcrumbs: Array<{ id: string | null; name: string }> = [{ id: null, name: location.name }];
       let canCreate = !location.readOnly && (permission === 'write' || permission === 'admin');
+      let parentGrantsInheritedBrowse =
+        permission === 'read' || permission === 'write' || permission === 'admin';
       if (q.parentId) {
         const parentAccess = await checkNodeAccess(pool, session.user, q.parentId, 'browse');
         if (
-          !parentAccess.allowed ||
-          parentAccess.node?.kind !== 'folder' ||
-          parentAccess.node.location_id !== location.id
+          parentAccess.allowed &&
+          parentAccess.node?.kind === 'folder' &&
+          parentAccess.node.location_id === location.id
         ) {
-          return sendError(reply, 403, 'FORBIDDEN', 'Folder not accessible', request.id);
-        }
-        canCreate =
-          !location.readOnly &&
-          parentAccess.node.status === 'active' &&
-          Boolean(
-            parentAccess.effectiveActions?.has('upload') || parentAccess.effectiveActions?.has('edit')
+          parentGrantsInheritedBrowse = doesFolderGrantInheritedBrowse(
+            parentAccess.node,
+            permission
           );
+          canCreate =
+            !location.readOnly &&
+            parentAccess.node.status === 'active' &&
+            Boolean(
+              parentAccess.effectiveActions?.has('upload') ||
+                parentAccess.effectiveActions?.has('edit')
+            );
+          if (!parentGrantsInheritedBrowse) {
+            const traverseCheck = await canTraverseAncestorFolder(
+              pool,
+              session.user,
+              q.parentId,
+              location.id
+            );
+            // Folder itself is readable (e.g. direct non-inheriting grant/ACL), so opening it is
+            // allowed, while children are restricted to explicit child/descendant ACLs (`subtreeBrowseSql`).
+            void traverseCheck;
+          }
+        } else {
+          const traverseCheck = await canTraverseAncestorFolder(
+            pool,
+            session.user,
+            q.parentId,
+            location.id
+          );
+          if (!traverseCheck.allowed) {
+            return sendError(reply, 403, 'FORBIDDEN', 'Folder not accessible', request.id);
+          }
+          parentGrantsInheritedBrowse = false;
+          canCreate = false;
+        }
         const chain = await pool.query<{ id: string; name: string }>(
           `WITH RECURSIVE ancestors AS (
              SELECT id, name, parent_id, 0 AS depth FROM fs_nodes WHERE id = $1
@@ -202,32 +237,82 @@ export function registerNodeBrowseRoutes(
                 WHEN 'controlled' THEN 2 WHEN 'internal' THEN 1 ELSE 0 END)`,
       ];
 
-      // Hide isolated subfolders (`acl_inherit = false`, such as another department or isolated project root)
-      // unless the caller is space admin, explicit ACL grantee, or ancestor department lead!
+      // Enforce subfolder ACL isolation, explicit denies, and ancestor path traversal
       if (location.category !== 'personal' && permission !== 'admin') {
         const aclLoginParam = ensureLoginParam();
         params.push(actorRoles);
         const aclRolesParam = `$${params.length}`;
-        conditions.push(`(
-          n.acl_inherit = true
-          OR EXISTS (
-            SELECT 1 FROM fs_node_acls a
-            WHERE a.node_id = n.id
-              AND a.effect = 'allow'
-              AND 'browse' = ANY(a.actions)
-              AND ${nodeAclMatchSql({
-                alias: 'a',
-                userIdParam: '$2',
-                loginParam: aclLoginParam,
-                rolesParam: aclRolesParam,
-              })}
-          )
-          OR (l.category = 'department' AND EXISTS (
-            WITH RECURSIVE ${ledDepartmentSubtreeCteSql('led_depts', '$2')}
-            SELECT 1 FROM fs_departments fd
-            WHERE fd.root_node_id = n.id AND fd.dept_id IN (SELECT dept_id FROM led_depts)
-          ))
-        )`);
+        const directDenyBrowseSql = `EXISTS (
+          SELECT 1 FROM fs_node_acls d_acl
+          WHERE d_acl.node_id = n.id
+            AND d_acl.effect = 'deny'
+            AND 'browse' = ANY(d_acl.actions)
+            AND ${nodeAclMatchSql({
+              alias: 'd_acl',
+              userIdParam: '$2',
+              loginParam: aclLoginParam,
+              rolesParam: aclRolesParam,
+            })}
+        )`;
+        const subtreeBrowseSql = nodeOrDescendantHasBrowseAclSql({
+          nodeAlias: 'n',
+          userIdParam: '$2',
+          loginParam: aclLoginParam,
+          rolesParam: aclRolesParam,
+        });
+        const deptLeadReadSql = `(l.category = 'department' AND EXISTS (
+          WITH RECURSIVE ${ledDepartmentSubtreeCteSql('led_depts', '$2')}
+          SELECT 1 FROM fs_departments fd
+          WHERE fd.root_node_id = n.id AND fd.dept_id IN (SELECT dept_id FROM led_depts)
+        ))`;
+
+        if (searchPattern) {
+          const inheritedBrowseSql = inheritedSubtreeAclActionSql({
+            nodeAlias: 'n',
+            requiredAction: 'browse',
+            userIdParam: '$2',
+            loginParam: aclLoginParam,
+            rolesParam: aclRolesParam,
+          });
+          const noInheritedDenySql = hasNoInheritedDenySql({
+            nodeAlias: 'n',
+            action: 'browse',
+            userIdParam: '$2',
+            loginParam: aclLoginParam,
+            rolesParam: aclRolesParam,
+          });
+          if (permission === 'traverse') {
+            conditions.push(`(${inheritedBrowseSql})`);
+          } else {
+            conditions.push(`(
+              (
+                NOT EXISTS (
+                  WITH RECURSIVE anc AS (
+                    SELECT n.id, n.parent_id, n.acl_inherit
+                    UNION ALL
+                    SELECT p.id, p.parent_id, p.acl_inherit
+                    FROM fs_nodes p JOIN anc ON p.id = anc.parent_id
+                  )
+                  SELECT 1 FROM anc WHERE acl_inherit = false
+                )
+                AND ${noInheritedDenySql}
+              )
+              OR ${inheritedBrowseSql}
+              OR (
+                ${deptLeadReadSql}
+                AND ${noInheritedDenySql}
+              )
+            )`);
+          }
+        } else if (parentGrantsInheritedBrowse) {
+          conditions.push(`(
+            (n.acl_inherit = true AND NOT (${directDenyBrowseSql}))
+            OR ${subtreeBrowseSql}
+            OR ${deptLeadReadSql}
+          )`);
+        } else {
+          conditions.push(`(${subtreeBrowseSql})`);
+        }
       }
 
       if (searchPattern) {
@@ -322,7 +407,9 @@ export function registerNodeBrowseRoutes(
         const nextCursor = hasMore && lastRow ? buildNextCursor(lastRow) : null;
 
         return reply.code(200).send({
-          items: pageRows.map((r) => mapFileNode(r, config.appId, session.user)),
+          items: pageRows.map((r) =>
+            mapFileNode(r, config.appId, session.user, { allowTraverseOpen: !searchPattern })
+          ),
           breadcrumbs,
           total: Number(countRes.rows[0]?.total ?? 0),
           canCreate,
@@ -357,7 +444,9 @@ export function registerNodeBrowseRoutes(
       const nextCursor = hasMore && lastRow ? buildNextCursor(lastRow) : null;
 
       return reply.code(200).send({
-        items: pageRows.map((r) => mapFileNode(r, config.appId, session.user)),
+        items: pageRows.map((r) =>
+          mapFileNode(r, config.appId, session.user, { allowTraverseOpen: !searchPattern })
+        ),
         breadcrumbs,
         total,
         canCreate,
@@ -368,60 +457,5 @@ export function registerNodeBrowseRoutes(
     }
   );
 
-  typedApp.get(
-    '/api/v1/nodes/:id',
-    {
-      schema: {
-        tags: ['Nodes'],
-        summary: 'Get metadata and ResourceRef for a single file or folder node',
-        operationId: 'getNode',
-        security: [{ sessionCookie: [] }],
-        params: NodeIdParamsSchema,
-        response: {
-          200: NodeResponseSchema,
-          400: ApiErrorEnvelopeSchema,
-          401: ApiErrorEnvelopeSchema,
-          403: ApiErrorEnvelopeSchema,
-          404: ApiErrorEnvelopeSchema,
-          423: ApiErrorEnvelopeSchema,
-          503: ApiErrorEnvelopeSchema,
-        },
-      },
-      preValidation: requireReadSession,
-    },
-    async (request, reply) => {
-      const session = request.fileSession;
-      if (!session) return;
-      const { id } = request.params;
-
-      const access = await checkNodeAccess(pool, session.user, id, 'read', {
-        allowPinnedMetadataOnLatest: true,
-      });
-      if (!access.allowed) {
-        if (access.reason === 'NOT_FOUND' && remoteStorage) {
-          const remote = await remoteStorage.findNodeById(id, session);
-          if (remote) return reply.code(200).send({ node: remote.node });
-        }
-        return sendError(
-          reply,
-          access.reason === 'NOT_FOUND' ? 404 : 403,
-          access.reason ?? 'FORBIDDEN',
-          access.reason === 'NOT_FOUND' ? 'Resource not found' : 'Access denied',
-          request.id
-        );
-      }
-
-      const res = await pool.query<RawNodeRow>(
-        `SELECT n.*, ${nodeAuthorityColumns('$2', '$3')},
-                EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', '$2', '$3')} AND f.node_id = n.id) AS is_favorite
-         FROM fs_nodes n
-         JOIN fs_locations l ON l.id = n.location_id
-         WHERE n.id = $1`,
-        [id, session.user.id, session.user.login]
-      );
-      const row = res.rows[0];
-      if (!row) return sendError(reply, 404, 'NOT_FOUND', 'Resource not found', request.id);
-      return reply.code(200).send({ node: mapFileNode(row, config.appId, session.user) });
-    }
-  );
+  registerGetNodeRoute(app, pool, config, platformClient, remoteStorage);
 }

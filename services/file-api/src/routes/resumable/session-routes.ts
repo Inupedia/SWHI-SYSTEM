@@ -14,13 +14,17 @@ import {
   UploadIdParamsSchema,
 } from '../../schemas.js';
 import { StorageError } from '../../storage/adapter.js';
+import {
+  assertDestinationStorageQuotas,
+  resolveDestinationStorageBackend,
+} from '../../storage/destination-backend.js';
 import { sanitizeNodeName } from '../../storage/mime.js';
 import { getUploadDestination } from '../../storage/publish-upload.js';
-import { assertStorageQuotaAvailable } from '../../storage/quota.js';
 import { withFileTransaction } from '../../storage/tree.js';
 import {
   DEFAULT_MAX_CONCURRENCY,
   DEFAULT_MULTIPART_PART_SIZE,
+  resolveUploadSessionBackend,
   SEQUENTIAL_CHUNK_MAX,
   type ResumableRouteContext,
   type UploadPartRow,
@@ -28,7 +32,7 @@ import {
 } from './shared.js';
 
 export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void {
-  const { typedApp, pool, config, adapter, requireReadSession, requireMutationSession } = ctx;
+  const { typedApp, pool, config, adapters, requireReadSession, requireMutationSession } = ctx;
 
   typedApp.post(
     '/api/v1/uploads',
@@ -83,12 +87,18 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
           const id = randomUUID();
           const objectId = randomUUID();
           let initializedMultipart: { storageUploadId: string | null; storageKey: string } | null = null;
+          const { backend: targetBackend, adapter: targetAdapter } =
+            await resolveDestinationStorageBackend(pool, adapters, {
+              locationId: input.locationId,
+              parentId: input.parentId,
+            });
           try {
             const destOk = await withFileTransaction(pool, async (db) => {
               const dest = await getUploadDestination(db, session, { ...input, ifMatch, lockToken });
               if (!dest) return false;
-              await assertStorageQuotaAvailable(db, config, {
+              await assertDestinationStorageQuotas(db, config, {
                 locationId: input.locationId,
+                parentId: input.parentId,
                 locationCategory: dest.category,
                 ownerUserId: dest.replacementOwnerUserId ?? session.user.id,
                 incomingBytes: input.sizeBytes,
@@ -105,7 +115,7 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
             let storageKey: string | null = null;
             if (mode === 'multipart') {
               if (input.sizeBytes > 0) {
-                initializedMultipart = await adapter.initMultipartUpload(id, objectId, input.mime);
+                initializedMultipart = await targetAdapter.initMultipartUpload(id, objectId, input.mime);
                 storageUploadId = initializedMultipart.storageUploadId;
                 storageKey = initializedMultipart.storageKey;
               } else {
@@ -121,9 +131,10 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
               const { rows: [inserted] } = await db.query<{ expires_at: Date }>(
                 `INSERT INTO fs_resumable_uploads (
                    id, user_id, location_id, parent_id, replace_id, name, mime_type, size_bytes,
-                   mode, part_size, max_concurrency, conflict_policy, expected_etag, storage_upload_id, storage_key
+                   mode, part_size, max_concurrency, conflict_policy, expected_etag,
+                   storage_upload_id, storage_key, storage_backend_id
                  )
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
                  RETURNING expires_at`,
                 [
                   id,
@@ -141,6 +152,7 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
                   ifMatch ?? null,
                   storageUploadId,
                   storageKey,
+                  targetBackend?.id ?? null,
                 ]
               );
               return {
@@ -158,7 +170,7 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
             });
           } catch (error) {
             if (initializedMultipart) {
-              await adapter
+              await targetAdapter
                 .abortMultipartUpload(id, initializedMultipart.storageKey, initializedMultipart.storageUploadId)
                 .catch(() => {});
             }
@@ -217,6 +229,7 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
       let restartRequired = false;
       let resumable = !record.completed_node_id;
 
+      const { adapter: sessionAdapter } = await resolveUploadSessionBackend(ctx, record);
       if (mode === 'multipart') {
         const { rows: partRows } = await pool.query<UploadPartRow>(
           'SELECT part_index, size_bytes, sha256, etag, temp_key FROM fs_upload_parts WHERE upload_id = $1 ORDER BY part_index ASC',
@@ -230,7 +243,7 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
         acknowledgedBytes = uploadedParts.reduce((sum, p) => sum + p.sizeBytes, 0);
 
         if (!record.completed_node_id && partRows.length > 0) {
-          const present = await adapter.verifyMultipartPartsPresent(
+          const present = await sessionAdapter.verifyMultipartPartsPresent(
             record.id,
             record.storage_key ?? '',
             record.storage_upload_id,
@@ -246,7 +259,7 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
           }
         }
       } else if (!record.completed_node_id && acknowledgedBytes > 0) {
-        const present = await adapter.hasResumableUpload(record.id, acknowledgedBytes);
+        const present = await sessionAdapter.hasResumableUpload(record.id, acknowledgedBytes);
         if (!present) {
           restartRequired = true;
           resumable = false;
@@ -333,12 +346,13 @@ export function registerResumableSessionRoutes(ctx: ResumableRouteContext): void
         return sendError(reply, 409, 'CONFLICT', 'Completed upload session cannot be canceled', request.id);
       }
 
+      const { adapter: cancelAdapter } = await resolveUploadSessionBackend(ctx, record);
       if (record.mode === 'multipart') {
-        await adapter
+        await cancelAdapter
           .abortMultipartUpload(record.id, record.storage_key, record.storage_upload_id)
           .catch((err: unknown) => request.log.warn({ err, uploadId: id }, 'Could not abort multipart upload'));
       }
-      await adapter
+      await cancelAdapter
         .removeResumableUpload(record.id)
         .catch((err: unknown) => request.log.warn({ err, uploadId: id }, 'Could not clear canceled upload data'));
 

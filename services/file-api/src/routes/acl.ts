@@ -13,8 +13,10 @@ import {
   GetNodeAclResponseSchema,
   PutNodeAclBodySchema,
 } from '../schemas-permissions.js';
+import { getNodeStoragePolicySummary } from '../storage/destination-backend.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
 import { registerAccessPolicyRoutes } from './access-policy.js';
+import { registerAclPrincipalsRoute } from './acl-principals-route.js';
 
 interface AclRow {
   id: string;
@@ -27,6 +29,7 @@ interface AclRow {
   created_by_user_id: string;
   created_at: Date;
   updated_at: Date;
+  principal_label?: string | null;
 }
 
 function mapAclEntry(row: AclRow) {
@@ -35,6 +38,7 @@ function mapAclEntry(row: AclRow) {
     nodeId: row.node_id,
     principalType: row.principal_type,
     principalId: row.principal_id,
+    ...(row.principal_label ? { principalLabel: row.principal_label } : {}),
     effect: row.effect,
     actions: row.actions,
     inherit: row.inherit,
@@ -44,6 +48,29 @@ function mapAclEntry(row: AclRow) {
   };
 }
 
+const ACL_ENTRY_LABEL_SQL = `CASE
+  WHEN a.principal_type = 'user' THEN (
+    SELECT COALESCE(
+      CASE
+        WHEN pu.display_name IS NOT NULL AND pu.enterprise_login IS NOT NULL
+          THEN pu.display_name || ' (@' || pu.enterprise_login || ')'
+        WHEN pu.display_name IS NOT NULL THEN pu.display_name
+        ELSE pu.enterprise_login
+      END,
+      a.principal_id
+    )
+    FROM fs_platform_users pu
+    WHERE pu.platform_user_id = a.principal_id
+       OR pu.user_login = a.principal_id
+       OR (pu.enterprise_login IS NOT NULL AND lower(pu.enterprise_login) = lower(a.principal_id))
+    LIMIT 1
+  )
+  WHEN a.principal_type IN ('dept', 'dept_lead') THEN (
+    SELECT d.name FROM fs_departments d WHERE d.dept_id = a.principal_id LIMIT 1
+  )
+  ELSE NULL
+END AS principal_label`;
+
 export function registerAclRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -52,6 +79,7 @@ export function registerAclRoutes(
   eventBus?: FileEventBus
 ): void {
   registerAccessPolicyRoutes(app, pool, config, platformClient);
+  registerAclPrincipalsRoute(app, pool, config, platformClient);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireReadSession = createFileSessionGuard(pool, config, platformClient);
   const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
@@ -98,14 +126,20 @@ export function registerAclRoutes(
 
       const effective = [...(access.effectiveActions ?? [])].sort();
       const canManage = access.effectiveActions?.has('manage') ?? false;
-      const entries = canManage
-        ? (
-            await pool.query<AclRow>(
-              `SELECT * FROM fs_node_acls WHERE node_id = $1 ORDER BY principal_type, principal_id, effect`,
-              [id]
-            )
-          ).rows.map(mapAclEntry)
-        : [];
+      const [entries, storagePolicy] = await Promise.all([
+        canManage
+          ? pool
+              .query<AclRow>(
+                `SELECT a.*, ${ACL_ENTRY_LABEL_SQL}
+                 FROM fs_node_acls a
+                 WHERE a.node_id = $1
+                 ORDER BY a.principal_type, a.principal_id, a.effect`,
+                [id]
+              )
+              .then((r) => r.rows.map(mapAclEntry))
+          : Promise.resolve([]),
+        getNodeStoragePolicySummary(pool, id),
+      ]);
 
       return reply.code(200).send({
         nodeId: id,
@@ -117,6 +151,7 @@ export function registerAclRoutes(
           noExternalShare: Boolean(access.node.no_external_share),
           maxAccessTier: access.node.max_access_tier ?? 'full',
         },
+        storagePolicy,
       });
     }
   );
@@ -240,16 +275,25 @@ export function registerAclRoutes(
         );
 
         const refreshed = await checkNodeAccess(db, session.user, id, 'read');
+        const enrichedEntries = await db.query<AclRow>(
+          `SELECT a.*, ${ACL_ENTRY_LABEL_SQL}
+           FROM fs_node_acls a
+           WHERE a.node_id = $1
+           ORDER BY a.principal_type, a.principal_id, a.effect`,
+          [id]
+        );
+        const storagePolicy = await getNodeStoragePolicySummary(db, id);
         return {
           nodeId: id,
           aclInherit: nextInherit,
           effectiveActions: [...(refreshed.effectiveActions ?? [])].sort(),
-          entries: insertedRows.map(mapAclEntry),
+          entries: enrichedEntries.rows.map(mapAclEntry),
           policy: {
             sensitivityLevel: node.sensitivity_level ?? 'internal',
             noExternalShare: Boolean(node.no_external_share),
             maxAccessTier: node.max_access_tier ?? 'full',
           },
+          storagePolicy,
         };
       });
 

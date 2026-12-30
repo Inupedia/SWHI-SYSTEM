@@ -8,16 +8,79 @@ import {
   ContextMenuItem,
   SystemUIProvider,
 } from '@swhi/system-ui';
+import { FileInspector } from '../features/inspector/FileInspector';
 import { FileInspectorDialog } from '../features/inspector/FileInspectorDialog';
+import { NodePermissionsDialog } from '../features/inspector/NodePermissionsDialog';
 import { NodesBrowser } from '../features/browser/NodesBrowser';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>();
   return {
     ...actual,
-    fetchFileVersions: vi.fn().mockResolvedValue([]),
-    fetchFileShares: vi.fn().mockResolvedValue([]),
-    fetchNodeResourceLinks: vi.fn().mockResolvedValue([]),
+    fetchFileVersions: vi.fn(async () => []),
+    fetchFileShares: vi.fn(async () => []),
+    fetchNodeResourceLinks: vi.fn(async () => []),
+    fetchResourceAccessExplanation: vi.fn(async () => ({
+      resourceId: 'node-datahub-1',
+      allowed: true,
+      effectiveActions: ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'manage'],
+      effectiveTier: 'full',
+      watermark: false,
+      via: [{ path: 'container', summary: '目录规则：[dept] 数据中台' }],
+      policy: {
+        sensitivityLevel: 'internal',
+        noExternalShare: false,
+        maxAccessTier: 'full',
+      },
+    })),
+    fetchNodeAcl: vi.fn(async () => ({
+      nodeId: 'node-datahub-1',
+      aclInherit: false,
+      effectiveActions: ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'manage'],
+      entries: [
+        {
+          id: 'acl-1',
+          nodeId: 'node-datahub-1',
+          principalType: 'dept',
+          principalId: 'dept-datahub-01',
+          principalLabel: '数据中台',
+          effect: 'allow',
+          actions: ['browse', 'preview', 'download', 'upload', 'edit', 'delete', 'manage'],
+          inherit: true,
+          createdByUserId: 'admin',
+          createdAt: '2026-12-30T00:00:00.000Z',
+          updatedAt: '2026-12-30T00:00:00.000Z',
+        },
+      ],
+      policy: {
+        sensitivityLevel: 'internal',
+        noExternalShare: false,
+        maxAccessTier: 'full',
+      },
+    })),
+    fetchAclPrincipals: vi.fn(async () => ({
+      users: [{ id: 'u-zhouyu', login: 'enterprise.zy', enterpriseLogin: 'zhouyu', displayName: '周钰' }],
+      departments: [{ deptId: 'dept-datahub-01', name: '数据中台' }],
+      roles: [{ roleId: 'datahub_member', label: '数据中台成员 (datahub_member)' }],
+      projectRoles: [],
+    })),
+    fetchNodeStoragePolicy: vi.fn(async () => ({
+      nodeId: 'node-datahub-1',
+      canConfigureStorage: true,
+      storagePolicy: {
+        explicitBackendId: 'backend-datahub',
+        explicitQuotaBytes: 536_870_912_000,
+        effectiveBackendId: 'backend-datahub',
+        effectiveBackendLabel: '数据中台专项存储桶',
+        effectiveBucket: 'swhi-datahub',
+        effectiveQuotaBytes: 536_870_912_000,
+        subtreeUsedBytes: 1048576,
+      },
+      availableBackends: [
+        { id: 'backend-core', kind: 's3', label: '核心业务桶', bucket: 'swhi-core', isDefault: true },
+        { id: 'backend-datahub', kind: 's3', label: '数据中台专项存储桶', bucket: 'swhi-datahub', isDefault: false },
+      ],
+    })),
   };
 });
 
@@ -239,5 +302,50 @@ describe('FileInspectorDialog & context-menu portal click safety', () => {
     expect(onInspect).toHaveBeenCalledTimes(1);
     expect(onInspect).toHaveBeenCalledWith(node);
     expect(onClearSelection).not.toHaveBeenCalled();
+  });
+
+  it('displays dedicated storageBucket badge on FileInspector and renders subfolder ACL & bucket controls in NodePermissionsDialog', async () => {
+    const folderNode = makeFileNode({
+      id: 'node-datahub-1',
+      locationId: 'space.project',
+      kind: 'folder',
+      name: '数据中台',
+      virtualPath: '/数据中台',
+      storageBucket: 'swhi-datahub',
+      quotaBytes: 536_870_912_000,
+      capabilities: ['open', 'rename', 'manageAcl'],
+    });
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <SystemUIProvider>
+          <FileInspector
+            node={folderNode}
+            location="项目空间"
+            onPreview={() => {}}
+            onVersionUpload={() => {}}
+            onVersionDownload={() => {}}
+            onChange={async () => {}}
+          />
+          <NodePermissionsDialog
+            node={folderNode}
+            onClose={() => {}}
+            onChange={async () => {}}
+          />
+        </SystemUIProvider>
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('桶：swhi-datahub');
+    const storagePolicySection = document.querySelector(
+      '[data-testid="node-storage-policy-section"]'
+    );
+    expect(storagePolicySection).toBeTruthy();
+    expect(storagePolicySection?.textContent).toContain('桶：swhi-datahub');
+    expect(storagePolicySection?.textContent).toContain('子目录专属分桶');
+    expect(document.body.textContent).toContain('子目录独立权限规则');
+    expect(document.body.textContent).toContain('[部门] 数据中台');
   });
 });

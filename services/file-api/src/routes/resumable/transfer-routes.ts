@@ -14,13 +14,14 @@ import {
   DEFAULT_MULTIPART_PART_SIZE,
   drainStreamQuietly,
   readBoundedBuffer,
+  resolveUploadSessionBackend,
   SEQUENTIAL_CHUNK_MAX,
   type ResumableRouteContext,
   type UploadRecord,
 } from './shared.js';
 
 export function registerResumableTransferRoutes(ctx: ResumableRouteContext): void {
-  const { typedApp, pool, config, platformClient, adapter } = ctx;
+  const { typedApp, pool, config, platformClient } = ctx;
 
   // Parallel multipart streaming part upload (raw application/octet-stream, zero Buffer buffering)
   typedApp.put(
@@ -151,8 +152,9 @@ export function registerResumableTransferRoutes(ctx: ResumableRouteContext): voi
       request.raw.once('aborted', onAbort);
       request.raw.once('close', onClose);
 
+      const { adapter: partAdapter } = await resolveUploadSessionBackend(ctx, record);
       try {
-        const uploaded = await adapter.uploadPartStream({
+        const uploaded = await partAdapter.uploadPartStream({
           uploadId: record.id,
           storageKey: record.storage_key ?? `objects/${record.id.slice(0, 2)}/${record.id}`,
           storageUploadId: record.storage_upload_id,
@@ -293,7 +295,8 @@ export function registerResumableTransferRoutes(ctx: ResumableRouteContext): voi
         ) {
           return sendError(reply, 409, 'OFFSET_MISMATCH', 'Refresh the upload offset', request.id);
         }
-        await adapter.putUploadChunk(id, offset, bytes);
+        const { adapter: seqAdapter } = await resolveUploadSessionBackend(ctx, record);
+        await seqAdapter.putUploadChunk(id, offset, bytes);
         const next = offset + bytes.length;
         await db.query(
           "UPDATE fs_resumable_uploads SET uploaded_bytes = $2, expires_at = now() + interval '24 hours' WHERE id = $1",

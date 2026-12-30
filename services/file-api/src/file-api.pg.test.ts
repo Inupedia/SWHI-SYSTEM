@@ -134,6 +134,7 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     const app = await buildApp({ pool, config, platformClient, logger: false, adapters: {
       managed, externalNas: new MountedDirectoryAdapter(config.externalNasRoot),
     } });
+    try {
 
     const aliceUser = {
       id: '11111111-1111-4111-8111-111111111111',
@@ -223,8 +224,13 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       .items.find((i: { name: string }) => i.name === 'alice-private-notes.md');
     expect(sharedFile).toBeTruthy();
 
+    const aliceSecondSource = alicePersonal
+      .json()
+      .items.find((i: { name: string }) => i.name === '南溪河校核意见单.md');
+    expect(aliceSecondSource).toBeTruthy();
+
     const shareCopy = await app.inject({
-      method: 'POST', url: `/api/v1/nodes/${alicePrivate.id}/copy`, headers: alice,
+      method: 'POST', url: `/api/v1/nodes/${aliceSecondSource.id}/copy`, headers: alice,
       payload: { locationId: 'space.personal', parentId: null, conflict: 'keepBoth' },
     });
     expect(shareCopy.statusCode).toBe(201);
@@ -245,13 +251,13 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     const literalShare = await app.inject({ method: 'GET', url: namedShares + '&search=_%25', headers: admin });
     expect(literalShare.json()).toMatchObject({ total: 1, page: 1, items: [{ id: shareCopyId }] });
     expect((await app.inject({ method: 'DELETE', url: shareCopyPath, headers: alice })).statusCode).toBe(200);
-    expect((await app.inject({ method: 'DELETE', url: shareCopyPath + '?permanent=1', headers: alice })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: shareCopyPath + '?permanent=1&revokeGrants=1', headers: alice })).statusCode).toBe(200);
 
     const grants = await app.inject({ method: 'GET', url: sharingUrl, headers: alice });
     const grantId = grants.json().grants[0].id;
     expect((await app.inject({ method: 'DELETE', url: `${sharingUrl}/${grantId}`, headers: alice })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: `/api/v1/files/${alicePrivate.id}/content`, headers: admin })).statusCode).toBe(403);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/nodes?locationId=space.knowledge', headers: admin })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/nodes?locationId=space.department', headers: bob })).statusCode).toBe(403);
 
     // 3. Read-only Enterprise NAS mount: browsable + Range 206 PDF streaming works, writes are rejected with 403 READ_ONLY_MOUNT
     const nasBrowse = await app.inject({
@@ -662,8 +668,9 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     });
     expect(adminWidget.statusCode).toBe(200);
     expect(Number(adminWidget.json().value)).toBeGreaterThan(5);
-
-    await app.close();
+    } finally {
+      await app.close();
+    }
   }, 15_000);
   it('indexes only observed changes when a NAS scan reaches its limit', async () => {
     const root = path.join(tmpStorageDir, 'bounded-mount');
@@ -1598,19 +1605,21 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
         await c1.query('BEGIN');
         await c2.query('BEGIN');
         await Promise.all([
-          c1.query(
-            `INSERT INTO fs_blob_external_refs (blob_id, system, external_id)
-             VALUES ($1, 'concurrent_test', 'ref-1')`,
-            [sharedBlobId]
-          ),
-          c2.query(
-            `INSERT INTO fs_blob_external_refs (blob_id, system, external_id)
-             VALUES ($1, 'concurrent_test', 'ref-2')`,
-            [sharedBlobId]
-          ),
+          c1
+            .query(
+              `INSERT INTO fs_blob_external_refs (blob_id, system, external_id)
+               VALUES ($1, 'concurrent_test', 'ref-1')`,
+              [sharedBlobId]
+            )
+            .then(() => c1.query('COMMIT')),
+          c2
+            .query(
+              `INSERT INTO fs_blob_external_refs (blob_id, system, external_id)
+               VALUES ($1, 'concurrent_test', 'ref-2')`,
+              [sharedBlobId]
+            )
+            .then(() => c2.query('COMMIT')),
         ]);
-        await c1.query('COMMIT');
-        await c2.query('COMMIT');
       } finally {
         c1.release();
         c2.release();

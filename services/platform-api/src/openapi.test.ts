@@ -104,10 +104,13 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/admin/grants',
         '/api/v1/admin/storage/backend',
         '/api/v1/admin/storage/backend/test',
+        '/api/v1/admin/storage/backends/s3',
         '/api/v1/admin/storage/blobs/locate',
         '/api/v1/admin/storage/blobs/lookup',
         '/api/v1/admin/storage/blobs/reconcile',
         '/api/v1/admin/storage/blobs/{blobId}/destroy',
+        '/api/v1/admin/storage/locations/{locationId}/policy',
+        '/api/v1/admin/storage/nodes/{nodeId}/policy',
         '/api/v1/admin/storage/overview',
         '/api/v1/admin/storage/remote-locations',
         '/api/v1/admin/storage/remote-locations/test',
@@ -168,7 +171,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(74);
+      expect(operations).toHaveLength(77);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -229,6 +232,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'reconcileAdminStorageOrphans',
         'recordMyClipboardHistoryItem',
         'redeemDiagnosticsLaunchTicket',
+        'registerAdminDomainS3Backend',
         'resolveAppFactoryPreview',
         'resolveCollaborationResources',
         'resolveMeSpotlightAiIntent',
@@ -241,7 +245,9 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'testAdminNasLocation',
         'testAdminStorageBackend',
         'unlockAuthSession',
+        'updateAdminLocationStoragePolicy',
         'updateAdminNasLocation',
+        'updateAdminNodeStoragePolicy',
         'updateAdminStorageBackend',
         'updateAdminUser',
         'updateCollaborationTask',

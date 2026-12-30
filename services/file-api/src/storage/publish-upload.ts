@@ -7,12 +7,14 @@ import { StorageError, type StoredObjectResult } from './adapter.js';
 import {
   acquireOrCreateManagedBlob,
   getActiveStorageBackend,
+  getStorageBackendById,
   getStorageBackendByIdentity,
 } from './blobs.js';
 import { propagateUpstreamVersionChange } from './dependencies.js';
+import { assertDestinationStorageQuotas } from './destination-backend.js';
 import { assertEditLockAllowsMutation } from './edit-locks.js';
 import { extractExtension, inferMimeType } from './mime.js';
-import { assertStorageQuotaAvailable, type StorageQuotaLimits } from './quota.js';
+import type { StorageQuotaLimits } from './quota.js';
 import { availableSiblingName, lockFileLocation } from './tree.js';
 import { appendFileRevision } from './versions.js';
 import { WG_OSS_KEY_PREFIX } from './wg-oss-adapter.js';
@@ -102,6 +104,7 @@ export async function publishManagedUpload(
     mime: string;
     conflict: 'fail' | 'keepBoth';
     quota?: StorageQuotaLimits;
+    explicitBackendId?: string | null;
     inheritedPolicy?: {
       sensitivityLevel: 'public' | 'internal' | 'controlled';
       noExternalShare: boolean;
@@ -118,8 +121,9 @@ export async function publishManagedUpload(
   const permission = await getUploadDestination(db, session, target);
   if (!permission) return null;
 
-  await assertStorageQuotaAvailable(db, target.quota, {
+  await assertDestinationStorageQuotas(db, target.quota, {
     locationId,
+    parentId,
     locationCategory: permission.category,
     ownerUserId: permission.replacementOwnerUserId ?? session.user.id,
     incomingBytes: stored.sizeBytes,
@@ -132,7 +136,10 @@ export async function publishManagedUpload(
   let effectiveBlobId: string | null = null;
   const targetBackend = stored.storageKey.startsWith(WG_OSS_KEY_PREFIX)
     ? await getStorageBackendByIdentity(db, 'wg_oss:default')
-    : await getActiveStorageBackend(db);
+    : target.explicitBackendId
+      ? (await getStorageBackendById(db, target.explicitBackendId).catch(() => null)) ??
+        (await getActiveStorageBackend(db))
+      : await getActiveStorageBackend(db);
   if (targetBackend) {
     const acquired = await acquireOrCreateManagedBlob(db, {
       backendId: targetBackend.id,

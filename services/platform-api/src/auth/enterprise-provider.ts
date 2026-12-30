@@ -68,11 +68,39 @@ async function selectUserSummary(client: PoolClient, userId: string): Promise<Us
 async function syncEnterpriseAuthorization(
   client: PoolClient,
   userId: string,
-  authz: { isPlatformAdmin: boolean; systemPermissions: string[]; appGrants: EnterpriseAppGrant[] }
+  authz: {
+    isPlatformAdmin: boolean;
+    systemPermissions: string[];
+    appGrants: EnterpriseAppGrant[];
+    enterpriseRoles?: string[];
+    deptId?: string | null;
+    deptName?: string | null;
+  },
+  realm?: string
 ): Promise<void> {
+  const cleanDeptId = authz.deptId?.trim() || null;
+  const cleanDeptName = (authz.deptName?.trim() || cleanDeptId || '').slice(0, 160);
+  if (realm && cleanDeptId && cleanDeptName) {
+    await client.query(
+      `INSERT INTO directory_departments (auth_realm, dept_id, name)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (auth_realm, dept_id) DO UPDATE SET name = EXCLUDED.name`,
+      [realm, cleanDeptId, cleanDeptName]
+    );
+  }
   await client.query(
-    `UPDATE users SET system_permissions = $2::text[] WHERE id = $1`,
-    [userId, authz.systemPermissions]
+    `UPDATE users
+     SET system_permissions = $2::text[],
+         enterprise_roles = $3::text[],
+         dept_id = CASE WHEN $5::boolean THEN $4::text ELSE COALESCE($4::text, dept_id) END
+     WHERE id = $1`,
+    [
+      userId,
+      authz.systemPermissions,
+      authz.enterpriseRoles ?? [],
+      cleanDeptId,
+      Boolean(realm),
+    ]
   );
   await client.query(
     `INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'employee') ON CONFLICT DO NOTHING`,
@@ -161,7 +189,7 @@ export class EnterpriseAuthProvider implements AuthProvider {
         await client.query('ROLLBACK');
         return { authenticated: false, reason: 'account_disabled' };
       }
-      await syncEnterpriseAuthorization(client, account.id, identity);
+      await syncEnterpriseAuthorization(client, account.id, identity, this.config.realm);
       const user = await selectUserSummary(client, account.id);
       await client.query('COMMIT');
       return {
@@ -200,7 +228,7 @@ export class EnterpriseAuthProvider implements AuthProvider {
         `UPDATE users SET display_name = $1, external_login = $2, updated_at = now() WHERE id = $3`,
         [identity.displayName, identity.login, userId]
       );
-      await syncEnterpriseAuthorization(client, userId, identity);
+      await syncEnterpriseAuthorization(client, userId, identity, this.config.realm);
       const user = await selectUserSummary(client, userId);
       await client.query('COMMIT');
       return { valid: true, user, upstreamToken: identity.upstreamToken };
@@ -281,7 +309,7 @@ export class EnterpriseAuthProvider implements AuthProvider {
         `UPDATE users SET display_name = $1, external_login = $2, updated_at = now() WHERE id = $3`,
         [snapshot.displayName, snapshot.login, userId]
       );
-      await syncEnterpriseAuthorization(client, userId, snapshot);
+      await syncEnterpriseAuthorization(client, userId, snapshot, this.config.realm);
       await client.query(`UPDATE sessions SET upstream_synced_at = now() WHERE id = $1`, [sessionId]);
       const user = await selectUserSummary(client, userId);
       await client.query('COMMIT');

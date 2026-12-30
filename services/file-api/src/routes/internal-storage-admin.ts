@@ -36,6 +36,7 @@ import {
   updateAdminRemoteLocation,
 } from '../storage/remote/location-store.js';
 import type { RemoteStorageService } from '../storage/remote/remote-service.js';
+import { registerInternalStorageRoutingRoutes } from './internal-storage-routing.js';
 import { requireProviderToken } from './providers.js';
 
 const InternalUpdateBackendBodySchema = UpdateManagedStorageBackendInputSchema.extend({
@@ -69,6 +70,7 @@ export function registerInternalStorageAdminRoutes(
   adapters: FileRouteAdapters,
   remoteStorage: RemoteStorageService
 ): void {
+  registerInternalStorageRoutingRoutes(app, pool, config, adapters);
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const providerGuard = async (
     request: Parameters<typeof requireProviderToken>[0],

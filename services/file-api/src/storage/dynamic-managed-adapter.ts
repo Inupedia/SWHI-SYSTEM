@@ -4,6 +4,7 @@ import type {
   ManagedS3Profile,
   ManagedStorageBackendConfig,
   ManagedStorageBackendKind,
+  RegisterDomainS3BackendInput,
   StorageConnectionTestResult,
   TestManagedStorageBackendInput,
   UpdateManagedStorageBackendInput,
@@ -30,7 +31,12 @@ import {
   persistStorageSettingsSnapshot,
   syncActiveBackendToRegistry,
 } from './backend-registry.js';
-import { buildBackendIdentityKey, type StorageBackendRecord } from './blobs.js';
+import {
+  buildBackendIdentityKey,
+  getActiveStorageBackend,
+  type StorageBackendRecord,
+} from './blobs.js';
+import { registerDomainS3BucketBackend } from './domain-bucket-manager.js';
 import { invalidateStorageHealth, type StorageHealth } from './health.js';
 import { deriveNasEncryptionKey } from './remote/crypto.js';
 import { S3StorageAdapter, type S3StorageConfig } from './s3-adapter.js';
@@ -231,6 +237,34 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
     });
   }
 
+  registerDomainS3Bucket(
+    input: RegisterDomainS3BackendInput,
+    actorUserId?: string | null
+  ): Promise<StorageBackendRecord> {
+    return registerDomainS3BucketBackend({
+      pool: this.pool,
+      encryptionKey: this.encryptionKey,
+      primaryS3Config: this.primaryS3Config,
+      customS3Config: this.customS3Config,
+      registerAdapter: (identityKey, inst) => {
+        this.s3AdaptersByIdentity.set(identityKey, inst);
+        invalidateStorageHealth(this);
+      },
+      onSetAsDefault: ({ isPrimary, targetConfig, adapter, backendId }) => {
+        this.currentKind = 's3';
+        this.activeS3Profile = isPrimary ? 'primary' : 'custom';
+        if (!isPrimary) {
+          this.customS3Config = targetConfig;
+          this.customS3Adapter = adapter;
+        }
+        this.activeBackendId = backendId;
+        invalidateStorageHealth(this);
+      },
+      input,
+      actorUserId,
+    });
+  }
+
   async updateBackendSettings(
     input: UpdateManagedStorageBackendInput,
     actorUserId?: string | null
@@ -321,6 +355,8 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
         s3: this.primaryS3Config,
         isPrimaryS3: true,
         activate: isPrimaryActive,
+        preserveOtherActive: true,
+        onlySetDefaultIfMissing: true,
         encryptionKey: this.encryptionKey,
       }).catch((err: unknown) => {
         if (err && typeof err === 'object' && 'code' in err && err.code === '42P01') return null;
@@ -331,12 +367,15 @@ export class DynamicManagedStorageAdapter implements ManagedStorageAdapter {
       kind: this.currentKind,
       s3: this.activeS3Config,
       isPrimaryS3: this.activeS3Profile === 'primary' && Boolean(this.primaryS3Config),
+      preserveOtherActive: true,
+      onlySetDefaultIfMissing: true,
       encryptionKey: this.encryptionKey,
     }).catch((err: unknown) => {
       if (err && typeof err === 'object' && 'code' in err && err.code === '42P01') return null;
       throw err;
     });
-    if (synced) this.activeBackendId = synced.id;
+    const activeDefault = await getActiveStorageBackend(this.pool).catch(() => null);
+    this.activeBackendId = activeDefault?.id ?? synced?.id ?? null;
   }
 
   health(): Promise<StorageHealth> {

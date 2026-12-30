@@ -123,6 +123,7 @@ export interface VerifiedBusinessSession {
     roles: string[];
   };
   grantedCapabilities: string[];
+  grantedPermissions?: string[] | null;
   expiresAt: string;
   csrfToken: string;
 }
@@ -130,6 +131,7 @@ export interface VerifiedBusinessSession {
 export interface RequireBusinessSessionOptions {
   tableName: BusinessSessionTable;
   hasGrantedCapabilities: boolean;
+  hasGrantedPermissions?: boolean;
   hasLastVerifiedAt: boolean;
   cookieName: string;
   minTokenLength?: number;
@@ -171,6 +173,7 @@ interface SessionRow extends QueryResultRow {
   user_display_name: string;
   user_roles: unknown;
   granted_capabilities?: unknown;
+  granted_permissions?: unknown;
   expires_at: Date | string;
   last_verified_at?: Date | string | null;
 }
@@ -226,6 +229,7 @@ export async function requireBusinessSession(
     'user_display_name',
     'user_roles',
     ...(options.hasGrantedCapabilities ? ['granted_capabilities'] : []),
+    ...(options.hasGrantedPermissions ? ['granted_permissions'] : []),
     'expires_at',
     ...(options.hasLastVerifiedAt ? ['last_verified_at'] : []),
   ].join(', ');
@@ -345,6 +349,13 @@ export async function requireBusinessSession(
     grantedCapabilities: Array.isArray(row.granted_capabilities)
       ? (row.granted_capabilities as string[])
       : [],
+    ...(options.hasGrantedPermissions
+      ? {
+          grantedPermissions: Array.isArray(row.granted_permissions)
+            ? (row.granted_permissions as string[])
+            : null,
+        }
+      : {}),
     expiresAt:
       row.expires_at instanceof Date
         ? row.expires_at.toISOString()

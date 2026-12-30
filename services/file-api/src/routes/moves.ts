@@ -20,6 +20,10 @@ import {
   RelocateNodeBodySchema,
 } from '../schemas.js';
 import { StorageError } from '../storage/adapter.js';
+import {
+  assertDestinationStorageQuotas,
+  resolveDestinationStorageBackendRecord,
+} from '../storage/destination-backend.js';
 import { assertEditLockAllowsMutation } from '../storage/edit-locks.js';
 import { availableSiblingName, subtreeSql, withFileTransaction } from '../storage/tree.js';
 
@@ -52,6 +56,7 @@ export function registerMoveRoutes(
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
           409: ApiErrorEnvelopeSchema,
+          413: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -136,7 +141,11 @@ export function registerMoveRoutes(
                 return null;
               }
               const crossSpacePermission = await resolveLocationPermission(db, session.user, node.location_id);
-              if (node.location_category !== 'personal' && crossSpacePermission.permission !== 'admin') {
+              if (
+                node.location_category !== 'personal' &&
+                crossSpacePermission.permission !== 'admin' &&
+                !source.effectiveActions?.has('manage')
+              ) {
                 sendError(
                   reply,
                   403,
@@ -152,7 +161,8 @@ export function registerMoveRoutes(
                 !location ||
                 location.readOnly ||
                 location.adapterKind !== 'managed_posix' ||
-                (permission !== 'write' && permission !== 'admin')
+                permission === 'none' ||
+                (!parentId && permission !== 'write' && permission !== 'admin')
               ) {
                 sendError(reply, 403, 'FORBIDDEN', 'Move destination is not writable', request.id);
                 return null;
@@ -171,6 +181,47 @@ export function registerMoveRoutes(
                 }
                 basePath = target.node.virtual_path;
               }
+
+              const srcBackend = await resolveDestinationStorageBackendRecord(db, {
+                locationId: node.location_id,
+                parentId: node.kind === 'folder' ? node.id : node.parent_id,
+                storageKeyHint: node.storage_key,
+              });
+              const dstBackend = await resolveDestinationStorageBackendRecord(db, {
+                locationId,
+                parentId,
+              });
+              if (srcBackend && dstBackend && srcBackend.id !== dstBackend.id) {
+                sendError(
+                  reply,
+                  409,
+                  'CROSS_BUCKET_MOVE_NOT_ALLOWED',
+                  '跨物理存储桶空间或目录不支持原地迁移，请下载后上传至目标专区',
+                  request.id
+                );
+                return null;
+              }
+
+              let movedBytes = 0;
+              if (node.kind === 'file') {
+                movedBytes = Number(node.size_bytes ?? 0);
+              } else {
+                const sumRes = await db.query<{ total: string }>(
+                  `${subtreeSql}
+                   SELECT COALESCE(SUM(n.size_bytes), 0)::text AS total
+                   FROM subtree s JOIN fs_nodes n ON n.id = s.id
+                   WHERE n.kind = 'file' AND n.status IN ('active', 'trashed')`,
+                  [node.id]
+                );
+                movedBytes = Number(sumRes.rows[0]?.total ?? 0);
+              }
+              await assertDestinationStorageQuotas(db, config, {
+                locationId,
+                parentId,
+                locationCategory: location.category,
+                ownerUserId: session.user.id,
+                incomingBytes: movedBytes,
+              });
               const ownerLogin = location.category === 'personal' ? session.user.login : null;
               const ownerUserId = location.category === 'personal' ? session.user.id : null;
               const name =

@@ -4,9 +4,14 @@ import type { z } from 'zod';
 import { activeGrantSubjectMatchSql } from '../../auth/principals.js';
 import {
   favoriteActorMatchSql,
+  isLocationPermittedForActor,
   membershipActorMatchSql,
   personalOwnerMatchSql,
 } from '../../auth/scope.js';
+import {
+  hasNoInheritedDenySql,
+  inheritedSubtreeAclActionSql,
+} from '../../auth/subfolder-traversal.js';
 import { sendError, type AuthenticatedFileSession } from '../../auth/session.js';
 import type { FileApiConfig } from '../../config/env.js';
 import type { NodesQuerySchema } from '../../schemas.js';
@@ -47,32 +52,79 @@ export async function handleSmartViewListing(params: {
     return sendError(reply, 400, 'VALIDATION_ERROR', `Invalid cursor for ${q.view} view`, requestId);
   }
 
+  const actorRoles = Array.isArray(session.user.roles) ? session.user.roles : [];
+  const isPlatformAdmin = actorRoles.includes('platform_admin');
+  const permittedCategories = (
+    ['personal', 'department', 'project', 'knowledge', 'location'] as const
+  ).filter((cat) => isLocationPermittedForActor(cat, session.user));
+  const unbrokenInheritanceSql = `NOT EXISTS (
+    WITH RECURSIVE anc AS (
+      SELECT n.id, n.parent_id, n.acl_inherit
+      UNION ALL
+      SELECT p.id, p.parent_id, p.acl_inherit
+      FROM fs_nodes p JOIN anc ON p.id = anc.parent_id
+    )
+    SELECT 1 FROM anc WHERE acl_inherit = false
+  )`;
+
   if (q.view === 'search') {
-    const sqlParams: unknown[] = [session.user.id, login];
+    const sqlParams: unknown[] = [
+      session.user.id,
+      login,
+      actorRoles,
+      isPlatformAdmin,
+      permittedCategories,
+    ];
+    const subtreeBrowseAclSql = inheritedSubtreeAclActionSql({
+      nodeAlias: 'n',
+      requiredAction: 'browse',
+      userIdParam: '$1',
+      loginParam: '$2',
+      rolesParam: '$3',
+    });
+    const noInheritedBrowseDenySql = hasNoInheritedDenySql({
+      nodeAlias: 'n',
+      action: 'browse',
+      userIdParam: '$1',
+      loginParam: '$2',
+      rolesParam: '$3',
+    });
     const conditions = [
       "n.status = 'active'",
       'NOT fs_hidden_by_parent(n.parent_id)',
       clearanceSqlPredicate('n', '$1'),
-      `((l.category = 'personal' AND ${personalOwnerMatchSql('n', '$1', '$2')})
-         OR (l.category NOT IN ('personal', 'chat') AND (
-           EXISTS (
+      `((l.category = 'personal' AND l.category = ANY($5::text[]) AND ${personalOwnerMatchSql('n', '$1', '$2')})
+         OR (l.category NOT IN ('personal', 'chat') AND l.category = ANY($5::text[]) AND (
+           $4::boolean
+           OR EXISTS (
              SELECT 1 FROM fs_space_memberships m
-             WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active
+             WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active AND m.permission = 'admin'
            )
-           OR l.category = 'knowledge'
-           OR (l.category = 'department' AND EXISTS (
-             SELECT 1 FROM fs_principal_members pm
-             WHERE pm.user_id = $1::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
-           ))
-           OR (l.category = 'project' AND EXISTS (
-             SELECT 1 FROM fs_principal_members pm
-             WHERE pm.user_id = $1::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
-           ))
+           OR (
+             ${unbrokenInheritanceSql}
+             AND ${noInheritedBrowseDenySql}
+             AND (
+               EXISTS (
+                 SELECT 1 FROM fs_space_memberships m
+                 WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active
+               )
+               OR l.category = 'knowledge'
+               OR (l.category = 'department' AND EXISTS (
+                 SELECT 1 FROM fs_principal_members pm
+                 WHERE pm.user_id = $1::uuid AND pm.principal_type IN ('dept', 'dept_lead') AND pm.valid_to IS NULL
+               ))
+               OR (l.category = 'project' AND EXISTS (
+                 SELECT 1 FROM fs_principal_members pm
+                 WHERE pm.user_id = $1::uuid AND pm.principal_type = 'project_role' AND pm.valid_to IS NULL
+               ))
+             )
+           )
+           OR (${subtreeBrowseAclSql})
          ))
          OR EXISTS (
            SELECT 1 FROM fs_grants g
            WHERE g.resource_id = n.id
-             AND ${activeGrantSubjectMatchSql({ alias: 'g', userIdParam: '$1', loginParam: '$2' })}
+             AND ${activeGrantSubjectMatchSql({ alias: 'g', userIdParam: '$1', loginParam: '$2', rolesParam: '$3' })}
          ))`,
     ];
 
@@ -143,13 +195,46 @@ export async function handleSmartViewListing(params: {
   }
 
   // Smart views: recent / favorites / trash
-  const sqlParams: unknown[] = [session.user.id, login];
+  const sqlParams: unknown[] = [
+    session.user.id,
+    login,
+    actorRoles,
+    isPlatformAdmin,
+    permittedCategories,
+  ];
   const allowedMemberships = q.view === 'trash' ? "AND m.permission IN ('write', 'admin')" : '';
+  const requiredSmartAction: 'browse' | 'delete' = q.view === 'trash' ? 'delete' : 'browse';
+  const subtreeSmartAclSql = inheritedSubtreeAclActionSql({
+    nodeAlias: 'n',
+    requiredAction: requiredSmartAction,
+    userIdParam: '$1',
+    loginParam: '$2',
+    rolesParam: '$3',
+  });
+  const noInheritedSmartDenySql = hasNoInheritedDenySql({
+    nodeAlias: 'n',
+    action: requiredSmartAction,
+    userIdParam: '$1',
+    loginParam: '$2',
+    rolesParam: '$3',
+  });
   const accessSql = `(
-    (l.category = 'personal' AND ${personalOwnerMatchSql('n', '$1', '$2')})
-    OR (l.category NOT IN ('personal', 'chat') AND (
-      EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true ${allowedMemberships})
-      ${q.view !== 'trash' ? "OR l.category = 'knowledge'" : ''}
+    (l.category = 'personal' AND l.category = ANY($5::text[]) AND ${personalOwnerMatchSql('n', '$1', '$2')})
+    OR (l.category NOT IN ('personal', 'chat') AND l.category = ANY($5::text[]) AND (
+      ($4::boolean AND NOT l.read_only)
+      OR EXISTS (
+        SELECT 1 FROM fs_space_memberships m
+        WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true AND m.permission = 'admin'
+      )
+      OR (
+        ${unbrokenInheritanceSql}
+        AND ${noInheritedSmartDenySql}
+        AND (
+          EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active = true ${allowedMemberships})
+          ${q.view !== 'trash' ? "OR l.category = 'knowledge'" : ''}
+        )
+      )
+      OR (${subtreeSmartAclSql})
     ))
   )`;
   const conditions: string[] = [

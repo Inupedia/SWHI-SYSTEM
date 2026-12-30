@@ -1,7 +1,7 @@
 # ADR-032 · 水利水电协同设计文件权限架构（三层解耦、ReBAC 主体、统一授权表与强制约束水印）
 
 - **状态**：已采纳
-- **日期**：2026-12-23
+- **日期**：2026-12-30
 - **关联**：[ADR-014](ADR-014-files-access-and-lifecycle.md)、[ADR-025](ADR-025-files-engineering-collaboration-lifecycle.md)、[ADR-027](ADR-027-unified-files-platform-and-oss-bridge.md)、[ADR-029](ADR-029-message-collaboration-and-external-tools.md)
 
 ## 1. 背景与三层解耦原则
@@ -25,7 +25,7 @@
    - **再转发规则**：仅 `full` 档位授予 `share` 动作允许收件人继续转发（且严格受非提权与资源 `max_access_tier` 收紧约束）；`download_watermarked` 与 `preview_only*` 不授予 `share`，阻断二次转发；
    - **只读水印约束**：非 `full` 档位以及 `sensitivity_level = 'controlled'` 且访问者无 `edit` 修改权的只读场景自动强制注入服务端水印；
    - **授权人失权兜底**：已发出的 `share`/`message` 授权不因原分享人调岗失效；资源所有者与空间管理员（`manage`）可随时撤销任意第三方授权，消息撤回同步撤销对应 `source_type = 'message'` 授权，MAC 变更实时覆盖一切历史授权。
-3. **项目内跨专业在编可见与本专业写隔离**：项目空间创建时初始化默认 ReBAC 规则——`project_role:<id>#member` 对项目空间享只读可见（`browse/preview/download`），各专业目录（`02-专业设计/<专业>`）仅向对应 `#discipline:<专业>` 与 `#lead` / `#design_chief` 开放写入、删除与编辑锁权限；`01-基础与输入资料`、`03-提资与接口`、`04-校审与批注`、`05-成果与归档` 按校审/设总职责分层控权。
+3. **项目内跨专业在编可见、本专业写隔离与任意层级子目录独立专区授权（如「项目空间 / 数据中台」）**：项目空间创建时初始化默认 ReBAC 规则——`project_role:<id>#member` 对项目空间享只读可见（`browse/preview/download`），各专业目录（`02-专业设计/<专业>`）仅向对应 `#discipline:<专业>` 与 `#lead` / `#design_chief` 开放写入、删除与编辑锁权限；同时支持在 `space.project` 内通过 `acl_inherit = false` 建立与常规工程项目隔离的专项业务子树（如「数据中台」），由 `platform-api` 在票据核销时向 `file-api` 权威同步上游企业可读账号 `enterpriseLogin`、部门 `dept`、企业角色 `org_role`（含上游移除时的即时失活对账）及菜单细粒度权限 `grantedPermissions`（`files:personal:view`、`files:project:view`）。对仅获授深层或顶层子目录 `allow` ACL 而无空间全员成员身份的账号，`resolveLocationPermission` 自动推导 `traverse` 路径穿越权限：左侧导航展示所属空间，空间根与中间祖先目录仅裁剪展示通往受权子树的最小祖先路径（同级工程项目与无关文件零可见，且严格受祖先/节点 `deny` 与 MAC `clearance_level` 约束，禁止向空间根逃逸移动），进入受权子目录后即可自主新建多层子文件夹、上传/编辑/回收站恢复及向下委派子目录 ACL（`GET /api/v1/acl/principals` 仅对持 `manage` 权限者开放并按项目角色过滤候选范围）。
 4. **部门负责人向下只读穿透、同级与普通成员隔离**：部门空间根节点默认 `acl_inherit = false` 隔离同级部门；上级部门 `dept_lead` 通过 `fs_departments` 递归子树推导，自动对所有下级部门空间享**只读**穿透可见（`browse/preview/download`，不含默认写权限），上级部门普通成员不向下穿透。
 5. **四档防外带与服务端字节级水印**：非管理员最终档位取 `strictest(grant.access_tier, resource.max_access_tier)`：
    - `preview_only*` 剥离 `download`、`copy` 与 `share` 能力，阻断 `?download=1`、ZIP 打包（`GET/POST /api/v1/files/archive`）与跨空间零拷贝转存；

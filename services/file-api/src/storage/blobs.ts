@@ -15,6 +15,7 @@ export interface StorageBackendRecord {
   identityKey: string;
   configRef: Record<string, unknown>;
   state: StorageBackendState;
+  isDefault: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,6 +46,7 @@ interface StorageBackendRow {
   identity_key: string;
   config_ref: Record<string, unknown> | null;
   state: StorageBackendState;
+  is_default?: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -76,6 +78,7 @@ function mapBackendRow(row: StorageBackendRow): StorageBackendRecord {
     identityKey: row.identity_key,
     configRef: row.config_ref ?? {},
     state: row.state,
+    isDefault: Boolean(row.is_default),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -145,14 +148,39 @@ export async function upsertStorageBackend(
     label: string;
     configRef?: Record<string, unknown>;
     activate?: boolean;
+    preserveOtherActive?: boolean;
+    setAsDefault?: boolean;
+    onlySetDefaultIfMissing?: boolean;
     actorUserId?: string | null;
   }
 ): Promise<StorageBackendRecord | null> {
-  if (input.activate) {
+  let shouldSetDefault =
+    input.setAsDefault ?? (Boolean(input.activate) && !input.preserveOtherActive);
+  if (input.onlySetDefaultIfMissing) {
+    const existingDefault = await db.query<{ id: string }>(
+      `SELECT id FROM fs_storage_backends WHERE is_default = true AND state = 'active' LIMIT 1`
+    );
+    shouldSetDefault = existingDefault.rowCount === 0 && Boolean(input.activate);
+  }
+
+  if (input.activate && !input.preserveOtherActive) {
+    await db.query(
+      `UPDATE fs_storage_backends sb
+       SET state = 'readonly',
+           is_default = false,
+           updated_at = now()
+       WHERE sb.state = 'active'
+         AND sb.identity_key <> $1
+         AND NOT EXISTS (SELECT 1 FROM fs_locations l WHERE l.storage_backend_id = sb.id)
+         AND NOT EXISTS (SELECT 1 FROM fs_nodes n WHERE n.storage_backend_id = sb.id AND n.status = 'active')`,
+      [input.identityKey]
+    );
+  }
+  if (shouldSetDefault) {
     await db.query(
       `UPDATE fs_storage_backends
-       SET state = 'readonly', updated_at = now()
-       WHERE state = 'active' AND identity_key <> $1`,
+       SET is_default = false, updated_at = now()
+       WHERE is_default = true AND identity_key <> $1`,
       [input.identityKey]
     );
   }
@@ -160,8 +188,8 @@ export async function upsertStorageBackend(
   const desiredState: StorageBackendState = input.activate ? 'active' : 'readonly';
   const res = await db.query<StorageBackendRow>(
     `INSERT INTO fs_storage_backends (
-       kind, label, identity_key, config_ref, state, created_by_user_id, updated_at
-     ) VALUES ($1, $2, $3, $4::jsonb, $5, $6::uuid, now())
+       kind, label, identity_key, config_ref, state, is_default, created_by_user_id, updated_at
+     ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::uuid, now())
      ON CONFLICT (identity_key) DO UPDATE SET
        label = EXCLUDED.label,
        config_ref = CASE
@@ -169,8 +197,12 @@ export async function upsertStorageBackend(
          ELSE EXCLUDED.config_ref
        END,
        state = CASE
-         WHEN $7::boolean THEN 'active'
+         WHEN $8::boolean THEN 'active'
          ELSE fs_storage_backends.state
+       END,
+       is_default = CASE
+         WHEN $6::boolean THEN true
+         ELSE fs_storage_backends.is_default
        END,
        updated_at = now()
      RETURNING *`,
@@ -180,6 +212,7 @@ export async function upsertStorageBackend(
       input.identityKey,
       JSON.stringify(input.configRef ?? {}),
       desiredState,
+      Boolean(shouldSetDefault),
       input.actorUserId ?? null,
       Boolean(input.activate),
     ]
@@ -191,7 +224,18 @@ export async function getActiveStorageBackend(
   db: DbQueryable
 ): Promise<StorageBackendRecord | null> {
   const res = await db.query<StorageBackendRow>(
-    `SELECT * FROM fs_storage_backends WHERE state = 'active' LIMIT 1`
+    `SELECT * FROM fs_storage_backends WHERE state = 'active' ORDER BY is_default DESC, updated_at DESC LIMIT 1`
+  );
+  return res.rows[0] ? mapBackendRow(res.rows[0]) : null;
+}
+
+export async function getStorageBackendById(
+  db: DbQueryable,
+  backendId: string
+): Promise<StorageBackendRecord | null> {
+  const res = await db.query<StorageBackendRow>(
+    `SELECT * FROM fs_storage_backends WHERE id = $1::uuid LIMIT 1`,
+    [backendId]
   );
   return res.rows[0] ? mapBackendRow(res.rows[0]) : null;
 }
@@ -210,16 +254,12 @@ export async function getStorageBackendByIdentity(
 export async function listStorageBackends(db: DbQueryable): Promise<StorageBackendRecord[]> {
   const res = await db.query<StorageBackendRow>(
     `SELECT * FROM fs_storage_backends
-     ORDER BY (state = 'active') DESC, created_at ASC`
+     ORDER BY is_default DESC, (state = 'active') DESC, created_at ASC`
   );
   return res.rows.map(mapBackendRow);
 }
 
-/**
- * Finds an existing live (`active` or `orphaned`) blob on the specified backend matching
- * `(sha256, sizeBytes)` and locks it (`FOR UPDATE`) so pre-write or publish dedup can reuse it
- * without races against GC.
- */
+/** Pre-write / publish dedup lookup locking (`FOR UPDATE`) a live blob on `(backendId, sha256, sizeBytes)`. */
 export async function findReusableBlobOnBackend(
   db: DbQueryable,
   params: {
@@ -276,12 +316,7 @@ export async function recordOrphanedBlob(
   );
 }
 
-/**
- * Concurrency-safe content-addressed blob acquisition for `publishManagedUpload`.
- * Serializes concurrent first uploads via `ON CONFLICT (backend_id, sha256, size_bytes)` without
- * aborting transactions or performing network I/O inside the transaction. Unused duplicate
- * physical objects are recorded as `orphaned` blobs for background GC.
- */
+/** Concurrency-safe content-addressed blob acquisition for `publishManagedUpload` (zero TX network I/O). */
 export async function acquireOrCreateManagedBlob(
   db: DbQueryable,
   params: {

@@ -25,6 +25,7 @@ import {
   MUTATING_ACL_ACTIONS,
 } from './acl-evaluator.js';
 import {
+  isLocationPermittedForActor,
   ownsPersonalOrChatNode,
   satisfiesRequiredAccess,
   type FileActor,
@@ -83,10 +84,7 @@ const DEFAULT_POLICY: FileResourceSecurityPolicy = {
   maxAccessTier: 'full',
 };
 
-/**
- * Single unified authorization entrypoint for `file-api` (ADR-031).
- * Evaluates `(Ownership ∪ Container ∪ Grant) ∩ Constraints` and produces structured `via` provenance.
- */
+/** Single unified authorization entrypoint for `file-api` (ADR-031). */
 export async function authorize(
   db: FileQueries,
   actor: FileActor,
@@ -124,14 +122,15 @@ export async function authorize(
   }
 
   const isDetached = node.status === 'detached';
+  const canUseContainer = !isDetached && isLocationPermittedForActor(node.location_category, actor);
   const isOwnerScoped = node.location_category === 'personal' || node.location_category === 'chat';
-  const ownsResource = !isDetached && ownsPersonalOrChatNode(node, actor);
-  const membership = isDetached || isOwnerScoped ? null : node.membership;
-  const baseline = isDetached ? [] : baselineActionsForPermission(membership, ownsResource);
+  const ownsResource = canUseContainer && ownsPersonalOrChatNode(node, actor);
+  const membership = !canUseContainer || isOwnerScoped ? null : node.membership;
+  const baseline = canUseContainer ? baselineActionsForPermission(membership, ownsResource) : [];
 
-  const ancestors = isDetached || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;
+  const ancestors = !canUseContainer || !Array.isArray(node.acl_chain) ? [] : node.acl_chain;
   const rules = isDetached || !Array.isArray(node.acl_rules) ? [] : node.acl_rules;
-  const containerAndOwnerActions = isDetached
+  const containerAndOwnerActions = !canUseContainer
     ? new Set<FileAclAction>()
     : computeEffectiveAclActions({
         spaceBaseline: baseline,
@@ -143,7 +142,7 @@ export async function authorize(
         directlyShared: false,
       });
 
-  if (!isDetached && node.location_category === 'department' && node.dept_lead_subtree_read) {
+  if (canUseContainer && node.location_category === 'department' && node.dept_lead_subtree_read) {
     const explicitDenies = new Set<FileAclAction>();
     for (const r of rules) {
       if (r.effect === 'deny') {
